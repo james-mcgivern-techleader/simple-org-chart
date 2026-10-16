@@ -1,6 +1,6 @@
 # Simple Org Chart
 
-A Spring Boot web application that will host both an organization-chart API and its future frontend in one deployable artifact.
+A Spring Boot application with a React frontend for exploring an organisation's people, teams, and reporting structure. The API and client ship together as one executable JAR.
 
 ## Prerequisite
 
@@ -8,7 +8,7 @@ A Spring Boot web application that will host both an organization-chart API and 
 - PostgreSQL 17 or another supported PostgreSQL version
 - A Docker-compatible container runtime for the Testcontainers test suite
 
-The Maven Wrapper downloads the required Maven version automatically.
+The Maven Wrapper downloads the required Maven version automatically. Maven also installs the project's pinned Node 24.21.0 and npm versions under `target/`; a system Node installation is not required for tests or packaging.
 
 ## Test
 
@@ -18,7 +18,7 @@ Start the Docker-compatible runtime, then run:
 ./mvnw test
 ```
 
-The suite starts disposable PostgreSQL containers automatically. It does not use an embedded database.
+The suite starts disposable PostgreSQL containers automatically and runs the frontend lint, type-check, and component tests. It does not use an embedded database.
 
 ## Run
 
@@ -32,6 +32,8 @@ export DB_PASSWORD=postgres
 ```
 
 Flyway creates or upgrades the schema during startup, and Hibernate validates it.
+
+Open `http://localhost:8080` for the frontend. Spring Boot serves the client and API from the same origin, including direct navigation to client-side routes.
 
 The user CRUD API is available under `http://localhost:8080/api/users`:
 
@@ -61,8 +63,42 @@ Create and replace requests use this shape; `managerId` and `teamId` may be `nul
 ./mvnw package
 ```
 
-This creates an executable JAR under `target/`.
+This runs the frontend and backend build, then creates `target/simple-org-chart-0.0.1-SNAPSHOT.jar`. Production needs Java and PostgreSQL, but no Node runtime:
 
-## Future frontend
+```shell
+java -jar target/simple-org-chart-0.0.1-SNAPSHOT.jar
+```
 
-The frontend will live in this repository and deploy with the Spring Boot application. Its production build output will be placed in `src/main/resources/static` so Spring Boot can serve it from the same process and origin as the `/api` endpoints.
+## Frontend development
+
+Node 24 is optional for the faster frontend-only hot-reload workflow. Start Spring Boot on port 8080 in one terminal, using the database settings from the Run section:
+
+```shell
+./mvnw spring-boot:run
+```
+
+In another terminal, install the locked dependencies and start React Router's development server:
+
+```shell
+cd frontend
+npm ci
+npm run dev
+```
+
+The development server proxies relative `/api` requests to `http://localhost:8080`, matching the same-origin paths used by the packaged application.
+
+Useful frontend-only commands from `frontend/` are:
+
+```shell
+npm run lint
+npm run typecheck
+npm test
+npm run verify
+npm run build
+```
+
+## Frontend architecture
+
+The React 19 application uses React Router Framework Mode as a client-only SPA and Material UI for the visual foundation. Its source and JavaScript toolchain are isolated under `frontend/`.
+
+During Maven's resource lifecycle, React Router writes generated client files to `frontend/build/client`, then Maven copies them to `target/classes/static` for Spring Boot packaging. Generated assets never enter `src/main/resources/static` and are not committed. The executable JAR serves those files, while a narrow fallback forwards only HTML browser navigations to the SPA entry point; `/api` requests and missing asset paths retain normal backend errors.

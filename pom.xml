@@ -28,6 +28,7 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
+		<docker.image.name>simple-org-chart:latest</docker.image.name>
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
 		<frontend.working.directory>${project.basedir}/frontend</frontend.working.directory>
 		<node.version>v24.21.0</node.version>
@@ -156,6 +157,20 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<image>
+						<name>${docker.image.name}</name>
+					</image>
+				</configuration>
+				<executions>
+					<execution>
+						<id>build-container-image</id>
+						<phase>package</phase>
+						<goals>
+							<goal>build-image-no-fork</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 		</plugins>
 	</build>

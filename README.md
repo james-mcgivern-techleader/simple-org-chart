@@ -5,8 +5,8 @@ A Spring Boot application with a React frontend for exploring an organisation's 
 ## Prerequisite
 
 - JDK 25
-- PostgreSQL 17 or another supported PostgreSQL version
-- A Docker-compatible container runtime for the Testcontainers test suite
+- PostgreSQL 17 or another supported PostgreSQL version when running outside Compose
+- A Docker-compatible container runtime for tests, image packaging, and Compose
 
 The Maven Wrapper downloads the required Maven version automatically. Maven also installs the project's pinned Node 24.21.0 and npm versions under `target/`; a system Node installation is not required for tests or packaging.
 
@@ -20,7 +20,20 @@ Start the Docker-compatible runtime, then run:
 
 The suite starts disposable PostgreSQL containers automatically and runs the frontend lint, type-check, and component tests. It does not use an embedded database.
 
-## Run
+## Run with Docker Compose
+
+Package the application, including its `simple-org-chart:latest` OCI image, then start the application and PostgreSQL:
+
+```shell
+./mvnw package
+docker-compose up
+```
+
+The PostgreSQL data is retained in a named volume. Open `http://localhost:8080` after the application starts. Stop the services with `Ctrl+C`; use `docker-compose down` to remove the containers while preserving the database volume.
+
+Subsequent code changes require another `./mvnw package` before restarting Compose. The equivalent command with current Docker releases is `docker compose up`.
+
+## Run without Compose
 
 Create an empty PostgreSQL database, then provide its connection settings:
 
@@ -63,7 +76,13 @@ Create and replace requests use this shape; `managerId` and `teamId` may be `nul
 ./mvnw package
 ```
 
-This runs the frontend and backend build, then creates `target/simple-org-chart-0.0.1-SNAPSHOT.jar`. Production needs Java and PostgreSQL, but no Node runtime:
+This runs the frontend and backend build, creates `target/simple-org-chart-0.0.1-SNAPSHOT.jar`, and uses Cloud Native Buildpacks to create the local `simple-org-chart:latest` image. A Docker-compatible daemon must be running. To create only the executable JAR, skip image creation explicitly:
+
+```shell
+./mvnw package -Dspring-boot.build-image.skip=true
+```
+
+The JAR needs Java and PostgreSQL, but no Node runtime:
 
 ```shell
 java -jar target/simple-org-chart-0.0.1-SNAPSHOT.jar

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EmailAddressTests {
 
@@ -36,5 +38,22 @@ class EmailAddressTests {
 	@Test
 	void rejectsMalformedAddress() {
 		assertThatIllegalArgumentException().isThrownBy(() -> EmailAddress.of("not-an-email"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"a..b@example.com",
+			"a@-example.com",
+			"a@example..com"
+	})
+	void rejectsStructurallyInvalidAddresses(String address) {
+		assertThatIllegalArgumentException().isThrownBy(() -> EmailAddress.of(address));
+	}
+
+	@Test
+	void rejectsAddressLongerThanDatabaseColumnAfterNormalization() {
+		String oversizedAddress = "a".repeat(309) + "@example.com";
+
+		assertThatIllegalArgumentException().isThrownBy(() -> EmailAddress.of(" " + oversizedAddress + " "));
 	}
 }

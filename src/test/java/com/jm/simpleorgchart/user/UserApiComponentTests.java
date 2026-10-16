@@ -130,6 +130,28 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 	}
 
+	@Test
+	void rejectsMalformedAndOversizedCreateInputWithStableBadRequest() throws Exception {
+		assertInvalidRequest(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Invalid", "a..b@example.com", null, null, "Engineer")));
+		assertInvalidRequest(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("N".repeat(201), "valid@example.com", null, null, "Engineer")));
+		assertInvalidRequest(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Valid", "valid@example.com", null, null, "R".repeat(201))));
+	}
+
+	@Test
+	void rejectsOversizedReplaceInputWithStableBadRequest() throws Exception {
+		UUID id = create("replace@example.com");
+
+		assertInvalidRequest(put("/api/users/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("N".repeat(201), "replace@example.com", null, null, "Engineer")));
+	}
+
 	private UUID create(String email) throws Exception {
 		MvcResult result = mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
@@ -138,6 +160,14 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(header().exists("Location"))
 				.andReturn();
 		return responseId(result);
+	}
+
+	private void assertInvalidRequest(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		mockMvc.perform(request)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	private UUID responseId(MvcResult result) throws Exception {

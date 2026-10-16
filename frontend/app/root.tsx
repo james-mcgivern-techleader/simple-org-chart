@@ -4,6 +4,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import type { Route } from "./+types/root";
 import { AppShell } from "./components/app-shell";
+import { RootError } from "./root-error";
 import { appTheme } from "./theme";
 
 export const meta: Route.MetaFunction = () => [
@@ -38,6 +39,17 @@ export default function App() {
       <CssBaseline />
       <AppShell>
         <Outlet />
+      </AppShell>
+    </ThemeProvider>
+  );
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return (
+    <ThemeProvider theme={appTheme}>
+      <CssBaseline />
+      <AppShell>
+        <RootError error={error} />
       </AppShell>
     </ThemeProvider>
   );

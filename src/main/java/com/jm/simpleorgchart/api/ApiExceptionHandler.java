@@ -1,0 +1,81 @@
+package com.jm.simpleorgchart.api;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import com.jm.simpleorgchart.user.DuplicateEmailException;
+import com.jm.simpleorgchart.user.UserNotFoundException;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
+
+	@ExceptionHandler(UserNotFoundException.class)
+	ResponseEntity<ApiError> handleNotFound(UserNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(DuplicateEmailException.class)
+	ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	ResponseEntity<ApiError> handleDataIntegrity(
+			DataIntegrityViolationException exception,
+			HttpServletRequest request) {
+		if (!causeContains(exception, EMAIL_CONSTRAINT)) {
+			throw exception;
+		}
+		return error(
+				HttpStatus.CONFLICT,
+				"DUPLICATE_EMAIL",
+				"Email address is already in use",
+				request);
+	}
+
+	@ExceptionHandler({
+			IllegalArgumentException.class,
+			MethodArgumentNotValidException.class,
+			HttpMessageNotReadableException.class,
+			MethodArgumentTypeMismatchException.class
+	})
+	ResponseEntity<ApiError> handleInvalidRequest(Exception exception, HttpServletRequest request) {
+		return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", invalidMessage(exception), request);
+	}
+
+	private static ResponseEntity<ApiError> error(
+			HttpStatus status,
+			String code,
+			String message,
+			HttpServletRequest request) {
+		return ResponseEntity.status(status).body(new ApiError(status.value(), code, message, request.getRequestURI()));
+	}
+
+	private static String invalidMessage(Exception exception) {
+		if (exception instanceof IllegalArgumentException && exception.getMessage() != null) {
+			return exception.getMessage();
+		}
+		return "Request is invalid";
+	}
+
+	private static boolean causeContains(Throwable throwable, String value) {
+		Throwable current = throwable;
+		while (current != null) {
+			if (current.getMessage() != null && current.getMessage().contains(value)) {
+				return true;
+			}
+			current = current.getCause();
+		}
+		return false;
+	}
+}

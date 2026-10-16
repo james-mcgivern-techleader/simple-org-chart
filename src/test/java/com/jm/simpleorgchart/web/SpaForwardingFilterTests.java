@@ -44,6 +44,21 @@ class SpaForwardingFilterTests {
 	}
 
 	@Test
+	void passesEncodedApiPathThrough() throws Exception {
+		assertPassedThrough(request("GET", "/%61pi/missing", "text/html"));
+	}
+
+	@Test
+	void passesMatrixParameterizedApiPathThrough() throws Exception {
+		assertPassedThrough(request("GET", "/api;v=1/missing", "text/html"));
+	}
+
+	@Test
+	void passesEncodedDottedAssetPathThrough() throws Exception {
+		assertPassedThrough(request("GET", "/assets/missing%2Ejs", "text/html"));
+	}
+
+	@Test
 	void passesNonGetRequestThrough() throws Exception {
 		assertPassedThrough(request("POST", "/future/people", "text/html"));
 	}

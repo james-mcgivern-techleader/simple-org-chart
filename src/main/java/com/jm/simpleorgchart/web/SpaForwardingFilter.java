@@ -35,7 +35,8 @@ public class SpaForwardingFilter extends OncePerRequestFilter {
 		}
 
 		String path = contextRelativePath(request);
-		if ("/".equals(path) || "/index.html".equals(path) || "/api".equals(path) || path.startsWith("/api/")) {
+		if (path.contains("%") || path.contains(";") || "/".equals(path) || "/index.html".equals(path)
+				|| "/api".equals(path) || path.startsWith("/api/")) {
 			return false;
 		}
 

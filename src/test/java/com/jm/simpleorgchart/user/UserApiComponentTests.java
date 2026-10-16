@@ -1,0 +1,168 @@
+package com.jm.simpleorgchart.user;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class UserApiComponentTests extends PostgresIntegrationTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@Test
+	void createsReadsUpdatesAndDeletesUser() throws Exception {
+		MvcResult createResult = mockMvc.perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, "Engineer")))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
+				.andExpect(jsonPath("$.managerId").isEmpty())
+				.andExpect(jsonPath("$.teamId").isEmpty())
+				.andReturn();
+		UUID id = responseId(createResult);
+		UUID managerId = UUID.randomUUID();
+		UUID teamId = UUID.randomUUID();
+
+		assertThat(id.version()).isEqualTo(7);
+		mockMvc.perform(get("/api/users/{id}", id))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"));
+
+		mockMvc.perform(put("/api/users/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Ada Byron",
+						" ADA.LOVELACE@EXAMPLE.COM ",
+						managerId,
+						teamId,
+						"Manager")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.fullName").value("Ada Byron"))
+				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
+				.andExpect(jsonPath("$.managerId").value(managerId.toString()))
+				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
+				.andExpect(jsonPath("$.role").value("Manager"));
+
+		mockMvc.perform(delete("/api/users/{id}", id))
+				.andExpect(status().isNoContent());
+		mockMvc.perform(get("/api/users/{id}", id))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+	}
+
+	@Test
+	void listsUsersInIdentifierOrder() throws Exception {
+		List<UUID> createdIds = new ArrayList<>();
+		createdIds.add(create("first@example.com"));
+		createdIds.add(create("second@example.com"));
+		createdIds.add(create("third@example.com"));
+		createdIds.sort(Comparator.naturalOrder());
+
+		MvcResult listResult = mockMvc.perform(get("/api/users"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(3)))
+				.andReturn();
+		JsonNode response = jsonMapper.readTree(listResult.getResponse().getContentAsString());
+		List<UUID> listedIds = new ArrayList<>();
+		response.forEach(node -> listedIds.add(UUID.fromString(node.get("id").stringValue())));
+
+		assertThat(listedIds).containsExactlyElementsOf(createdIds);
+	}
+
+	@Test
+	void rejectsCaseInsensitiveDuplicateEmail() throws Exception {
+		create("CaseSensitive@Example.COM");
+
+		mockMvc.perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, "Engineer")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
+	}
+
+	@Test
+	void returnsNotFoundForMissingReadReplaceAndDelete() throws Exception {
+		UUID missingId = UUID.randomUUID();
+
+		mockMvc.perform(get("/api/users/{id}", missingId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+		mockMvc.perform(put("/api/users/{id}", missingId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Missing", "missing@example.com", null, null, "Engineer")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+		mockMvc.perform(delete("/api/users/{id}", missingId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+	}
+
+	private UUID create(String email) throws Exception {
+		MvcResult result = mockMvc.perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Example User", email, null, null, "Engineer")))
+				.andExpect(status().isCreated())
+				.andExpect(header().exists("Location"))
+				.andReturn();
+		return responseId(result);
+	}
+
+	private UUID responseId(MvcResult result) throws Exception {
+		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
+	}
+
+	private static String requestJson(
+			String fullName,
+			String email,
+			UUID managerId,
+			UUID teamId,
+			String role) {
+		return """
+				{
+				  "fullName": "%s",
+				  "email": "%s",
+				  "managerId": %s,
+				  "teamId": %s,
+				  "role": "%s"
+				}
+				""".formatted(
+				fullName,
+				email,
+				managerId == null ? "null" : "\"" + managerId + "\"",
+				teamId == null ? "null" : "\"" + teamId + "\"",
+				role);
+	}
+}

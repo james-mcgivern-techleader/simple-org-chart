@@ -5,26 +5,61 @@ A Spring Boot web application that will host both an organization-chart API and 
 ## Prerequisite
 
 - JDK 25
+- PostgreSQL 17 or another supported PostgreSQL version
+- A Docker-compatible container runtime for the Testcontainers test suite
 
 The Maven Wrapper downloads the required Maven version automatically.
 
 ## Test
 
+Start the Docker-compatible runtime, then run:
+
 ```shell
 ./mvnw test
 ```
 
+The suite starts disposable PostgreSQL containers automatically. It does not use an embedded database.
+
 ## Run
 
+Create an empty PostgreSQL database, then provide its connection settings:
+
 ```shell
+export DB_URL=jdbc:postgresql://localhost:5432/simple_org_chart
+export DB_USERNAME=postgres
+export DB_PASSWORD=postgres
 ./mvnw spring-boot:run
 ```
 
-The initial API endpoint is available at `http://localhost:8080/api/hello`:
+Flyway creates or upgrades the schema during startup, and Hibernate validates it.
+
+The health-check-style endpoint remains available at `http://localhost:8080/api/hello`:
 
 ```json
 {
   "message": "Hello, World!"
+}
+```
+
+The user CRUD API is available under `http://localhost:8080/api/users`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/users` | Create a user |
+| `GET` | `/api/users` | List users |
+| `GET` | `/api/users/{id}` | Get a user |
+| `PUT` | `/api/users/{id}` | Replace a user |
+| `DELETE` | `/api/users/{id}` | Delete a user |
+
+Create and replace requests use this shape; `managerId` and `teamId` may be `null`:
+
+```json
+{
+  "fullName": "Ada Lovelace",
+  "email": "ada@example.com",
+  "managerId": null,
+  "teamId": null,
+  "role": "Engineer"
 }
 ```
 

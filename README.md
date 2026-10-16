@@ -33,14 +33,6 @@ export DB_PASSWORD=postgres
 
 Flyway creates or upgrades the schema during startup, and Hibernate validates it.
 
-The health-check-style endpoint remains available at `http://localhost:8080/api/hello`:
-
-```json
-{
-  "message": "Hello, World!"
-}
-```
-
 The user CRUD API is available under `http://localhost:8080/api/users`:
 
 | Method | Path | Purpose |

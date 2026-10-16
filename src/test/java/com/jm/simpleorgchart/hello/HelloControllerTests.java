@@ -14,9 +14,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+
 @SpringBootTest
 @AutoConfigureMockMvc
-class HelloControllerTests {
+class HelloControllerTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private MockMvc mockMvc;

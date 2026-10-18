@@ -27,8 +27,10 @@ final class OidcAuthenticationFailureHandler implements AuthenticationFailureHan
 			default -> "protocol";
 		} : "protocol";
 		// Never log the exception or its cause: provider and database messages can contain secrets or claims.
+		String correlationId = UUID.randomUUID().toString();
 		LOGGER.atWarn().addKeyValue("category", category)
-				.addKeyValue("correlationId", UUID.randomUUID().toString()).log("OIDC authentication failed");
+				.addKeyValue("correlationId", correlationId)
+				.log("OIDC authentication failed category={} correlationId={}", category, correlationId);
 		response.sendRedirect(request.getContextPath() + "/?loginError");
 	}
 }

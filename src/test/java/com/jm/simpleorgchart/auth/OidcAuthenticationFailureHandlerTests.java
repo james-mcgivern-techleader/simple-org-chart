@@ -47,6 +47,9 @@ class OidcAuthenticationFailureHandlerTests {
 						.collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
 				assertThat(fields).containsOnlyKeys("category", "correlationId").containsEntry("category", category);
 				correlationIds.add(UUID.fromString(fields.get("correlationId").toString()));
+				// The default console layout renders the message, even without a key/value converter.
+				assertThat(event.getFormattedMessage()).contains(
+						"category=" + category, "correlationId=" + fields.get("correlationId"));
 				assertThat(event.getThrowableProxy()).isNull();
 				assertThat(event.getFormattedMessage() + fields).doesNotContain(
 						"id-token-secret", "client-secret", "complete-claims", "bootstrap@example.com",

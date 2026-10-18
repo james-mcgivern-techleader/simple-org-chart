@@ -99,7 +99,7 @@ public class AuthenticatedUserService {
 		if (value == null || value.isBlank()) {
 			throw new InvalidOidcIdentityException(field + " is required");
 		}
-		return value.trim();
+		return value;
 	}
 
 	private static String fullName(OidcIdentity identity) {

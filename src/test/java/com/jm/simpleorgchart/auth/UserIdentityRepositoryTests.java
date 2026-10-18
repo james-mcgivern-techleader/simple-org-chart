@@ -77,6 +77,24 @@ class UserIdentityRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void databaseRejectsAsciiWhitespaceOnlyIssuer() {
+		User user = userRepository.saveAndFlush(user("issuer@example.com"));
+
+		assertThatThrownBy(() -> identityRepository.saveAndFlush(
+				UserIdentity.link(user, "\t\n\r\f ", "valid-subject")))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void databaseRejectsAsciiWhitespaceOnlySubject() {
+		User user = userRepository.saveAndFlush(user("subject@example.com"));
+
+		assertThatThrownBy(() -> identityRepository.saveAndFlush(
+				UserIdentity.link(user, "https://issuer.example.com", "\t\n\r\f ")))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
 	void deletingUserCascadesToIdentity() {
 		User user = userRepository.saveAndFlush(user("delete@example.com"));
 		identityRepository.saveAndFlush(UserIdentity.link(user, "https://issuer.example.com", "subject-delete"));

@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -129,6 +130,33 @@ class AuthenticatedUserServiceTests {
 		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		verifyNoInteractions(bootstrapAdminPolicy);
 		verify(userRepository, never()).findByEmail(any());
+	}
+
+	@Test
+	void preservesDistinctNonBlankIssuerAndSubjectValuesWhenResolvingAnIdentity() {
+		String exactIssuer = "https://issuer.example.com";
+		String exactSubject = "alice";
+		String paddedIssuer = exactIssuer + " ";
+		String paddedSubject = exactSubject + " ";
+		User exactIdentityUser = user("Exact Identity", "exact@example.com", Set.of(UserRole.USER));
+		when(identityRepository.findByIssuerAndSubject(anyString(), anyString()))
+				.thenAnswer(invocation -> exactIssuer.equals(invocation.getArgument(0))
+						&& exactSubject.equals(invocation.getArgument(1))
+								? Optional.of(UserIdentity.link(exactIdentityUser, exactIssuer, exactSubject))
+								: Optional.empty());
+		when(userRepository.findByEmail(EmailAddress.of("padded@example.com"))).thenReturn(Optional.empty());
+		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("padded@example.com"))).thenReturn(false);
+
+		User provisioned = service.provision(new OidcIdentity(
+				paddedIssuer, paddedSubject, "padded@example.com", true, "Padded Identity", null, null));
+
+		assertThat(provisioned).isNotSameAs(exactIdentityUser);
+		verify(identityRepository).findByIssuerAndSubject(paddedIssuer, paddedSubject);
+		ArgumentCaptor<UserIdentity> identity = ArgumentCaptor.forClass(UserIdentity.class);
+		verify(identityRepository).save(identity.capture());
+		assertThat(identity.getValue().getIssuer()).isEqualTo(paddedIssuer);
+		assertThat(identity.getValue().getSubject()).isEqualTo(paddedSubject);
 	}
 
 	@Test

@@ -25,7 +25,7 @@ CREATE TABLE user_identity (
     subject VARCHAR(500) NOT NULL,
     CONSTRAINT fk_user_identity_user
         FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
-    CONSTRAINT ck_user_identity_issuer_not_blank CHECK (LENGTH(BTRIM(issuer)) > 0),
-    CONSTRAINT ck_user_identity_subject_not_blank CHECK (LENGTH(BTRIM(subject)) > 0),
+    CONSTRAINT ck_user_identity_issuer_not_blank CHECK (issuer !~ '^[[:space:]]*$'),
+    CONSTRAINT ck_user_identity_subject_not_blank CHECK (subject !~ '^[[:space:]]*$'),
     CONSTRAINT uk_user_identity_issuer_subject UNIQUE (issuer, subject)
 );

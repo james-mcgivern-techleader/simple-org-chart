@@ -68,7 +68,7 @@ services:
       retries: 10
       start_period: 5s
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
 
 volumes:
   postgres-data:

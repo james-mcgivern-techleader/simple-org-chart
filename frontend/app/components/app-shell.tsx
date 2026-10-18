@@ -1,12 +1,20 @@
-import { AppBar, Box, Chip, Container, Stack, Toolbar, Typography } from "@mui/material";
+import { AppBar, Box, Button, Chip, Container, Stack, Toolbar, Typography } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
 
-export function AppShell({ children }: { children: ReactNode }): ReactElement {
+import type { CsrfState, AuthenticatedSession } from "../auth/session";
+
+type AppShellProps = {
+  children: ReactNode;
+  user?: AuthenticatedSession["user"];
+  csrf?: CsrfState | null;
+};
+
+export function AppShell({ children, user, csrf }: AppShellProps): ReactElement {
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <AppBar component="header" color="secondary" elevation={0} position="static">
         <Container maxWidth="lg">
-          <Toolbar disableGutters sx={{ minHeight: { xs: 60, sm: 68 } }}>
+          <Toolbar disableGutters sx={{ minHeight: { xs: 60, sm: 68 }, justifyContent: "space-between", gap: 2 }}>
             <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
               <Box
                 aria-hidden="true"
@@ -32,6 +40,22 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
                 }}
               />
             </Stack>
+            {user && csrf && (
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <Typography component="span" sx={{ fontWeight: 700 }}>
+                  {user.fullName}
+                </Typography>
+                {user.roles.map((role) => (
+                  <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
+                ))}
+                <Box component="form" action="/logout" method="post">
+                  <input name={csrf.parameterName} type="hidden" value={csrf.token} />
+                  <Button color="inherit" size="small" type="submit" variant="outlined">
+                    Log out
+                  </Button>
+                </Box>
+              </Stack>
+            )}
           </Toolbar>
         </Container>
       </AppBar>

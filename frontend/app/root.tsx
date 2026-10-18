@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import type { Route } from "./+types/root";
-import { AppShell } from "./components/app-shell";
+import { AuthBoundary } from "./auth/auth-boundary";
+import { SessionProvider } from "./auth/session-context";
 import { RootError } from "./root-error";
 import { appTheme } from "./theme";
 
@@ -37,9 +38,11 @@ export default function App() {
   return (
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <AppShell>
-        <Outlet />
-      </AppShell>
+      <SessionProvider>
+        <AuthBoundary>
+          <Outlet />
+        </AuthBoundary>
+      </SessionProvider>
     </ThemeProvider>
   );
 }
@@ -48,9 +51,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return (
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <AppShell>
-        <RootError error={error} />
-      </AppShell>
+      <SessionProvider>
+        <AuthBoundary>
+          <RootError error={error} />
+        </AuthBoundary>
+      </SessionProvider>
     </ThemeProvider>
   );
 }

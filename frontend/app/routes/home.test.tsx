@@ -1,18 +1,37 @@
 import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { AppShell } from "../components/app-shell";
+import { AuthBoundary } from "../auth/auth-boundary";
+import { SessionProvider } from "../auth/session-context";
 import { renderWithTheme } from "../test/render";
 import HomeRoute from "./home";
 
 describe("HomeRoute", () => {
-  it("renders the product frame and non-interactive foundation message", () => {
+  it("renders the authenticated product frame and read-only foundation message", async () => {
+    const fetchMock = vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
+      path === "/api/session"
+        ? {
+            authenticated: true,
+            user: {
+              id: "d2fd8379-190a-4991-a413-0d3da20a2816",
+              fullName: "Ada Lovelace",
+              email: "ada@example.com",
+              roles: ["USER"],
+            },
+          }
+        : { parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+    ))));
+    vi.stubGlobal("fetch", fetchMock);
+
     renderWithTheme(
-      <AppShell>
-        <HomeRoute />
-      </AppShell>,
+      <SessionProvider>
+        <AuthBoundary>
+          <HomeRoute />
+        </AuthBoundary>
+      </SessionProvider>,
     );
 
+    await screen.findByText("Ada Lovelace");
     const banner = screen.getByRole("banner");
     expect(banner).toHaveTextContent("Simple Org Chart");
     expect(banner).toHaveTextContent("Foundation");
@@ -28,7 +47,7 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("People");
     expect(main).toHaveTextContent("Teams");
     expect(main).toHaveTextContent("Structure");
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });
 });

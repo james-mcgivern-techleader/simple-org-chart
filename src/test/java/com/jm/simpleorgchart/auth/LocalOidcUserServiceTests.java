@@ -2,6 +2,7 @@ package com.jm.simpleorgchart.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -15,12 +16,29 @@ import java.io.ObjectOutputStream;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.UnexpectedRollbackException;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -45,7 +63,11 @@ class LocalOidcUserServiceTests {
 				"https://issuer.example.test", "subject-123", "Ada@Example.COM", true,
 				"Ada Lovelace", "Ada", "Lovelace"))).thenReturn(localUser);
 
-		LocalOidcUser result = new LocalOidcUserService(delegate, authenticatedUserService).loadUser(request);
+		LocalOidcUser result;
+		try (AuthenticationLogCapture logs = new AuthenticationLogCapture()) {
+			result = new LocalOidcUserService(delegate, authenticatedUserService).loadUser(request);
+			assertThat(logs.events()).isEmpty();
+		}
 
 		assertThat(result.localUserId()).isEqualTo(localUser.getId());
 		assertThat(result.getSubject()).isEqualTo("subject-123");
@@ -68,15 +90,20 @@ class LocalOidcUserServiceTests {
 
 	@Test
 	void translatesInvalidIdentityProvisioningFailureToSafeAuthenticationFailure() throws Exception {
-		assertSafeProvisioningFailure(new InvalidOidcIdentityException("unverified ada@example.com"));
+		assertSafeProvisioningFailure(new InvalidOidcIdentityException("unverified ada@example.com"), "local_claim_validation_failed");
 	}
 
 	@Test
 	void translatesIdentityLinkConflictToSafeAuthenticationFailure() throws Exception {
-		assertSafeProvisioningFailure(new IdentityLinkConflictException("issuer subject belongs to another user"));
+		assertSafeProvisioningFailure(new IdentityLinkConflictException("issuer subject belongs to another user"), "local_identity_linking_failed");
 	}
 
-	private static void assertSafeProvisioningFailure(RuntimeException provisioningFailure) throws Exception {
+	@Test
+	void translatesUnexpectedLocalProvisioningFailureToSafeAuthenticationFailure() throws Exception {
+		assertSafeProvisioningFailure(new IllegalStateException("sensitive provisioning detail"), "local_user_provisioning_failed");
+	}
+
+	private static void assertSafeProvisioningFailure(RuntimeException provisioningFailure, String expectedCode) throws Exception {
 		OidcUserService delegate = mock(OidcUserService.class);
 		AuthenticatedUserService authenticatedUserService = mock(AuthenticatedUserService.class);
 		OidcUserRequest request = mock(OidcUserRequest.class);
@@ -87,11 +114,69 @@ class LocalOidcUserServiceTests {
 
 		assertThatThrownBy(() -> new LocalOidcUserService(delegate, authenticatedUserService).loadUser(request))
 				.isInstanceOfSatisfying(OAuth2AuthenticationException.class, failure -> {
-					assertThat(failure.getError().getErrorCode()).isEqualTo("local_user_provisioning_failed");
+					assertThat(failure.getError().getErrorCode()).isEqualTo(expectedCode);
 					assertThat(failure).hasCause(provisioningFailure);
 					assertThat(failure.getMessage())
 							.doesNotContain("ada@example.com", "issuer subject", provisioningFailure.getMessage());
 				});
+	}
+
+	@ParameterizedTest
+	@MethodSource("persistenceFailures")
+	void translatesPersistenceAndTransactionFailuresToSafeAuthenticationFailure(RuntimeException failure) throws Exception {
+		assertSafeProvisioningFailure(failure, "local_persistence_failed");
+	}
+
+	static Stream<RuntimeException> persistenceFailures() {
+		return Stream.of(
+				new DataIntegrityViolationException("database constraint: ada@example.com"),
+				new DataAccessResourceFailureException("database host secret-db"),
+				new TransactionSystemException("transaction failed with secret credentials"),
+				new UnexpectedRollbackException("rollback for ada@example.com"));
+	}
+
+	@Test
+	void persistenceFailureInCallbackRedirectsWithoutAnAuthenticatedSession() throws Exception {
+		OidcUserService delegate = mock(OidcUserService.class);
+		AuthenticatedUserService provisioning = mock(AuthenticatedUserService.class);
+		when(delegate.loadUser(any())).thenReturn(validatedUser());
+		when(provisioning.provision(any()))
+				.thenThrow(new DataIntegrityViolationException("secret database detail"));
+		LocalOidcUserService adapter = new LocalOidcUserService(delegate, provisioning);
+		var registration = ClientRegistration
+				.withRegistrationId("simple-org-chart").clientId("client").clientSecret("secret")
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.redirectUri("http://localhost/login/oauth2/code/simple-org-chart")
+				.authorizationUri("https://provider.example/authorize").tokenUri("https://provider.example/token")
+				.build();
+		var registrations = new InMemoryClientRegistrationRepository(registration);
+		var filter = new OAuth2LoginAuthenticationFilter(
+				registrations, new InMemoryOAuth2AuthorizedClientService(registrations));
+		filter.setAuthenticationManager(authentication -> {
+			adapter.loadUser(mock(OidcUserRequest.class));
+			throw new AssertionError("Provisioning failure must prevent successful authentication");
+		});
+		filter.setAuthenticationFailureHandler(new OidcAuthenticationFailureHandler());
+		var request = new MockHttpServletRequest("GET", "/login/oauth2/code/simple-org-chart");
+		request.setServletPath("/login/oauth2/code/simple-org-chart");
+		request.setParameter("code", "authorization-code-secret");
+		request.setParameter("state", "expected-state");
+		var response = new MockHttpServletResponse();
+		var authorization = OAuth2AuthorizationRequest.authorizationCode()
+				.authorizationUri("https://provider.example/authorize").clientId("client")
+				.redirectUri("http://localhost/login/oauth2/code/simple-org-chart").state("expected-state")
+				.attributes(attributes -> attributes.put("registration_id", "simple-org-chart")).build();
+		new HttpSessionOAuth2AuthorizationRequestRepository()
+				.saveAuthorizationRequest(authorization, request, response);
+		try {
+			filter.doFilter(request, response, new MockFilterChain());
+			assertThat(response.getRedirectedUrl()).isEqualTo("/?loginError");
+			assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+			assertThat(request.getSession().getAttribute("SPRING_SECURITY_CONTEXT")).isNull();
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
 	}
 
 	private static OidcUser validatedUser() throws Exception {

@@ -3,6 +3,8 @@ package com.jm.simpleorgchart.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
@@ -74,6 +76,34 @@ class OidcClientPropertiesTests {
 			String expectedMessage) {
 		assertThat(context).hasFailed();
 		assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(expectedMessage);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"http:token", "https:/token", "http:///token", "https://bad_host/token", "https://:443/token"})
+	void rejectsEndpointsWithoutAUsableHierarchicalHost(String endpoint) {
+		contextRunner.withPropertyValues(validProperties())
+				.withPropertyValues("app.security.oidc.token-uri=" + endpoint)
+				.run(context -> assertBindingFailure(context, "token-uri"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"http:{registrationId}", "/callback/{registrationId}", "https://bad_host/{registrationId}",
+			"https:///callback/{registrationId}", "{missingVariable}/callback/{registrationId}",
+			"{baseUrl}/bad path/{registrationId}", "https://example.test/{registrationId}/{broken"})
+	void rejectsUnusableExpandedRedirectTemplates(String template) {
+		contextRunner.withPropertyValues(validProperties())
+				.withPropertyValues("app.security.oidc.redirect-uri=" + template)
+				.run(context -> assertBindingFailure(context, "redirect-uri"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"http://localhost:5173/login/oauth2/code/{registrationId}",
+			"{baseScheme}://{baseHost}{basePort}{basePath}/login/oauth2/code/{registrationId}",
+			"{baseUrl}/{action}/oauth2/code/{registrationId}"})
+	void acceptsSupportedAbsoluteAndRequestRelativeRedirectTemplates(String template) {
+		contextRunner.withPropertyValues(validProperties())
+				.withPropertyValues("app.security.oidc.redirect-uri=" + template)
+				.run(context -> assertThat(context).hasNotFailed());
 	}
 
 	private static String[] validProperties() {

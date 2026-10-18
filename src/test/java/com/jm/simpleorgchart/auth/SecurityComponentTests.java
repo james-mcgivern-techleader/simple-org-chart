@@ -176,17 +176,28 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	@Test
 	void callbackFailureRedirectsSafelyWithoutEstablishingAuthenticatedSession() throws Exception {
 		MockHttpSession callbackSession = new MockHttpSession();
-		mockMvc.perform(get("/login/oauth2/code/simple-org-chart").session(callbackSession)
-				.queryParam("error", "access_denied")
-				.queryParam("error_description", "provider-secret-detail")
-				.queryParam("state", "invalid-state")
-				.accept(MediaType.TEXT_HTML))
-				.andExpect(status().is3xxRedirection())
-				.andExpect(header().string("Location", "/?loginError"));
-		mockMvc.perform(get("/api/session").session(callbackSession))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.authenticated").value(false))
-				.andExpect(jsonPath("$.user").doesNotExist());
+		try (AuthenticationLogCapture logs = new AuthenticationLogCapture()) {
+			mockMvc.perform(get("/login/oauth2/code/simple-org-chart").session(callbackSession)
+					.queryParam("error", "access_denied")
+					.queryParam("error_description", "provider-secret-detail")
+					.queryParam("state", "invalid-state")
+					.accept(MediaType.TEXT_HTML))
+					.andExpect(status().is3xxRedirection())
+					.andExpect(header().string("Location", "/?loginError"));
+			mockMvc.perform(get("/api/session").session(callbackSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.authenticated").value(false))
+					.andExpect(jsonPath("$.user").doesNotExist());
+			org.assertj.core.api.Assertions.assertThat(logs.events()).singleElement().satisfies(event -> {
+				org.assertj.core.api.Assertions.assertThat(event.getKeyValuePairs())
+						.anySatisfy(pair -> {
+							org.assertj.core.api.Assertions.assertThat(pair.key).isEqualTo("category");
+							org.assertj.core.api.Assertions.assertThat(pair.value).isEqualTo("protocol");
+						});
+				org.assertj.core.api.Assertions.assertThat(event.getFormattedMessage()).doesNotContain("provider-secret-detail", "invalid-state");
+				org.assertj.core.api.Assertions.assertThat(event.getThrowableProxy()).isNull();
+			});
+		}
 	}
 
 	@Test

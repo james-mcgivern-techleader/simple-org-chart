@@ -57,8 +57,13 @@ public class AuthenticatedUserService {
 		if (userRepository.existsByEmailAndIdNot(email, user.getId())) {
 			throw new IdentityLinkConflictException("the synchronized email belongs to another local user");
 		}
-		user.synchronizeEmail(email);
-		return user;
+		// A targeted update cannot flush a stale profile over a concurrent application edit.
+		// Clearing the persistence context also makes the returned user reflect committed local edits.
+		if (userRepository.synchronizeEmail(user.getId(), email) != 1) {
+			throw new IdentityLinkConflictException("the linked local user no longer exists");
+		}
+		return userRepository.findById(user.getId())
+				.orElseThrow(() -> new IdentityLinkConflictException("the linked local user no longer exists"));
 	}
 
 	private Set<UserRole> initialRoles(EmailAddress email) {

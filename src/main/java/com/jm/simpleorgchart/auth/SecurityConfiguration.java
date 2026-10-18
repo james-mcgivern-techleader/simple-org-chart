@@ -28,7 +28,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -148,7 +147,7 @@ public class SecurityConfiguration {
 						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
 				.oauth2Login(oauth2 -> oauth2
 						.userInfoEndpoint(userInfo -> userInfo.oidcUserService(localOidcUserService))
-						.failureHandler(new SimpleUrlAuthenticationFailureHandler("/?loginError")))
+						.failureHandler(new OidcAuthenticationFailureHandler()))
 				.logout(logout -> logout
 						.logoutSuccessHandler(logoutSuccessHandler)
 						.invalidateHttpSession(true)

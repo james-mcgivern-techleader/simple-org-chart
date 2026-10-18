@@ -1,9 +1,12 @@
 package com.jm.simpleorgchart.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
@@ -17,9 +20,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.user.EmailAddress;
 
 @SpringBootTest
 @Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -29,11 +39,84 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private AuthenticatedUserService authenticatedUserService;
 
-	@Autowired
+	@MockitoSpyBean
 	private UserRepository userRepository;
 
 	@Autowired
 	private UserIdentityRepository identityRepository;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	@Test
+	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
+		User linked = authenticatedUserService.provision(identity("before@example.com"));
+		UUID manager = UUID.randomUUID();
+		UUID team = UUID.randomUUID();
+		TransactionTemplate loginTransaction = new TransactionTemplate(transactionManager);
+		TransactionTemplate profileTransaction = new TransactionTemplate(transactionManager);
+		profileTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+		User synchronizedUser = loginTransaction.execute(status -> {
+			// Force login's persistence context to hold the old profile before the other commit.
+			assertThat(userRepository.findById(linked.getId()).orElseThrow().getFullName()).isEqualTo("Original Name");
+			profileTransaction.executeWithoutResult(profileStatus -> {
+				User edited = userRepository.findById(linked.getId()).orElseThrow();
+				edited.replaceDetails("Edited Name", edited.getEmail(), manager, team, "Edited Role",
+						Set.of(UserRole.USER, UserRole.ADMIN));
+			});
+			return authenticatedUserService.provision(identity("after@example.com"));
+		});
+
+		User persisted = userRepository.findById(linked.getId()).orElseThrow();
+		for (User user : List.of(persisted, synchronizedUser)) {
+			assertThat(user.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
+			assertThat(user.getFullName()).isEqualTo("Edited Name");
+			assertThat(user.getJobRole()).isEqualTo("Edited Role");
+			assertThat(user.getManagerId()).isEqualTo(manager);
+			assertThat(user.getTeamId()).isEqualTo(team);
+			assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		}
+	}
+
+	@Test
+	void synchronizedEmailCollisionRollsBackWithoutChangingEitherUser() {
+		User linked = authenticatedUserService.provision(identity("before@example.com"));
+		User owner = userRepository.saveAndFlush(User.create("Other User", EmailAddress.of("owned@example.com"),
+				null, null, null, Set.of(UserRole.USER)));
+		assertThatThrownBy(() -> authenticatedUserService.provision(identity("owned@example.com")))
+				.isInstanceOf(IdentityLinkConflictException.class);
+		assertThat(userRepository.findById(linked.getId()).orElseThrow().getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
+		assertThat(userRepository.findById(owner.getId()).orElseThrow().getEmail()).isEqualTo(EmailAddress.of("owned@example.com"));
+		assertThat(identityRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	void databaseRejectsAnEmailCollisionCommittedAfterThePreflightCheck() {
+		User linked = authenticatedUserService.provision(identity("before@example.com"));
+		EmailAddress contestedEmail = EmailAddress.of("contested@example.com");
+		TransactionTemplate competingTransaction = new TransactionTemplate(transactionManager);
+		competingTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		org.mockito.Mockito.doAnswer(invocation -> {
+			boolean alreadyOwned = userRepository.existsByEmail(contestedEmail);
+			assertThat(alreadyOwned).isFalse();
+			competingTransaction.executeWithoutResult(status -> userRepository.saveAndFlush(User.create(
+					"Competing Owner", contestedEmail, null, null, null, Set.of(UserRole.USER))));
+			return alreadyOwned;
+		}).when(userRepository).existsByEmailAndIdNot(contestedEmail, linked.getId());
+
+		assertThatThrownBy(() -> authenticatedUserService.provision(identity("contested@example.com")))
+				.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+		assertThat(userRepository.findById(linked.getId()).orElseThrow().getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
+		assertThat(userRepository.findByEmail(contestedEmail).orElseThrow().getFullName()).isEqualTo("Competing Owner");
+		assertThat(userRepository.count()).isEqualTo(2);
+		assertThat(identityRepository.count()).isEqualTo(1);
+	}
+
+	private static OidcIdentity identity(String email) {
+		return new OidcIdentity("https://issuer.example.com", "profile-subject", email, true, "Original Name", null, null);
+	}
 
 	@Test
 	void concurrentFirstLoginsLeaveExactlyOneUserAndOneIdentity() throws Exception {

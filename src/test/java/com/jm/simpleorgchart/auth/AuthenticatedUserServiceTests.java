@@ -121,6 +121,7 @@ class AuthenticatedUserServiceTests {
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(identity));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+		stubEmailSynchronization(linked, "after@example.com");
 
 		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
 
@@ -169,6 +170,7 @@ class AuthenticatedUserServiceTests {
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+		stubEmailSynchronization(linked, "after@example.com");
 
 		service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
 
@@ -186,6 +188,7 @@ class AuthenticatedUserServiceTests {
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+		stubEmailSynchronization(linked, "after@example.com");
 
 		User provisioned = service.provision(new OidcIdentity(
 				"https://issuer.example.com", "subject-123", "after@example.com", true, " ", null, null));
@@ -245,6 +248,14 @@ class AuthenticatedUserServiceTests {
 		Method method = AuthenticatedUserService.class.getMethod("provision", OidcIdentity.class);
 
 		assertThat(AnnotatedElementUtils.findMergedAnnotation(method, Transactional.class)).isNotNull();
+	}
+
+	private void stubEmailSynchronization(User linked, String email) {
+		when(userRepository.synchronizeEmail(linked.getId(), EmailAddress.of(email))).thenAnswer(invocation -> {
+			linked.synchronizeEmail(invocation.getArgument(1));
+			return 1;
+		});
+		when(userRepository.findById(linked.getId())).thenReturn(Optional.of(linked));
 	}
 
 	private static OidcIdentity identity(String name, String givenName, String familyName, String email) {

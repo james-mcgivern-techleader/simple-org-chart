@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.auth;
 
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -33,11 +35,21 @@ public class LocalOidcUserService implements OAuth2UserService<OidcUserRequest, 
 					oidcUser.getFamilyName()));
 			return new LocalOidcUser(user.getId(), oidcUser);
 		}
-		catch (InvalidOidcIdentityException | IdentityLinkConflictException exception) {
-			throw new OAuth2AuthenticationException(
-					new OAuth2Error("local_user_provisioning_failed"),
-					"Unable to complete OIDC login",
-					exception);
+		catch (InvalidOidcIdentityException exception) {
+			throw authenticationFailure("local_claim_validation_failed", exception);
 		}
+		catch (IdentityLinkConflictException exception) {
+			throw authenticationFailure("local_identity_linking_failed", exception);
+		}
+		catch (DataAccessException | TransactionException exception) {
+			throw authenticationFailure("local_persistence_failed", exception);
+		}
+		catch (RuntimeException exception) {
+			throw authenticationFailure("local_user_provisioning_failed", exception);
+		}
+	}
+
+	private static OAuth2AuthenticationException authenticationFailure(String code, RuntimeException cause) {
+		return new OAuth2AuthenticationException(new OAuth2Error(code), "Unable to complete OIDC login", cause);
 	}
 }

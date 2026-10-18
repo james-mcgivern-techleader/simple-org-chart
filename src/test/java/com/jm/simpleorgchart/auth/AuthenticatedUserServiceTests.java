@@ -1,0 +1,229 @@
+package com.jm.simpleorgchart.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.lang.reflect.Method;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+@ExtendWith(MockitoExtension.class)
+class AuthenticatedUserServiceTests {
+
+	@Mock
+	private UserRepository userRepository;
+
+	@Mock
+	private UserIdentityRepository identityRepository;
+
+	@Mock
+	private BootstrapAdminPolicy bootstrapAdminPolicy;
+
+	private AuthenticatedUserService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new AuthenticatedUserService(userRepository, identityRepository, bootstrapAdminPolicy);
+	}
+
+	@Test
+	void createsUserWithUserRoleAndIdentityForVerifiedIdentity() {
+		when(userRepository.findByEmail(EmailAddress.of("ada@example.com"))).thenReturn(Optional.empty());
+		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("ada@example.com"))).thenReturn(false);
+
+		User provisioned = service.provision(identity("Ada Lovelace", "Ada", "Lovelace", " Ada@Example.COM "));
+
+		assertThat(provisioned.getFullName()).isEqualTo("Ada Lovelace");
+		assertThat(provisioned.getEmail()).isEqualTo(EmailAddress.of("ada@example.com"));
+		assertThat(provisioned.getManagerId()).isNull();
+		assertThat(provisioned.getTeamId()).isNull();
+		assertThat(provisioned.getJobRole()).isNull();
+		assertThat(provisioned.getRoles()).containsExactly(UserRole.USER);
+		ArgumentCaptor<UserIdentity> identity = ArgumentCaptor.forClass(UserIdentity.class);
+		verify(identityRepository).save(identity.capture());
+		assertThat(identity.getValue().getUser()).isSameAs(provisioned);
+		assertThat(identity.getValue().getIssuer()).isEqualTo("https://issuer.example.com");
+		assertThat(identity.getValue().getSubject()).isEqualTo("subject-123");
+	}
+
+	@Test
+	void createsBootstrapUserWithAdminOnlyWhenIdentityIsFirstLinked() {
+		EmailAddress email = EmailAddress.of("admin@example.com");
+		when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(bootstrapAdminPolicy.isBootstrapAdmin(email)).thenReturn(true);
+
+		User provisioned = service.provision(identity("Administrator", "Admin", "User", "admin@example.com"));
+
+		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		verify(bootstrapAdminPolicy).isBootstrapAdmin(email);
+	}
+
+	@Test
+	void prefersUsableNameAndFallsBackToGivenAndFamilyNames() {
+		when(userRepository.findByEmail(EmailAddress.of("named@example.com"))).thenReturn(Optional.empty());
+		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(bootstrapAdminPolicy.isBootstrapAdmin(any())).thenReturn(false);
+
+		User named = service.provision(identity("  Preferred Name  ", "Given", "Family", "named@example.com"));
+
+		assertThat(named.getFullName()).isEqualTo("Preferred Name");
+
+		when(userRepository.findByEmail(EmailAddress.of("fallback@example.com"))).thenReturn(Optional.empty());
+		User fallback = service.provision(new OidcIdentity(
+				"https://second-issuer.example.com", "subject-456", "fallback@example.com", true,
+				" ", " Ada ", " Lovelace "));
+
+		assertThat(fallback.getFullName()).isEqualTo("Ada Lovelace");
+	}
+
+	@Test
+	void linksExistingUserByNormalizedVerifiedEmail() {
+		User existing = user("Existing User", "existing@example.com", Set.of(UserRole.USER));
+		when(userRepository.findByEmail(EmailAddress.of("existing@example.com"))).thenReturn(Optional.of(existing));
+		when(identityRepository.existsByUserId(existing.getId())).thenReturn(false);
+		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("existing@example.com"))).thenReturn(false);
+
+		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", " EXISTING@EXAMPLE.COM "));
+
+		assertThat(provisioned).isSameAs(existing);
+		assertThat(provisioned.getFullName()).isEqualTo("Existing User");
+		verify(identityRepository).save(any(UserIdentity.class));
+		verify(bootstrapAdminPolicy).isBootstrapAdmin(EmailAddress.of("existing@example.com"));
+	}
+
+	@Test
+	void loadsLinkedUserByIssuerAndSubjectBeforeMatchingEmailAndDoesNotReapplyBootstrapPolicy() {
+		User linked = user("Local Name", "before@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		UserIdentity identity = UserIdentity.link(linked, "https://issuer.example.com", "subject-123");
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(identity));
+		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+
+		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
+
+		assertThat(provisioned).isSameAs(linked);
+		assertThat(provisioned.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
+		assertThat(provisioned.getFullName()).isEqualTo("Local Name");
+		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		verifyNoInteractions(bootstrapAdminPolicy);
+		verify(userRepository, never()).findByEmail(any());
+	}
+
+	@Test
+	void synchronizesOnlyEmailForLaterLogins() {
+		UUID managerId = UUID.randomUUID();
+		UUID teamId = UUID.randomUUID();
+		User linked = User.create(
+				"Local Name", EmailAddress.of("before@example.com"), managerId, teamId, "Director",
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+
+		service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
+
+		assertThat(linked.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
+		assertThat(linked.getFullName()).isEqualTo("Local Name");
+		assertThat(linked.getJobRole()).isEqualTo("Director");
+		assertThat(linked.getManagerId()).isEqualTo(managerId);
+		assertThat(linked.getTeamId()).isEqualTo(teamId);
+		assertThat(linked.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void synchronizesLinkedUserWithoutRequiringANameClaim() {
+		User linked = user("Local Name", "before@example.com", Set.of(UserRole.USER));
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+
+		User provisioned = service.provision(new OidcIdentity(
+				"https://issuer.example.com", "subject-123", "after@example.com", true, " ", null, null));
+
+		assertThat(provisioned).isSameAs(linked);
+		assertThat(linked.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
+	}
+
+	@Test
+	void rejectsMissingIssuerSubjectVerifiedEmailOrUsableNameWithoutSavingAnything() {
+		assertThatThrownBy(() -> service.provision(new OidcIdentity(null, "subject", "ada@example.com", true,
+				"Ada", null, null))).isInstanceOf(InvalidOidcIdentityException.class);
+		assertThatThrownBy(() -> service.provision(new OidcIdentity("https://issuer.example.com", " ", "ada@example.com", true,
+				"Ada", null, null))).isInstanceOf(InvalidOidcIdentityException.class);
+		assertThatThrownBy(() -> service.provision(new OidcIdentity("https://issuer.example.com", "subject", "ada@example.com", false,
+				"Ada", null, null))).isInstanceOf(InvalidOidcIdentityException.class);
+		assertThatThrownBy(() -> service.provision(new OidcIdentity("https://issuer.example.com", "subject", "not-an-email", true,
+				"Ada", null, null))).isInstanceOf(InvalidOidcIdentityException.class);
+		assertThatThrownBy(() -> service.provision(new OidcIdentity("https://issuer.example.com", "subject", "ada@example.com", true,
+				" ", " ", " "))).isInstanceOf(InvalidOidcIdentityException.class);
+
+		verify(userRepository, never()).save(any());
+		verify(identityRepository, never()).save(any());
+	}
+
+	@Test
+	void rejectsEmailMatchAlreadyLinkedToAnotherIdentityWithoutSavingAnything() {
+		User linkedElsewhere = user("Existing User", "existing@example.com", Set.of(UserRole.USER));
+		when(userRepository.findByEmail(EmailAddress.of("existing@example.com"))).thenReturn(Optional.of(linkedElsewhere));
+		when(identityRepository.existsByUserId(linkedElsewhere.getId())).thenReturn(true);
+
+		assertThatThrownBy(() -> service.provision(identity("Provider Name", "Provider", "Name", "existing@example.com")))
+				.isInstanceOf(IdentityLinkConflictException.class);
+
+		assertThat(linkedElsewhere.getEmail()).isEqualTo(EmailAddress.of("existing@example.com"));
+		verify(userRepository, never()).save(any());
+		verify(identityRepository, never()).save(any());
+	}
+
+	@Test
+	void rejectsSynchronizedEmailOwnedByAnotherUserWithoutMutatingEitherRecord() {
+		User linked = user("Linked User", "before@example.com", Set.of(UserRole.USER));
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("owned@example.com"), linked.getId())).thenReturn(true);
+
+		assertThatThrownBy(() -> service.provision(identity("Provider Name", "Provider", "Name", "owned@example.com")))
+				.isInstanceOf(IdentityLinkConflictException.class);
+
+		assertThat(linked.getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
+		verify(userRepository, never()).save(any());
+		verify(identityRepository, never()).save(any());
+	}
+
+	@Test
+	void declaresTransactionalProvisioning() throws Exception {
+		Method method = AuthenticatedUserService.class.getMethod("provision", OidcIdentity.class);
+
+		assertThat(AnnotatedElementUtils.findMergedAnnotation(method, Transactional.class)).isNotNull();
+	}
+
+	private static OidcIdentity identity(String name, String givenName, String familyName, String email) {
+		return new OidcIdentity("https://issuer.example.com", "subject-123", email, true, name, givenName, familyName);
+	}
+
+	private static User user(String fullName, String email, Set<UserRole> roles) {
+		return User.create(fullName, EmailAddress.of(email), null, null, "Engineer", roles);
+	}
+}

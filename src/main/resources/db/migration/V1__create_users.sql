@@ -17,3 +17,15 @@ CREATE TABLE app_user_role (
         FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
     CONSTRAINT ck_app_user_role_role CHECK (role IN ('USER', 'ADMIN'))
 );
+
+CREATE TABLE user_identity (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL UNIQUE,
+    issuer VARCHAR(500) NOT NULL,
+    subject VARCHAR(500) NOT NULL,
+    CONSTRAINT fk_user_identity_user
+        FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT ck_user_identity_issuer_not_blank CHECK (LENGTH(BTRIM(issuer)) > 0),
+    CONSTRAINT ck_user_identity_subject_not_blank CHECK (LENGTH(BTRIM(subject)) > 0),
+    CONSTRAINT uk_user_identity_issuer_subject UNIQUE (issuer, subject)
+);

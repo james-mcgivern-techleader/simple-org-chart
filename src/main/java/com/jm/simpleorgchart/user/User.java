@@ -91,6 +91,10 @@ public class User {
 		this.roles = validatedRoles(roles);
 	}
 
+	public void synchronizeEmail(EmailAddress email) {
+		this.email = email;
+	}
+
 	public UUID getId() {
 		return id;
 	}

@@ -17,5 +17,16 @@ public abstract class PostgresIntegrationTest {
 		registry.add("spring.datasource.url", POSTGRESQL::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRESQL::getUsername);
 		registry.add("spring.datasource.password", POSTGRESQL::getPassword);
+		registry.add("app.security.oidc.issuer", () -> "https://issuer.example.test");
+		registry.add("app.security.oidc.authorization-uri", () -> "https://browser.example.test/authorize");
+		registry.add("app.security.oidc.token-uri", () -> "http://oidc:8080/token");
+		registry.add("app.security.oidc.user-info-uri", () -> "http://oidc:8080/userinfo");
+		registry.add("app.security.oidc.jwk-set-uri", () -> "http://oidc:8080/jwks");
+		registry.add("app.security.oidc.end-session-uri", () -> "https://browser.example.test/logout");
+		registry.add("app.security.oidc.client-id", () -> "simple-org-chart");
+		registry.add("app.security.oidc.client-secret", () -> "test-secret");
+		registry.add("app.security.oidc.scopes", () -> "openid,profile,email");
+		registry.add("app.security.oidc.redirect-uri", () -> "{baseUrl}/login/oauth2/code/{registrationId}");
+		registry.add("server.servlet.session.cookie.secure", () -> "false");
 	}
 }

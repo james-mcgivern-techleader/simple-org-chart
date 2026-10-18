@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
+
 @SpringBootTest
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -37,17 +38,18 @@ class FrontendWebTests extends PostgresIntegrationTest {
 
 	@Test
 	void forwardsNestedClientRouteWithQueryToFrontendEntryPoint() throws Exception {
-		mockMvc.perform(get("/future/people").queryParam("view", "compact").accept(MediaType.TEXT_HTML))
-				.andExpect(status().isOk())
-				.andExpect(forwardedUrl("/index.html"));
-
-		assertPackagedEntryDocument();
+		mockMvc.perform(get("/future/people")
+				.queryParam("view", "compact").accept(MediaType.TEXT_HTML))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl(
+						"/oauth2/authorization/simple-org-chart"));
 	}
 
 	@Test
 	void preservesBackendNotFoundForApiRoute() throws Exception {
-		mockMvc.perform(get("/api/missing").accept(MediaType.TEXT_HTML))
-				.andExpect(status().isNotFound())
+		mockMvc.perform(get("/api/missing").accept(MediaType.APPLICATION_JSON))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().string(not(containsString(FRONTEND_TITLE))));
 	}
 
@@ -67,4 +69,5 @@ class FrontendWebTests extends PostgresIntegrationTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
 				.andExpect(content().string(containsString(FRONTEND_TITLE)));
 	}
+
 }

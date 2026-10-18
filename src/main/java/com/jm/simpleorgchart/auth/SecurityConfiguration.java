@@ -1,0 +1,136 @@
+package com.jm.simpleorgchart.auth;
+
+import java.util.Map;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+
+import com.jm.simpleorgchart.api.ApiError;
+import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
+@EnableConfigurationProperties({BootstrapAdminProperties.class, OidcClientProperties.class})
+public class SecurityConfiguration {
+
+	static final String REGISTRATION_ID = "simple-org-chart";
+
+	@Bean
+	ClientRegistrationRepository clientRegistrationRepository(OidcClientProperties properties) {
+		ClientRegistration registration = ClientRegistration.withRegistrationId(REGISTRATION_ID)
+				.clientId(properties.clientId())
+				.clientSecret(properties.clientSecret())
+				.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.redirectUri(properties.redirectUri())
+				.scope(properties.scopes())
+				.authorizationUri(properties.authorizationUri().toString())
+				.tokenUri(properties.tokenUri().toString())
+				.userInfoUri(properties.userInfoUri().toString())
+				.userNameAttributeName("sub")
+				.jwkSetUri(properties.jwkSetUri().toString())
+				.issuerUri(properties.issuer().toString())
+				.providerConfigurationMetadata(Map.of(
+						"issuer", properties.issuer().toString(),
+						"end_session_endpoint", properties.endSessionUri().toString()))
+				.clientName("Simple Org Chart")
+				.build();
+		return new InMemoryClientRegistrationRepository(registration);
+	}
+
+	@Bean
+	LocalOidcUserService localOidcUserService(AuthenticatedUserService authenticatedUserService) {
+		return new LocalOidcUserService(new OidcUserService(), authenticatedUserService);
+	}
+
+	@Bean
+	CookieCsrfTokenRepository csrfTokenRepository() {
+		return CookieCsrfTokenRepository.withHttpOnlyFalse();
+	}
+
+	@Bean
+	SecurityFilterChain securityFilterChain(
+			HttpSecurity http,
+			LocalOidcUserService localOidcUserService,
+			LocalUserAuthorization localUserAuthorization,
+			ClientRegistrationRepository clientRegistrationRepository,
+			CookieCsrfTokenRepository csrfTokenRepository,
+			JsonMapper jsonMapper) throws Exception {
+		AuthenticationEntryPoint apiEntryPoint = (request, response, exception) -> {
+			response.setStatus(HttpStatus.UNAUTHORIZED.value());
+			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+			jsonMapper.writeValue(response.getOutputStream(), new ApiError(
+					HttpStatus.UNAUTHORIZED.value(), "UNAUTHORIZED", "Authentication is required", request.getRequestURI()));
+		};
+		AccessDeniedHandler apiAccessDeniedHandler = (request, response, exception) -> {
+			response.setStatus(HttpStatus.FORBIDDEN.value());
+			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+			jsonMapper.writeValue(response.getOutputStream(), new ApiError(
+					HttpStatus.FORBIDDEN.value(), "FORBIDDEN", "Access is denied", request.getRequestURI()));
+		};
+		PathPatternRequestMatcher apiRequest = PathPatternRequestMatcher.pathPattern("/api/**");
+
+		OidcClientInitiatedLogoutSuccessHandler logoutSuccessHandler =
+				new OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository);
+		logoutSuccessHandler.setPostLogoutRedirectUri("{baseUrl}/");
+
+		http.authorizeHttpRequests(authorize -> authorize
+				.requestMatchers(
+						"/", "/index.html", "/assets/**", "/favicon.ico", "/error",
+						"/oauth2/**", "/login/**", "/api/session", "/api/csrf")
+				.permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/users/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
+				.requestMatchers(HttpMethod.PUT, "/api/users/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
+				.requestMatchers(HttpMethod.DELETE, "/api/users/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
+				.anyRequest().access((authentication, context) ->
+						new AuthorizationDecision(localUserAuthorization.isKnown(authentication.get()))))
+				.exceptionHandling(exceptions -> exceptions
+						.defaultAuthenticationEntryPointFor(apiEntryPoint, apiRequest)
+						.defaultAuthenticationEntryPointFor(
+								new LoginUrlAuthenticationEntryPoint("/oauth2/authorization/" + REGISTRATION_ID),
+								AnyRequestMatcher.INSTANCE)
+						.defaultAccessDeniedHandlerFor(apiAccessDeniedHandler, apiRequest)
+						.defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE))
+				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
+				.oauth2Login(oauth2 -> oauth2
+						.userInfoEndpoint(userInfo -> userInfo.oidcUserService(localOidcUserService))
+						.failureHandler(new SimpleUrlAuthenticationFailureHandler("/?loginError")))
+				.logout(logout -> logout
+						.logoutSuccessHandler(logoutSuccessHandler)
+						.invalidateHttpSession(true)
+						.clearAuthentication(true)
+						.deleteCookies("JSESSIONID", "XSRF-TOKEN"));
+		return http.build();
+	}
+}

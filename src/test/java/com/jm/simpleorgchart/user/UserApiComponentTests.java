@@ -2,6 +2,8 @@ package com.jm.simpleorgchart.user;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,18 +15,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,9 +50,21 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private JsonMapper jsonMapper;
 
+	@Autowired
+	private UserRepository userRepository;
+
+	private User administrator;
+
+	@BeforeEach
+	void createAdministrator() {
+		administrator = userRepository.saveAndFlush(User.create(
+				"Test Administrator", EmailAddress.of("test-admin@example.com"), null, null, null,
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+	}
+
 	@Test
 	void createsReadsUpdatesAndDeletesUser() throws Exception {
-		MvcResult createResult = mockMvc.perform(post("/api/users")
+		MvcResult createResult = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, null, "[\"USER\"]")))
 				.andExpect(status().isCreated())
@@ -57,12 +79,12 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		UUID teamId = UUID.randomUUID();
 
 		assertThat(id.version()).isEqualTo(7);
-		mockMvc.perform(get("/api/users/{id}", id))
+		perform(get("/api/users/{id}", id))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"));
 
-		mockMvc.perform(put("/api/users/{id}", id)
+		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(
 						"Ada Byron",
@@ -81,9 +103,9 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.roles[1]").value("USER"));
 
-		mockMvc.perform(delete("/api/users/{id}", id))
+		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNoContent());
-		mockMvc.perform(get("/api/users/{id}", id))
+		perform(get("/api/users/{id}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 	}
@@ -94,11 +116,12 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		createdIds.add(create("first@example.com"));
 		createdIds.add(create("second@example.com"));
 		createdIds.add(create("third@example.com"));
+		createdIds.add(administrator.getId());
 		createdIds.sort(Comparator.naturalOrder());
 
-		MvcResult listResult = mockMvc.perform(get("/api/users"))
+		MvcResult listResult = perform(get("/api/users"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(3)))
+				.andExpect(jsonPath("$", hasSize(4)))
 				.andReturn();
 		JsonNode response = jsonMapper.readTree(listResult.getResponse().getContentAsString());
 		List<UUID> listedIds = new ArrayList<>();
@@ -111,7 +134,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	void rejectsCaseInsensitiveDuplicateEmail() throws Exception {
 		create("CaseSensitive@Example.COM");
 
-		mockMvc.perform(post("/api/users")
+		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
@@ -122,15 +145,15 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	void returnsNotFoundForMissingReadReplaceAndDelete() throws Exception {
 		UUID missingId = UUID.randomUUID();
 
-		mockMvc.perform(get("/api/users/{id}", missingId))
+		perform(get("/api/users/{id}", missingId))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
-		mockMvc.perform(put("/api/users/{id}", missingId)
+		perform(put("/api/users/{id}", missingId)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Missing", "missing@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
-		mockMvc.perform(delete("/api/users/{id}", missingId))
+		perform(delete("/api/users/{id}", missingId))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 	}
@@ -167,11 +190,11 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.content(requestJson("Null", "null-role@example.com", null, null, null, "[null]")));
 		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Unknown", "unknown-role@example.com", null, null, null, "[\"USER\", \"OWNER\"]")));
-		mockMvc.perform(get("/api/users")).andExpect(jsonPath("$", hasSize(0)));
+		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
 	}
 
 	private UUID create(String email) throws Exception {
-		MvcResult result = mockMvc.perform(post("/api/users")
+		MvcResult result = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Example User", email, null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isCreated())
@@ -182,10 +205,20 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 	private void assertInvalidRequest(
 			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
-		mockMvc.perform(request)
+		perform(request)
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	private ResultActions perform(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		Instant now = Instant.parse("2026-10-18T10:00:00Z");
+		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", "test-admin"));
+		LocalOidcUser principal = new LocalOidcUser(
+				administrator.getId(), new DefaultOidcUser(Set.of(), idToken));
+		return mockMvc.perform(request.with(oidcLogin().oidcUser(principal)).with(csrf()));
 	}
 
 	private UUID responseId(MvcResult result) throws Exception {

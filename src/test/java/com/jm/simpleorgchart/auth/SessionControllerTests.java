@@ -1,0 +1,50 @@
+package com.jm.simpleorgchart.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class SessionControllerTests {
+
+	private final UserRepository userRepository = mock(UserRepository.class);
+	private final SessionController controller = new SessionController(userRepository);
+	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+	@Test
+	void returnsExactAnonymousPayload() throws Exception {
+		assertThat(jsonMapper.writeValueAsString(controller.session(null)))
+				.isEqualTo("{\"authenticated\":false}");
+	}
+
+	@Test
+	void returnsOnlyFrontendSafeLocalUserDataForAuthenticatedSession() throws Exception {
+		User user = User.create(
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, "Mathematician",
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		LocalOidcUser principal = new LocalOidcUser(user.getId(), mock(OidcUser.class));
+		Authentication authentication = mock(Authentication.class);
+		when(authentication.isAuthenticated()).thenReturn(true);
+		when(authentication.getPrincipal()).thenReturn(principal);
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		String json = jsonMapper.writeValueAsString(controller.session(authentication));
+
+		assertThat(json).isEqualTo("{\"authenticated\":true,\"user\":{\"id\":\"%s\",\"fullName\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"roles\":[\"ADMIN\",\"USER\"]}}"
+				.formatted(user.getId()));
+		assertThat(json).doesNotContain("claims", "token", "jobRole", "managerId", "teamId");
+	}
+}

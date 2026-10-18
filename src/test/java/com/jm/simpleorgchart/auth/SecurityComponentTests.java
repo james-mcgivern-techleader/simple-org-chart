@@ -1,0 +1,192 @@
+package com.jm.simpleorgchart.auth;
+
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class SecurityComponentTests extends PostgresIntegrationTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
+	private CookieCsrfTokenRepository csrfTokenRepository;
+
+	@Test
+	void keepsLandingAndStaticAssetsPublicWhileApiRequiresJsonAuthentication() throws Exception {
+		mockMvc.perform(get("/").accept(MediaType.TEXT_HTML)).andExpect(status().isOk());
+		mockMvc.perform(get("/index.html").accept(MediaType.TEXT_HTML)).andExpect(status().isOk());
+		mockMvc.perform(get("/api/users").accept(MediaType.TEXT_HTML))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(401))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
+	void publishesConventionalCsrfTokenWithoutAuthentication() throws Exception {
+		mockMvc.perform(get("/api/csrf"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.parameterName").value("_csrf"))
+				.andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN"))
+				.andExpect(jsonPath("$.token").isNotEmpty())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie()
+						.exists("XSRF-TOKEN"));
+	}
+
+	@Test
+	void authenticatedUserCanReadButCannotWriteAndMissingLocalUserIsDenied() throws Exception {
+		User user = saveUser("reader@example.com", Set.of(UserRole.USER));
+		mockMvc.perform(get("/api/users").with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("blocked@example.com")))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(post("/api/users").with(localLogin(UUID.randomUUID())).with(validCsrf())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("missing@example.com")))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void adminWriteRequiresCsrfAndCurrentDatabaseRole() throws Exception {
+		User user = saveUser("roles@example.com", Set.of(UserRole.USER));
+		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("before@example.com")))
+				.andExpect(status().isForbidden());
+
+		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null,
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		userRepository.saveAndFlush(user);
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("without-csrf@example.com")))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("created@example.com")))
+				.andExpect(status().isCreated());
+
+		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null, Set.of(UserRole.USER));
+		userRepository.saveAndFlush(user);
+		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("after@example.com")))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void anonymousHtmlLandingAndLoginFailureRemainSafe() throws Exception {
+		mockMvc.perform(get("/").queryParam("loginError", "details-that-must-not-render").accept(MediaType.TEXT_HTML))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.not(
+						org.hamcrest.Matchers.containsString("details-that-must-not-render"))));
+		mockMvc.perform(get("/login/oauth2/code/simple-org-chart")
+				.queryParam("error", "access_denied")
+				.queryParam("error_description", "provider-secret-detail")
+				.queryParam("state", "invalid-state")
+				.accept(MediaType.TEXT_HTML))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(header().string("Location", "/?loginError"));
+	}
+
+	@Test
+	void logoutInvalidatesLocalSessionAndRedirectsToProviderEndSession() throws Exception {
+		User admin = saveUser("admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		MockHttpSession session = new MockHttpSession();
+		mockMvc.perform(post("/logout").session(session).with(localLogin(admin)).with(validCsrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(header().string("Location", startsWith("https://browser.example.test/logout?")));
+		org.assertj.core.api.Assertions.assertThat(session.isInvalid()).isTrue();
+	}
+
+	private User saveUser(String email, Set<UserRole> roles) {
+		return userRepository.saveAndFlush(User.create("Local User", EmailAddress.of(email), null, null, null, roles));
+	}
+
+	private static org.springframework.test.web.servlet.request.RequestPostProcessor localLogin(User user) {
+		return localLogin(user.getId());
+	}
+
+	private static org.springframework.test.web.servlet.request.RequestPostProcessor localLogin(UUID userId) {
+		Instant now = Instant.parse("2026-10-18T10:00:00Z");
+		OidcIdToken idToken = new OidcIdToken("id-token-value", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", "subject-123", "email", "local@example.com"));
+		LocalOidcUser principal = new LocalOidcUser(userId, new DefaultOidcUser(Set.of(), idToken));
+		return oidcLogin().oidcUser(principal).clientRegistration(clientRegistration());
+	}
+
+	private RequestPostProcessor validCsrf() {
+		return request -> {
+			MockHttpServletResponse response = new MockHttpServletResponse();
+			CsrfToken token = csrfTokenRepository.loadDeferredToken(request, response).get();
+			request.setCookies(response.getCookies());
+			request.addHeader(token.getHeaderName(), token.getToken());
+			return request;
+		};
+	}
+
+	private static ClientRegistration clientRegistration() {
+		return ClientRegistration.withRegistrationId("simple-org-chart")
+				.clientId("simple-org-chart")
+				.clientSecret("secret")
+				.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+				.scope("openid", "profile", "email")
+				.authorizationUri("https://browser.example.test/authorize")
+				.tokenUri("http://oidc:8080/token")
+				.userInfoUri("http://oidc:8080/userinfo")
+				.userNameAttributeName("sub")
+				.jwkSetUri("http://oidc:8080/jwks")
+				.issuerUri("https://issuer.example.test")
+				.providerConfigurationMetadata(Map.of("end_session_endpoint", "https://browser.example.test/logout"))
+				.clientName("Simple Org Chart")
+				.build();
+	}
+
+	private static String userJson(String email) {
+		return """
+				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRole":null,"roles":["USER"]}
+				""".formatted(email);
+	}
+}

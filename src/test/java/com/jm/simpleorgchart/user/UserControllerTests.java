@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,16 +20,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.jm.simpleorgchart.auth.LocalOidcUser;
 
 @WebMvcTest(UserController.class)
 class UserControllerTests {
@@ -43,7 +52,7 @@ class UserControllerTests {
 		User created = user("ada@example.com");
 		when(service.create(any(UserCommand.class))).thenReturn(created);
 
-		mockMvc.perform(post("/api/users")
+		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Ada Lovelace", "Ada@Example.COM", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isCreated())
@@ -64,7 +73,7 @@ class UserControllerTests {
 		User user = user("get@example.com");
 		when(service.get(user.getId())).thenReturn(user);
 
-		mockMvc.perform(get("/api/users/{id}", user.getId()))
+		perform(get("/api/users/{id}", user.getId()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(user.getId().toString()))
 				.andExpect(jsonPath("$.email").value("get@example.com"));
@@ -76,7 +85,7 @@ class UserControllerTests {
 		User second = user("second@example.com");
 		when(service.list()).thenReturn(List.of(first, second));
 
-		mockMvc.perform(get("/api/users"))
+		perform(get("/api/users"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
 				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
@@ -89,7 +98,7 @@ class UserControllerTests {
 		replaced.replaceDetails("After Name", EmailAddress.of("after@example.com"), null, null, "Manager", Set.of(UserRole.USER, UserRole.ADMIN));
 		when(service.replace(eq(replaced.getId()), any(UserCommand.class))).thenReturn(replaced);
 
-		mockMvc.perform(put("/api/users/{id}", replaced.getId())
+		perform(put("/api/users/{id}", replaced.getId())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("After Name", "after@example.com", null, null, "Manager", "[\"USER\", \"ADMIN\"]")))
 				.andExpect(status().isOk())
@@ -106,7 +115,7 @@ class UserControllerTests {
 		UUID id = UUID.randomUUID();
 		doNothing().when(service).delete(id);
 
-		mockMvc.perform(delete("/api/users/{id}", id))
+		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNoContent());
 	}
 
@@ -162,7 +171,7 @@ class UserControllerTests {
 		UUID id = UUID.randomUUID();
 		when(service.get(id)).thenThrow(new UserNotFoundException(id));
 
-		mockMvc.perform(get("/api/users/{id}", id))
+		perform(get("/api/users/{id}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
@@ -175,7 +184,7 @@ class UserControllerTests {
 		when(service.create(any(UserCommand.class)))
 				.thenThrow(new DuplicateEmailException(EmailAddress.of("duplicate@example.com")));
 
-		mockMvc.perform(post("/api/users")
+		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
@@ -191,7 +200,7 @@ class UserControllerTests {
 				"write failed",
 				new RuntimeException("constraint ux_app_user_email_lower")));
 
-		mockMvc.perform(post("/api/users")
+		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
@@ -206,7 +215,7 @@ class UserControllerTests {
 		UUID id = UUID.randomUUID();
 		doThrow(new UserNotFoundException(id)).when(service).delete(id);
 
-		mockMvc.perform(delete("/api/users/{id}", id))
+		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 	}
@@ -214,12 +223,22 @@ class UserControllerTests {
 	private void assertInvalidRequest(
 			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
 			String path) throws Exception {
-		mockMvc.perform(request)
+		perform(request)
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
 				.andExpect(jsonPath("$.path").value(path));
+	}
+
+	private ResultActions perform(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		Instant now = Instant.parse("2026-10-18T10:00:00Z");
+		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", "controller-admin"));
+		LocalOidcUser principal = new LocalOidcUser(
+				UUID.randomUUID(), new DefaultOidcUser(Set.of(), idToken));
+		return mockMvc.perform(request.with(oidcLogin().oidcUser(principal)).with(csrf()));
 	}
 
 	private static User user(String email) {

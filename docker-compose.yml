@@ -5,10 +5,24 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      oidc:
+        condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/simple_org_chart
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      OIDC_ISSUER: http://localhost:8081/
+      OIDC_AUTHORIZATION_URI: http://localhost:8081/connect/authorize
+      OIDC_TOKEN_URI: http://oidc:80/connect/token
+      OIDC_USER_INFO_URI: http://oidc:80/connect/user-info
+      OIDC_JWK_SET_URI: http://oidc:80/.well-known/jwks
+      OIDC_END_SESSION_URI: http://localhost:8081/connect/logout
+      OIDC_CLIENT_ID: simple-org-chart
+      OIDC_CLIENT_SECRET: local-development-only-secret
+      OIDC_SCOPES: openid,profile,email
+      OIDC_REDIRECT_URI: "{baseUrl}/login/oauth2/code/{registrationId}"
+      APP_BOOTSTRAP_ADMIN_EMAILS: admin@simple-org-chart.test
+      SESSION_COOKIE_SECURE: "false"
     ports:
       - "8080:8080"
 
@@ -28,6 +42,33 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+
+  oidc:
+    image: ghcr.io/businesssimulations/dev-oidc-toolkit:0.7.0
+    environment:
+      DevOidcToolkit__Address: 0.0.0.0
+      DevOidcToolkit__Port: "80"
+      DevOidcToolkit__Issuer: http://localhost:8081/
+      DevOidcToolkit__Users__0__Email: admin@simple-org-chart.test
+      DevOidcToolkit__Users__0__FirstName: Ada
+      DevOidcToolkit__Users__0__LastName: Admin
+      DevOidcToolkit__Users__1__Email: user@simple-org-chart.test
+      DevOidcToolkit__Users__1__FirstName: Uma
+      DevOidcToolkit__Users__1__LastName: User
+      DevOidcToolkit__Clients__0__Id: simple-org-chart
+      DevOidcToolkit__Clients__0__Secret: local-development-only-secret
+      DevOidcToolkit__Clients__0__RedirectUris__0: http://localhost:8080/login/oauth2/code/simple-org-chart
+      DevOidcToolkit__Clients__0__RedirectUris__1: http://localhost:5173/login/oauth2/code/simple-org-chart
+      DevOidcToolkit__Clients__0__PostLogoutRedirectUris__0: http://localhost:8080/
+      DevOidcToolkit__Clients__0__PostLogoutRedirectUris__1: http://localhost:5173/
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/healthz/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    ports:
+      - "8081:80"
 
 volumes:
   postgres-data:

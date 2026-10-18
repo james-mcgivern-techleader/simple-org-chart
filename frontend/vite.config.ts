@@ -3,14 +3,19 @@
 import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig } from "vite";
 
+const backendProxy = {
+  target: "http://localhost:8080",
+  changeOrigin: false,
+};
+
 export default defineConfig({
   plugins: process.env.VITEST ? [] : [reactRouter()],
   server: {
     proxy: {
-      "/api": "http://localhost:8080",
-      "/oauth2": "http://localhost:8080",
-      "/login": "http://localhost:8080",
-      "/logout": "http://localhost:8080",
+      "/api": backendProxy,
+      "/oauth2": backendProxy,
+      "/login": backendProxy,
+      "/logout": backendProxy,
     },
   },
   test: {

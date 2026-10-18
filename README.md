@@ -2,7 +2,7 @@
 
 A Spring Boot application with a React frontend for exploring an organisation's people, teams, and reporting structure. The API and client ship together as one executable JAR.
 
-## Prerequisite
+## Prerequisites
 
 - JDK 25
 - PostgreSQL 17 or another supported PostgreSQL version when running outside Compose
@@ -20,35 +20,114 @@ Start the Docker-compatible runtime, then run:
 
 The suite starts disposable PostgreSQL containers automatically and runs the frontend lint, type-check, and component tests. It does not use an embedded database.
 
-## Run with Docker Compose
+## Local authentication
 
-Package the application, including its `simple-org-chart:latest` OCI image, then start the application and PostgreSQL:
+Local development uses [dev-oidc-toolkit](https://github.com/BusinessSimulations/dev-oidc-toolkit), a disposable identity provider that lets you choose an account without a password. It is development and test infrastructure only and must never be exposed or used as a production identity provider.
+
+The local client registration ID is `simple-org-chart`. Compose declares these accounts:
+
+| Account | Initial local roles | Purpose |
+| --- | --- | --- |
+| `admin@simple-org-chart.test` (Ada Admin) | `USER`, `ADMIN` | Bootstrap administrator |
+| `user@simple-org-chart.test` (Uma User) | `USER` | Read-only user |
+
+Every authenticated identity is provisioned as a local application user. `USER` permits reading the org chart; `ADMIN` additionally permits creating, replacing, and deleting users. Roles belong to this application: OIDC roles are ignored, and the bootstrap email grants `ADMIN` only when the identity is first linked. Later changes to `APP_BOOTSTRAP_ADMIN_EMAILS` do not grant or revoke roles.
+
+The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boot completes the confidential authorization-code flow, keeps all tokens server-side, and establishes the application session. Logout is a CSRF-protected `POST /logout`; it ends the application and toolkit sessions, returns to the public landing page, and allows another toolkit identity to be selected.
+
+## Required clean installation
+
+This version rewrites the initial Flyway `V1` migration and has no data upgrade path. Before first starting it against an older checkout, destroy the old database. For Compose, the following command permanently deletes the project database volume and all of its data:
+
+```shell
+docker compose down --volumes
+```
+
+For an external PostgreSQL instance, drop and recreate the application database instead. Do not add or expect a `V2` migration for this change.
+
+## Packaged Compose workflow
+
+Package the application, including its `simple-org-chart:latest` OCI image, then start the application, PostgreSQL, and the local OIDC toolkit:
 
 ```shell
 ./mvnw package
-docker-compose up
+docker compose up
 ```
 
-The PostgreSQL data is retained in a named volume. Open `http://localhost:8080` after the application starts. Stop the services with `Ctrl+C`; use `docker-compose down` to remove the containers while preserving the database volume.
+Wait for `db` and `oidc` to become healthy and for the application to start, then open `http://localhost:8080` and choose **Log in**. Stop the services with `Ctrl+C`; `docker compose down` removes the containers but retains the PostgreSQL volume. Use `docker compose down --volumes` only when you intentionally want a fresh database.
 
-Subsequent code changes require another `./mvnw package` before restarting Compose. The equivalent command with current Docker releases is `docker compose up`.
+Subsequent backend or packaged-frontend changes require another `./mvnw package` before restarting Compose.
 
-## Run without Compose
+## Local Spring and Vite workflow
 
-Create an empty PostgreSQL database, then provide its connection settings:
+Start only PostgreSQL and the toolkit in one terminal:
+
+```shell
+docker compose up db oidc
+```
+
+Run Spring Boot from another terminal with host-reachable backchannel endpoints:
 
 ```shell
 export DB_URL=jdbc:postgresql://localhost:5432/simple_org_chart
 export DB_USERNAME=postgres
 export DB_PASSWORD=postgres
+export OIDC_ISSUER=http://localhost:8081/
+export OIDC_AUTHORIZATION_URI=http://localhost:8081/connect/authorize
+export OIDC_TOKEN_URI=http://localhost:8081/connect/token
+export OIDC_USER_INFO_URI=http://localhost:8081/connect/user-info
+export OIDC_JWK_SET_URI=http://localhost:8081/.well-known/jwks
+export OIDC_END_SESSION_URI=http://localhost:8081/connect/logout
+export OIDC_CLIENT_ID=simple-org-chart
+export OIDC_CLIENT_SECRET=local-development-only-secret
+export OIDC_SCOPES=openid,profile,email
+export OIDC_REDIRECT_URI='{baseUrl}/login/oauth2/code/{registrationId}'
+export APP_BOOTSTRAP_ADMIN_EMAILS=admin@simple-org-chart.test
+export SESSION_COOKIE_SECURE=false
 ./mvnw spring-boot:run
 ```
 
-Flyway creates or upgrades the schema during startup, and Hibernate validates it.
+Then start the hot-reload frontend from a third terminal:
 
-Open `http://localhost:8080` for the frontend. Spring Boot serves the client and API from the same origin, including direct navigation to client-side routes.
+```shell
+cd frontend
+npm ci
+npm run dev
+```
 
-The user CRUD API is available under `http://localhost:8080/api/users`:
+Open `http://localhost:5173`. Vite proxies `/api`, `/oauth2`, `/login`, and `/logout` to Spring Boot while preserving the browser-visible origin, so the callback and post-logout redirect return through port 5173 without CORS or browser-side OIDC code.
+
+## OIDC configuration
+
+Production configuration remains provider-neutral. Set every required value for the chosen provider; the local values below describe the toolkit configuration only.
+
+| Environment variable | Purpose | Local value or default |
+| --- | --- | --- |
+| `OIDC_ISSUER` | Exact issuer expected in provider responses | `http://localhost:8081/` |
+| `OIDC_AUTHORIZATION_URI` | Browser-facing authorization endpoint | `http://localhost:8081/connect/authorize` |
+| `OIDC_TOKEN_URI` | Server-side token endpoint | Compose: `http://oidc:80/connect/token`; local Spring: `http://localhost:8081/connect/token` |
+| `OIDC_USER_INFO_URI` | Server-side user-info endpoint | Compose: `http://oidc:80/connect/user-info`; local Spring: `http://localhost:8081/connect/user-info` |
+| `OIDC_JWK_SET_URI` | Server-side signing-key endpoint | Compose: `http://oidc:80/.well-known/jwks`; local Spring: `http://localhost:8081/.well-known/jwks` |
+| `OIDC_END_SESSION_URI` | Browser-facing provider logout endpoint | `http://localhost:8081/connect/logout` |
+| `OIDC_CLIENT_ID` | Confidential client ID | `simple-org-chart` |
+| `OIDC_CLIENT_SECRET` | Confidential client secret | Local-only value in Compose; supply a secret externally in production |
+| `OIDC_SCOPES` | Requested scopes | `openid,profile,email` |
+| `OIDC_REDIRECT_URI` | Spring callback template | `{baseUrl}/login/oauth2/code/{registrationId}` |
+| `APP_BOOTSTRAP_ADMIN_EMAILS` | Comma-separated emails eligible for one-time bootstrap administration | `admin@simple-org-chart.test` |
+| `SESSION_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` locally; must be `true` in production |
+
+The toolkit client allows these exact browser URLs:
+
+| Workflow | Login callback | Post-logout redirect |
+| --- | --- | --- |
+| Packaged Compose | `http://localhost:8080/login/oauth2/code/simple-org-chart` | `http://localhost:8080/` |
+| Spring + Vite | `http://localhost:5173/login/oauth2/code/simple-org-chart` | `http://localhost:5173/` |
+
+The issuer comparison is exact, including the trailing slash. Browser-facing endpoints use `localhost:8081`; only server-side backchannel endpoints use the Compose service name. In production, use HTTPS and leave `SESSION_COOKIE_SECURE=true`.
+
+## User API
+
+The user CRUD API is available under `/api/users`:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -58,7 +137,7 @@ The user CRUD API is available under `http://localhost:8080/api/users`:
 | `PUT` | `/api/users/{id}` | Replace a user |
 | `DELETE` | `/api/users/{id}` | Delete a user |
 
-Create and replace requests use this shape; `managerId` and `teamId` may be `null`:
+Authenticated users may read the API; mutations require the local `ADMIN` role and a valid CSRF token. Create and replace requests use this shape; `managerId`, `teamId`, and `jobRole` may be `null`:
 
 ```json
 {
@@ -66,7 +145,8 @@ Create and replace requests use this shape; `managerId` and `teamId` may be `nul
   "email": "ada@example.com",
   "managerId": null,
   "teamId": null,
-  "role": "Engineer"
+  "jobRole": "Engineer",
+  "roles": ["USER", "ADMIN"]
 }
 ```
 
@@ -88,25 +168,9 @@ The JAR needs Java and PostgreSQL, but no Node runtime:
 java -jar target/simple-org-chart-0.0.1-SNAPSHOT.jar
 ```
 
-## Frontend development
+## Frontend development commands
 
-Node 24 is optional for the faster frontend-only hot-reload workflow. Start Spring Boot on port 8080 in one terminal, using the database settings from the Run section:
-
-```shell
-./mvnw spring-boot:run
-```
-
-In another terminal, install the locked dependencies and start React Router's development server:
-
-```shell
-cd frontend
-npm ci
-npm run dev
-```
-
-The development server proxies relative `/api` requests to `http://localhost:8080`, matching the same-origin paths used by the packaged application.
-
-Useful frontend-only commands from `frontend/` are:
+Node 24 is optional for frontend-only work; Maven installs the pinned toolchain automatically for full builds. Useful commands from `frontend/` are:
 
 ```shell
 npm run lint
@@ -121,3 +185,11 @@ npm run build
 The React 19 application uses React Router Framework Mode as a client-only SPA and Material UI for the visual foundation. Its source and JavaScript toolchain are isolated under `frontend/`.
 
 During Maven's resource lifecycle, React Router writes generated client files to `frontend/build/client`, then Maven copies them to `target/classes/static` for Spring Boot packaging. Generated assets never enter `src/main/resources/static` and are not committed. The executable JAR serves those files, while a narrow fallback forwards only HTML browser navigations to the SPA entry point; `/api` requests and missing asset paths retain normal backend errors.
+
+## Authentication troubleshooting
+
+- **Issuer validation fails:** compare `OIDC_ISSUER` byte-for-byte with the discovery document at `http://localhost:8081/.well-known/openid-configuration`. The toolkit advertises `http://localhost:8081/` with a trailing slash. Do not use `http://oidc` as the issuer.
+- **The provider rejects the callback:** use the same browser origin throughout the flow. Only the two callback URLs listed above are registered; mixing ports 8080 and 5173 causes a redirect URI mismatch.
+- **An unsafe API request returns `403`:** load `/api/csrf`, keep the session cookies, and return the token in `X-XSRF-TOKEN` (or submit the logout form's CSRF field). A valid login does not disable CSRF protection.
+- **Flyway reports a checksum mismatch or the old `role` column still exists:** the database predates the rewritten `V1`. Follow **Required clean installation** and recreate it; repairing Flyway metadata does not update the incompatible schema.
+- **Login or logout cannot reach the provider:** check that the toolkit is healthy with `curl --fail http://localhost:8081/healthz/ready` and that browser-facing URLs use `localhost:8081` while Compose backchannel URLs use `oidc:80`.

@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -23,6 +24,7 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -62,6 +64,34 @@ class LocalOidcUserServiceTests {
 				"https://issuer.example.test", "subject-123", "Ada@Example.COM", true,
 				"Ada Lovelace", "Ada", "Lovelace"));
 		verifyNoMoreInteractions(delegate, authenticatedUserService);
+	}
+
+	@Test
+	void translatesInvalidIdentityProvisioningFailureToSafeAuthenticationFailure() throws Exception {
+		assertSafeProvisioningFailure(new InvalidOidcIdentityException("unverified ada@example.com"));
+	}
+
+	@Test
+	void translatesIdentityLinkConflictToSafeAuthenticationFailure() throws Exception {
+		assertSafeProvisioningFailure(new IdentityLinkConflictException("issuer subject belongs to another user"));
+	}
+
+	private static void assertSafeProvisioningFailure(RuntimeException provisioningFailure) throws Exception {
+		OidcUserService delegate = mock(OidcUserService.class);
+		AuthenticatedUserService authenticatedUserService = mock(AuthenticatedUserService.class);
+		OidcUserRequest request = mock(OidcUserRequest.class);
+		when(delegate.loadUser(request)).thenReturn(validatedUser());
+		when(authenticatedUserService.provision(new OidcIdentity(
+				"https://issuer.example.test", "subject-123", "Ada@Example.COM", true,
+				"Ada Lovelace", "Ada", "Lovelace"))).thenThrow(provisioningFailure);
+
+		assertThatThrownBy(() -> new LocalOidcUserService(delegate, authenticatedUserService).loadUser(request))
+				.isInstanceOfSatisfying(OAuth2AuthenticationException.class, failure -> {
+					assertThat(failure.getError().getErrorCode()).isEqualTo("local_user_provisioning_failed");
+					assertThat(failure).hasCause(provisioningFailure);
+					assertThat(failure.getMessage())
+							.doesNotContain("ada@example.com", "issuer subject", provisioningFailure.getMessage());
+				});
 	}
 
 	private static OidcUser validatedUser() throws Exception {

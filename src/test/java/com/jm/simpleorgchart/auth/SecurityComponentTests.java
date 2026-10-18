@@ -3,7 +3,9 @@ package com.jm.simpleorgchart.auth;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,20 +26,21 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.mock.web.MockHttpSession;
+
+import jakarta.servlet.http.Cookie;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -52,7 +55,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	private UserRepository userRepository;
 
 	@Autowired
-	private CookieCsrfTokenRepository csrfTokenRepository;
+	private JsonMapper jsonMapper;
 
 	@Test
 	void keepsLandingAndStaticAssetsPublicWhileApiRequiresJsonAuthentication() throws Exception {
@@ -77,15 +80,51 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void advertisedCsrfHeaderAndTokenAuthorizeARealUnsafeRequest() throws Exception {
+		User admin = saveUser("round-trip-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		CsrfExchange csrf = csrfExchange();
+
+		mockMvc.perform(post("/api/users")
+				.with(localLogin(admin))
+				.cookie(csrf.cookie())
+				.header(csrf.response().headerName(), csrf.response().token())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(userJson("round-trip-created@example.com")))
+				.andExpect(status().isCreated());
+	}
+
+	@Test
+	void anonymousUnsafeApiRequestsReturnJsonUnauthorizedBeforeCsrfDenial() throws Exception {
+		UUID id = UUID.randomUUID();
+		mockMvc.perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(userJson("anonymous-post@example.com")))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(put("/api/users/{id}", id).contentType(MediaType.APPLICATION_JSON)
+				.content(userJson("anonymous-put@example.com")))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(delete("/api/users/{id}", id))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
 	void authenticatedUserCanReadButCannotWriteAndMissingLocalUserIsDenied() throws Exception {
 		User user = saveUser("reader@example.com", Set.of(UserRole.USER));
+		CsrfExchange csrf = csrfExchange();
 		mockMvc.perform(get("/api/users").with(localLogin(user)))
 				.andExpect(status().isOk());
-		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("blocked@example.com")))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
-		mockMvc.perform(post("/api/users").with(localLogin(UUID.randomUUID())).with(validCsrf())
+		mockMvc.perform(post("/api/users").with(localLogin(UUID.randomUUID()))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("missing@example.com")))
 				.andExpect(status().isForbidden());
 	}
@@ -93,7 +132,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	@Test
 	void adminWriteRequiresCsrfAndCurrentDatabaseRole() throws Exception {
 		User user = saveUser("roles@example.com", Set.of(UserRole.USER));
-		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+		CsrfExchange csrf = csrfExchange();
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("before@example.com")))
 				.andExpect(status().isForbidden());
 
@@ -102,38 +143,59 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("without-csrf@example.com")))
-				.andExpect(status().isForbidden());
-		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+				.andExpect(status().isForbidden())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token")
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("invalid-csrf@example.com")))
+				.andExpect(status().isForbidden())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("created@example.com")))
 				.andExpect(status().isCreated());
 
 		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null, Set.of(UserRole.USER));
 		userRepository.saveAndFlush(user);
-		mockMvc.perform(post("/api/users").with(localLogin(user)).with(validCsrf())
+		mockMvc.perform(post("/api/users").with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("after@example.com")))
 				.andExpect(status().isForbidden());
 	}
 
 	@Test
-	void anonymousHtmlLandingAndLoginFailureRemainSafe() throws Exception {
+	void anonymousHtmlLandingRemainsSafe() throws Exception {
 		mockMvc.perform(get("/").queryParam("loginError", "details-that-must-not-render").accept(MediaType.TEXT_HTML))
 				.andExpect(status().isOk())
 				.andExpect(content().string(org.hamcrest.Matchers.not(
 						org.hamcrest.Matchers.containsString("details-that-must-not-render"))));
-		mockMvc.perform(get("/login/oauth2/code/simple-org-chart")
+	}
+
+	@Test
+	void callbackFailureRedirectsSafelyWithoutEstablishingAuthenticatedSession() throws Exception {
+		MockHttpSession callbackSession = new MockHttpSession();
+		mockMvc.perform(get("/login/oauth2/code/simple-org-chart").session(callbackSession)
 				.queryParam("error", "access_denied")
 				.queryParam("error_description", "provider-secret-detail")
 				.queryParam("state", "invalid-state")
 				.accept(MediaType.TEXT_HTML))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(header().string("Location", "/?loginError"));
+		mockMvc.perform(get("/api/session").session(callbackSession))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.authenticated").value(false))
+				.andExpect(jsonPath("$.user").doesNotExist());
 	}
 
 	@Test
 	void logoutInvalidatesLocalSessionAndRedirectsToProviderEndSession() throws Exception {
 		User admin = saveUser("admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		CsrfExchange csrf = csrfExchange();
 		MockHttpSession session = new MockHttpSession();
-		mockMvc.perform(post("/logout").session(session).with(localLogin(admin)).with(validCsrf()))
+		mockMvc.perform(post("/logout").session(session).with(localLogin(admin))
+				.cookie(csrf.cookie()).param(csrf.response().parameterName(), csrf.response().token()))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(header().string("Location", startsWith("https://browser.example.test/logout?")));
 		org.assertj.core.api.Assertions.assertThat(session.isInvalid()).isTrue();
@@ -155,14 +217,17 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		return oidcLogin().oidcUser(principal).clientRegistration(clientRegistration());
 	}
 
-	private RequestPostProcessor validCsrf() {
-		return request -> {
-			MockHttpServletResponse response = new MockHttpServletResponse();
-			CsrfToken token = csrfTokenRepository.loadDeferredToken(request, response).get();
-			request.setCookies(response.getCookies());
-			request.addHeader(token.getHeaderName(), token.getToken());
-			return request;
-		};
+	private CsrfExchange csrfExchange() throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/csrf"))
+				.andExpect(status().isOk())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie()
+						.exists("XSRF-TOKEN"))
+				.andReturn();
+		CsrfResponse response = jsonMapper.readValue(result.getResponse().getContentAsByteArray(), CsrfResponse.class);
+		return new CsrfExchange(response, result.getResponse().getCookie("XSRF-TOKEN"));
+	}
+
+	private record CsrfExchange(CsrfResponse response, Cookie cookie) {
 	}
 
 	private static ClientRegistration clientRegistration() {

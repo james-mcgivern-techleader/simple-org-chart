@@ -1,14 +1,27 @@
 package com.jm.simpleorgchart.auth;
 
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 @RestController
 public class CsrfController {
+	private final CookieCsrfTokenRepository csrfTokenRepository;
+
+	CsrfController(CookieCsrfTokenRepository csrfTokenRepository) {
+		this.csrfTokenRepository = csrfTokenRepository;
+	}
 
 	@GetMapping("/api/csrf")
-	public CsrfResponse csrf(CsrfToken csrfToken) {
+	public CsrfResponse csrf(HttpServletRequest request, HttpServletResponse response) {
+		return csrf(csrfTokenRepository.loadDeferredToken(request, response).get());
+	}
+
+	private static CsrfResponse csrf(CsrfToken csrfToken) {
 		return new CsrfResponse(csrfToken.getParameterName(), csrfToken.getHeaderName(), csrfToken.getToken());
 	}
 }

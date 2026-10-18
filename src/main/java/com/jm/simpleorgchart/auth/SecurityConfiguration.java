@@ -8,9 +8,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -25,6 +30,7 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
@@ -94,6 +100,22 @@ public class SecurityConfiguration {
 					HttpStatus.FORBIDDEN.value(), "FORBIDDEN", "Access is denied", request.getRequestURI()));
 		};
 		PathPatternRequestMatcher apiRequest = PathPatternRequestMatcher.pathPattern("/api/**");
+		AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
+		AccessDeniedHandler defaultAccessDeniedHandler = new AccessDeniedHandlerImpl();
+		AccessDeniedHandler csrfAccessDeniedHandler = (request, response, exception) -> {
+			if (!apiRequest.matches(request)) {
+				defaultAccessDeniedHandler.handle(request, response, exception);
+				return;
+			}
+			Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+			if (authentication == null || !authentication.isAuthenticated()
+					|| trustResolver.isAnonymous(authentication)) {
+				apiEntryPoint.commence(request, response,
+						new InsufficientAuthenticationException("Authentication is required", exception));
+				return;
+			}
+			apiAccessDeniedHandler.handle(request, response, exception);
+		};
 
 		OidcClientInitiatedLogoutSuccessHandler logoutSuccessHandler =
 				new OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository);
@@ -120,9 +142,10 @@ public class SecurityConfiguration {
 						.defaultAuthenticationEntryPointFor(
 								new LoginUrlAuthenticationEntryPoint("/oauth2/authorization/" + REGISTRATION_ID),
 								AnyRequestMatcher.INSTANCE)
-						.defaultAccessDeniedHandlerFor(apiAccessDeniedHandler, apiRequest)
-						.defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE))
-				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
+						.accessDeniedHandler(csrfAccessDeniedHandler))
+				.csrf(csrf -> csrf.spa()
+						.csrfTokenRepository(csrfTokenRepository)
+						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
 				.oauth2Login(oauth2 -> oauth2
 						.userInfoEndpoint(userInfo -> userInfo.oidcUserService(localOidcUserService))
 						.failureHandler(new SimpleUrlAuthenticationFailureHandler("/?loginError")))

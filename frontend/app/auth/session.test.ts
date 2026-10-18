@@ -96,11 +96,59 @@ describe("session request boundary", () => {
     await expect(
       apiRequest("/api/users", { method: "POST" }, { headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
     ).resolves.toEqual({ kind: "anonymous" });
-    expect(fetchMock).toHaveBeenCalledWith("/api/users", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "X-XSRF-TOKEN": "csrf-value" },
-    });
+    const sentRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(sentRequest.url).toBe(new URL("/api/users", window.location.href).href);
+    expect(sentRequest.method).toBe("POST");
+    expect(sentRequest.credentials).toBe("same-origin");
+    expect(sentRequest.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+  });
+
+  it("uses a Request input's unsafe method when adding CSRF", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      apiRequest(
+        new Request(new URL("/api/users", window.location.href), { method: "POST" }),
+        {},
+        { headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+      ),
+    ).resolves.toMatchObject({ kind: "success" });
+
+    const sentRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(sentRequest).toBeInstanceOf(Request);
+    expect(sentRequest.method).toBe("POST");
+    expect(sentRequest.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+  });
+
+  it("replaces a differently-cased existing CSRF header", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiRequest(
+      "/api/users",
+      { method: "POST", headers: { "x-xsrf-token": "stale-value" } },
+      { headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+    );
+
+    const sentRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(sentRequest.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+    expect([...sentRequest.headers.keys()].filter((header) => header === "x-xsrf-token")).toHaveLength(1);
+  });
+
+  it("does not send CSRF to a cross-origin unsafe request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiRequest(
+      "https://untrusted.example/api/users",
+      { method: "POST" },
+      { headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+    );
+
+    const sentRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(sentRequest.url).toBe("https://untrusted.example/api/users");
+    expect(sentRequest.headers.has("X-XSRF-TOKEN")).toBe(false);
   });
 
   it("converts 403 to access denied without changing the caller's valid session", async () => {

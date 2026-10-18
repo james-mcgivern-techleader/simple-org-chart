@@ -109,17 +109,15 @@ export async function loadCsrf(): Promise<CsrfState> {
   return decodeCsrf(value);
 }
 
-function headersFor(init: RequestInit, csrf?: Pick<CsrfState, "headerName" | "token">): HeadersInit | undefined {
-  const method = (init.method ?? "GET").toUpperCase();
-  const headers = init.headers instanceof Headers
-    ? Object.fromEntries(init.headers.entries())
-    : Array.isArray(init.headers)
-      ? Object.fromEntries(init.headers)
-      : { ...init.headers };
-  if (csrf && !["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
-    headers[csrf.headerName] = csrf.token;
+function requestInput(input: RequestInfo | URL): RequestInfo | URL {
+  if (input instanceof Request) {
+    return input;
   }
-  return Object.keys(headers).length > 0 ? headers : undefined;
+  return new URL(input.toString(), window.location.href).toString();
+}
+
+function isSameOrigin(request: Request): boolean {
+  return new URL(request.url).origin === window.location.origin;
 }
 
 export async function apiRequest(
@@ -127,12 +125,15 @@ export async function apiRequest(
   init: RequestInit = {},
   csrf?: Pick<CsrfState, "headerName" | "token">,
 ): Promise<ApiRequestResult> {
-  const headers = headersFor(init, csrf);
-  const response = await fetch(input, {
+  const request = new Request(requestInput(input), {
     ...init,
     credentials: "same-origin",
-    ...(headers ? { headers } : {}),
   });
+  const headers = new Headers(request.headers);
+  if (csrf && isSameOrigin(request) && !["GET", "HEAD", "OPTIONS", "TRACE"].includes(request.method)) {
+    headers.set(csrf.headerName, csrf.token);
+  }
+  const response = await fetch(new Request(request, { credentials: "same-origin", headers }));
   if (response.status === 401) {
     return { kind: "anonymous" };
   }

@@ -16,6 +16,7 @@ type SessionContextValue = {
   session: SessionState;
   csrf: CsrfState | null;
   refresh: () => Promise<void>;
+  dismissAccessDenied: () => void;
   request: (input: RequestInfo | URL, init?: RequestInit) => Promise<ApiRequestResult>;
 };
 
@@ -45,6 +46,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void Promise.resolve().then(refresh);
   }, [refresh]);
 
+  const dismissAccessDenied = useCallback(() => {
+    setStatus("ready");
+  }, []);
+
   const request = useCallback(
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const result = await apiRequest(input, init, csrf ?? undefined);
@@ -61,8 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, session, csrf, refresh, request }),
-    [csrf, refresh, request, session, status],
+    () => ({ status, session, csrf, refresh, dismissAccessDenied, request }),
+    [csrf, dismissAccessDenied, refresh, request, session, status],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

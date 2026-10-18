@@ -11,7 +11,7 @@ function loginFailed(): boolean {
 }
 
 export function AuthBoundary({ children }: { children: ReactNode }): ReactElement {
-  const { status, session, csrf } = useSession();
+  const { status, session, csrf, dismissAccessDenied } = useSession();
 
   if (status === "loading") {
     return (
@@ -25,7 +25,8 @@ export function AuthBoundary({ children }: { children: ReactNode }): ReactElemen
   }
   return (
     <AppShell csrf={csrf} user={session.user}>
-      {status === "access-denied" ? <AccessDenied /> : children}
+      {status === "access-denied" && <AccessDenied onDismiss={dismissAccessDenied} />}
+      {children}
     </AppShell>
   );
 }

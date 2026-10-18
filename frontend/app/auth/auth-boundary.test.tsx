@@ -1,5 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
-import { useEffect, type ReactElement } from "react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { useEffect, useRef, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "./auth-boundary";
@@ -33,9 +33,25 @@ function renderAuthBoundary(children: ReactElement = <p>Authenticated content</p
 
 function DenialTrigger(): ReactElement {
   const { request, status } = useSession();
+  const requested = useRef(false);
 
   useEffect(() => {
-    if (status === "ready") {
+    if (status === "ready" && !requested.current) {
+      requested.current = true;
+      void request("/api/users", { method: "POST" });
+    }
+  }, [request, status]);
+
+  return <p>Authenticated content</p>;
+}
+
+function SignOutTrigger(): ReactElement {
+  const { request, status } = useSession();
+  const requested = useRef(false);
+
+  useEffect(() => {
+    if (status === "ready" && !requested.current) {
+      requested.current = true;
       void request("/api/users", { method: "POST" });
     }
   }, [request, status]);
@@ -115,7 +131,7 @@ describe("AuthBoundary", () => {
     expect(form?.querySelector('input[name="_csrf"]')).toHaveAttribute("value", "csrf-value");
   });
 
-  it("keeps the authenticated shell when a request is denied", async () => {
+  it("keeps permitted authenticated content available when a request is denied", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => Promise.resolve(
@@ -129,9 +145,30 @@ describe("AuthBoundary", () => {
 
     renderAuthBoundary(<DenialTrigger />);
 
-    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("You do not have permission");
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("Authenticated content")).toBeNull());
+    expect(screen.getByText("Authenticated content")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText("Authenticated content")).toBeInTheDocument();
+  });
+
+  it("renders the anonymous landing after an authenticated request receives 401", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => Promise.resolve(
+        path === "/api/session"
+          ? jsonResponse(authenticatedPayload)
+          : path === "/api/csrf"
+            ? jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" })
+            : new Response(null, { status: 401 }),
+      )),
+    );
+
+    renderAuthBoundary(<SignOutTrigger />);
+
+    expect(await screen.findByRole("heading", { name: "Welcome to Simple Org Chart" })).toBeInTheDocument();
+    expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
 });

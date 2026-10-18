@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -44,16 +45,17 @@ class UserControllerTests {
 
 		mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Ada Lovelace", "Ada@Example.COM", null, null, "Engineer")))
+				.content(requestJson("Ada Lovelace", "Ada@Example.COM", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", "/api/users/" + created.getId()))
-				.andExpect(jsonPath("$.*", hasSize(6)))
+				.andExpect(jsonPath("$.*", hasSize(7)))
 				.andExpect(jsonPath("$.id").value(created.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Example User"))
 				.andExpect(jsonPath("$.email").value("ada@example.com"))
 				.andExpect(jsonPath("$.managerId").isEmpty())
 				.andExpect(jsonPath("$.teamId").isEmpty())
-				.andExpect(jsonPath("$.role").value("Engineer"))
+				.andExpect(jsonPath("$.jobRole").value("Engineer"))
+				.andExpect(jsonPath("$.roles[0]").value("USER"))
 				.andExpect(jsonPath("$.username").doesNotExist());
 	}
 
@@ -84,17 +86,19 @@ class UserControllerTests {
 	@Test
 	void replacesUser() throws Exception {
 		User replaced = user("before@example.com");
-		replaced.replaceDetails("After Name", EmailAddress.of("after@example.com"), null, null, "Manager");
+		replaced.replaceDetails("After Name", EmailAddress.of("after@example.com"), null, null, "Manager", Set.of(UserRole.USER, UserRole.ADMIN));
 		when(service.replace(eq(replaced.getId()), any(UserCommand.class))).thenReturn(replaced);
 
 		mockMvc.perform(put("/api/users/{id}", replaced.getId())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("After Name", "after@example.com", null, null, "Manager")))
+				.content(requestJson("After Name", "after@example.com", null, null, "Manager", "[\"USER\", \"ADMIN\"]")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(replaced.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("After Name"))
 				.andExpect(jsonPath("$.email").value("after@example.com"))
-				.andExpect(jsonPath("$.role").value("Manager"));
+				.andExpect(jsonPath("$.jobRole").value("Manager"))
+				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
+				.andExpect(jsonPath("$.roles[1]").value("USER"));
 	}
 
 	@Test
@@ -110,7 +114,7 @@ class UserControllerTests {
 	void rejectsBlankRequiredFields() throws Exception {
 		assertInvalidRequest(
 				post("/api/users").contentType(MediaType.APPLICATION_JSON)
-						.content(requestJson(" ", "valid@example.com", null, null, " ")),
+						.content(requestJson(" ", "valid@example.com", null, null, null, "[]")),
 				"/api/users");
 	}
 
@@ -121,7 +125,23 @@ class UserControllerTests {
 
 		assertInvalidRequest(
 				post("/api/users").contentType(MediaType.APPLICATION_JSON)
-						.content(requestJson("Ada", "not-an-email", null, null, "Engineer")),
+						.content(requestJson("Ada", "not-an-email", null, null, "Engineer", "[\"USER\"]")),
+				"/api/users");
+	}
+
+	@Test
+	void rejectsInvalidRoleArrays() throws Exception {
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("No User", "no-user@example.com", null, null, null, "[\"ADMIN\"]")),
+				"/api/users");
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Duplicate", "duplicate@example.com", null, null, null, "[\"USER\", \"USER\"]")),
+				"/api/users");
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Null", "null@example.com", null, null, null, "[null]")),
+				"/api/users");
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Unknown", "unknown@example.com", null, null, null, "[\"USER\", \"OWNER\"]")),
 				"/api/users");
 	}
 
@@ -157,7 +177,7 @@ class UserControllerTests {
 
 		mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer")))
+				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"))
@@ -173,7 +193,7 @@ class UserControllerTests {
 
 		mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer")))
+				.content(requestJson("Duplicate", "duplicate@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"))
@@ -203,7 +223,7 @@ class UserControllerTests {
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer");
+		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
 	}
 
 	private static String requestJson(
@@ -211,20 +231,23 @@ class UserControllerTests {
 			String email,
 			UUID managerId,
 			UUID teamId,
-			String role) {
+			String jobRole,
+			String roles) {
 		return """
 				{
 				  "fullName": "%s",
 				  "email": "%s",
 				  "managerId": %s,
 				  "teamId": %s,
-				  "role": "%s"
+				  "jobRole": %s,
+				  "roles": %s
 				}
 				""".formatted(
 				fullName,
 				email,
 				managerId == null ? "null" : "\"" + managerId + "\"",
 				teamId == null ? "null" : "\"" + teamId + "\"",
-				role);
+				jobRole == null ? "null" : "\"" + jobRole + "\"",
+				roles);
 	}
 }

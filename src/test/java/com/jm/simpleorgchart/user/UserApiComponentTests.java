@@ -44,11 +44,13 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	void createsReadsUpdatesAndDeletesUser() throws Exception {
 		MvcResult createResult = mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, "Engineer")))
+				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, null, "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
 				.andExpect(jsonPath("$.managerId").isEmpty())
 				.andExpect(jsonPath("$.teamId").isEmpty())
+				.andExpect(jsonPath("$.jobRole").isEmpty())
+				.andExpect(jsonPath("$.roles[0]").value("USER"))
 				.andReturn();
 		UUID id = responseId(createResult);
 		UUID managerId = UUID.randomUUID();
@@ -67,14 +69,17 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 						" ADA.LOVELACE@EXAMPLE.COM ",
 						managerId,
 						teamId,
-						"Manager")))
+						"Senior Software Engineer",
+						"[\"USER\", \"ADMIN\"]")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
 				.andExpect(jsonPath("$.fullName").value("Ada Byron"))
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
 				.andExpect(jsonPath("$.managerId").value(managerId.toString()))
 				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
-				.andExpect(jsonPath("$.role").value("Manager"));
+				.andExpect(jsonPath("$.jobRole").value("Senior Software Engineer"))
+				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
+				.andExpect(jsonPath("$.roles[1]").value("USER"));
 
 		mockMvc.perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNoContent());
@@ -108,7 +113,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 		mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, "Engineer")))
+				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
 	}
@@ -122,7 +127,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 		mockMvc.perform(put("/api/users/{id}", missingId)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Missing", "missing@example.com", null, null, "Engineer")))
+				.content(requestJson("Missing", "missing@example.com", null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 		mockMvc.perform(delete("/api/users/{id}", missingId))
@@ -134,13 +139,13 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	void rejectsMalformedAndOversizedCreateInputWithStableBadRequest() throws Exception {
 		assertInvalidRequest(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Invalid", "a..b@example.com", null, null, "Engineer")));
+				.content(requestJson("Invalid", "a..b@example.com", null, null, "Engineer", "[\"USER\"]")));
 		assertInvalidRequest(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("N".repeat(201), "valid@example.com", null, null, "Engineer")));
+				.content(requestJson("N".repeat(201), "valid@example.com", null, null, "Engineer", "[\"USER\"]")));
 		assertInvalidRequest(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Valid", "valid@example.com", null, null, "R".repeat(201))));
+				.content(requestJson("Valid", "valid@example.com", null, null, "R".repeat(201), "[\"USER\"]")));
 	}
 
 	@Test
@@ -149,13 +154,26 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 		assertInvalidRequest(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("N".repeat(201), "replace@example.com", null, null, "Engineer")));
+				.content(requestJson("N".repeat(201), "replace@example.com", null, null, "Engineer", "[\"USER\"]")));
+	}
+
+	@Test
+	void rejectsInvalidRoleArraysWithoutMutatingPersistence() throws Exception {
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("No User", "no-user@example.com", null, null, null, "[\"ADMIN\"]")));
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Duplicate", "duplicate-role@example.com", null, null, null, "[\"USER\", \"USER\"]")));
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Null", "null-role@example.com", null, null, null, "[null]")));
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Unknown", "unknown-role@example.com", null, null, null, "[\"USER\", \"OWNER\"]")));
+		mockMvc.perform(get("/api/users")).andExpect(jsonPath("$", hasSize(0)));
 	}
 
 	private UUID create(String email) throws Exception {
 		MvcResult result = mockMvc.perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Example User", email, null, null, "Engineer")))
+				.content(requestJson("Example User", email, null, null, "Engineer", "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(header().exists("Location"))
 				.andReturn();
@@ -179,20 +197,23 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 			String email,
 			UUID managerId,
 			UUID teamId,
-			String role) {
+			String jobRole,
+			String roles) {
 		return """
 				{
 				  "fullName": "%s",
 				  "email": "%s",
 				  "managerId": %s,
 				  "teamId": %s,
-				  "role": "%s"
+				  "jobRole": %s,
+				  "roles": %s
 				}
 				""".formatted(
 				fullName,
 				email,
 				managerId == null ? "null" : "\"" + managerId + "\"",
 				teamId == null ? "null" : "\"" + teamId + "\"",
-				role);
+				jobRole == null ? "null" : "\"" + jobRole + "\"",
+				roles);
 	}
 }

@@ -1,11 +1,19 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
 @Entity
@@ -29,8 +37,14 @@ public class User {
 	@Column(name = "team_id")
 	private UUID teamId;
 
-	@Column(nullable = false, length = 200)
-	private String role;
+	@Column(name = "job_role", length = 200)
+	private String jobRole;
+
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
+	@Enumerated(EnumType.STRING)
+	@Column(name = "role", nullable = false, length = 32)
+	private Set<UserRole> roles = new HashSet<>();
 
 	protected User() {
 	}
@@ -41,13 +55,15 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String role) {
+			String jobRole,
+			Set<UserRole> roles) {
 		this.id = id;
 		this.fullName = fullName;
 		this.email = email;
 		this.managerId = managerId;
 		this.teamId = teamId;
-		this.role = role;
+		this.jobRole = jobRole;
+		this.roles = validatedRoles(roles);
 	}
 
 	public static User create(
@@ -55,8 +71,9 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String role) {
-		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, role);
+			String jobRole,
+			Set<UserRole> roles) {
+		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, jobRole, roles);
 	}
 
 	public void replaceDetails(
@@ -64,12 +81,14 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String role) {
+			String jobRole,
+			Set<UserRole> roles) {
 		this.fullName = fullName;
 		this.email = email;
 		this.managerId = managerId;
 		this.teamId = teamId;
-		this.role = role;
+		this.jobRole = jobRole;
+		this.roles = validatedRoles(roles);
 	}
 
 	public UUID getId() {
@@ -92,7 +111,26 @@ public class User {
 		return teamId;
 	}
 
-	public String getRole() {
-		return role;
+	public String getJobRole() {
+		return jobRole;
+	}
+
+	public Set<UserRole> getRoles() {
+		return Set.copyOf(roles);
+	}
+
+	public boolean hasRole(UserRole role) {
+		return roles.contains(role);
+	}
+
+	private static Set<UserRole> validatedRoles(Set<UserRole> roles) {
+		if (roles == null) {
+			throw new IllegalArgumentException("User roles must include USER and contain no null values");
+		}
+		Set<UserRole> copiedRoles = new HashSet<>(roles);
+		if (copiedRoles.contains(null) || !copiedRoles.contains(UserRole.USER)) {
+			throw new IllegalArgumentException("User roles must include USER and contain no null values");
+		}
+		return copiedRoles;
 	}
 }

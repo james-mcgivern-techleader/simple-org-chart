@@ -28,7 +28,8 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				command.role());
+				command.jobRole(),
+				command.roles());
 		return repository.save(user);
 	}
 
@@ -53,7 +54,8 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				command.role());
+				command.jobRole(),
+				command.roles());
 		return user;
 	}
 

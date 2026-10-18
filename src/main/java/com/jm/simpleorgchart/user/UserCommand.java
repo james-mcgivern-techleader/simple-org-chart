@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.Set;
 import java.util.UUID;
 
 public record UserCommand(
@@ -7,5 +8,6 @@ public record UserCommand(
 		String email,
 		UUID managerId,
 		UUID teamId,
-		String role) {
+		String jobRole,
+		Set<UserRole> roles) {
 }

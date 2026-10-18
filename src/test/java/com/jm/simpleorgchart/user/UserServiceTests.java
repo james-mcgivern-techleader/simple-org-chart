@@ -8,8 +8,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +37,7 @@ class UserServiceTests {
 
 	@Test
 	void createsUserWithNormalizedEmailAndUuidV7() {
-		UserCommand command = command(" Ada@Example.COM ");
+		UserCommand command = command(" Ada@Example.COM ", null, Set.of(UserRole.USER));
 		when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		User created = service.create(command);
@@ -43,6 +45,8 @@ class UserServiceTests {
 		assertThat(created.getId().version()).isEqualTo(7);
 		assertThat(created.getFullName()).isEqualTo(command.fullName());
 		assertThat(created.getEmail().value()).isEqualTo("ada@example.com");
+		assertThat(created.getJobRole()).isNull();
+		assertThat(created.getRoles()).containsExactly(UserRole.USER);
 		verify(repository).save(created);
 	}
 
@@ -94,7 +98,8 @@ class UserServiceTests {
 				" BEFORE@EXAMPLE.COM ",
 				managerId,
 				teamId,
-				"Manager");
+				"Manager",
+				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 
 		User replaced = service.replace(id, command);
@@ -104,7 +109,8 @@ class UserServiceTests {
 		assertThat(replaced.getEmail().value()).isEqualTo("before@example.com");
 		assertThat(replaced.getManagerId()).isEqualTo(managerId);
 		assertThat(replaced.getTeamId()).isEqualTo(teamId);
-		assertThat(replaced.getRole()).isEqualTo("Manager");
+		assertThat(replaced.getJobRole()).isEqualTo("Manager");
+		assertThat(replaced.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
 	}
 
@@ -151,6 +157,36 @@ class UserServiceTests {
 	}
 
 	@Test
+	void rejectsRolesWithoutUser() {
+		assertThatThrownBy(() -> User.create(
+				"Example User",
+				EmailAddress.of("example@example.com"),
+				null,
+				null,
+				null,
+				Set.of(UserRole.ADMIN)))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void copiesRoleInputDefensively() {
+		LinkedHashSet<UserRole> suppliedRoles = new LinkedHashSet<>(Set.of(UserRole.USER));
+		User user = User.create(
+				"Example User",
+				EmailAddress.of("example@example.com"),
+				null,
+				null,
+				null,
+				suppliedRoles);
+
+		suppliedRoles.clear();
+
+		assertThat(user.getRoles()).containsExactly(UserRole.USER);
+		assertThatThrownBy(() -> user.getRoles().add(UserRole.ADMIN))
+				.isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
 	void declaresReadOnlyQueriesAndTransactionalWrites() throws Exception {
 		Transactional classTransaction = AnnotatedElementUtils.findMergedAnnotation(
 				UserService.class,
@@ -172,10 +208,14 @@ class UserServiceTests {
 	}
 
 	private static UserCommand command(String email) {
-		return new UserCommand("Example User", email, null, null, "Engineer");
+		return command(email, "Engineer", Set.of(UserRole.USER));
+	}
+
+	private static UserCommand command(String email, String jobRole, Set<UserRole> roles) {
+		return new UserCommand("Example User", email, null, null, jobRole, roles);
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer");
+		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
 	}
 }

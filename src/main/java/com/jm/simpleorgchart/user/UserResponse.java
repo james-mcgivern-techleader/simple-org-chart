@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 public record UserResponse(
@@ -8,7 +10,8 @@ public record UserResponse(
 		String email,
 		UUID managerId,
 		UUID teamId,
-		String role) {
+		String jobRole,
+		List<UserRole> roles) {
 
 	static UserResponse from(User user) {
 		return new UserResponse(
@@ -17,6 +20,7 @@ public record UserResponse(
 				user.getEmail().value(),
 				user.getManagerId(),
 				user.getTeamId(),
-				user.getRole());
+				user.getJobRole(),
+				user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList());
 	}
 }

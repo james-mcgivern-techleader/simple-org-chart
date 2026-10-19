@@ -93,6 +93,24 @@ class UserControllerTests {
 	}
 
 	@Test
+	void getsUserTree() throws Exception {
+		User manager = user("manager@example.com");
+		User report = user("report@example.com", manager.getId());
+		when(service.getUserTree()).thenReturn(List.of(
+				new UserTree(manager, List.of(new UserTree(report, List.of())))));
+
+		perform(get("/api/users/tree"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].id").value(manager.getId().toString()))
+				.andExpect(jsonPath("$[0].email").value("manager@example.com"))
+				.andExpect(jsonPath("$[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$[0].reports[0].id").value(report.getId().toString()))
+				.andExpect(jsonPath("$[0].reports[0].managerId").value(manager.getId().toString()))
+				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty());
+	}
+
+	@Test
 	void replacesUser() throws Exception {
 		User replaced = user("before@example.com");
 		replaced.replaceDetails("After Name", EmailAddress.of("after@example.com"), null, null, "Manager", Set.of(UserRole.USER, UserRole.ADMIN));
@@ -242,7 +260,17 @@ class UserControllerTests {
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
+		return user(email, null);
+	}
+
+	private static User user(String email, UUID managerId) {
+		return User.create(
+				"Example User",
+				EmailAddress.of(email),
+				managerId,
+				null,
+				"Engineer",
+				Set.of(UserRole.USER));
 	}
 
 	private static String requestJson(

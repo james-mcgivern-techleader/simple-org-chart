@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -85,6 +86,28 @@ class UserServiceTests {
 		when(repository.findAllByOrderByIdAsc()).thenReturn(users);
 
 		assertThat(service.list()).containsExactlyElementsOf(users);
+	}
+
+	@Test
+	void buildsUserTreeFromOneOrderedRepositoryQuery() {
+		User firstRoot = user("first-root@example.com");
+		User firstReport = user("first-report@example.com", firstRoot.getId());
+		User nestedReport = user("nested-report@example.com", firstReport.getId());
+		User secondRoot = user("second-root@example.com");
+		when(repository.findAllByOrderByIdAsc())
+				.thenReturn(List.of(firstRoot, firstReport, nestedReport, secondRoot));
+
+		List<UserTree> tree = service.getUserTree();
+
+		assertThat(tree).hasSize(2);
+		assertThat(tree.get(0).user()).isSameAs(firstRoot);
+		assertThat(tree.get(0).reports()).hasSize(1);
+		assertThat(tree.get(0).reports().getFirst().user()).isSameAs(firstReport);
+		assertThat(tree.get(0).reports().getFirst().reports()).hasSize(1);
+		assertThat(tree.get(0).reports().getFirst().reports().getFirst().user()).isSameAs(nestedReport);
+		assertThat(tree.get(1).user()).isSameAs(secondRoot);
+		assertThat(tree.get(1).reports()).isEmpty();
+		verify(repository, times(1)).findAllByOrderByIdAsc();
 	}
 
 	@Test
@@ -216,6 +239,16 @@ class UserServiceTests {
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
+		return user(email, null);
+	}
+
+	private static User user(String email, UUID managerId) {
+		return User.create(
+				"Example User",
+				EmailAddress.of(email),
+				managerId,
+				null,
+				"Engineer",
+				Set.of(UserRole.USER));
 	}
 }

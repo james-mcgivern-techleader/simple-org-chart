@@ -52,6 +52,7 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("Structure");
     expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Org Chart" })).toHaveAttribute("href", "/org-chart");
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });

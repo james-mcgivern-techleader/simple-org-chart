@@ -16,6 +16,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
+import com.jm.simpleorgchart.id.UuidV7Generator;
+
 @Entity
 @Table(name = "app_user")
 public class User {

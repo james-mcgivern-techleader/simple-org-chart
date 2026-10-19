@@ -1,0 +1,268 @@
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Link as MuiLink,
+  Paper,
+  Stack,
+  SvgIcon,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { Link as RouterLink } from "react-router";
+
+import { useSession } from "../auth/session-context";
+
+type Team = {
+  id: string;
+  name: string;
+};
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "loaded"; teams: Team[] }
+  | { status: "error" };
+
+function decodeTeams(value: unknown): Team[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const teams: Team[] = [];
+  for (const item of value) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      typeof (item as Record<string, unknown>).id !== "string" ||
+      typeof (item as Record<string, unknown>).name !== "string"
+    ) {
+      return null;
+    }
+    teams.push({
+      id: (item as Record<string, unknown>).id as string,
+      name: (item as Record<string, unknown>).name as string,
+    });
+  }
+  return teams;
+}
+
+export function TeamsRoute(): ReactElement {
+  const { request, session } = useSession();
+  const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
+  const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [editingTeam, setEditingTeam] = useState<Team | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+
+  function openEditDialog(team: Team): void {
+    setEditingTeam(team);
+    setDraftName(team.name);
+    setSaveError(false);
+  }
+
+  function closeEditDialog(): void {
+    if (saving) {
+      return;
+    }
+    setEditingTeam(null);
+    setDraftName("");
+    setSaveError(false);
+  }
+
+  async function saveTeam(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!editingTeam) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const result = await request(`/api/teams/${editingTeam.id}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: draftName }),
+      });
+      if (result.kind !== "success" || !result.response.ok) {
+        setSaveError(true);
+        return;
+      }
+      const decoded = decodeTeams([await result.response.json()]);
+      if (!decoded) {
+        setSaveError(true);
+        return;
+      }
+      const updatedTeam = decoded[0];
+      setLoadState((current) => current.status === "loaded"
+        ? {
+            status: "loaded",
+            teams: current.teams
+              .map((team) => team.id === updatedTeam.id ? updatedTeam : team)
+              .sort((left, right) => left.name.localeCompare(right.name)),
+          }
+        : current);
+      setEditingTeam(null);
+      setDraftName("");
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    if (!isAdmin) {
+      return () => {
+        active = false;
+      };
+    }
+    void request("/api/teams")
+      .then(async (result) => {
+        if (!active) {
+          return;
+        }
+        if (result.kind !== "success" || !result.response.ok) {
+          setLoadState({ status: "error" });
+          return;
+        }
+        const payload = decodeTeams(await result.response.json());
+        if (!payload) {
+          setLoadState({ status: "error" });
+          return;
+        }
+        setLoadState({
+          status: "loaded",
+          teams: [...payload].sort((left, right) => left.name.localeCompare(right.name)),
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setLoadState({ status: "error" });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, request]);
+
+  if (!isAdmin) {
+    return (
+      <Stack spacing={2.5}>
+        <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
+          Access denied
+        </Typography>
+        <Typography color="text.secondary">
+          You need the ADMIN role to manage teams.
+        </Typography>
+        <MuiLink component={RouterLink} to="/" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
+          Back to home
+        </MuiLink>
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack spacing={3.5}>
+      <Stack spacing={1.5}>
+        <MuiLink component={RouterLink} to="/" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
+          Back to home
+        </MuiLink>
+        <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
+          Manage teams
+        </Typography>
+        <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
+          View and update the teams in the organisation.
+        </Typography>
+      </Stack>
+
+      {loadState.status === "loading" && (
+        <Box sx={{ display: "grid", minHeight: 200, placeItems: "center" }}>
+          <CircularProgress aria-label="Loading teams" />
+        </Box>
+      )}
+
+      {loadState.status === "error" && (
+        <Alert severity="error">We couldn’t load teams. Please try again.</Alert>
+      )}
+
+      {loadState.status === "loaded" && loadState.teams.length === 0 && (
+        <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
+          <Typography color="text.secondary">No teams found.</Typography>
+        </Paper>
+      )}
+
+      {loadState.status === "loaded" && loadState.teams.length > 0 && (
+        <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
+          <Table aria-label="Teams">
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 750 }}>Name</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {loadState.teams.map((team) => (
+                <TableRow key={team.id} hover>
+                  <TableCell sx={{ fontWeight: 650 }}>{team.name}</TableCell>
+                  <TableCell align="right">
+                    <IconButton aria-label={`Edit ${team.name}`} onClick={() => openEditDialog(team)} size="small">
+                      <SvgIcon fontSize="small" aria-hidden="true">
+                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
+                      </SvgIcon>
+                    </IconButton>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+
+      <Dialog aria-labelledby="edit-team-title" fullWidth maxWidth="sm" onClose={closeEditDialog} open={editingTeam !== null}>
+        <DialogTitle id="edit-team-title">Edit team</DialogTitle>
+        <Box component="form" onSubmit={(event) => void saveTeam(event)}>
+          <DialogContent>
+            <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {saveError && (
+                <Alert severity="error">We couldn’t save this team. Please try again.</Alert>
+              )}
+              <TextField
+                autoFocus
+                disabled={saving}
+                fullWidth
+                label="Name"
+                onChange={(event) => setDraftName(event.target.value)}
+                required
+                value={draftName}
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+            <Button disabled={saving} onClick={closeEditDialog}>Cancel</Button>
+            <Button disabled={saving} type="submit" variant="contained">
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+    </Stack>
+  );
+}
+
+export default TeamsRoute;

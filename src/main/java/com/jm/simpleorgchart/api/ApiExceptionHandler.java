@@ -14,15 +14,23 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
+import com.jm.simpleorgchart.team.DuplicateTeamNameException;
+import com.jm.simpleorgchart.team.TeamNotFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
 	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
+	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 
 	@ExceptionHandler(UserNotFoundException.class)
 	ResponseEntity<ApiError> handleNotFound(UserNotFoundException exception, HttpServletRequest request) {
 		return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(TeamNotFoundException.class)
+	ResponseEntity<ApiError> handleTeamNotFound(TeamNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(DuplicateEmailException.class)
@@ -30,18 +38,32 @@ public class ApiExceptionHandler {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
 	}
 
+	@ExceptionHandler(DuplicateTeamNameException.class)
+	ResponseEntity<ApiError> handleDuplicateTeamName(
+			DuplicateTeamNameException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "DUPLICATE_TEAM_NAME", exception.getMessage(), request);
+	}
+
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ResponseEntity<ApiError> handleDataIntegrity(
 			DataIntegrityViolationException exception,
 			HttpServletRequest request) {
-		if (!causeContains(exception, EMAIL_CONSTRAINT)) {
-			throw exception;
+		if (causeContains(exception, EMAIL_CONSTRAINT)) {
+			return error(
+					HttpStatus.CONFLICT,
+					"DUPLICATE_EMAIL",
+					"Email address is already in use",
+					request);
 		}
-		return error(
-				HttpStatus.CONFLICT,
-				"DUPLICATE_EMAIL",
-				"Email address is already in use",
-				request);
+		if (causeContains(exception, TEAM_NAME_CONSTRAINT)) {
+			return error(
+					HttpStatus.CONFLICT,
+					"DUPLICATE_TEAM_NAME",
+					"Team name is already in use",
+					request);
+		}
+		throw exception;
 	}
 
 	@ExceptionHandler({

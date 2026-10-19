@@ -37,14 +37,14 @@ export function HomeRoute(): ReactElement {
           A practical home for people, reporting lines, and teams.
         </Typography>
         {isAdmin && (
-          <Button
-            component={RouterLink}
-            to="/users"
-            variant="contained"
-            sx={{ alignSelf: "flex-start" }}
-          >
-            Manage users
-          </Button>
+          <Stack direction="row" spacing={1.5} sx={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
+            <Button component={RouterLink} to="/users" variant="contained">
+              Manage users
+            </Button>
+            <Button component={RouterLink} to="/teams" variant="outlined">
+              Manage teams
+            </Button>
+          </Stack>
         )}
       </Stack>
 

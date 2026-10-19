@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.user;
+package com.jm.simpleorgchart.id;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

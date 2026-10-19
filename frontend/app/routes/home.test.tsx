@@ -51,11 +51,12 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("Teams");
     expect(main).toHaveTextContent("Structure");
     expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });
 
-  it("shows user management to an admin", async () => {
+  it("shows user and team management to an admin", async () => {
     vi.stubGlobal("fetch", vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
       path === "/api/session"
         ? {
@@ -81,5 +82,6 @@ describe("HomeRoute", () => {
     );
 
     expect(await screen.findByRole("link", { name: "Manage users" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
   });
 });

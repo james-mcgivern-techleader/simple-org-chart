@@ -1,3 +1,10 @@
+CREATE TABLE team (
+    id UUID PRIMARY KEY,
+    name VARCHAR(200) NOT NULL
+);
+
+CREATE UNIQUE INDEX ux_team_name_lower ON team (LOWER(name));
+
 CREATE TABLE app_user (
     id UUID PRIMARY KEY,
     full_name VARCHAR(200) NOT NULL,

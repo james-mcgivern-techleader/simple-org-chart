@@ -1,0 +1,210 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { AuthBoundary } from "../auth/auth-boundary";
+import { SessionProvider } from "../auth/session-context";
+import { renderWithTheme } from "../test/render";
+import TeamsRoute from "./teams";
+
+const authenticatedSession = {
+  authenticated: true as const,
+  user: {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
+    fullName: "Admin User",
+    email: "admin@example.com",
+    roles: ["USER", "ADMIN"],
+  },
+};
+
+const teams = [
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1482", name: "Platform" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Analytics" },
+];
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function requestPath(input: RequestInfo | URL): string {
+  if (input instanceof Request) {
+    return new URL(input.url).pathname;
+  }
+  return new URL(input.toString(), window.location.href).pathname;
+}
+
+function renderTeams(teamResponse: Response | Promise<Response>): void {
+  renderTeamsWithFetch(vi.fn((input: RequestInfo | URL) => {
+    const path = requestPath(input);
+    if (path === "/api/session") {
+      return Promise.resolve(jsonResponse(authenticatedSession));
+    }
+    if (path === "/api/csrf") {
+      return Promise.resolve(jsonResponse({
+        parameterName: "_csrf",
+        headerName: "X-XSRF-TOKEN",
+        token: "csrf-value",
+      }));
+    }
+    return Promise.resolve(teamResponse);
+  }));
+}
+
+function renderTeamsWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
+  vi.stubGlobal("fetch", fetchMock);
+
+  renderWithTheme(
+    <SessionProvider>
+      <AuthBoundary>
+        <MemoryRouter>
+          <TeamsRoute />
+        </MemoryRouter>
+      </AuthBoundary>
+    </SessionProvider>,
+  );
+}
+
+describe("TeamsRoute", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("lists teams sorted by name with an edit action", async () => {
+    renderTeams(jsonResponse(teams));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Manage teams" })).toBeInTheDocument();
+    await screen.findByText("Platform");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent))
+      .toEqual(["Analytics", "Platform"]);
+    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(2);
+  });
+
+  it("does not load or display the page for a user without the admin role", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") {
+        return Promise.resolve(jsonResponse({
+          authenticated: true,
+          user: { ...authenticatedSession.user, roles: ["USER"] },
+        }));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Manage teams" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/teams")).toBe(false);
+  });
+
+  it("shows an empty state when there are no teams", async () => {
+    renderTeams(jsonResponse([]));
+
+    expect(await screen.findByText("No teams found.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows a safe error when teams cannot be loaded", async () => {
+    renderTeams(jsonResponse({ message: "Database detail" }, 500));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t load teams. Please try again.",
+    );
+    expect(screen.queryByText("Database detail")).toBeNull();
+    expect(screen.queryByRole("progressbar", { name: "Loading teams" })).toBeNull();
+  });
+
+  it("rejects a malformed team list", async () => {
+    renderTeams(jsonResponse([{ id: 42, name: "Platform" }]));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t load teams. Please try again.",
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("opens an edit dialog populated with the selected team", async () => {
+    renderTeams(jsonResponse(teams));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Analytics" }));
+
+    expect(screen.getByRole("dialog", { name: "Edit team" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Analytics");
+  });
+
+  it("saves an edited team name and refreshes the table row", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/teams/${teams[0].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        expect(request.method).toBe("PUT");
+        expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+        return request.json().then((body) => {
+          expect(body).toEqual({ name: "Core Platform" });
+          return jsonResponse({ ...teams[0], name: "Core Platform" });
+        });
+      }
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Platform" }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Core Platform" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Core Platform")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit team" })).toBeNull());
+  });
+
+  it("keeps the dialog open and reports a safe error when saving fails", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path.startsWith("/api/teams/")) {
+        return Promise.resolve(jsonResponse({ message: "Database detail" }, 500));
+      }
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Analytics" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t save this team. Please try again.",
+    );
+    expect(screen.getByRole("dialog", { name: "Edit team" })).toBeInTheDocument();
+    expect(screen.queryByText("Database detail")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
+  });
+});

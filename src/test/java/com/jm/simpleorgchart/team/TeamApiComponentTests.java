@@ -1,0 +1,224 @@
+package com.jm.simpleorgchart.team;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class TeamApiComponentTests extends PostgresIntegrationTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
+
+	private User administrator;
+
+	@BeforeEach
+	void setUp() {
+		teamRepository.deleteAll();
+		userRepository.deleteAll();
+		administrator = userRepository.save(User.create(
+				"Team Administrator",
+				EmailAddress.of("team-admin@example.com"),
+				null,
+				null,
+				"Administrator",
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+	}
+
+	@Test
+	void createsReadsListsReplacesAndDeletesTeams() throws Exception {
+		MvcResult createResult = perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Platform")))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/teams/")))
+				.andExpect(jsonPath("$.*", hasSize(2)))
+				.andExpect(jsonPath("$.name").value("Platform"))
+				.andReturn();
+		UUID id = responseId(createResult);
+		assertThat(id.version()).isEqualTo(7);
+
+		perform(get("/api/teams/{id}", id))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.name").value("Platform"));
+
+		perform(put("/api/teams/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Core Platform")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.name").value("Core Platform"));
+
+		perform(delete("/api/teams/{id}", id)).andExpect(status().isNoContent());
+		perform(get("/api/teams/{id}", id))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+	}
+
+	@Test
+	void listsTeamsInIdentifierOrder() throws Exception {
+		List<UUID> createdIds = new ArrayList<>();
+		createdIds.add(create("First"));
+		createdIds.add(create("Second"));
+		createdIds.add(create("Third"));
+		createdIds.sort(Comparator.naturalOrder());
+
+		MvcResult result = perform(get("/api/teams"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(3)))
+				.andReturn();
+		JsonNode response = jsonMapper.readTree(result.getResponse().getContentAsString());
+		List<UUID> listedIds = new ArrayList<>();
+		response.forEach(node -> listedIds.add(UUID.fromString(node.get("id").stringValue())));
+
+		assertThat(listedIds).containsExactlyElementsOf(createdIds);
+	}
+
+	@Test
+	void rejectsCaseInsensitiveDuplicateNamesOnCreateAndReplace() throws Exception {
+		UUID firstId = create("Engineering");
+		UUID secondId = create("Operations");
+
+		perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("engineering")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+
+		perform(put("/api/teams/{id}", secondId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("ENGINEERING")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+
+		perform(get("/api/teams/{id}", firstId))
+				.andExpect(jsonPath("$.name").value("Engineering"));
+		perform(get("/api/teams/{id}", secondId))
+				.andExpect(jsonPath("$.name").value("Operations"));
+	}
+
+	@Test
+	void rejectsBlankAndOversizedNames() throws Exception {
+		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson(" ")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson("N".repeat(201))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void knownUsersCanReadButOnlyAdministratorsCanWrite() throws Exception {
+		UUID teamId = create("Readable Team");
+		User reader = userRepository.save(User.create(
+				"Team Reader",
+				EmailAddress.of("team-reader@example.com"),
+				null,
+				null,
+				"Reader",
+				Set.of(UserRole.USER)));
+
+		performAs(get("/api/teams"), reader)
+				.andExpect(status().isOk());
+		performAs(get("/api/teams/{id}", teamId), reader)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(teamId.toString()));
+		performAs(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Forbidden Team")), reader)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		performAs(put("/api/teams/{id}", teamId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Forbidden Rename")), reader)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		performAs(delete("/api/teams/{id}", teamId), reader)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(get("/api/teams"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	private UUID create(String name) throws Exception {
+		return responseId(perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(name)))
+				.andExpect(status().isCreated())
+				.andReturn());
+	}
+
+	private ResultActions perform(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		return performAs(request, administrator);
+	}
+
+	private ResultActions performAs(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+			User user) throws Exception {
+		Instant now = Instant.parse("2026-10-19T10:00:00Z");
+		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", "team-admin"));
+		LocalOidcUser principal = new LocalOidcUser(
+				user.getId(), new DefaultOidcUser(Set.of(), idToken));
+		return mockMvc.perform(request.with(oidcLogin().oidcUser(principal)).with(csrf()));
+	}
+
+	private UUID responseId(MvcResult result) throws Exception {
+		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
+	}
+
+	private static String requestJson(String name) {
+		return "{\"name\":\"" + name + "\"}";
+	}
+}

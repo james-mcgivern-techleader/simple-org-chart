@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -91,6 +91,20 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
   );
 }
 
+function renderUsersWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
+  vi.stubGlobal("fetch", fetchMock);
+
+  renderWithTheme(
+    <SessionProvider>
+      <AuthBoundary>
+        <MemoryRouter>
+          <UsersRoute />
+        </MemoryRouter>
+      </AuthBoundary>
+    </SessionProvider>,
+  );
+}
+
 function renderedNames(): string[] {
   return screen.getAllByRole("row").slice(1).map((row) => (
     within(row).getAllByRole("cell")[0].textContent ?? ""
@@ -111,7 +125,7 @@ describe("UsersRoute", () => {
     expect(renderedNames()).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
     expect(screen.getByRole("columnheader", { name: /full name/i })).toHaveAttribute("aria-sort", "ascending");
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
-    expect(screen.queryByRole("button", { name: /create|edit|delete/i })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(3);
   });
 
   it("shows progress while users are loading", async () => {
@@ -184,5 +198,126 @@ describe("UsersRoute", () => {
 
     await screen.findByText("Zoe Zebra");
     expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+  });
+
+  it("does not load or display the page for a user without the admin role", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") {
+        return Promise.resolve(jsonResponse({
+          authenticated: true,
+          user: { ...authenticatedSession.user, roles: ["USER"] },
+        }));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock);
+
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Manage users" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/users")).toBe(false);
+  });
+
+  it("opens an edit dialog populated with the selected user", async () => {
+    renderUsers(jsonResponse(users));
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Lovelace");
+    expect(screen.getByRole("textbox", { name: "Email" }))
+      .toHaveValue("zoe@example.com");
+    expect(screen.getByRole("textbox", { name: "Email" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Manager ID" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("Engineer");
+    expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+  });
+
+  it("saves edited user details and refreshes the table row", async () => {
+    const teamId = "018f09e0-7c21-7a12-9c4e-1f41d80e1480";
+    const usersWithTeam = users.map((user, index) => index === 1 ? { ...user, teamId } : user);
+    const updatedUser = {
+      ...usersWithTeam[1],
+      fullName: "Ada Byron",
+      email: "zoe@example.com",
+      managerId: users[2].id,
+      jobRole: "Principal Engineer",
+      roles: ["USER", "ADMIN"],
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[1].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        expect(request.method).toBe("PUT");
+        expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+        return request.json().then((body) => {
+          expect(body).toEqual({
+            fullName: "Ada Byron",
+            email: "zoe@example.com",
+            managerId: users[2].id,
+            teamId,
+            jobRole: "Principal Engineer",
+            roles: ["USER", "ADMIN"],
+          });
+          return jsonResponse(updatedUser);
+        });
+      }
+      return Promise.resolve(jsonResponse(usersWithTeam));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada Byron" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ada@example.com" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Manager ID" }), { target: { value: users[2].id } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Job role" }), { target: { value: "Principal Engineer" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "ADMIN" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Ada Byron")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+  });
+
+  it("keeps the dialog open and reports a safe error when saving fails", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path.startsWith("/api/users/")) return Promise.resolve(jsonResponse({ message: "Database detail" }, 500));
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this user. Please try again.");
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.queryByText("Database detail")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
   });
 });

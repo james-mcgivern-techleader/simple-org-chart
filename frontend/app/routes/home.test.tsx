@@ -8,7 +8,7 @@ import { renderWithTheme } from "../test/render";
 import HomeRoute from "./home";
 
 describe("HomeRoute", () => {
-  it("renders the authenticated product frame and read-only foundation message", async () => {
+  it("hides user management from a user without the admin role", async () => {
     const fetchMock = vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
       path === "/api/session"
         ? {
@@ -50,11 +50,36 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("People");
     expect(main).toHaveTextContent("Teams");
     expect(main).toHaveTextContent("Structure");
-    expect(screen.getByRole("link", { name: "Manage users" })).toHaveAttribute(
-      "href",
-      "/users",
-    );
+    expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
+  });
+
+  it("shows user management to an admin", async () => {
+    vi.stubGlobal("fetch", vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
+      path === "/api/session"
+        ? {
+            authenticated: true,
+            user: {
+              id: "d2fd8379-190a-4991-a413-0d3da20a2816",
+              fullName: "Ada Lovelace",
+              email: "ada@example.com",
+              roles: ["USER", "ADMIN"],
+            },
+          }
+        : { parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+    )))));
+
+    renderWithTheme(
+      <SessionProvider>
+        <AuthBoundary>
+          <MemoryRouter>
+            <HomeRoute />
+          </MemoryRouter>
+        </AuthBoundary>
+      </SessionProvider>,
+    );
+
+    expect(await screen.findByRole("link", { name: "Manage users" })).toHaveAttribute("href", "/users");
   });
 });

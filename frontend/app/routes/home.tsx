@@ -2,6 +2,8 @@ import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
 
+import { useSession } from "../auth/session-context";
+
 const concepts = [
   { label: "People", detail: "The individuals who make work happen" },
   { label: "Teams", detail: "The groups that create shared momentum" },
@@ -9,6 +11,9 @@ const concepts = [
 ];
 
 export function HomeRoute(): ReactElement {
+  const { session } = useSession();
+  const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
+
   return (
     <Box
       sx={{
@@ -31,14 +36,16 @@ export function HomeRoute(): ReactElement {
         <Typography color="text.secondary" sx={{ fontSize: { xs: "1.08rem", sm: "1.25rem" }, lineHeight: 1.65, maxWidth: 590 }}>
           A practical home for people, reporting lines, and teams.
         </Typography>
-        <Button
-          component={RouterLink}
-          to="/users"
-          variant="contained"
-          sx={{ alignSelf: "flex-start" }}
-        >
-          Manage users
-        </Button>
+        {isAdmin && (
+          <Button
+            component={RouterLink}
+            to="/users"
+            variant="contained"
+            sx={{ alignSelf: "flex-start" }}
+          >
+            Manage users
+          </Button>
+        )}
       </Stack>
 
       <Paper

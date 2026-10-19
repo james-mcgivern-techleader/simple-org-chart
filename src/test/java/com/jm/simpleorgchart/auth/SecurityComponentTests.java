@@ -130,6 +130,21 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void manageUsersPageRequiresAdminWhileUserReadApiRemainsAvailable() throws Exception {
+		User user = saveUser("page-reader@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("page-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/users").with(localLogin(user)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/users/").with(localLogin(user)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/users").with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/users").with(localLogin(admin)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isOk());
+	}
+
+	@Test
 	void adminWriteRequiresCsrfAndCurrentDatabaseRole() throws Exception {
 		User user = saveUser("roles@example.com", Set.of(UserRole.USER));
 		CsrfExchange csrf = csrfExchange();

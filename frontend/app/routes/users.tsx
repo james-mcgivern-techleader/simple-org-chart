@@ -1,10 +1,22 @@
 import {
   Alert,
   Box,
+  Button,
+  Checkbox,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  FormControlLabel,
+  FormGroup,
+  FormLabel,
+  IconButton,
   Link as MuiLink,
   Paper,
   Stack,
+  SvgIcon,
   Table,
   TableBody,
   TableCell,
@@ -12,18 +24,31 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
+  TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
 
 import { useSession } from "../auth/session-context";
+import type { LocalRole } from "../auth/session";
 
 type User = {
   id: string;
   fullName: string;
   email: string;
+  managerId: string | null;
+  teamId: string | null;
   jobRole: string | null;
+  roles: LocalRole[];
+};
+
+type EditDraft = {
+  fullName: string;
+  email: string;
+  managerId: string;
+  jobRole: string;
+  roles: LocalRole[];
 };
 
 type SortField = "fullName" | "email" | "jobRole";
@@ -60,7 +85,12 @@ function decodeUsers(value: unknown): User[] | null {
       typeof item.id !== "string" ||
       typeof item.fullName !== "string" ||
       typeof item.email !== "string" ||
-      (item.jobRole !== null && typeof item.jobRole !== "string")
+      (item.managerId !== null && typeof item.managerId !== "string") ||
+      (item.teamId !== null && typeof item.teamId !== "string") ||
+      (item.jobRole !== null && typeof item.jobRole !== "string") ||
+      !Array.isArray(item.roles) ||
+      item.roles.length === 0 ||
+      !item.roles.every((role) => role === "USER" || role === "ADMIN")
     ) {
       return null;
     }
@@ -68,7 +98,10 @@ function decodeUsers(value: unknown): User[] | null {
       id: item.id,
       fullName: item.fullName,
       email: item.email,
+      managerId: item.managerId,
+      teamId: item.teamId,
       jobRole: item.jobRole,
+      roles: item.roles,
     });
   }
   return decoded;
@@ -99,15 +132,23 @@ function compareUsers(
 }
 
 export function UsersRoute(): ReactElement {
-  const { request } = useSession();
+  const { request, session } = useSession();
+  const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
 
     async function loadUsers(): Promise<void> {
+      if (!isAdmin) {
+        return;
+      }
       try {
         const result = await request("/api/users");
         if (!active || result.kind === "anonymous") {
@@ -134,7 +175,7 @@ export function UsersRoute(): ReactElement {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [isAdmin, request]);
 
   const sortedUsers = useMemo(() => {
     if (loadState.status !== "loaded") {
@@ -152,6 +193,107 @@ export function UsersRoute(): ReactElement {
     }
     setSortField(field);
     setSortDirection("asc");
+  }
+
+  function openEditDialog(user: User): void {
+    setEditingUser(user);
+    setEditDraft({
+      fullName: user.fullName,
+      email: user.email,
+      managerId: user.managerId ?? "",
+      jobRole: user.jobRole ?? "",
+      roles: [...user.roles],
+    });
+    setSaveError(false);
+  }
+
+  function closeEditDialog(): void {
+    if (saving) {
+      return;
+    }
+    setEditingUser(null);
+    setEditDraft(null);
+    setSaveError(false);
+  }
+
+  function updateDraft(field: keyof Omit<EditDraft, "roles">, value: string): void {
+    setEditDraft((current) => current ? { ...current, [field]: value } : current);
+  }
+
+  function setAdminRole(enabled: boolean): void {
+    setEditDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      return {
+        ...current,
+        roles: enabled ? ["USER", "ADMIN"] : ["USER"],
+      };
+    });
+  }
+
+  async function saveUser(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!editingUser || !editDraft) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const result = await request(`/api/users/${editingUser.id}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          fullName: editDraft.fullName,
+          email: editDraft.email,
+          managerId: editDraft.managerId.trim() || null,
+          teamId: editingUser.teamId,
+          jobRole: editDraft.jobRole.trim() || null,
+          roles: editDraft.roles,
+        }),
+      });
+      if (result.kind !== "success" || !result.response.ok) {
+        setSaveError(true);
+        return;
+      }
+      const decoded = decodeUsers([await result.response.json()]);
+      if (!decoded) {
+        setSaveError(true);
+        return;
+      }
+      const updatedUser = decoded[0];
+      setLoadState((current) => current.status === "loaded"
+        ? {
+            status: "loaded",
+            users: current.users.map((user) => user.id === updatedUser.id ? updatedUser : user),
+          }
+        : current);
+      setEditingUser(null);
+      setEditDraft(null);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!isAdmin) {
+    return (
+      <Stack spacing={2.5}>
+        <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
+          Access denied
+        </Typography>
+        <Typography color="text.secondary">
+          You need the ADMIN role to manage users.
+        </Typography>
+        <MuiLink component={RouterLink} to="/" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
+          Back to home
+        </MuiLink>
+      </Stack>
+    );
   }
 
   return (
@@ -209,6 +351,7 @@ export function UsersRoute(): ReactElement {
                     </TableSortLabel>
                   </TableCell>
                 ))}
+                <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -217,12 +360,88 @@ export function UsersRoute(): ReactElement {
                   <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
                   <TableCell>{user.email}</TableCell>
                   <TableCell>{user.jobRole?.trim() ? user.jobRole : "—"}</TableCell>
+                  <TableCell align="right">
+                    <IconButton aria-label={`Edit ${user.fullName}`} onClick={() => openEditDialog(user)} size="small">
+                      <SvgIcon fontSize="small" aria-hidden="true">
+                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
+                      </SvgIcon>
+                    </IconButton>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
       )}
+
+      <Dialog aria-labelledby="edit-user-title" fullWidth maxWidth="sm" onClose={closeEditDialog} open={editingUser !== null}>
+        <DialogTitle id="edit-user-title">Edit user</DialogTitle>
+        {editDraft && (
+          <Box component="form" onSubmit={(event) => void saveUser(event)}>
+            <DialogContent>
+              <Stack spacing={2.5} sx={{ pt: 1 }}>
+                {saveError && (
+                  <Alert severity="error">We couldn’t save this user. Please try again.</Alert>
+                )}
+                <TextField
+                  autoFocus
+                  disabled={saving}
+                  fullWidth
+                  label="Name"
+                  onChange={(event) => updateDraft("fullName", event.target.value)}
+                  required
+                  value={editDraft.fullName}
+                />
+                <TextField
+                  disabled
+                  fullWidth
+                  label="Email"
+                  required
+                  type="email"
+                  value={editDraft.email}
+                />
+                <TextField
+                  disabled={saving}
+                  fullWidth
+                  helperText="Enter the manager’s user ID, or leave blank for no manager."
+                  label="Manager ID"
+                  onChange={(event) => updateDraft("managerId", event.target.value)}
+                  value={editDraft.managerId}
+                />
+                <TextField
+                  disabled={saving}
+                  fullWidth
+                  label="Job role"
+                  onChange={(event) => updateDraft("jobRole", event.target.value)}
+                  value={editDraft.jobRole}
+                />
+                <FormControl component="fieldset">
+                  <FormLabel component="legend">Roles</FormLabel>
+                  <FormGroup row>
+                    <FormControlLabel control={<Checkbox checked disabled />} label="USER" />
+                    <FormControlLabel
+                      control={(
+                        <Checkbox
+                          checked={editDraft.roles.includes("ADMIN")}
+                          disabled={saving}
+                          onChange={(event) => setAdminRole(event.target.checked)}
+                        />
+                      )}
+                      label="ADMIN"
+                    />
+                  </FormGroup>
+                </FormControl>
+              </Stack>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2.5 }}>
+              <Button disabled={saving} onClick={closeEditDialog}>Cancel</Button>
+              <Button disabled={saving} type="submit" variant="contained">
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
+            </DialogActions>
+          </Box>
+        )}
+      </Dialog>
     </Stack>
   );
 }

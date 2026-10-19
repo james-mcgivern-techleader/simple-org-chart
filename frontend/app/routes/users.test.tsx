@@ -136,6 +136,64 @@ describe("UsersRoute", () => {
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(3);
   });
 
+  it("filters by the selected field with full name selected by default", async () => {
+    const usersWithTeams = [
+      { ...users[0], teamId: teams[0].id },
+      { ...users[1], teamId: teams[1].id },
+      users[2],
+    ];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse(teams));
+      return Promise.resolve(jsonResponse(usersWithTeams));
+    });
+    renderUsersWithFetch(fetchMock);
+    await screen.findByText("Zoe Zebra");
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+    const fullName = screen.getByRole("radio", { name: "Full name" });
+
+    expect(fullName).toBeChecked();
+
+    fireEvent.change(search, { target: { value: "LOVEL" } });
+    expect(renderedNames()).toEqual(["Ada Lovelace"]);
+
+    fireEvent.change(search, { target: { value: "alpha@" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Email" }));
+    expect(renderedNames()).toEqual(["Zoe Zebra"]);
+
+    fireEvent.change(search, { target: { value: "plat" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Team" }));
+    expect(renderedNames()).toEqual(["Zoe Zebra"]);
+
+    fireEvent.change(search, { target: { value: "ADMIR" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Job role" }));
+    expect(renderedNames()).toEqual(["Grace Hopper"]);
+  });
+
+  it("shows a filtered empty state and restores every row when the search is cleared", async () => {
+    renderUsers(jsonResponse(users));
+    await screen.findByText("Zoe Zebra");
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+
+    fireEvent.change(search, { target: { value: "no matching user" } });
+
+    expect(screen.getByText("No users match your search.")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Users" })).toBeNull();
+
+    fireEvent.change(search, { target: { value: "" } });
+
+    expect(screen.queryByText("No users match your search.")).toBeNull();
+    expect(renderedNames()).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
+  });
+
   it("shows progress while users are loading", async () => {
     renderUsers(new Promise(() => undefined));
 

@@ -15,6 +15,8 @@ import {
   IconButton,
   Link as MuiLink,
   Paper,
+  Radio,
+  RadioGroup,
   Stack,
   SvgIcon,
   Table,
@@ -55,6 +57,7 @@ type UserDraft = {
 };
 
 type SortField = "fullName" | "email" | "team" | "jobRole";
+type SearchField = SortField;
 type SortDirection = "asc" | "desc";
 type LoadState =
   | { status: "loading" }
@@ -161,6 +164,8 @@ export function UsersRoute(): ReactElement {
   const [teamsState, setTeamsState] = useState<TeamOptionsState>({ status: "loading" });
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchField, setSearchField] = useState<SearchField>("fullName");
   const [userDialog, setUserDialog] = useState<UserDialogState | null>(null);
   const [userDraft, setUserDraft] = useState<UserDraft | null>(null);
   const [saveError, setSaveError] = useState(false);
@@ -240,10 +245,16 @@ export function UsersRoute(): ReactElement {
     if (loadState.status !== "loaded") {
       return [];
     }
-    return [...loadState.users].sort((left, right) => (
+    const normalizedQuery = searchQuery.toLocaleLowerCase();
+    return loadState.users.filter((user) => {
+      const value = searchField === "team"
+        ? teamNames.get(user.teamId ?? "") ?? ""
+        : user[searchField] ?? "";
+      return value.toLocaleLowerCase().includes(normalizedQuery);
+    }).sort((left, right) => (
       compareUsers(left, right, sortField, sortDirection, teamNames)
     ));
-  }, [loadState, sortDirection, sortField, teamNames]);
+  }, [loadState, searchField, searchQuery, sortDirection, sortField, teamNames]);
 
   function changeSort(field: SortField): void {
     if (field === sortField) {
@@ -426,47 +437,79 @@ export function UsersRoute(): ReactElement {
       )}
 
       {loadState.status === "loaded" && loadState.users.length > 0 && (
-        <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
-          <Table aria-label="Users">
-            <TableHead>
-              <TableRow>
-                {columns.map(({ field, label }) => (
-                  <TableCell
-                    key={field}
-                    sortDirection={sortField === field ? sortDirection : false}
-                    sx={{ fontWeight: 750, whiteSpace: "nowrap" }}
-                  >
-                    <TableSortLabel
-                      active={sortField === field}
-                      direction={sortField === field ? sortDirection : "asc"}
-                      onClick={() => changeSort(field)}
-                    >
-                      {label}
-                    </TableSortLabel>
-                  </TableCell>
-                ))}
-                <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {sortedUsers.map((user) => (
-                <TableRow key={user.id} hover>
-                  <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
-                  <TableCell>{user.email}</TableCell>
-                  <TableCell>{user.teamId === null ? "—" : teamNames.get(user.teamId) ?? "Unknown team"}</TableCell>
-                  <TableCell>{user.jobRole?.trim() ? user.jobRole : "—"}</TableCell>
-                  <TableCell align="right">
-                    <IconButton aria-label={`Edit ${user.fullName}`} onClick={() => openEditDialog(user)} size="small">
-                      <SvgIcon fontSize="small" aria-hidden="true">
-                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
-                      </SvgIcon>
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
+        <Stack spacing={2}>
+          <TextField
+            fullWidth
+            label="Search users"
+            onChange={(event) => setSearchQuery(event.target.value)}
+            type="search"
+            value={searchQuery}
+          />
+          <FormControl component="fieldset">
+            <FormLabel component="legend">Search by</FormLabel>
+            <RadioGroup
+              onChange={(event) => setSearchField(event.target.value as SearchField)}
+              row
+              value={searchField}
+            >
+              {columns.map(({ field, label }) => (
+                <FormControlLabel
+                  control={<Radio />}
+                  key={field}
+                  label={label}
+                  value={field}
+                />
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </RadioGroup>
+          </FormControl>
+          {sortedUsers.length === 0 ? (
+            <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
+              <Typography color="text.secondary">No users match your search.</Typography>
+            </Paper>
+          ) : (
+            <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
+              <Table aria-label="Users">
+                <TableHead>
+                  <TableRow>
+                    {columns.map(({ field, label }) => (
+                      <TableCell
+                        key={field}
+                        sortDirection={sortField === field ? sortDirection : false}
+                        sx={{ fontWeight: 750, whiteSpace: "nowrap" }}
+                      >
+                        <TableSortLabel
+                          active={sortField === field}
+                          direction={sortField === field ? sortDirection : "asc"}
+                          onClick={() => changeSort(field)}
+                        >
+                          {label}
+                        </TableSortLabel>
+                      </TableCell>
+                    ))}
+                    <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {sortedUsers.map((user) => (
+                    <TableRow key={user.id} hover>
+                      <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
+                      <TableCell>{user.email}</TableCell>
+                      <TableCell>{user.teamId === null ? "—" : teamNames.get(user.teamId) ?? "Unknown team"}</TableCell>
+                      <TableCell>{user.jobRole?.trim() ? user.jobRole : "—"}</TableCell>
+                      <TableCell align="right">
+                        <IconButton aria-label={`Edit ${user.fullName}`} onClick={() => openEditDialog(user)} size="small">
+                          <SvgIcon fontSize="small" aria-hidden="true">
+                            <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
+                          </SvgIcon>
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Stack>
       )}
 
       <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="sm" onClose={closeUserDialog} open={userDialog !== null}>

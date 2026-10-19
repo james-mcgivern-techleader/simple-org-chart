@@ -44,6 +44,10 @@ public class UserService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public List<User> search(UserSearchQuery query) {
+		return repository.searchByFullName(query.escapedLikeValue());
+	}
+
 	public List<UserTree> getUserTree() {
 		List<User> users = repository.findAllByOrderByIdAsc();
 		Map<UUID, List<User>> reportsByManagerId = users.stream()

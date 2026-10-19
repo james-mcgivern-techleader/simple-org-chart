@@ -90,6 +90,65 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void searchesFullNamesCaseInsensitivelyInDeterministicOrder() {
+		repository.saveAllAndFlush(List.of(
+				user("Alison Smith", "zeta@example.com"),
+				user("Malison Jones", "malison@example.com"),
+				user("alison smith", "alpha@example.com"),
+				user("Grace Hopper", "grace@example.com")));
+
+		List<String> emails = repository.searchByFullName(UserSearchQuery.of("ALI").escapedLikeValue())
+				.stream()
+				.map(user -> user.getEmail().value())
+				.toList();
+
+		assertThat(emails).containsExactly(
+				"alpha@example.com",
+				"zeta@example.com",
+				"malison@example.com");
+	}
+
+	@Test
+	void preservesTrailingWhitespaceInFullNameSearch() {
+		repository.saveAllAndFlush(List.of(
+				user("Li Wei", "li@example.com"),
+				user("Alison Smith", "alison@example.com")));
+
+		List<String> names = repository.searchByFullName(UserSearchQuery.of("Li ").escapedLikeValue())
+				.stream()
+				.map(User::getFullName)
+				.toList();
+
+		assertThat(names).containsExactly("Li Wei");
+	}
+
+	@Test
+	void treatsLikeControlCharactersAsLiteralSearchText() {
+		repository.saveAllAndFlush(List.of(
+				user("Team 100% Lead", "percent@example.com"),
+				user("Under_score Lead", "underscore@example.com"),
+				user("Bang! Lead", "bang@example.com"),
+				user("Ordinary Lead", "ordinary@example.com")));
+
+		assertThat(repository.searchByFullName(UserSearchQuery.of("100%").escapedLikeValue()))
+				.extracting(User::getFullName)
+				.containsExactly("Team 100% Lead");
+		assertThat(repository.searchByFullName(UserSearchQuery.of("r_s").escapedLikeValue()))
+				.extracting(User::getFullName)
+				.containsExactly("Under_score Lead");
+		assertThat(repository.searchByFullName(UserSearchQuery.of("ng!").escapedLikeValue()))
+				.extracting(User::getFullName)
+				.containsExactly("Bang! Lead");
+	}
+
+	@Test
+	void returnsNoFullNameMatches() {
+		repository.saveAndFlush(user("Ada Lovelace", "ada@example.com"));
+
+		assertThat(repository.searchByFullName(UserSearchQuery.of("Grace").escapedLikeValue())).isEmpty();
+	}
+
+	@Test
 	void replacesMutableDetailsWithoutChangingIdentifier() {
 		User user = repository.saveAndFlush(user("before@example.com"));
 		UUID id = user.getId();
@@ -137,6 +196,10 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
+		return user("Example User", email);
+	}
+
+	private static User user(String fullName, String email) {
+		return User.create(fullName, EmailAddress.of(email), null, null, "Engineer", Set.of(UserRole.USER));
 	}
 }

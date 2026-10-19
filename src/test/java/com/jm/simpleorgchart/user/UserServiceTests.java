@@ -89,6 +89,15 @@ class UserServiceTests {
 	}
 
 	@Test
+	void searchesWithValidatedEscapedQuery() {
+		UserSearchQuery query = UserSearchQuery.of("A%_! ");
+		List<User> users = List.of(user("first@example.com"), user("second@example.com"));
+		when(repository.searchByFullName("A!%!_!! ")).thenReturn(users);
+
+		assertThat(service.search(query)).containsExactlyElementsOf(users);
+	}
+
+	@Test
 	void buildsUserTreeFromOneOrderedRepositoryQuery() {
 		User firstRoot = user("first-root@example.com");
 		User firstReport = user("first-report@example.com", firstRoot.getId());

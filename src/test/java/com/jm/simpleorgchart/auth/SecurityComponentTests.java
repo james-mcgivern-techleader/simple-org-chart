@@ -145,6 +145,24 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void userSearchRequiresKnownUserButNotAdmin() throws Exception {
+		User user = saveUser("search-reader@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("search-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/api/users/search").queryParam("query", "Local").with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/users/search").queryParam("query", "Local").with(localLogin(admin)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/users/search").queryParam("query", "Local"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(get("/api/users/search").queryParam("query", "Local")
+				.with(localLogin(UUID.randomUUID())))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
 	void adminWriteRequiresCsrfAndCurrentDatabaseRole() throws Exception {
 		User user = saveUser("roles@example.com", Set.of(UserRole.USER));
 		CsrfExchange csrf = csrfExchange();

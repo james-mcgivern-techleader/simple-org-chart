@@ -131,6 +131,42 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void searchesUsersByLiteralFullNameWithNarrowResponse() throws Exception {
+		userRepository.saveAllAndFlush(List.of(
+				searchUser("Alison Smith", "zeta@example.com", "Director"),
+				searchUser("alison smith", "alpha@example.com", null),
+				searchUser("Malison Jones", "malison@example.com", "Engineer"),
+				searchUser("Li Wei", "li@example.com", null),
+				searchUser("Team 100% Lead", "percent@example.com", "Lead"),
+				searchUser("Under_score Lead", "underscore@example.com", "Lead")));
+
+		perform(get("/api/users/search").queryParam("query", "ALI"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(3)))
+				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].email").value("alpha@example.com"))
+				.andExpect(jsonPath("$[0].jobRole").isEmpty())
+				.andExpect(jsonPath("$[1].email").value("zeta@example.com"))
+				.andExpect(jsonPath("$[2].email").value("malison@example.com"));
+
+		perform(get("/api/users/search").queryParam("query", "Li "))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].fullName").value("Li Wei"));
+		perform(get("/api/users/search").queryParam("query", "100%"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].fullName").value("Team 100% Lead"));
+		perform(get("/api/users/search").queryParam("query", "r_s"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].fullName").value("Under_score Lead"));
+		perform(get("/api/users/search").queryParam("query", "Nobody"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
 	void rejectsCaseInsensitiveDuplicateEmail() throws Exception {
 		create("CaseSensitive@Example.COM");
 
@@ -201,6 +237,10 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(header().exists("Location"))
 				.andReturn();
 		return responseId(result);
+	}
+
+	private static User searchUser(String fullName, String email, String jobRole) {
+		return User.create(fullName, EmailAddress.of(email), null, null, jobRole, Set.of(UserRole.USER));
 	}
 
 	private void assertInvalidRequest(

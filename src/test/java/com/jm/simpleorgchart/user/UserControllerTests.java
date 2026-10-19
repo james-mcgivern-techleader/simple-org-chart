@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -90,6 +91,50 @@ class UserControllerTests {
 				.andExpect(jsonPath("$", hasSize(2)))
 				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
 				.andExpect(jsonPath("$[1].id").value(second.getId().toString()));
+	}
+
+	@Test
+	void searchesUsersByFullNameWithNarrowResponse() throws Exception {
+		User first = user("first@example.com");
+		first.replaceDetails("Li Wei", first.getEmail(), null, null, null, Set.of(UserRole.USER));
+		User second = user("second@example.com");
+		second.replaceDetails("Li Ming", second.getEmail(), null, null, "Director", Set.of(UserRole.USER));
+		UserSearchQuery query = UserSearchQuery.of("Li ");
+		when(service.search(query)).thenReturn(List.of(first, second));
+
+		perform(get("/api/users/search").queryParam("query", "Li "))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
+				.andExpect(jsonPath("$[0].fullName").value("Li Wei"))
+				.andExpect(jsonPath("$[0].email").value("first@example.com"))
+				.andExpect(jsonPath("$[0].jobRole").isEmpty())
+				.andExpect(jsonPath("$[0].managerId").doesNotExist())
+				.andExpect(jsonPath("$[0].roles").doesNotExist())
+				.andExpect(jsonPath("$[1].jobRole").value("Director"));
+		verify(service).search(query);
+	}
+
+	@Test
+	void acceptsTwoHundredCharacterSearchQuery() throws Exception {
+		String query = "A".repeat(200);
+		when(service.search(UserSearchQuery.of(query))).thenReturn(List.of());
+
+		perform(get("/api/users/search").queryParam("query", query))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void rejectsMissingOrInvalidSearchQuery() throws Exception {
+		assertInvalidRequest(get("/api/users/search"), "/api/users/search");
+		assertInvalidRequest(get("/api/users/search").queryParam("query", "Li"), "/api/users/search");
+		assertInvalidRequest(get("/api/users/search").queryParam("query", " li"), "/api/users/search");
+		assertInvalidRequest(get("/api/users/search").queryParam("query", "   "), "/api/users/search");
+		assertInvalidRequest(
+				get("/api/users/search").queryParam("query", "A".repeat(201)),
+				"/api/users/search");
 	}
 
 	@Test

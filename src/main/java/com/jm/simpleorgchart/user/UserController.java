@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -38,6 +39,12 @@ public class UserController {
 	@GetMapping("/{id}")
 	public UserResponse get(@PathVariable UUID id) {
 		return UserResponse.from(service.get(id));
+	}
+
+	@GetMapping("/search")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	public List<UserSearchResponse> search(@RequestParam String query) {
+		return service.search(UserSearchQuery.of(query)).stream().map(UserSearchResponse::from).toList();
 	}
 
 	@GetMapping

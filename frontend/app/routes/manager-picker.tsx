@@ -61,6 +61,7 @@ export function ManagerPicker({
   onManagerIdChange,
   request,
 }: ManagerPickerProps): ReactElement {
+  const initialManagerIdRef = useRef(initialManagerId);
   const [selectedOption, setSelectedOption] = useState<ManagerOption | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -77,19 +78,21 @@ export function ManagerPicker({
   const rawSeeds = useRef(new Map<string, string>());
 
   useEffect(() => {
+    const managerId = initialManagerIdRef.current;
     const generation = ++resolutionGeneration.current;
     resolutionAbort.current?.abort();
 
-    if (initialManagerId === null) {
+    if (managerId === null) {
       return;
     }
+    const activeManagerId = managerId;
 
     const controller = new AbortController();
     resolutionAbort.current = controller;
 
     async function resolveManager(): Promise<void> {
       try {
-        const result = await request(`/api/users/${encodeURIComponent(initialManagerId!)}`, {
+        const result = await request(`/api/users/${encodeURIComponent(activeManagerId)}`, {
           method: "GET",
           signal: controller.signal,
         });
@@ -125,7 +128,7 @@ export function ManagerPicker({
         resolutionGeneration.current += 1;
       }
     };
-  }, [initialManagerId, request]);
+  }, [request]);
 
   const seed = managerSearchSeed(searchQuery);
 

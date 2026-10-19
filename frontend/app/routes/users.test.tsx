@@ -236,10 +236,152 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("textbox", { name: "Email" }))
       .toHaveValue("zoe@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: "Manager ID" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+  });
+
+  it("resolves the existing manager by ID instead of using the table data", async () => {
+    const usersWithManager = users.map((user, index) => index === 1
+      ? { ...user, managerId: users[2].id }
+      : user);
+    const resolvedManager = { ...users[2], fullName: "Grace Manager (fresh)" };
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[2].id}`) {
+        return Promise.resolve(jsonResponse(resolvedManager));
+      }
+      return Promise.resolve(jsonResponse(usersWithManager));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Manager name" }))
+      .toHaveValue("Grace Manager (fresh)"));
+    expect(fetchMock.mock.calls.filter(([input]) => (
+      requestPath(input) === `/api/users/${users[2].id}`
+    ))).toHaveLength(1);
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/users/search")).toBe(false);
+  });
+
+  it("submits null after the existing manager is explicitly cleared", async () => {
+    const usersWithManager = users.map((user, index) => index === 1
+      ? { ...user, managerId: users[2].id }
+      : user);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[2].id}`) return Promise.resolve(jsonResponse(users[2]));
+      if (path === `/api/users/${users[1].id}`) {
+        const actualRequest = input instanceof Request ? input : new Request(input, init);
+        if (actualRequest.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return actualRequest.json().then((body) => {
+          expect(body.managerId).toBeNull();
+          return jsonResponse({ ...usersWithManager[1], managerId: null });
+        });
+      }
+      return Promise.resolve(jsonResponse(usersWithManager));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("Grace Hopper"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear manager" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+  });
+
+  it("preserves the existing manager ID when resolution fails and another field is edited", async () => {
+    const usersWithManager = users.map((user, index) => index === 1
+      ? { ...user, managerId: users[2].id }
+      : user);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[2].id}`) return Promise.resolve(jsonResponse({}, 500));
+      if (path === `/api/users/${users[1].id}`) {
+        const actualRequest = input instanceof Request ? input : new Request(input, init);
+        if (actualRequest.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return actualRequest.json().then((body) => {
+          expect(body.managerId).toBe(users[2].id);
+          expect(body.fullName).toBe("Ada Byron");
+          return jsonResponse({ ...usersWithManager[1], fullName: "Ada Byron" });
+        });
+      }
+      return Promise.resolve(jsonResponse(usersWithManager));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    expect(await screen.findByText(/couldn’t resolve this manager/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Ada Byron")).toBeInTheDocument();
+  });
+
+  it("does not reuse picker state when another user is edited", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/users/search") {
+        return Promise.resolve(jsonResponse([{
+          id: users[2].id,
+          fullName: users[2].fullName,
+          email: users[2].email,
+          jobRole: users[2].jobRole,
+        }]));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Manager name" }), { target: { value: "Gra" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Zoe Zebra" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Edit user" });
+    expect(within(dialog).getByRole("combobox", { name: "Manager name" })).toHaveValue("");
+    expect(within(dialog).queryByText("grace@example.com")).toBeNull();
   });
 
   it("saves edited user details and refreshes the table row", async () => {
@@ -262,6 +404,14 @@ describe("UsersRoute", () => {
           headerName: "X-XSRF-TOKEN",
           token: "csrf-value",
         }));
+      }
+      if (path === "/api/users/search") {
+        return Promise.resolve(jsonResponse([{
+          id: users[2].id,
+          fullName: users[2].fullName,
+          email: users[2].email,
+          jobRole: users[2].jobRole,
+        }]));
       }
       if (path === `/api/users/${users[1].id}`) {
         const request = input instanceof Request ? input : new Request(input, init);
@@ -287,7 +437,8 @@ describe("UsersRoute", () => {
 
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada Byron" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ada@example.com" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Manager ID" }), { target: { value: users[2].id } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Manager name" }), { target: { value: "Gra" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Job role" }), { target: { value: "Principal Engineer" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "ADMIN" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

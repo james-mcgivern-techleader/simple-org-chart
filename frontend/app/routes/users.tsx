@@ -32,6 +32,7 @@ import { Link as RouterLink } from "react-router";
 
 import { useSession } from "../auth/session-context";
 import type { LocalRole } from "../auth/session";
+import { ManagerPicker } from "./manager-picker";
 
 type User = {
   id: string;
@@ -46,7 +47,7 @@ type User = {
 type EditDraft = {
   fullName: string;
   email: string;
-  managerId: string;
+  managerId: string | null;
   jobRole: string;
   roles: LocalRole[];
 };
@@ -200,7 +201,7 @@ export function UsersRoute(): ReactElement {
     setEditDraft({
       fullName: user.fullName,
       email: user.email,
-      managerId: user.managerId ?? "",
+      managerId: user.managerId,
       jobRole: user.jobRole ?? "",
       roles: [...user.roles],
     });
@@ -249,7 +250,7 @@ export function UsersRoute(): ReactElement {
         body: JSON.stringify({
           fullName: editDraft.fullName,
           email: editDraft.email,
-          managerId: editDraft.managerId.trim() || null,
+          managerId: editDraft.managerId,
           teamId: editingUser.teamId,
           jobRole: editDraft.jobRole.trim() || null,
           roles: editDraft.roles,
@@ -400,13 +401,15 @@ export function UsersRoute(): ReactElement {
                   type="email"
                   value={editDraft.email}
                 />
-                <TextField
+                <ManagerPicker
+                  key={editingUser?.id}
                   disabled={saving}
-                  fullWidth
-                  helperText="Enter the manager’s user ID, or leave blank for no manager."
-                  label="Manager ID"
-                  onChange={(event) => updateDraft("managerId", event.target.value)}
-                  value={editDraft.managerId}
+                  editedUserId={editingUser?.id ?? ""}
+                  initialManagerId={editDraft.managerId}
+                  onManagerIdChange={(managerId) => setEditDraft((current) => (
+                    current ? { ...current, managerId } : current
+                  ))}
+                  request={request}
                 />
                 <TextField
                   disabled={saving}

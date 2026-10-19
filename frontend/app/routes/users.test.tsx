@@ -47,6 +47,11 @@ const users = [
   },
 ];
 
+const teams = [
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design" },
+];
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -75,6 +80,9 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
           headerName: "X-XSRF-TOKEN",
           token: "csrf-value",
         }));
+      }
+      if (path === "/api/teams") {
+        return Promise.resolve(jsonResponse([]));
       }
       return Promise.resolve(userResponse);
     }),
@@ -170,6 +178,40 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("columnheader", { name: /job role/i })).toHaveAttribute("aria-sort", "ascending");
   });
 
+  it("shows team names and sorts users by team with unassigned users last", async () => {
+    const usersWithTeams = [
+      { ...users[0], teamId: teams[0].id },
+      { ...users[1], teamId: teams[1].id },
+      users[2],
+    ];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse(teams));
+      return Promise.resolve(jsonResponse(usersWithTeams));
+    });
+    renderUsersWithFetch(fetchMock);
+
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    const zoeRow = screen.getByText("Zoe Zebra").closest("tr");
+    const graceRow = screen.getByText("Grace Hopper").closest("tr");
+    expect(within(adaRow!).getByRole("cell", { name: "Design" })).toBeInTheDocument();
+    expect(within(zoeRow!).getByRole("cell", { name: "Platform" })).toBeInTheDocument();
+    expect(within(graceRow!).getByRole("cell", { name: "—" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /team/i }));
+
+    expect(renderedNames()).toEqual(["Ada Lovelace", "Zoe Zebra", "Grace Hopper"]);
+    expect(screen.getByRole("columnheader", { name: /team/i })).toHaveAttribute("aria-sort", "ascending");
+  });
+
   it("reverses the active sort when its heading is selected again", async () => {
     renderUsers(jsonResponse(users));
     await screen.findByText("Zoe Zebra");
@@ -211,8 +253,8 @@ describe("UsersRoute", () => {
       },
     ]));
 
-    await screen.findByText("Zoe Zebra");
-    expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+    const zoeRow = (await screen.findByText("Zoe Zebra")).closest("tr");
+    expect(within(zoeRow!).getAllByRole("cell")[3]).toHaveTextContent("—");
   });
 
   it("does not load or display the page for a user without the admin role", async () => {
@@ -252,9 +294,118 @@ describe("UsersRoute", () => {
       .toHaveValue("zoe@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+  });
+
+  it("preselects and changes the team from the edit-user autocomplete", async () => {
+    const userWithTeam = { ...users[1], teamId: teams[0].id };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse(teams));
+      if (path === `/api/users/${users[1].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        if (request.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return request.json().then((body) => {
+          expect(body.teamId).toBe(teams[1].id);
+          return jsonResponse({ ...userWithTeam, teamId: teams[1].id });
+        });
+      }
+      return Promise.resolve(jsonResponse(users.map((user, index) => index === 1 ? userWithTeam : user)));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    const teamInput = await screen.findByRole("combobox", { name: "Team" });
+    expect(teamInput).toHaveValue("Platform");
+    fireEvent.focus(teamInput);
+    fireEvent.change(teamInput, { target: { value: "Des" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Design" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+    expect(within(screen.getByText("Ada Lovelace").closest("tr")!).getByRole("cell", { name: "Design" }))
+      .toBeInTheDocument();
+  });
+
+  it("submits null when the current team is explicitly cleared", async () => {
+    const userWithTeam = { ...users[1], teamId: teams[0].id };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse(teams));
+      if (path === `/api/users/${users[1].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        if (request.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return request.json().then((body) => {
+          expect(body.teamId).toBeNull();
+          return jsonResponse({ ...userWithTeam, teamId: null });
+        });
+      }
+      return Promise.resolve(jsonResponse(users.map((user, index) => index === 1 ? userWithTeam : user)));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("Platform"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear team" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+  });
+
+  it("preserves the existing team ID when teams cannot be loaded", async () => {
+    const userWithTeam = { ...users[1], teamId: teams[0].id };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse({}, 500));
+      if (path === `/api/users/${users[1].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        if (request.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return request.json().then((body) => {
+          expect(body.teamId).toBe(teams[0].id);
+          expect(body.fullName).toBe("Ada Byron");
+          return jsonResponse({ ...userWithTeam, fullName: "Ada Byron" });
+        });
+      }
+      return Promise.resolve(jsonResponse(users.map((user, index) => index === 1 ? userWithTeam : user)));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    expect(await screen.findByText(/existing team will be kept unless you clear it/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Ada Byron")).toBeInTheDocument();
   });
 
   it("creates a user from the shared user dialog and adds it to the sorted table", async () => {
@@ -263,7 +414,7 @@ describe("UsersRoute", () => {
       fullName: "Barbara Liskov",
       email: "barbara@example.com",
       managerId: null,
-      teamId: null,
+      teamId: teams[0].id,
       jobRole: null,
       roles: ["USER"],
     };
@@ -277,6 +428,7 @@ describe("UsersRoute", () => {
           token: "csrf-value",
         }));
       }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse(teams));
       if (path === "/api/users" && (input instanceof Request ? input.method : init?.method) === "POST") {
         const request = input instanceof Request ? input : new Request(input, init);
         expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
@@ -285,7 +437,7 @@ describe("UsersRoute", () => {
             fullName: "Barbara Liskov",
             email: "barbara@example.com",
             managerId: null,
-            teamId: null,
+            teamId: teams[0].id,
             jobRole: null,
             roles: ["USER"],
           });
@@ -296,13 +448,16 @@ describe("UsersRoute", () => {
     });
     renderUsersWithFetch(fetchMock);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    const createButton = await screen.findByRole("button", { name: "Create user" });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
 
     expect(screen.getByRole("dialog", { name: "Create user" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Email" })).toBeEnabled();
     expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
@@ -313,6 +468,10 @@ describe("UsersRoute", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
       target: { value: "barbara@example.com" },
     });
+    const teamInput = screen.getByRole("combobox", { name: "Team" });
+    fireEvent.focus(teamInput);
+    fireEvent.change(teamInput, { target: { value: "Plat" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Platform" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -574,6 +733,7 @@ describe("UsersRoute", () => {
           token: "csrf-value",
         }));
       }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
       if (path.startsWith("/api/users/")) return Promise.resolve(jsonResponse({ message: "Database detail" }, 500));
       return Promise.resolve(jsonResponse(users));
     });

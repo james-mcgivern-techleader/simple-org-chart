@@ -33,6 +33,7 @@ import { Link as RouterLink } from "react-router";
 import { useSession } from "../auth/session-context";
 import type { LocalRole } from "../auth/session";
 import { ManagerPicker } from "./manager-picker";
+import { TeamPicker, type TeamOption, type TeamOptionsState } from "./team-picker";
 
 type User = {
   id: string;
@@ -48,11 +49,12 @@ type UserDraft = {
   fullName: string;
   email: string;
   managerId: string | null;
+  teamId: string | null;
   jobRole: string;
   roles: LocalRole[];
 };
 
-type SortField = "fullName" | "email" | "jobRole";
+type SortField = "fullName" | "email" | "team" | "jobRole";
 type SortDirection = "asc" | "desc";
 type LoadState =
   | { status: "loading" }
@@ -66,6 +68,7 @@ type UserDialogState =
 const columns: { field: SortField; label: string }[] = [
   { field: "fullName", label: "Full name" },
   { field: "email", label: "Email" },
+  { field: "team", label: "Team" },
   { field: "jobRole", label: "Job role" },
 ];
 
@@ -112,16 +115,31 @@ function decodeUsers(value: unknown): User[] | null {
   return decoded;
 }
 
+function decodeTeams(value: unknown): TeamOption[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const teams: TeamOption[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.name !== "string") {
+      return null;
+    }
+    teams.push({ id: item.id, name: item.name });
+  }
+  return teams;
+}
+
 function compareUsers(
   left: User,
   right: User,
   field: SortField,
   direction: SortDirection,
+  teamNames: ReadonlyMap<string, string>,
 ): number {
-  const leftValue = left[field] ?? "";
-  const rightValue = right[field] ?? "";
+  const leftValue = field === "team" ? teamNames.get(left.teamId ?? "") ?? "" : left[field] ?? "";
+  const rightValue = field === "team" ? teamNames.get(right.teamId ?? "") ?? "" : right[field] ?? "";
 
-  if (field === "jobRole") {
+  if (field === "jobRole" || field === "team") {
     const leftMissing = leftValue.trim().length === 0;
     const rightMissing = rightValue.trim().length === 0;
     if (leftMissing !== rightMissing) {
@@ -140,6 +158,7 @@ export function UsersRoute(): ReactElement {
   const { request, session } = useSession();
   const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [teamsState, setTeamsState] = useState<TeamOptionsState>({ status: "loading" });
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [userDialog, setUserDialog] = useState<UserDialogState | null>(null);
@@ -182,14 +201,49 @@ export function UsersRoute(): ReactElement {
     };
   }, [isAdmin, request]);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadTeams(): Promise<void> {
+      if (!isAdmin) {
+        return;
+      }
+      try {
+        const result = await request("/api/teams");
+        if (!active || result.kind === "anonymous") {
+          return;
+        }
+        if (result.kind !== "success" || !result.response.ok) {
+          setTeamsState({ status: "error" });
+          return;
+        }
+        const teams = decodeTeams(await result.response.json());
+        setTeamsState(teams ? { status: "loaded", teams } : { status: "error" });
+      } catch {
+        if (active) {
+          setTeamsState({ status: "error" });
+        }
+      }
+    }
+
+    void loadTeams();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, request]);
+
+  const teamNames = useMemo(() => new Map(
+    teamsState.status === "loaded" ? teamsState.teams.map((team) => [team.id, team.name]) : [],
+  ), [teamsState]);
+
   const sortedUsers = useMemo(() => {
     if (loadState.status !== "loaded") {
       return [];
     }
     return [...loadState.users].sort((left, right) => (
-      compareUsers(left, right, sortField, sortDirection)
+      compareUsers(left, right, sortField, sortDirection, teamNames)
     ));
-  }, [loadState, sortDirection, sortField]);
+  }, [loadState, sortDirection, sortField, teamNames]);
 
   function changeSort(field: SortField): void {
     if (field === sortField) {
@@ -206,6 +260,7 @@ export function UsersRoute(): ReactElement {
       fullName: "",
       email: "",
       managerId: null,
+      teamId: null,
       jobRole: "",
       roles: ["USER"],
     });
@@ -218,6 +273,7 @@ export function UsersRoute(): ReactElement {
       fullName: user.fullName,
       email: user.email,
       managerId: user.managerId,
+      teamId: user.teamId,
       jobRole: user.jobRole ?? "",
       roles: [...user.roles],
     });
@@ -270,7 +326,7 @@ export function UsersRoute(): ReactElement {
             fullName: userDraft.fullName,
             email: userDraft.email,
             managerId: userDraft.managerId,
-            teamId: isCreating ? null : userDialog.user.teamId,
+            teamId: userDraft.teamId,
             jobRole: userDraft.jobRole.trim() || null,
             roles: userDraft.roles,
           }),
@@ -397,6 +453,7 @@ export function UsersRoute(): ReactElement {
                 <TableRow key={user.id} hover>
                   <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
                   <TableCell>{user.email}</TableCell>
+                  <TableCell>{user.teamId === null ? "—" : teamNames.get(user.teamId) ?? "Unknown team"}</TableCell>
                   <TableCell>{user.jobRole?.trim() ? user.jobRole : "—"}</TableCell>
                   <TableCell align="right">
                     <IconButton aria-label={`Edit ${user.fullName}`} onClick={() => openEditDialog(user)} size="small">
@@ -452,6 +509,14 @@ export function UsersRoute(): ReactElement {
                     current ? { ...current, managerId } : current
                   ))}
                   request={request}
+                />
+                <TeamPicker
+                  disabled={saving}
+                  onTeamIdChange={(teamId) => setUserDraft((current) => (
+                    current ? { ...current, teamId } : current
+                  ))}
+                  teamId={userDraft.teamId}
+                  teamsState={teamsState}
                 />
                 <TextField
                   disabled={saving}

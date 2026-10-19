@@ -135,6 +135,21 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("progressbar", { name: "Loading users" })).toBeInTheDocument();
   });
 
+  it("enables user creation only after the current user list is loaded", async () => {
+    let resolveUsers!: (response: Response) => void;
+    const userResponse = new Promise<Response>((resolve) => {
+      resolveUsers = resolve;
+    });
+    renderUsers(userResponse);
+
+    const createButton = await screen.findByRole("button", { name: "Create user" });
+    expect(createButton).toBeDisabled();
+
+    resolveUsers(jsonResponse(users));
+
+    await waitFor(() => expect(createButton).toBeEnabled());
+  });
+
   it("sorts users by email when the email heading is selected", async () => {
     renderUsers(jsonResponse(users));
     await screen.findByText("Zoe Zebra");
@@ -240,6 +255,69 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+  });
+
+  it("creates a user from the shared user dialog and adds it to the sorted table", async () => {
+    const createdUser = {
+      id: "018f09e0-7c21-7a12-9c4e-1f41d80e1483",
+      fullName: "Barbara Liskov",
+      email: "barbara@example.com",
+      managerId: null,
+      teamId: null,
+      jobRole: null,
+      roles: ["USER"],
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/users" && (input instanceof Request ? input.method : init?.method) === "POST") {
+        const request = input instanceof Request ? input : new Request(input, init);
+        expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+        return request.json().then((body) => {
+          expect(body).toEqual({
+            fullName: "Barbara Liskov",
+            email: "barbara@example.com",
+            managerId: null,
+            teamId: null,
+            jobRole: null,
+            roles: ["USER"],
+          });
+          return jsonResponse(createdUser, 201);
+        });
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create user" }));
+
+    expect(screen.getByRole("dialog", { name: "Create user" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Email" })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Barbara Liskov" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
+      target: { value: "barbara@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText("barbara@example.com");
+    expect(renderedNames()).toEqual(["Ada Lovelace", "Barbara Liskov", "Grace Hopper", "Zoe Zebra"]);
   });
 
   it("resolves the existing manager by ID instead of using the table data", async () => {

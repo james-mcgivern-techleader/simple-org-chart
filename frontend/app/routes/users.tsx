@@ -44,7 +44,7 @@ type User = {
   roles: LocalRole[];
 };
 
-type EditDraft = {
+type UserDraft = {
   fullName: string;
   email: string;
   managerId: string | null;
@@ -58,6 +58,10 @@ type LoadState =
   | { status: "loading" }
   | { status: "loaded"; users: User[] }
   | { status: "error" };
+
+type UserDialogState =
+  | { mode: "create" }
+  | { mode: "edit"; user: User };
 
 const columns: { field: SortField; label: string }[] = [
   { field: "fullName", label: "Full name" },
@@ -138,8 +142,8 @@ export function UsersRoute(): ReactElement {
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [userDialog, setUserDialog] = useState<UserDialogState | null>(null);
+  const [userDraft, setUserDraft] = useState<UserDraft | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -196,9 +200,21 @@ export function UsersRoute(): ReactElement {
     setSortDirection("asc");
   }
 
+  function openCreateDialog(): void {
+    setUserDialog({ mode: "create" });
+    setUserDraft({
+      fullName: "",
+      email: "",
+      managerId: null,
+      jobRole: "",
+      roles: ["USER"],
+    });
+    setSaveError(false);
+  }
+
   function openEditDialog(user: User): void {
-    setEditingUser(user);
-    setEditDraft({
+    setUserDialog({ mode: "edit", user });
+    setUserDraft({
       fullName: user.fullName,
       email: user.email,
       managerId: user.managerId,
@@ -208,21 +224,21 @@ export function UsersRoute(): ReactElement {
     setSaveError(false);
   }
 
-  function closeEditDialog(): void {
+  function closeUserDialog(): void {
     if (saving) {
       return;
     }
-    setEditingUser(null);
-    setEditDraft(null);
+    setUserDialog(null);
+    setUserDraft(null);
     setSaveError(false);
   }
 
-  function updateDraft(field: keyof Omit<EditDraft, "roles">, value: string): void {
-    setEditDraft((current) => current ? { ...current, [field]: value } : current);
+  function updateDraft(field: keyof Omit<UserDraft, "roles">, value: string): void {
+    setUserDraft((current) => current ? { ...current, [field]: value } : current);
   }
 
   function setAdminRole(enabled: boolean): void {
-    setEditDraft((current) => {
+    setUserDraft((current) => {
       if (!current) {
         return current;
       }
@@ -235,27 +251,31 @@ export function UsersRoute(): ReactElement {
 
   async function saveUser(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!editingUser || !editDraft) {
+    if (!userDialog || !userDraft) {
       return;
     }
     setSaving(true);
     setSaveError(false);
     try {
-      const result = await request(`/api/users/${editingUser.id}`, {
-        method: "PUT",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
+      const isCreating = userDialog.mode === "create";
+      const result = await request(
+        isCreating ? "/api/users" : `/api/users/${userDialog.user.id}`,
+        {
+          method: isCreating ? "POST" : "PUT",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            fullName: userDraft.fullName,
+            email: userDraft.email,
+            managerId: userDraft.managerId,
+            teamId: isCreating ? null : userDialog.user.teamId,
+            jobRole: userDraft.jobRole.trim() || null,
+            roles: userDraft.roles,
+          }),
         },
-        body: JSON.stringify({
-          fullName: editDraft.fullName,
-          email: editDraft.email,
-          managerId: editDraft.managerId,
-          teamId: editingUser.teamId,
-          jobRole: editDraft.jobRole.trim() || null,
-          roles: editDraft.roles,
-        }),
-      });
+      );
       if (result.kind !== "success" || !result.response.ok) {
         setSaveError(true);
         return;
@@ -269,11 +289,13 @@ export function UsersRoute(): ReactElement {
       setLoadState((current) => current.status === "loaded"
         ? {
             status: "loaded",
-            users: current.users.map((user) => user.id === updatedUser.id ? updatedUser : user),
+            users: isCreating
+              ? [...current.users, updatedUser]
+              : current.users.map((user) => user.id === updatedUser.id ? updatedUser : user),
           }
         : current);
-      setEditingUser(null);
-      setEditDraft(null);
+      setUserDialog(null);
+      setUserDraft(null);
     } catch {
       setSaveError(true);
     } finally {
@@ -308,12 +330,27 @@ export function UsersRoute(): ReactElement {
         >
           Back to home
         </MuiLink>
-        <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
-          Manage users
-        </Typography>
-        <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          View the people currently stored in the organisation.
-        </Typography>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={2}
+          sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+        >
+          <Box>
+            <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
+              Manage users
+            </Typography>
+            <Typography color="text.secondary" sx={{ fontSize: "1.08rem", mt: 1.5 }}>
+              View the people currently stored in the organisation.
+            </Typography>
+          </Box>
+          <Button
+            disabled={loadState.status !== "loaded"}
+            onClick={openCreateDialog}
+            variant="contained"
+          >
+            Create user
+          </Button>
+        </Stack>
       </Stack>
 
       {loadState.status === "loading" && (
@@ -375,9 +412,11 @@ export function UsersRoute(): ReactElement {
         </TableContainer>
       )}
 
-      <Dialog aria-labelledby="edit-user-title" fullWidth maxWidth="sm" onClose={closeEditDialog} open={editingUser !== null}>
-        <DialogTitle id="edit-user-title">Edit user</DialogTitle>
-        {editDraft && (
+      <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="sm" onClose={closeUserDialog} open={userDialog !== null}>
+        <DialogTitle id="user-dialog-title">
+          {userDialog?.mode === "create" ? "Create user" : "Edit user"}
+        </DialogTitle>
+        {userDraft && (
           <Box component="form" onSubmit={(event) => void saveUser(event)}>
             <DialogContent>
               <Stack spacing={2.5} sx={{ pt: 1 }}>
@@ -391,22 +430,25 @@ export function UsersRoute(): ReactElement {
                   label="Name"
                   onChange={(event) => updateDraft("fullName", event.target.value)}
                   required
-                  value={editDraft.fullName}
+                  value={userDraft.fullName}
                 />
                 <TextField
-                  disabled
+                  disabled={saving || userDialog?.mode === "edit"}
                   fullWidth
                   label="Email"
+                  onChange={userDialog?.mode === "create"
+                    ? (event) => updateDraft("email", event.target.value)
+                    : undefined}
                   required
                   type="email"
-                  value={editDraft.email}
+                  value={userDraft.email}
                 />
                 <ManagerPicker
-                  key={editingUser?.id}
+                  key={userDialog?.mode === "edit" ? userDialog.user.id : "create"}
                   disabled={saving}
-                  editedUserId={editingUser?.id ?? ""}
-                  initialManagerId={editDraft.managerId}
-                  onManagerIdChange={(managerId) => setEditDraft((current) => (
+                  editedUserId={userDialog?.mode === "edit" ? userDialog.user.id : ""}
+                  initialManagerId={userDraft.managerId}
+                  onManagerIdChange={(managerId) => setUserDraft((current) => (
                     current ? { ...current, managerId } : current
                   ))}
                   request={request}
@@ -416,7 +458,7 @@ export function UsersRoute(): ReactElement {
                   fullWidth
                   label="Job role"
                   onChange={(event) => updateDraft("jobRole", event.target.value)}
-                  value={editDraft.jobRole}
+                  value={userDraft.jobRole}
                 />
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Roles</FormLabel>
@@ -425,7 +467,7 @@ export function UsersRoute(): ReactElement {
                     <FormControlLabel
                       control={(
                         <Checkbox
-                          checked={editDraft.roles.includes("ADMIN")}
+                          checked={userDraft.roles.includes("ADMIN")}
                           disabled={saving}
                           onChange={(event) => setAdminRole(event.target.checked)}
                         />
@@ -437,9 +479,9 @@ export function UsersRoute(): ReactElement {
               </Stack>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2.5 }}>
-              <Button disabled={saving} onClick={closeEditDialog}>Cancel</Button>
+              <Button disabled={saving} onClick={closeUserDialog}>Cancel</Button>
               <Button disabled={saving} type="submit" variant="contained">
-                {saving ? "Saving…" : "Save changes"}
+                {saving ? "Saving…" : userDialog?.mode === "create" ? "Create" : "Save changes"}
               </Button>
             </DialogActions>
           </Box>

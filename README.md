@@ -133,6 +133,7 @@ The user CRUD API is available under `/api/users`:
 | --- | --- | --- |
 | `POST` | `/api/users` | Create a user |
 | `GET` | `/api/users` | List users |
+| `GET` | `/api/users/search?query=<name fragment>` | Search users by full name |
 | `GET` | `/api/users/{id}` | Get a user |
 | `PUT` | `/api/users/{id}` | Replace a user |
 | `DELETE` | `/api/users/{id}` | Delete a user |
@@ -149,6 +150,23 @@ Authenticated users may read the API; mutations require the local `ADMIN` role a
   "roles": ["USER", "ADMIN"]
 }
 ```
+
+User search requires the local `USER` role; it does not require `ADMIN`. The query is a case-insensitive, literal substring match against `fullName`, so characters such as `%` and `_` are not treated as wildcards. The raw query must contain 3–200 characters and must not begin with whitespace. Trailing whitespace is valid and significant: `Li ` is valid, while ` li` is rejected. URL-encode the query when constructing the request.
+
+The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this four-field projection and do not include roles, team, or manager data:
+
+```json
+[
+  {
+    "id": "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+    "fullName": "Li Wei",
+    "email": "li.wei@example.com",
+    "jobRole": "Engineering Manager"
+  }
+]
+```
+
+Selecting a manager in the frontend still writes the selected user's UUID through the unchanged `managerId` field on `POST` and `PUT` requests.
 
 ## Package
 

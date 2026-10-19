@@ -245,6 +245,10 @@ export function ManagerPicker({
           if (reason !== "input") {
             return;
           }
+          if (value.length === 0) {
+            clearManager();
+            return;
+          }
           cancelResolution();
           const nextSeed = managerSearchSeed(value);
           setSelectedOption(null);

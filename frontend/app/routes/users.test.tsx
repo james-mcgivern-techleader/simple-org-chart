@@ -311,6 +311,44 @@ describe("UsersRoute", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
   });
 
+  it("submits null after the existing manager name is manually deleted", async () => {
+    const usersWithManager = users.map((user, index) => index === 1
+      ? { ...user, managerId: users[2].id }
+      : user);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[2].id}`) return Promise.resolve(jsonResponse(users[2]));
+      if (path === `/api/users/${users[1].id}`) {
+        const actualRequest = input instanceof Request ? input : new Request(input, init);
+        if (actualRequest.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
+        return actualRequest.json().then((body) => {
+          expect(body.managerId).toBeNull();
+          return jsonResponse({ ...usersWithManager[1], managerId: null });
+        });
+      }
+      return Promise.resolve(jsonResponse(usersWithManager));
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    const input = screen.getByRole("combobox", { name: "Manager name" });
+    await waitFor(() => expect(input).toHaveValue("Grace Hopper"));
+
+    fireEvent.change(input, { target: { value: "Grace Hoppe" } });
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+  });
+
   it("preserves the existing manager ID when resolution fails and another field is edited", async () => {
     const usersWithManager = users.map((user, index) => index === 1
       ? { ...user, managerId: users[2].id }

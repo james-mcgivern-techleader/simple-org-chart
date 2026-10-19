@@ -36,6 +36,10 @@ type LoadState =
   | { status: "loaded"; teams: Team[] }
   | { status: "error" };
 
+type TeamDialogState =
+  | { mode: "create" }
+  | { mode: "edit"; team: Team };
+
 function decodeTeams(value: unknown): Team[] | null {
   if (!Array.isArray(value)) {
     return null;
@@ -62,42 +66,52 @@ export function TeamsRoute(): ReactElement {
   const { request, session } = useSession();
   const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
-  const [editingTeam, setEditingTeam] = useState<Team | null>(null);
+  const [teamDialog, setTeamDialog] = useState<TeamDialogState | null>(null);
   const [draftName, setDraftName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
 
+  function openCreateDialog(): void {
+    setTeamDialog({ mode: "create" });
+    setDraftName("");
+    setSaveError(false);
+  }
+
   function openEditDialog(team: Team): void {
-    setEditingTeam(team);
+    setTeamDialog({ mode: "edit", team });
     setDraftName(team.name);
     setSaveError(false);
   }
 
-  function closeEditDialog(): void {
+  function closeTeamDialog(): void {
     if (saving) {
       return;
     }
-    setEditingTeam(null);
+    setTeamDialog(null);
     setDraftName("");
     setSaveError(false);
   }
 
   async function saveTeam(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!editingTeam) {
+    if (!teamDialog) {
       return;
     }
     setSaving(true);
     setSaveError(false);
     try {
-      const result = await request(`/api/teams/${editingTeam.id}`, {
-        method: "PUT",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
+      const isCreating = teamDialog.mode === "create";
+      const result = await request(
+        isCreating ? "/api/teams" : `/api/teams/${teamDialog.team.id}`,
+        {
+          method: isCreating ? "POST" : "PUT",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ name: draftName }),
         },
-        body: JSON.stringify({ name: draftName }),
-      });
+      );
       if (result.kind !== "success" || !result.response.ok) {
         setSaveError(true);
         return;
@@ -111,12 +125,13 @@ export function TeamsRoute(): ReactElement {
       setLoadState((current) => current.status === "loaded"
         ? {
             status: "loaded",
-            teams: current.teams
-              .map((team) => team.id === updatedTeam.id ? updatedTeam : team)
+            teams: (isCreating
+              ? [...current.teams, updatedTeam]
+              : current.teams.map((team) => team.id === updatedTeam.id ? updatedTeam : team))
               .sort((left, right) => left.name.localeCompare(right.name)),
           }
         : current);
-      setEditingTeam(null);
+      setTeamDialog(null);
       setDraftName("");
     } catch {
       setSaveError(true);
@@ -183,12 +198,21 @@ export function TeamsRoute(): ReactElement {
         <MuiLink component={RouterLink} to="/" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
           Back to home
         </MuiLink>
-        <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
-          Manage teams
-        </Typography>
-        <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          View and update the teams in the organisation.
-        </Typography>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={2}
+          sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+        >
+          <Box>
+            <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
+              Manage teams
+            </Typography>
+            <Typography color="text.secondary" sx={{ fontSize: "1.08rem", mt: 1.5 }}>
+              View and update the teams in the organisation.
+            </Typography>
+          </Box>
+          <Button onClick={openCreateDialog} variant="contained">Create team</Button>
+        </Stack>
       </Stack>
 
       {loadState.status === "loading" && (
@@ -234,8 +258,10 @@ export function TeamsRoute(): ReactElement {
         </TableContainer>
       )}
 
-      <Dialog aria-labelledby="edit-team-title" fullWidth maxWidth="sm" onClose={closeEditDialog} open={editingTeam !== null}>
-        <DialogTitle id="edit-team-title">Edit team</DialogTitle>
+      <Dialog aria-labelledby="team-dialog-title" fullWidth maxWidth="sm" onClose={closeTeamDialog} open={teamDialog !== null}>
+        <DialogTitle id="team-dialog-title">
+          {teamDialog?.mode === "create" ? "Create team" : "Edit team"}
+        </DialogTitle>
         <Box component="form" onSubmit={(event) => void saveTeam(event)}>
           <DialogContent>
             <Stack spacing={2.5} sx={{ pt: 1 }}>
@@ -254,9 +280,9 @@ export function TeamsRoute(): ReactElement {
             </Stack>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
-            <Button disabled={saving} onClick={closeEditDialog}>Cancel</Button>
+            <Button disabled={saving} onClick={closeTeamDialog}>Cancel</Button>
             <Button disabled={saving} type="submit" variant="contained">
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? "Saving…" : teamDialog?.mode === "create" ? "Create" : "Save changes"}
             </Button>
           </DialogActions>
         </Box>

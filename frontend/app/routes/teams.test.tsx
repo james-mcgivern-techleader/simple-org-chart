@@ -145,6 +145,48 @@ describe("TeamsRoute", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Analytics");
   });
 
+  it("creates a team from the shared team dialog and adds it to the sorted table", async () => {
+    const createdTeam = {
+      id: "018f09e0-7c21-7a12-9c4e-1f41d80e1483",
+      name: "Customer Success",
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/teams" && (input instanceof Request ? input.method : init?.method) === "POST") {
+        const request = input instanceof Request ? input : new Request(input, init);
+        expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+        return request.json().then((body) => {
+          expect(body).toEqual({ name: "Customer Success" });
+          return jsonResponse(createdTeam, 201);
+        });
+      }
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create team" }));
+
+    expect(screen.getByRole("dialog", { name: "Create team" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Customer Success" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    const rows = await screen.findAllByRole("row");
+    expect(rows.slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent))
+      .toEqual(["Analytics", "Customer Success", "Platform"]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create team" })).toBeNull());
+  });
+
   it("saves an edited team name and refreshes the table row", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);

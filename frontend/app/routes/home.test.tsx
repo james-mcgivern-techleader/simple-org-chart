@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "../auth/auth-boundary";
@@ -26,7 +27,9 @@ describe("HomeRoute", () => {
     renderWithTheme(
       <SessionProvider>
         <AuthBoundary>
-          <HomeRoute />
+          <MemoryRouter>
+            <HomeRoute />
+          </MemoryRouter>
         </AuthBoundary>
       </SessionProvider>,
     );
@@ -47,6 +50,10 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("People");
     expect(main).toHaveTextContent("Teams");
     expect(main).toHaveTextContent("Structure");
+    expect(screen.getByRole("link", { name: "Manage users" })).toHaveAttribute(
+      "href",
+      "/users",
+    );
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });

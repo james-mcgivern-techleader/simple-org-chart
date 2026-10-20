@@ -38,7 +38,7 @@ class TeamControllerTests {
 
 	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
-		when(service.create(anyString())).thenThrow(new DataIntegrityViolationException(
+		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
 				"write failed",
 				new RuntimeException("constraint ux_team_name_lower")));
 
@@ -46,7 +46,7 @@ class TeamControllerTests {
 				.with(oidcLogin().oidcUser(principal()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Engineering\"}"))
+				.content("{\"name\":\"Engineering\",\"colour\":\"#ffffff\"}"))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"))

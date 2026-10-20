@@ -77,11 +77,12 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	void createsReadsListsReplacesAndDeletesTeams() throws Exception {
 		MvcResult createResult = perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Platform")))
+				.content(requestJson("Platform", "#12ABef")))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/teams/")))
-				.andExpect(jsonPath("$.*", hasSize(2)))
+				.andExpect(jsonPath("$.*", hasSize(3)))
 				.andExpect(jsonPath("$.name").value("Platform"))
+				.andExpect(jsonPath("$.colour").value("#12abef"))
 				.andReturn();
 		UUID id = responseId(createResult);
 		assertThat(id.version()).isEqualTo(7);
@@ -89,14 +90,16 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 		perform(get("/api/teams/{id}", id))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
-				.andExpect(jsonPath("$.name").value("Platform"));
+				.andExpect(jsonPath("$.name").value("Platform"))
+				.andExpect(jsonPath("$.colour").value("#12abef"));
 
 		perform(put("/api/teams/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Core Platform")))
+				.content(requestJson("Core Platform", "#abcdef")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
-				.andExpect(jsonPath("$.name").value("Core Platform"));
+				.andExpect(jsonPath("$.name").value("Core Platform"))
+				.andExpect(jsonPath("$.colour").value("#abcdef"));
 
 		perform(delete("/api/teams/{id}", id)).andExpect(status().isNoContent());
 		perform(get("/api/teams/{id}", id))
@@ -130,13 +133,13 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 
 		perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("engineering")))
+				.content(requestJson("engineering", "#ffffff")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
 
 		perform(put("/api/teams/{id}", secondId)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("ENGINEERING")))
+				.content(requestJson("ENGINEERING", "#ffffff")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
 
@@ -148,10 +151,29 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void rejectsBlankAndOversizedNames() throws Exception {
-		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson(" ")))
+		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson(" ", "#ffffff")))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson("N".repeat(201))))
+		perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content(requestJson("N".repeat(201), "#ffffff")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void rejectsMissingAndMalformedColours() throws Exception {
+		perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Missing colour\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Short colour", "#fff")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Invalid digits", "#gggggg")))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
@@ -174,12 +196,12 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.id").value(teamId.toString()));
 		performAs(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Forbidden Team")), reader)
+				.content(requestJson("Forbidden Team", "#ffffff")), reader)
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		performAs(put("/api/teams/{id}", teamId)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Forbidden Rename")), reader)
+				.content(requestJson("Forbidden Rename", "#ffffff")), reader)
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		performAs(delete("/api/teams/{id}", teamId), reader)
@@ -193,7 +215,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	private UUID create(String name) throws Exception {
 		return responseId(perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson(name)))
+				.content(requestJson(name, "#ffffff")))
 				.andExpect(status().isCreated())
 				.andReturn());
 	}
@@ -218,7 +240,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
 	}
 
-	private static String requestJson(String name) {
-		return "{\"name\":\"" + name + "\"}";
+	private static String requestJson(String name, String colour) {
+		return "{\"name\":\"" + name + "\",\"colour\":\"" + colour + "\"}";
 	}
 }

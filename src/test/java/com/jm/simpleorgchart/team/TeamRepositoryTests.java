@@ -31,28 +31,31 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 	private EntityManager entityManager;
 
 	@Test
-	void persistsRestoresAndRenamesTeam() {
-		Team team = repository.saveAndFlush(Team.create("Engineering"));
+	void persistsRestoresAndUpdatesTeamDetails() {
+		Team team = repository.saveAndFlush(Team.create("Engineering", "#12ABef"));
 		UUID id = team.getId();
 		entityManager.clear();
 
 		Team restored = repository.findById(id).orElseThrow();
 		assertThat(restored.getId().version()).isEqualTo(7);
 		assertThat(restored.getName()).isEqualTo("Engineering");
+		assertThat(restored.getColour()).isEqualTo("#12abef");
 
-		restored.rename("Core Engineering");
+		restored.updateDetails("Core Engineering", "#ABCDEF");
 		repository.flush();
 		entityManager.clear();
 
-		assertThat(repository.findById(id).orElseThrow().getName()).isEqualTo("Core Engineering");
+		Team updated = repository.findById(id).orElseThrow();
+		assertThat(updated.getName()).isEqualTo("Core Engineering");
+		assertThat(updated.getColour()).isEqualTo("#abcdef");
 	}
 
 	@Test
 	void listsTeamsInIdentifierOrder() {
 		repository.saveAllAndFlush(List.of(
-				Team.create("First"),
-				Team.create("Second"),
-				Team.create("Third")));
+				Team.create("First", "#ffffff"),
+				Team.create("Second", "#ffffff"),
+				Team.create("Third", "#ffffff")));
 
 		List<UUID> ids = repository.findAllByOrderByIdAsc().stream().map(Team::getId).toList();
 
@@ -61,9 +64,9 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void databaseRejectsCaseInsensitiveDuplicateName() {
-		repository.saveAndFlush(Team.create("Engineering"));
+		repository.saveAndFlush(Team.create("Engineering", "#ffffff"));
 
-		assertThatThrownBy(() -> repository.saveAndFlush(Team.create("ENGINEERING")))
+		assertThatThrownBy(() -> repository.saveAndFlush(Team.create("ENGINEERING", "#ffffff")))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 }

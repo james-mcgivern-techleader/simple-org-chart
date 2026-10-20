@@ -18,8 +18,8 @@ const authenticatedSession = {
 };
 
 const teams = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1482", name: "Platform" },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Analytics" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1482", name: "Platform", colour: "#123456" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Analytics", colour: "#ffffff" },
 ];
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -83,6 +83,13 @@ describe("TeamsRoute", () => {
       .toEqual(["Analytics", "Platform"]);
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(2);
+    expect(screen.getByRole("img", { name: "Analytics colour: #ffffff" })).toHaveStyle({
+      backgroundColor: "#ffffff",
+      borderStyle: "solid",
+    });
+    expect(screen.getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
+      backgroundColor: "#123456",
+    });
   });
 
   it("does not load or display the page for a user without the admin role", async () => {
@@ -128,7 +135,7 @@ describe("TeamsRoute", () => {
   });
 
   it("rejects a malformed team list", async () => {
-    renderTeams(jsonResponse([{ id: 42, name: "Platform" }]));
+    renderTeams(jsonResponse([{ id: teams[0].id, name: "Platform", colour: "blue" }]));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn’t load teams. Please try again.",
@@ -143,12 +150,15 @@ describe("TeamsRoute", () => {
 
     expect(screen.getByRole("dialog", { name: "Edit team" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Analytics");
+    expect(screen.getByLabelText("Colour picker")).toHaveValue("#ffffff");
+    expect(screen.getByRole("textbox", { name: "Hex colour" })).toHaveValue("#ffffff");
   });
 
   it("creates a team from the shared team dialog and adds it to the sorted table", async () => {
     const createdTeam = {
       id: "018f09e0-7c21-7a12-9c4e-1f41d80e1483",
       name: "Customer Success",
+      colour: "#abcdef",
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
@@ -164,7 +174,7 @@ describe("TeamsRoute", () => {
         const request = input instanceof Request ? input : new Request(input, init);
         expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
         return request.json().then((body) => {
-          expect(body).toEqual({ name: "Customer Success" });
+          expect(body).toEqual({ name: "Customer Success", colour: "#ABCDEF" });
           return jsonResponse(createdTeam, 201);
         });
       }
@@ -176,9 +186,15 @@ describe("TeamsRoute", () => {
 
     expect(screen.getByRole("dialog", { name: "Create team" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    expect(screen.getByLabelText("Colour picker")).toHaveValue("#ffffff");
+    expect(screen.getByRole("textbox", { name: "Hex colour" })).toHaveValue("#ffffff");
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Customer Success" },
     });
+    fireEvent.change(screen.getByRole("textbox", { name: "Hex colour" }), {
+      target: { value: "#ABCDEF" },
+    });
+    expect(screen.getByLabelText("Colour picker")).toHaveValue("#abcdef");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     const rows = await screen.findAllByRole("row");
@@ -203,8 +219,8 @@ describe("TeamsRoute", () => {
         expect(request.method).toBe("PUT");
         expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
         return request.json().then((body) => {
-          expect(body).toEqual({ name: "Core Platform" });
-          return jsonResponse({ ...teams[0], name: "Core Platform" });
+          expect(body).toEqual({ name: "Core Platform", colour: "#654321" });
+          return jsonResponse({ ...teams[0], name: "Core Platform", colour: "#654321" });
         });
       }
       return Promise.resolve(jsonResponse(teams));
@@ -215,10 +231,40 @@ describe("TeamsRoute", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Core Platform" },
     });
+    fireEvent.change(screen.getByLabelText("Colour picker"), {
+      target: { value: "#654321" },
+    });
+    expect(screen.getByRole("textbox", { name: "Hex colour" })).toHaveValue("#654321");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByText("Core Platform")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit team" })).toBeNull());
+  });
+
+  it("retains an invalid raw colour and disables save until it becomes valid", async () => {
+    renderTeams(jsonResponse(teams));
+    fireEvent.click(await screen.findByRole("button", { name: "Create team" }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Operations" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Hex colour" }), {
+      target: { value: "#12" },
+    });
+
+    expect(screen.getByRole("textbox", { name: "Hex colour" })).toHaveValue("#12");
+    expect(screen.getByLabelText("Colour picker")).toHaveValue("#ffffff");
+    expect(screen.getByText("Enter a colour in #RRGGBB format.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Hex colour" }), {
+      target: { value: "#12ABef" },
+    });
+
+    expect(screen.getByRole("textbox", { name: "Hex colour" })).toHaveValue("#12ABef");
+    expect(screen.getByLabelText("Colour picker")).toHaveValue("#12abef");
+    expect(screen.queryByText("Enter a colour in #RRGGBB format.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
   });
 
   it("keeps the dialog open and reports a safe error when saving fails", async () => {

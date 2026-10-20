@@ -147,6 +147,31 @@ describe("OrgChartRoute", () => {
     expect(treeRequests).toHaveLength(1);
   });
 
+  it("leaves a visible horizontal gap between reporting levels", async () => {
+    renderOrgChart(jsonResponse([userTree[0]]));
+
+    const managerCard = await screen.findByText("Grace Hopper");
+    const reportCard = screen.getByText("Margaret Hamilton");
+    const managerNode = managerCard.closest("g.rd3t-node");
+    const reportNode = reportCard.closest("g.rd3t-node");
+
+    expect(managerNode).not.toBeNull();
+    expect(reportNode).not.toBeNull();
+
+    const horizontalPosition = (node: Element | null): number => {
+      const transform = node?.getAttribute("transform") ?? "";
+      const match = /^translate\(([-\d.]+),/.exec(transform);
+      expect(match).not.toBeNull();
+      return Number(match?.[1]);
+    };
+
+    const cardWidth = 240;
+    const minimumVisibleGap = 40;
+    expect(horizontalPosition(reportNode) - horizontalPosition(managerNode)).toBeGreaterThanOrEqual(
+      cardWidth + minimumVisibleGap,
+    );
+  });
+
   it("collapses and expands a manager's reports with an identified accessible control", async () => {
     renderOrgChart(jsonResponse([userTree[0]]));
 

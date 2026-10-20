@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.team;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -20,20 +21,25 @@ public class Team {
 	@Column(nullable = false, length = 200)
 	private String name;
 
+	@Column(nullable = false, length = 7)
+	private String colour;
+
 	protected Team() {
 	}
 
-	private Team(UUID id, String name) {
+	private Team(UUID id, String name, String colour) {
 		this.id = id;
 		this.name = name;
+		this.colour = normaliseColour(colour);
 	}
 
-	public static Team create(String name) {
-		return new Team(UuidV7Generator.generate(), name);
+	public static Team create(String name, String colour) {
+		return new Team(UuidV7Generator.generate(), name, colour);
 	}
 
-	public void rename(String name) {
+	public void updateDetails(String name, String colour) {
 		this.name = name;
+		this.colour = normaliseColour(colour);
 	}
 
 	public UUID getId() {
@@ -42,5 +48,13 @@ public class Team {
 
 	public String getName() {
 		return name;
+	}
+
+	public String getColour() {
+		return colour;
+	}
+
+	private static String normaliseColour(String colour) {
+		return colour.toLowerCase(Locale.ROOT);
 	}
 }

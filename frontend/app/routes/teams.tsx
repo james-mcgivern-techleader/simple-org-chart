@@ -29,7 +29,12 @@ import { useSession } from "../auth/session-context";
 type Team = {
   id: string;
   name: string;
+  colour: string;
 };
+
+const DEFAULT_TEAM_COLOUR = "#ffffff";
+const TEAM_COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
+const TEAM_COLOUR_INPUT_PATTERN = /^#[0-9a-f]{6}$/i;
 
 type LoadState =
   | { status: "loading" }
@@ -50,13 +55,16 @@ function decodeTeams(value: unknown): Team[] | null {
       typeof item !== "object" ||
       item === null ||
       typeof (item as Record<string, unknown>).id !== "string" ||
-      typeof (item as Record<string, unknown>).name !== "string"
+      typeof (item as Record<string, unknown>).name !== "string" ||
+      typeof (item as Record<string, unknown>).colour !== "string" ||
+      !TEAM_COLOUR_PATTERN.test((item as Record<string, unknown>).colour as string)
     ) {
       return null;
     }
     teams.push({
       id: (item as Record<string, unknown>).id as string,
       name: (item as Record<string, unknown>).name as string,
+      colour: (item as Record<string, unknown>).colour as string,
     });
   }
   return teams;
@@ -68,18 +76,25 @@ export function TeamsRoute(): ReactElement {
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [teamDialog, setTeamDialog] = useState<TeamDialogState | null>(null);
   const [draftName, setDraftName] = useState("");
+  const [draftColour, setDraftColour] = useState(DEFAULT_TEAM_COLOUR);
+  const [selectedColour, setSelectedColour] = useState(DEFAULT_TEAM_COLOUR);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const isDraftColourValid = TEAM_COLOUR_INPUT_PATTERN.test(draftColour);
 
   function openCreateDialog(): void {
     setTeamDialog({ mode: "create" });
     setDraftName("");
+    setDraftColour(DEFAULT_TEAM_COLOUR);
+    setSelectedColour(DEFAULT_TEAM_COLOUR);
     setSaveError(false);
   }
 
   function openEditDialog(team: Team): void {
     setTeamDialog({ mode: "edit", team });
     setDraftName(team.name);
+    setDraftColour(team.colour);
+    setSelectedColour(team.colour);
     setSaveError(false);
   }
 
@@ -89,12 +104,26 @@ export function TeamsRoute(): ReactElement {
     }
     setTeamDialog(null);
     setDraftName("");
+    setDraftColour(DEFAULT_TEAM_COLOUR);
+    setSelectedColour(DEFAULT_TEAM_COLOUR);
     setSaveError(false);
+  }
+
+  function updateRawColour(colour: string): void {
+    setDraftColour(colour);
+    if (TEAM_COLOUR_INPUT_PATTERN.test(colour)) {
+      setSelectedColour(colour.toLowerCase());
+    }
+  }
+
+  function updateSelectedColour(colour: string): void {
+    setSelectedColour(colour);
+    setDraftColour(colour);
   }
 
   async function saveTeam(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!teamDialog) {
+    if (!teamDialog || !isDraftColourValid) {
       return;
     }
     setSaving(true);
@@ -109,7 +138,7 @@ export function TeamsRoute(): ReactElement {
             Accept: "application/json",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ name: draftName }),
+          body: JSON.stringify({ name: draftName, colour: draftColour }),
         },
       );
       if (result.kind !== "success" || !result.response.ok) {
@@ -133,6 +162,8 @@ export function TeamsRoute(): ReactElement {
         : current);
       setTeamDialog(null);
       setDraftName("");
+      setDraftColour(DEFAULT_TEAM_COLOUR);
+      setSelectedColour(DEFAULT_TEAM_COLOUR);
     } catch {
       setSaveError(true);
     } finally {
@@ -237,6 +268,7 @@ export function TeamsRoute(): ReactElement {
             <TableHead>
               <TableRow>
                 <TableCell sx={{ fontWeight: 750 }}>Name</TableCell>
+                <TableCell sx={{ fontWeight: 750 }}>Colour</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -244,6 +276,24 @@ export function TeamsRoute(): ReactElement {
               {loadState.teams.map((team) => (
                 <TableRow key={team.id} hover>
                   <TableCell sx={{ fontWeight: 650 }}>{team.name}</TableCell>
+                  <TableCell>
+                    <Box
+                      aria-label={`${team.name} colour: ${team.colour}`}
+                      component="span"
+                      role="img"
+                      sx={{
+                        backgroundColor: team.colour,
+                        borderColor: "divider",
+                        borderRadius: 0.5,
+                        borderStyle: "solid",
+                        borderWidth: 1,
+                        display: "inline-block",
+                        height: 20,
+                        verticalAlign: "middle",
+                        width: 20,
+                      }}
+                    />
+                  </TableCell>
                   <TableCell align="right">
                     <IconButton aria-label={`Edit ${team.name}`} onClick={() => openEditDialog(team)} size="small">
                       <SvgIcon fontSize="small" aria-hidden="true">
@@ -277,11 +327,33 @@ export function TeamsRoute(): ReactElement {
                 required
                 value={draftName}
               />
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  disabled={saving}
+                  label="Colour picker"
+                  onChange={(event) => updateSelectedColour(event.target.value)}
+                  required
+                  slotProps={{ htmlInput: { "aria-label": "Colour picker" } }}
+                  sx={{ width: { sm: 140 } }}
+                  type="color"
+                  value={selectedColour}
+                />
+                <TextField
+                  disabled={saving}
+                  error={!isDraftColourValid}
+                  fullWidth
+                  helperText={!isDraftColourValid ? "Enter a colour in #RRGGBB format." : " "}
+                  label="Hex colour"
+                  onChange={(event) => updateRawColour(event.target.value)}
+                  required
+                  value={draftColour}
+                />
+              </Stack>
             </Stack>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
             <Button disabled={saving} onClick={closeTeamDialog}>Cancel</Button>
-            <Button disabled={saving} type="submit" variant="contained">
+            <Button disabled={saving || !isDraftColourValid} type="submit" variant="contained">
               {saving ? "Saving…" : teamDialog?.mode === "create" ? "Create" : "Save changes"}
             </Button>
           </DialogActions>

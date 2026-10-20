@@ -274,7 +274,7 @@ export function OrgChartRoute(): ReactElement {
             <Tree
               data={toTreeDatum(root)}
               hasInteractiveNodes
-              nodeSize={{ x: 150, y: 310 }}
+              nodeSize={{ x: 310, y: 310 }}
               orientation="horizontal"
               pathFunc="step"
               renderCustomNodeElement={(properties) => <UserNode {...properties} />}

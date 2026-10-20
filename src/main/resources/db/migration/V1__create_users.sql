@@ -1,6 +1,8 @@
 CREATE TABLE team (
     id UUID PRIMARY KEY,
-    name VARCHAR(200) NOT NULL
+    name VARCHAR(200) NOT NULL,
+    colour VARCHAR(7) NOT NULL DEFAULT '#ffffff',
+    CONSTRAINT ck_team_colour_hex CHECK (colour ~ '^#[0-9a-f]{6}$')
 );
 
 CREATE UNIQUE INDEX ux_team_name_lower ON team (LOWER(name));

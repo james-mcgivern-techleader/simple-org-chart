@@ -31,7 +31,7 @@ public class TeamController {
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	public ResponseEntity<TeamResponse> create(@Valid @RequestBody TeamRequest request) {
-		TeamResponse response = TeamResponse.from(service.create(request.name()));
+		TeamResponse response = TeamResponse.from(service.create(request.name(), request.colour()));
 		return ResponseEntity.created(URI.create("/api/teams/" + response.id())).body(response);
 	}
 
@@ -48,7 +48,7 @@ public class TeamController {
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	public TeamResponse replace(@PathVariable UUID id, @Valid @RequestBody TeamRequest request) {
-		return TeamResponse.from(service.replace(id, request.name()));
+		return TeamResponse.from(service.replace(id, request.name(), request.colour()));
 	}
 
 	@DeleteMapping("/{id}")

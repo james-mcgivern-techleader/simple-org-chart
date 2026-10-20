@@ -17,14 +17,14 @@ const authenticatedSession = {
   },
 };
 
-const userTree = [
+const orgChart = [
   {
     id: "root-1",
     fullName: "Grace Hopper",
     email: "grace@example.com",
     managerId: null,
-    teamId: "team-platform",
-    jobRole: "Director",
+    team: { id: "team-platform", name: "Platform", colour: "#123456" },
+    jobRole: { id: "role-director", name: "Director" },
     roles: ["USER"],
     reports: [
       {
@@ -32,8 +32,8 @@ const userTree = [
         fullName: "Margaret Hamilton",
         email: "margaret@example.com",
         managerId: "root-1",
-        teamId: null,
-        jobRole: "Engineering Lead",
+        team: null,
+        jobRole: { id: "role-lead", name: "Engineering Lead" },
         roles: ["USER"],
         reports: [
           {
@@ -41,7 +41,7 @@ const userTree = [
             fullName: "Katherine Johnson",
             email: "katherine@example.com",
             managerId: "child-1",
-            teamId: null,
+            team: null,
             jobRole: null,
             roles: ["USER"],
             reports: [],
@@ -55,15 +55,11 @@ const userTree = [
     fullName: "Dorothy Vaughan",
     email: "dorothy@example.com",
     managerId: null,
-    teamId: null,
-    jobRole: "Manager",
+    team: null,
+    jobRole: { id: "role-manager", name: "Manager" },
     roles: ["USER", "ADMIN"],
     reports: [],
   },
-];
-
-const teams = [
-  { id: "team-platform", name: "Platform", colour: "#123456" },
 ];
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -81,8 +77,7 @@ function requestPath(input: RequestInfo | URL): string {
 }
 
 function renderOrgChart(
-  treeResponse: Response | Promise<Response>,
-  teamsResponse: Response | Promise<Response> = jsonResponse(teams),
+  chartResponse: Response | Promise<Response>,
 ): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input);
@@ -96,10 +91,7 @@ function renderOrgChart(
         token: "csrf-value",
       }));
     }
-    if (path === "/api/teams") {
-      return Promise.resolve(teamsResponse);
-    }
-    return Promise.resolve(treeResponse);
+    return Promise.resolve(chartResponse);
   });
   vi.stubGlobal("fetch", fetchMock);
 
@@ -129,7 +121,7 @@ describe("OrgChartRoute", () => {
   });
 
   it("renders every reporting tree from one full-tree request for a non-admin user", async () => {
-    const fetchMock = renderOrgChart(jsonResponse(userTree));
+    const fetchMock = renderOrgChart(jsonResponse(orgChart));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Org Chart" })).toBeInTheDocument();
     expect(await screen.findByText("Grace Hopper")).toBeInTheDocument();
@@ -153,12 +145,14 @@ describe("OrgChartRoute", () => {
     expect(margaretItem).toContainElement(katherineItem);
     expect(screen.getByRole("list", { name: "Dorothy Vaughan reporting hierarchy" })).toBeInTheDocument();
 
-    const treeRequests = fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/tree");
-    expect(treeRequests).toHaveLength(1);
+    const chartRequests = fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/org-chart");
+    expect(chartRequests).toHaveLength(1);
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/users/tree")).toBe(false);
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/teams")).toBe(false);
   });
 
   it("uses the associated team colour for cards and white when no team is associated", async () => {
-    renderOrgChart(jsonResponse(userTree));
+    renderOrgChart(jsonResponse(orgChart));
 
     const assignedCard = (await screen.findByText("Grace Hopper")).parentElement;
     const unassignedCard = screen.getByText("Dorothy Vaughan").parentElement;
@@ -168,7 +162,7 @@ describe("OrgChartRoute", () => {
   });
 
   it("uses a readable foreground colour on a dark team-coloured card", async () => {
-    renderOrgChart(jsonResponse([userTree[0]]));
+    renderOrgChart(jsonResponse([orgChart[0]]));
 
     const name = await screen.findByText("Grace Hopper");
     const card = name.parentElement;
@@ -180,7 +174,7 @@ describe("OrgChartRoute", () => {
   });
 
   it("leaves a visible horizontal gap between reporting levels", async () => {
-    renderOrgChart(jsonResponse([userTree[0]]));
+    renderOrgChart(jsonResponse([orgChart[0]]));
 
     const managerCard = await screen.findByText("Grace Hopper");
     const reportCard = screen.getByText("Margaret Hamilton");
@@ -205,7 +199,7 @@ describe("OrgChartRoute", () => {
   });
 
   it("collapses and expands a manager's reports with an identified accessible control", async () => {
-    renderOrgChart(jsonResponse([userTree[0]]));
+    renderOrgChart(jsonResponse([orgChart[0]]));
 
     const hideReports = await screen.findByRole("button", { name: "Grace Hopper: hide reports" });
     expect(hideReports).toHaveAttribute("aria-expanded", "true");
@@ -242,6 +236,21 @@ describe("OrgChartRoute", () => {
   it.each([
     ["an unsuccessful response", jsonResponse({}, 500)],
     ["a malformed tree", jsonResponse([{ id: "broken" }])],
+    ["a malformed nested team", jsonResponse([{
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], team: { id: "team", name: "Team" } }],
+    }])],
+    ["a malformed nested job role", jsonResponse([{
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], jobRole: { id: "role" } }],
+    }])],
+    ["an invalid nested team colour", jsonResponse([{
+      ...orgChart[0],
+      reports: [{
+        ...orgChart[0].reports[0],
+        team: { id: "team", name: "Team", colour: "blue" },
+      }],
+    }])],
   ])("shows an error for %s", async (_label, response) => {
     renderOrgChart(response);
 

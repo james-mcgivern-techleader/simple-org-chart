@@ -19,20 +19,15 @@ type UserTreeNode = {
   fullName: string;
   email: string;
   managerId: string | null;
-  teamId: string | null;
-  jobRole: string | null;
+  team: { id: string; name: string; colour: string } | null;
+  jobRole: { id: string; name: string } | null;
   roles: LocalRole[];
   reports: UserTreeNode[];
 };
 
-type Team = {
-  id: string;
-  colour: string;
-};
-
 type LoadState =
   | { status: "loading" }
-  | { status: "loaded"; roots: UserTreeNode[]; teamColours: ReadonlyMap<string, string> }
+  | { status: "loaded"; roots: UserTreeNode[] }
   | { status: "error" };
 
 const DEFAULT_CARD_COLOUR = "#ffffff";
@@ -69,15 +64,45 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function decodeUserTreeNode(value: unknown): UserTreeNode | null {
+function decodeTeam(value: unknown): UserTreeNode["team"] | undefined {
+  if (value === null) {
+    return null;
+  }
   if (
-    !isRecord(value) ||
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.name !== "string"
+    || typeof value.colour !== "string"
+    || !TEAM_COLOUR_PATTERN.test(value.colour)
+  ) {
+    return undefined;
+  }
+  return { id: value.id, name: value.name, colour: value.colour };
+}
+
+function decodeJobRole(value: unknown): UserTreeNode["jobRole"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") {
+    return undefined;
+  }
+  return { id: value.id, name: value.name };
+}
+
+function decodeUserTreeNode(value: unknown): UserTreeNode | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const team = decodeTeam(value.team);
+  const jobRole = decodeJobRole(value.jobRole);
+  if (
     typeof value.id !== "string" ||
     typeof value.fullName !== "string" ||
     typeof value.email !== "string" ||
     (value.managerId !== null && typeof value.managerId !== "string") ||
-    (value.teamId !== null && typeof value.teamId !== "string") ||
-    (value.jobRole !== null && typeof value.jobRole !== "string") ||
+    team === undefined ||
+    jobRole === undefined ||
     !Array.isArray(value.roles) ||
     value.roles.length === 0 ||
     !value.roles.every((role) => role === "USER" || role === "ADMIN") ||
@@ -100,8 +125,8 @@ function decodeUserTreeNode(value: unknown): UserTreeNode | null {
     fullName: value.fullName,
     email: value.email,
     managerId: value.managerId,
-    teamId: value.teamId,
-    jobRole: value.jobRole,
+    team,
+    jobRole,
     roles: value.roles,
     reports,
   };
@@ -122,25 +147,6 @@ function decodeUserTree(value: unknown): UserTreeNode[] | null {
   return roots;
 }
 
-function decodeTeams(value: unknown): Team[] | null {
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  const teams: Team[] = [];
-  for (const item of value) {
-    if (
-      !isRecord(item) ||
-      typeof item.id !== "string" ||
-      typeof item.colour !== "string" ||
-      !TEAM_COLOUR_PATTERN.test(item.colour)
-    ) {
-      return null;
-    }
-    teams.push({ id: item.id, colour: item.colour });
-  }
-  return teams;
-}
-
 function readableCardTextColour(backgroundColour: string): string {
   const channels = [1, 3, 5].map((offset) => Number.parseInt(backgroundColour.slice(offset, offset + 2), 16) / 255);
   const [red, green, blue] = channels.map((channel) => (
@@ -150,16 +156,16 @@ function readableCardTextColour(backgroundColour: string): string {
   return luminance > 0.179 ? DARK_CARD_TEXT : LIGHT_CARD_TEXT;
 }
 
-function toTreeDatum(user: UserTreeNode, teamColours: ReadonlyMap<string, string>): RawNodeDatum {
+function toTreeDatum(user: UserTreeNode): RawNodeDatum {
   return {
     name: user.fullName,
     attributes: {
       id: user.id,
       email: user.email,
-      jobRole: user.jobRole ?? "",
-      cardColour: teamColours.get(user.teamId ?? "") ?? DEFAULT_CARD_COLOUR,
+      jobRole: user.jobRole?.name ?? "",
+      cardColour: user.team?.colour ?? DEFAULT_CARD_COLOUR,
     },
-    children: user.reports.map((report) => toTreeDatum(report, teamColours)),
+    children: user.reports.map(toTreeDatum),
   };
 }
 
@@ -216,7 +222,7 @@ function AccessibleUser({ user }: { user: UserTreeNode }): ReactElement {
     <li>
       <span>
         {user.fullName}
-        {user.jobRole ? `, ${user.jobRole}` : ""}
+        {user.jobRole ? `, ${user.jobRole.name}` : ""}
         {`, ${user.email}`}
       </span>
       {user.reports.length > 0 && (
@@ -245,33 +251,16 @@ export function OrgChartRoute(): ReactElement {
 
     async function loadTree(): Promise<void> {
       try {
-        const [treeResult, teamsResult] = await Promise.all([
-          request("/api/users/tree"),
-          request("/api/teams"),
-        ]);
-        if (!active || treeResult.kind === "anonymous" || teamsResult.kind === "anonymous") {
+        const result = await request("/api/org-chart");
+        if (!active || result.kind === "anonymous") {
           return;
         }
-        if (
-          treeResult.kind !== "success" ||
-          teamsResult.kind !== "success" ||
-          !treeResult.response.ok ||
-          !teamsResult.response.ok
-        ) {
+        if (result.kind !== "success" || !result.response.ok) {
           setLoadState({ status: "error" });
           return;
         }
-        const [roots, teams] = await Promise.all([
-          treeResult.response.json().then(decodeUserTree),
-          teamsResult.response.json().then(decodeTeams),
-        ]);
-        setLoadState(roots && teams
-          ? {
-              status: "loaded",
-              roots,
-              teamColours: new Map(teams.map((team) => [team.id, team.colour])),
-            }
-          : { status: "error" });
+        const roots = decodeUserTree(await result.response.json());
+        setLoadState(roots ? { status: "loaded", roots } : { status: "error" });
       } catch {
         if (active) {
           setLoadState({ status: "error" });
@@ -330,7 +319,7 @@ export function OrgChartRoute(): ReactElement {
             }}
           >
             <Tree
-              data={toTreeDatum(root, loadState.teamColours)}
+              data={toTreeDatum(root)}
               hasInteractiveNodes
               nodeSize={{ x: 310, y: 310 }}
               orientation="horizontal"

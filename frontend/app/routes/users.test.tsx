@@ -24,7 +24,7 @@ const users = [
     email: "alpha@example.com",
     managerId: null,
     teamId: null,
-    jobRole: null,
+    jobRoleId: null,
     roles: ["USER"],
   },
   {
@@ -33,7 +33,7 @@ const users = [
     email: "zoe@example.com",
     managerId: null,
     teamId: null,
-    jobRole: "Engineer",
+    jobRoleId: "role-engineer",
     roles: ["USER"],
   },
   {
@@ -42,7 +42,7 @@ const users = [
     email: "grace@example.com",
     managerId: null,
     teamId: null,
-    jobRole: "Admiral",
+    jobRoleId: "role-admiral",
     roles: ["USER", "ADMIN"],
   },
 ];
@@ -52,11 +52,25 @@ const teams = [
   { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design" },
 ];
 
+const jobRoles = [
+  { id: "role-engineer", name: "Engineer" },
+  { id: "role-admiral", name: "Admiral" },
+  { id: "role-principal", name: "Principal Engineer" },
+];
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolver) => {
+    resolve = resolver;
+  });
+  return { promise, resolve };
 }
 
 function requestPath(input: RequestInfo | URL): string {
@@ -84,6 +98,9 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
       if (path === "/api/teams") {
         return Promise.resolve(jsonResponse([]));
       }
+      if (path === "/api/job-roles") {
+        return Promise.resolve(jsonResponse(jobRoles));
+      }
       return Promise.resolve(userResponse);
     }),
   );
@@ -99,8 +116,17 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
   );
 }
 
-function renderUsersWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
-  vi.stubGlobal("fetch", fetchMock);
+function renderUsersWithFetch(
+  fetchMock: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  jobRoleResponse: Response | Promise<Response> = jsonResponse(jobRoles),
+  teamResponse: Response | Promise<Response> = jsonResponse(teams),
+): void {
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const path = requestPath(input);
+    if (path === "/api/job-roles") return Promise.resolve(jobRoleResponse);
+    if (path === "/api/teams") return Promise.resolve(teamResponse);
+    return fetchMock(input, init);
+  }));
 
   renderWithTheme(
     <SessionProvider>
@@ -199,6 +225,47 @@ describe("UsersRoute", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Manage users" });
     expect(screen.getByRole("progressbar", { name: "Loading users" })).toBeInTheDocument();
+  });
+
+  it("starts users, teams, and job-role catalogue requests independently", async () => {
+    const pendingUsers = deferred<Response>();
+    const pendingTeams = deferred<Response>();
+    const pendingJobRoles = deferred<Response>();
+    const requested = new Set<string>();
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      requested.add(path);
+      if (path === "/api/users") return pendingUsers.promise;
+      if (path === "/api/teams") return pendingTeams.promise;
+      if (path === "/api/job-roles") return pendingJobRoles.promise;
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithTheme(
+      <SessionProvider>
+        <AuthBoundary>
+          <MemoryRouter><UsersRoute /></MemoryRouter>
+        </AuthBoundary>
+      </SessionProvider>,
+    );
+
+    await waitFor(() => expect(requested).toEqual(new Set([
+      "/api/users",
+      "/api/teams",
+      "/api/job-roles",
+    ])));
+
+    pendingUsers.resolve(jsonResponse(users));
+    pendingTeams.resolve(jsonResponse(teams));
+    pendingJobRoles.resolve(jsonResponse(jobRoles));
   });
 
   it("enables user creation only after the current user list is loaded", async () => {
@@ -303,16 +370,51 @@ describe("UsersRoute", () => {
     expect(screen.queryByRole("progressbar", { name: "Loading users" })).toBeNull();
   });
 
-  it("renders whitespace-only job roles as missing", async () => {
+  it("renders unresolved job-role IDs explicitly", async () => {
     renderUsers(jsonResponse([
       {
         ...users[0],
-        jobRole: "   ",
+        jobRoleId: "missing-role",
       },
     ]));
 
     const zoeRow = (await screen.findByText("Zoe Zebra")).closest("tr");
-    expect(within(zoeRow!).getAllByRole("cell")[3]).toHaveTextContent("—");
+    expect(within(zoeRow!).getAllByRole("cell")[3]).toHaveTextContent("Unknown job role");
+  });
+
+  it.each([
+    ["teams", jsonResponse(jobRoles), jsonResponse([{ id: "team-only" }])],
+    ["job roles", jsonResponse([{ id: "role-only" }]), jsonResponse(teams)],
+  ])("rejects a malformed %s catalogue and keeps creation disabled", async (
+    _catalogue,
+    jobRoleResponse,
+    teamResponse,
+  ) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock, jobRoleResponse, teamResponse);
+
+    await screen.findByText("Ada Lovelace");
+    expect(screen.getByRole("button", { name: "Create user" })).toBeDisabled();
+  });
+
+  it("prevents saving a user whose non-null job-role ID cannot be resolved", async () => {
+    renderUsers(jsonResponse([{ ...users[1], jobRoleId: "missing-role" }]));
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("couldn’t resolve this job role");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
   it("does not load or display the page for a user without the admin role", async () => {
@@ -353,7 +455,7 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("textbox", { name: "Email" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
-    expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("Engineer");
+    expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
   });
@@ -431,7 +533,7 @@ describe("UsersRoute", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
   });
 
-  it("preserves the existing team ID when teams cannot be loaded", async () => {
+  it("preserves the existing team ID and disables saving when teams cannot be loaded", async () => {
     const userWithTeam = { ...users[1], teamId: teams[0].id };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
@@ -455,15 +557,13 @@ describe("UsersRoute", () => {
       }
       return Promise.resolve(jsonResponse(users.map((user, index) => index === 1 ? userWithTeam : user)));
     });
-    renderUsersWithFetch(fetchMock);
+    renderUsersWithFetch(fetchMock, jsonResponse(jobRoles), jsonResponse({}, 500));
     const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
     fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
     expect(await screen.findByText(/existing team will be kept unless you clear it/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada Byron" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-
-    expect(await screen.findByText("Ada Byron")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
   it("creates a user from the shared user dialog and adds it to the sorted table", async () => {
@@ -473,7 +573,7 @@ describe("UsersRoute", () => {
       email: "barbara@example.com",
       managerId: null,
       teamId: teams[0].id,
-      jobRole: null,
+      jobRoleId: null,
       roles: ["USER"],
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -496,7 +596,7 @@ describe("UsersRoute", () => {
             email: "barbara@example.com",
             managerId: null,
             teamId: teams[0].id,
-            jobRole: null,
+            jobRoleId: null,
             roles: ["USER"],
           });
           return jsonResponse(createdUser, 201);
@@ -516,7 +616,7 @@ describe("UsersRoute", () => {
     expect(screen.getByRole("textbox", { name: "Email" })).toBeEnabled();
     expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
-    expect(screen.getByRole("textbox", { name: "Job role" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
 
@@ -697,7 +797,7 @@ describe("UsersRoute", () => {
           id: users[2].id,
           fullName: users[2].fullName,
           email: users[2].email,
-          jobRole: users[2].jobRole,
+          jobRoleId: users[2].jobRoleId,
         }]));
       }
       return Promise.resolve(jsonResponse(users));
@@ -725,7 +825,7 @@ describe("UsersRoute", () => {
       fullName: "Ada Byron",
       email: "zoe@example.com",
       managerId: users[2].id,
-      jobRole: "Principal Engineer",
+      jobRoleId: "role-principal",
       roles: ["USER", "ADMIN"],
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -743,7 +843,7 @@ describe("UsersRoute", () => {
           id: users[2].id,
           fullName: users[2].fullName,
           email: users[2].email,
-          jobRole: users[2].jobRole,
+          jobRoleId: users[2].jobRoleId,
         }]));
       }
       if (path === `/api/users/${users[1].id}`) {
@@ -756,7 +856,7 @@ describe("UsersRoute", () => {
             email: "zoe@example.com",
             managerId: users[2].id,
             teamId,
-            jobRole: "Principal Engineer",
+            jobRoleId: "role-principal",
             roles: ["USER", "ADMIN"],
           });
           return jsonResponse(updatedUser);
@@ -772,7 +872,10 @@ describe("UsersRoute", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ada@example.com" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Manager name" }), { target: { value: "Gra" } });
     fireEvent.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Job role" }), { target: { value: "Principal Engineer" } });
+    const jobRoleInput = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(jobRoleInput);
+    fireEvent.change(jobRoleInput, { target: { value: "Principal" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Principal Engineer" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "ADMIN" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 

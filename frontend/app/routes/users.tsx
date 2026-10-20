@@ -35,6 +35,11 @@ import { Link as RouterLink } from "react-router";
 import { useSession } from "../auth/session-context";
 import type { LocalRole } from "../auth/session";
 import { ManagerPicker } from "./manager-picker";
+import {
+  JobRolePicker,
+  type JobRoleOption,
+  type JobRoleOptionsState,
+} from "./job-role-picker";
 import { TeamPicker, type TeamOption, type TeamOptionsState } from "./team-picker";
 
 type User = {
@@ -43,7 +48,7 @@ type User = {
   email: string;
   managerId: string | null;
   teamId: string | null;
-  jobRole: string | null;
+  jobRoleId: string | null;
   roles: LocalRole[];
 };
 
@@ -52,7 +57,7 @@ type UserDraft = {
   email: string;
   managerId: string | null;
   teamId: string | null;
-  jobRole: string;
+  jobRoleId: string | null;
   roles: LocalRole[];
 };
 
@@ -98,7 +103,7 @@ function decodeUsers(value: unknown): User[] | null {
       typeof item.email !== "string" ||
       (item.managerId !== null && typeof item.managerId !== "string") ||
       (item.teamId !== null && typeof item.teamId !== "string") ||
-      (item.jobRole !== null && typeof item.jobRole !== "string") ||
+      (item.jobRoleId !== null && typeof item.jobRoleId !== "string") ||
       !Array.isArray(item.roles) ||
       item.roles.length === 0 ||
       !item.roles.every((role) => role === "USER" || role === "ADMIN")
@@ -111,7 +116,7 @@ function decodeUsers(value: unknown): User[] | null {
       email: item.email,
       managerId: item.managerId,
       teamId: item.teamId,
-      jobRole: item.jobRole,
+      jobRoleId: item.jobRoleId,
       roles: item.roles,
     });
   }
@@ -132,15 +137,35 @@ function decodeTeams(value: unknown): TeamOption[] | null {
   return teams;
 }
 
+function decodeJobRoles(value: unknown): JobRoleOption[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const jobRoles: JobRoleOption[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.name !== "string") {
+      return null;
+    }
+    jobRoles.push({ id: item.id, name: item.name });
+  }
+  return jobRoles;
+}
+
 function compareUsers(
   left: User,
   right: User,
   field: SortField,
   direction: SortDirection,
   teamNames: ReadonlyMap<string, string>,
+  jobRoleNames: ReadonlyMap<string, string>,
 ): number {
-  const leftValue = field === "team" ? teamNames.get(left.teamId ?? "") ?? "" : left[field] ?? "";
-  const rightValue = field === "team" ? teamNames.get(right.teamId ?? "") ?? "" : right[field] ?? "";
+  const valueFor = (user: User): string => {
+    if (field === "team") return teamNames.get(user.teamId ?? "") ?? "";
+    if (field === "jobRole") return jobRoleNames.get(user.jobRoleId ?? "") ?? "";
+    return user[field];
+  };
+  const leftValue = valueFor(left);
+  const rightValue = valueFor(right);
 
   if (field === "jobRole" || field === "team") {
     const leftMissing = leftValue.trim().length === 0;
@@ -162,6 +187,7 @@ export function UsersRoute(): ReactElement {
   const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [teamsState, setTeamsState] = useState<TeamOptionsState>({ status: "loading" });
+  const [jobRolesState, setJobRolesState] = useState<JobRoleOptionsState>({ status: "loading" });
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [searchQuery, setSearchQuery] = useState("");
@@ -209,6 +235,37 @@ export function UsersRoute(): ReactElement {
   useEffect(() => {
     let active = true;
 
+    async function loadJobRoles(): Promise<void> {
+      if (!isAdmin) {
+        return;
+      }
+      try {
+        const result = await request("/api/job-roles");
+        if (!active || result.kind === "anonymous") {
+          return;
+        }
+        if (result.kind !== "success" || !result.response.ok) {
+          setJobRolesState({ status: "error" });
+          return;
+        }
+        const jobRoles = decodeJobRoles(await result.response.json());
+        setJobRolesState(jobRoles ? { status: "loaded", jobRoles } : { status: "error" });
+      } catch {
+        if (active) {
+          setJobRolesState({ status: "error" });
+        }
+      }
+    }
+
+    void loadJobRoles();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, request]);
+
+  useEffect(() => {
+    let active = true;
+
     async function loadTeams(): Promise<void> {
       if (!isAdmin) {
         return;
@@ -240,6 +297,11 @@ export function UsersRoute(): ReactElement {
   const teamNames = useMemo(() => new Map(
     teamsState.status === "loaded" ? teamsState.teams.map((team) => [team.id, team.name]) : [],
   ), [teamsState]);
+  const jobRoleNames = useMemo(() => new Map(
+    jobRolesState.status === "loaded"
+      ? jobRolesState.jobRoles.map((jobRole) => [jobRole.id, jobRole.name])
+      : [],
+  ), [jobRolesState]);
 
   const sortedUsers = useMemo(() => {
     if (loadState.status !== "loaded") {
@@ -249,12 +311,14 @@ export function UsersRoute(): ReactElement {
     return loadState.users.filter((user) => {
       const value = searchField === "team"
         ? teamNames.get(user.teamId ?? "") ?? ""
-        : user[searchField] ?? "";
+        : searchField === "jobRole"
+          ? jobRoleNames.get(user.jobRoleId ?? "") ?? ""
+          : user[searchField];
       return value.toLocaleLowerCase().includes(normalizedQuery);
     }).sort((left, right) => (
-      compareUsers(left, right, sortField, sortDirection, teamNames)
+      compareUsers(left, right, sortField, sortDirection, teamNames, jobRoleNames)
     ));
-  }, [loadState, searchField, searchQuery, sortDirection, sortField, teamNames]);
+  }, [jobRoleNames, loadState, searchField, searchQuery, sortDirection, sortField, teamNames]);
 
   function changeSort(field: SortField): void {
     if (field === sortField) {
@@ -272,7 +336,7 @@ export function UsersRoute(): ReactElement {
       email: "",
       managerId: null,
       teamId: null,
-      jobRole: "",
+      jobRoleId: null,
       roles: ["USER"],
     });
     setSaveError(false);
@@ -285,7 +349,7 @@ export function UsersRoute(): ReactElement {
       email: user.email,
       managerId: user.managerId,
       teamId: user.teamId,
-      jobRole: user.jobRole ?? "",
+      jobRoleId: user.jobRoleId,
       roles: [...user.roles],
     });
     setSaveError(false);
@@ -338,7 +402,7 @@ export function UsersRoute(): ReactElement {
             email: userDraft.email,
             managerId: userDraft.managerId,
             teamId: userDraft.teamId,
-            jobRole: userDraft.jobRole.trim() || null,
+            jobRoleId: userDraft.jobRoleId,
             roles: userDraft.roles,
           }),
         },
@@ -411,7 +475,11 @@ export function UsersRoute(): ReactElement {
             </Typography>
           </Box>
           <Button
-            disabled={loadState.status !== "loaded"}
+            disabled={
+              loadState.status !== "loaded"
+              || teamsState.status !== "loaded"
+              || jobRolesState.status !== "loaded"
+            }
             onClick={openCreateDialog}
             variant="contained"
           >
@@ -495,7 +563,11 @@ export function UsersRoute(): ReactElement {
                       <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
                       <TableCell>{user.email}</TableCell>
                       <TableCell>{user.teamId === null ? "—" : teamNames.get(user.teamId) ?? "Unknown team"}</TableCell>
-                      <TableCell>{user.jobRole?.trim() ? user.jobRole : "—"}</TableCell>
+                      <TableCell>
+                        {user.jobRoleId === null
+                          ? "—"
+                          : jobRoleNames.get(user.jobRoleId) ?? "Unknown job role"}
+                      </TableCell>
                       <TableCell align="right">
                         <IconButton aria-label={`Edit ${user.fullName}`} onClick={() => openEditDialog(user)} size="small">
                           <SvgIcon fontSize="small" aria-hidden="true">
@@ -548,6 +620,7 @@ export function UsersRoute(): ReactElement {
                   disabled={saving}
                   editedUserId={userDialog?.mode === "edit" ? userDialog.user.id : ""}
                   initialManagerId={userDraft.managerId}
+                  jobRoleNames={jobRoleNames}
                   onManagerIdChange={(managerId) => setUserDraft((current) => (
                     current ? { ...current, managerId } : current
                   ))}
@@ -561,12 +634,13 @@ export function UsersRoute(): ReactElement {
                   teamId={userDraft.teamId}
                   teamsState={teamsState}
                 />
-                <TextField
+                <JobRolePicker
                   disabled={saving}
-                  fullWidth
-                  label="Job role"
-                  onChange={(event) => updateDraft("jobRole", event.target.value)}
-                  value={userDraft.jobRole}
+                  jobRoleId={userDraft.jobRoleId}
+                  jobRolesState={jobRolesState}
+                  onJobRoleIdChange={(jobRoleId) => setUserDraft((current) => (
+                    current ? { ...current, jobRoleId } : current
+                  ))}
                 />
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Roles</FormLabel>
@@ -588,7 +662,17 @@ export function UsersRoute(): ReactElement {
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2.5 }}>
               <Button disabled={saving} onClick={closeUserDialog}>Cancel</Button>
-              <Button disabled={saving} type="submit" variant="contained">
+              <Button
+                disabled={
+                  saving
+                  || teamsState.status !== "loaded"
+                  || jobRolesState.status !== "loaded"
+                  || (userDraft.teamId !== null && !teamNames.has(userDraft.teamId))
+                  || (userDraft.jobRoleId !== null && !jobRoleNames.has(userDraft.jobRoleId))
+                }
+                type="submit"
+                variant="contained"
+              >
                 {saving ? "Saving…" : userDialog?.mode === "create" ? "Create" : "Save changes"}
               </Button>
             </DialogActions>

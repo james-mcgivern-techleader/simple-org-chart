@@ -29,6 +29,7 @@ type ManagerPickerProps = {
   disabled: boolean;
   editedUserId: string;
   initialManagerId: string | null;
+  jobRoleNames: ReadonlyMap<string, string>;
   onManagerIdChange: (managerId: string | null) => void;
   request: Request;
 };
@@ -58,6 +59,7 @@ export function ManagerPicker({
   disabled,
   editedUserId,
   initialManagerId,
+  jobRoleNames,
   onManagerIdChange,
   request,
 }: ManagerPickerProps): ReactElement {
@@ -300,7 +302,9 @@ export function ManagerPicker({
             <Stack>
               <Typography component="span" sx={{ fontWeight: 700 }}>{option.fullName}</Typography>
               <Typography component="span" color="text.secondary" variant="body2">
-                {option.email} · {option.jobRole?.trim() || "No job role"}
+                {option.email} · {option.jobRoleId === null
+                  ? "No job role"
+                  : jobRoleNames.get(option.jobRoleId) ?? "Unknown job role"}
               </Typography>
             </Stack>
           </Box>
@@ -322,7 +326,9 @@ export function ManagerPicker({
             </Typography>
             <Typography aria-hidden="true" component="span" color="inherit" variant="body2">·</Typography>
             <Typography component="span" color="inherit" variant="body2">
-              {selectedOption.jobRole?.trim() || "No job role"}
+              {selectedOption.jobRoleId === null
+                ? "No job role"
+                : jobRoleNames.get(selectedOption.jobRoleId) ?? "Unknown job role"}
             </Typography>
           </Stack>
           <Button disabled={disabled} onClick={clearManager} size="small">Clear manager</Button>

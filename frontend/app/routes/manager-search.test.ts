@@ -10,10 +10,10 @@ import {
 } from "./manager-search";
 
 const managers: ManagerOption[] = [
-  { id: "1", fullName: "Li Wei", email: "li@example.com", jobRole: "Director" },
-  { id: "2", fullName: "Liam Smith", email: "liam@example.com", jobRole: null },
-  { id: "3", fullName: "LI WEN", email: "wen@example.com", jobRole: "Lead" },
-  { id: "4", fullName: "Ali Jones", email: "ali@example.com", jobRole: "Manager" },
+  { id: "1", fullName: "Li Wei", email: "li@example.com", jobRoleId: "director" },
+  { id: "2", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: null },
+  { id: "3", fullName: "LI WEN", email: "wen@example.com", jobRoleId: "lead" },
+  { id: "4", fullName: "Ali Jones", email: "ali@example.com", jobRoleId: "manager" },
 ];
 
 describe("manager search decoding", () => {
@@ -34,7 +34,8 @@ describe("manager search decoding", () => {
     expect(decodeManagerOption({ ...managers[0], id: 1 })).toBeNull();
     expect(decodeManagerOption({ ...managers[0], fullName: null })).toBeNull();
     expect(decodeManagerOption({ ...managers[0], email: undefined })).toBeNull();
-    expect(decodeManagerOption({ ...managers[0], jobRole: 42 })).toBeNull();
+    expect(decodeManagerOption({ ...managers[0], jobRoleId: 42 })).toBeNull();
+    expect(decodeManagerOption({ ...managers[0], jobRoleId: undefined, jobRole: "Director" })).toBeNull();
   });
 
   it("decodes arrays atomically", () => {

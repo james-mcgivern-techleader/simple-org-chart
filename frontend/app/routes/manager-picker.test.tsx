@@ -9,15 +9,21 @@ const manager = {
   id: "manager-1",
   fullName: "Li Wei",
   email: "li@example.com",
-  jobRole: "Director",
+  jobRoleId: "director",
 };
 
 const candidates = [
   manager,
-  { id: "manager-2", fullName: "Li Wen", email: "wen@example.com", jobRole: null },
-  { id: "manager-3", fullName: "Liam Smith", email: "liam@example.com", jobRole: "Lead" },
-  { id: "edited-user", fullName: "Li Writer", email: "self@example.com", jobRole: "Writer" },
+  { id: "manager-2", fullName: "Li Wen", email: "wen@example.com", jobRoleId: null },
+  { id: "manager-3", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: "lead" },
+  { id: "edited-user", fullName: "Li Writer", email: "self@example.com", jobRoleId: "writer" },
 ];
+
+const jobRoleNames = new Map([
+  ["director", "Director"],
+  ["lead", "Lead"],
+  ["writer", "Writer"],
+]);
 
 function jsonResponse(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -47,6 +53,7 @@ function renderPicker(
       disabled={false}
       editedUserId="edited-user"
       initialManagerId={null}
+      jobRoleNames={jobRoleNames}
       onManagerIdChange={onManagerIdChange}
       request={request}
       {...overrides}
@@ -188,12 +195,12 @@ describe("ManagerPicker search", () => {
     fireEvent.change(managerInput(), { target: { value: "Ali" } });
     fireEvent.change(managerInput(), { target: { value: "Bet" } });
     await act(async () => newSearch.resolve(jsonResponse([
-      { id: "beta", fullName: "Beta Boss", email: "beta@example.com", jobRole: null },
+      { id: "beta", fullName: "Beta Boss", email: "beta@example.com", jobRoleId: null },
     ])));
     expect(await screen.findByRole("option", { name: /Beta Boss/ })).toBeInTheDocument();
 
     await act(async () => oldSearch.resolve(jsonResponse([
-      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRole: null },
+      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null },
     ])));
     expect(screen.queryByRole("option", { name: /Alice Boss/ })).toBeNull();
   });
@@ -202,8 +209,8 @@ describe("ManagerPicker search", () => {
 describe("ManagerPicker selection and states", () => {
   it("shows distinguishing details and supports keyboard selection and clearing", async () => {
     const duplicateNames = [
-      { id: "a", fullName: "Sam Lee", email: "sam.one@example.com", jobRole: "Director" },
-      { id: "b", fullName: "Sam Lee", email: "sam.two@example.com", jobRole: null },
+      { id: "a", fullName: "Sam Lee", email: "sam.one@example.com", jobRoleId: "director" },
+      { id: "b", fullName: "Sam Lee", email: "sam.two@example.com", jobRoleId: null },
     ];
     const request = vi.fn(async () => jsonResponse(duplicateNames));
     const { onManagerIdChange } = renderPicker(request);
@@ -217,6 +224,16 @@ describe("ManagerPicker selection and states", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear manager" }));
     expect(onManagerIdChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("labels manager job-role IDs that are missing from the catalogue", async () => {
+    const request = vi.fn(async () => jsonResponse([
+      { id: "a", fullName: "Sam Lee", email: "sam@example.com", jobRoleId: "missing" },
+    ]));
+    renderPicker(request);
+
+    fireEvent.change(managerInput(), { target: { value: "Sam" } });
+    expect(await screen.findByRole("option", { name: /Unknown job role/i })).toBeInTheDocument();
   });
 
   it("exposes loading, validation, and no-results states accessibly", async () => {

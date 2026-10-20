@@ -2,7 +2,7 @@ export interface ManagerOption {
   id: string;
   fullName: string;
   email: string;
-  jobRole: string | null;
+  jobRoleId: string | null;
 }
 
 export type ManagerSearchIssue = "too-short" | "leading-whitespace" | "too-long";
@@ -17,7 +17,7 @@ export function decodeManagerOption(value: unknown): ManagerOption | null {
     typeof option.id !== "string"
     || typeof option.fullName !== "string"
     || typeof option.email !== "string"
-    || (typeof option.jobRole !== "string" && option.jobRole !== null)
+    || (typeof option.jobRoleId !== "string" && option.jobRoleId !== null)
   ) {
     return null;
   }
@@ -26,7 +26,7 @@ export function decodeManagerOption(value: unknown): ManagerOption | null {
     id: option.id,
     fullName: option.fullName,
     email: option.email,
-    jobRole: option.jobRole,
+    jobRoleId: option.jobRoleId,
   };
 }
 

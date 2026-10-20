@@ -1,6 +1,7 @@
 /.idea/
 /target/
 /.superpowers/
+/.worktrees/
 /frontend/node_modules/
 /frontend/build/
 /frontend/.react-router/

@@ -25,10 +25,20 @@ type UserTreeNode = {
   reports: UserTreeNode[];
 };
 
+type Team = {
+  id: string;
+  colour: string;
+};
+
 type LoadState =
   | { status: "loading" }
-  | { status: "loaded"; roots: UserTreeNode[] }
+  | { status: "loaded"; roots: UserTreeNode[]; teamColours: ReadonlyMap<string, string> }
   | { status: "error" };
+
+const DEFAULT_CARD_COLOUR = "#ffffff";
+const DARK_CARD_TEXT = "#000000";
+const LIGHT_CARD_TEXT = "#ffffff";
+const TEAM_COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
 
 const nodeCardStyle: CSSProperties = {
   boxSizing: "border-box",
@@ -37,9 +47,9 @@ const nodeCardStyle: CSSProperties = {
   padding: "14px 16px",
   border: "1px solid rgba(49, 87, 213, 0.22)",
   borderRadius: "12px",
-  background: "white",
+  backgroundColor: DEFAULT_CARD_COLOUR,
   boxShadow: "0 8px 24px rgba(23, 33, 59, 0.12)",
-  color: "#17213b",
+  color: DARK_CARD_TEXT,
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
 };
 
@@ -112,33 +122,64 @@ function decodeUserTree(value: unknown): UserTreeNode[] | null {
   return roots;
 }
 
-function toTreeDatum(user: UserTreeNode): RawNodeDatum {
+function decodeTeams(value: unknown): Team[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const teams: Team[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" ||
+      typeof item.colour !== "string" ||
+      !TEAM_COLOUR_PATTERN.test(item.colour)
+    ) {
+      return null;
+    }
+    teams.push({ id: item.id, colour: item.colour });
+  }
+  return teams;
+}
+
+function readableCardTextColour(backgroundColour: string): string {
+  const channels = [1, 3, 5].map((offset) => Number.parseInt(backgroundColour.slice(offset, offset + 2), 16) / 255);
+  const [red, green, blue] = channels.map((channel) => (
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  ));
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.179 ? DARK_CARD_TEXT : LIGHT_CARD_TEXT;
+}
+
+function toTreeDatum(user: UserTreeNode, teamColours: ReadonlyMap<string, string>): RawNodeDatum {
   return {
     name: user.fullName,
     attributes: {
       id: user.id,
       email: user.email,
       jobRole: user.jobRole ?? "",
+      cardColour: teamColours.get(user.teamId ?? "") ?? DEFAULT_CARD_COLOUR,
     },
-    children: user.reports.map(toTreeDatum),
+    children: user.reports.map((report) => toTreeDatum(report, teamColours)),
   };
 }
 
 function UserNode({ nodeDatum, toggleNode }: CustomNodeElementProps): ReactElement {
   const email = String(nodeDatum.attributes?.email ?? "");
   const jobRole = String(nodeDatum.attributes?.jobRole ?? "");
+  const cardColour = String(nodeDatum.attributes?.cardColour ?? DEFAULT_CARD_COLOUR);
+  const cardTextColour = readableCardTextColour(cardColour);
   const hasReports = Boolean(nodeDatum.children?.length);
 
   return (
     <foreignObject height="124" width="260" x="-130" y="-62">
-      <div style={nodeCardStyle}>
+      <div style={{ ...nodeCardStyle, backgroundColor: cardColour, color: cardTextColour }}>
         <div style={{ fontSize: "16px", fontWeight: 750, lineHeight: 1.25 }}>{nodeDatum.name}</div>
         {jobRole && (
-          <div style={{ color: "#3157d5", fontSize: "13px", fontWeight: 700, marginTop: "5px" }}>
+          <div style={{ color: cardTextColour, fontSize: "13px", fontWeight: 700, marginTop: "5px" }}>
             {jobRole}
           </div>
         )}
-        <div style={{ color: "#68708a", fontSize: "12px", marginTop: "5px", overflowWrap: "anywhere" }}>
+        <div style={{ color: cardTextColour, fontSize: "12px", marginTop: "5px", overflowWrap: "anywhere" }}>
           {email}
         </div>
         {hasReports && (
@@ -154,7 +195,7 @@ function UserNode({ nodeDatum, toggleNode }: CustomNodeElementProps): ReactEleme
               padding: 0,
               border: 0,
               background: "transparent",
-              color: "#3157d5",
+              color: cardTextColour,
               cursor: "pointer",
               font: "inherit",
               fontSize: "12px",
@@ -204,16 +245,33 @@ export function OrgChartRoute(): ReactElement {
 
     async function loadTree(): Promise<void> {
       try {
-        const result = await request("/api/users/tree");
-        if (!active || result.kind === "anonymous") {
+        const [treeResult, teamsResult] = await Promise.all([
+          request("/api/users/tree"),
+          request("/api/teams"),
+        ]);
+        if (!active || treeResult.kind === "anonymous" || teamsResult.kind === "anonymous") {
           return;
         }
-        if (result.kind !== "success" || !result.response.ok) {
+        if (
+          treeResult.kind !== "success" ||
+          teamsResult.kind !== "success" ||
+          !treeResult.response.ok ||
+          !teamsResult.response.ok
+        ) {
           setLoadState({ status: "error" });
           return;
         }
-        const roots = decodeUserTree(await result.response.json());
-        setLoadState(roots ? { status: "loaded", roots } : { status: "error" });
+        const [roots, teams] = await Promise.all([
+          treeResult.response.json().then(decodeUserTree),
+          teamsResult.response.json().then(decodeTeams),
+        ]);
+        setLoadState(roots && teams
+          ? {
+              status: "loaded",
+              roots,
+              teamColours: new Map(teams.map((team) => [team.id, team.colour])),
+            }
+          : { status: "error" });
       } catch {
         if (active) {
           setLoadState({ status: "error" });
@@ -272,7 +330,7 @@ export function OrgChartRoute(): ReactElement {
             }}
           >
             <Tree
-              data={toTreeDatum(root)}
+              data={toTreeDatum(root, loadState.teamColours)}
               hasInteractiveNodes
               nodeSize={{ x: 310, y: 310 }}
               orientation="horizontal"

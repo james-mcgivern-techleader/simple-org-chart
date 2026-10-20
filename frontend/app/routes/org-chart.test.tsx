@@ -23,7 +23,7 @@ const userTree = [
     fullName: "Grace Hopper",
     email: "grace@example.com",
     managerId: null,
-    teamId: null,
+    teamId: "team-platform",
     jobRole: "Director",
     roles: ["USER"],
     reports: [
@@ -62,6 +62,10 @@ const userTree = [
   },
 ];
 
+const teams = [
+  { id: "team-platform", name: "Platform", colour: "#123456" },
+];
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -76,7 +80,10 @@ function requestPath(input: RequestInfo | URL): string {
   return new URL(input.toString(), window.location.href).pathname;
 }
 
-function renderOrgChart(treeResponse: Response | Promise<Response>): ReturnType<typeof vi.fn> {
+function renderOrgChart(
+  treeResponse: Response | Promise<Response>,
+  teamsResponse: Response | Promise<Response> = jsonResponse(teams),
+): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input);
     if (path === "/api/session") {
@@ -88,6 +95,9 @@ function renderOrgChart(treeResponse: Response | Promise<Response>): ReturnType<
         headerName: "X-XSRF-TOKEN",
         token: "csrf-value",
       }));
+    }
+    if (path === "/api/teams") {
+      return Promise.resolve(teamsResponse);
     }
     return Promise.resolve(treeResponse);
   });
@@ -145,6 +155,28 @@ describe("OrgChartRoute", () => {
 
     const treeRequests = fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/tree");
     expect(treeRequests).toHaveLength(1);
+  });
+
+  it("uses the associated team colour for cards and white when no team is associated", async () => {
+    renderOrgChart(jsonResponse(userTree));
+
+    const assignedCard = (await screen.findByText("Grace Hopper")).parentElement;
+    const unassignedCard = screen.getByText("Dorothy Vaughan").parentElement;
+
+    expect(assignedCard).toHaveStyle({ backgroundColor: "#123456" });
+    expect(unassignedCard).toHaveStyle({ backgroundColor: "#ffffff" });
+  });
+
+  it("uses a readable foreground colour on a dark team-coloured card", async () => {
+    renderOrgChart(jsonResponse([userTree[0]]));
+
+    const name = await screen.findByText("Grace Hopper");
+    const card = name.parentElement;
+
+    expect(card).toHaveStyle({ color: "#ffffff" });
+    expect(screen.getByText("Director")).toHaveStyle({ color: "#ffffff" });
+    expect(screen.getByText("grace@example.com")).toHaveStyle({ color: "#ffffff" });
+    expect(screen.getByRole("button", { name: "Grace Hopper: hide reports" })).toHaveStyle({ color: "#ffffff" });
   });
 
   it("leaves a visible horizontal gap between reporting levels", async () => {

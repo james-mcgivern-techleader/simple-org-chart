@@ -1,3 +1,10 @@
+CREATE TABLE job_role (
+    id UUID PRIMARY KEY,
+    name VARCHAR(200) NOT NULL
+);
+
+CREATE UNIQUE INDEX ux_job_role_name_lower ON job_role (LOWER(name));
+
 CREATE TABLE team (
     id UUID PRIMARY KEY,
     name VARCHAR(200) NOT NULL,

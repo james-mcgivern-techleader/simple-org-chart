@@ -1,0 +1,86 @@
+package com.jm.simpleorgchart.jobrole;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class JobRoleServiceTests {
+
+	@Mock
+	private JobRoleRepository repository;
+
+	private JobRoleService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new JobRoleService(repository);
+	}
+
+	@Test
+	void createsJobRoleWithUuidV7() {
+		when(repository.save(any(JobRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		JobRole created = service.create("Engineer");
+
+		assertThat(created.getId().version()).isEqualTo(7);
+		assertThat(created.getName()).isEqualTo("Engineer");
+		verify(repository).save(created);
+	}
+
+	@Test
+	void rejectsDuplicateNameOnCreate() {
+		when(repository.existsByNameIgnoreCase("engineer")).thenReturn(true);
+
+		assertThatThrownBy(() -> service.create("engineer"))
+				.isInstanceOf(DuplicateJobRoleNameException.class);
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void allowsCaseOnlyRenameOfSameRole() {
+		JobRole role = JobRole.create("Engineer");
+		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
+		when(repository.existsByNameIgnoreCaseAndIdNot("ENGINEER", role.getId())).thenReturn(false);
+
+		JobRole renamed = service.replace(role.getId(), "ENGINEER");
+
+		assertThat(renamed).isSameAs(role);
+		assertThat(renamed.getName()).isEqualTo("ENGINEER");
+	}
+
+	@Test
+	void rejectsRenameToAnotherRolesCaseVariant() {
+		JobRole role = JobRole.create("Designer");
+		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
+		when(repository.existsByNameIgnoreCaseAndIdNot("ENGINEER", role.getId())).thenReturn(true);
+
+		assertThatThrownBy(() -> service.replace(role.getId(), "ENGINEER"))
+				.isInstanceOf(DuplicateJobRoleNameException.class);
+		assertThat(role.getName()).isEqualTo("Designer");
+	}
+
+	@Test
+	void getReplaceDeleteRejectMissingId() {
+		UUID missingId = UUID.randomUUID();
+		when(repository.findById(missingId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.get(missingId)).isInstanceOf(JobRoleNotFoundException.class);
+		assertThatThrownBy(() -> service.replace(missingId, "Missing"))
+				.isInstanceOf(JobRoleNotFoundException.class);
+		assertThatThrownBy(() -> service.delete(missingId)).isInstanceOf(JobRoleNotFoundException.class);
+		verify(repository, never()).delete(any());
+	}
+}

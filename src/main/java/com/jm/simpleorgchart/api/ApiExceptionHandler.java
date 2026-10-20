@@ -14,6 +14,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
+import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
+import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 
@@ -21,6 +23,7 @@ import com.jm.simpleorgchart.team.TeamNotFoundException;
 public class ApiExceptionHandler {
 
 	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
+	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 
 	@ExceptionHandler(UserNotFoundException.class)
@@ -33,6 +36,11 @@ public class ApiExceptionHandler {
 		return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", exception.getMessage(), request);
 	}
 
+	@ExceptionHandler(JobRoleNotFoundException.class)
+	ResponseEntity<ApiError> handleJobRoleNotFound(JobRoleNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "JOB_ROLE_NOT_FOUND", exception.getMessage(), request);
+	}
+
 	@ExceptionHandler(DuplicateEmailException.class)
 	ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
@@ -43,6 +51,13 @@ public class ApiExceptionHandler {
 			DuplicateTeamNameException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_TEAM_NAME", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(DuplicateJobRoleNameException.class)
+	ResponseEntity<ApiError> handleDuplicateJobRoleName(
+			DuplicateJobRoleNameException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "DUPLICATE_JOB_ROLE_NAME", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
@@ -61,6 +76,13 @@ public class ApiExceptionHandler {
 					HttpStatus.CONFLICT,
 					"DUPLICATE_TEAM_NAME",
 					"Team name is already in use",
+					request);
+		}
+		if (causeContains(exception, JOB_ROLE_NAME_CONSTRAINT)) {
+			return error(
+					HttpStatus.CONFLICT,
+					"DUPLICATE_JOB_ROLE_NAME",
+					"Job role name is already in use",
 					request);
 		}
 		throw exception;

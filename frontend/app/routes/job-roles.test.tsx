@@ -159,7 +159,9 @@ describe("JobRolesRoute", () => {
     });
     renderWithFetch(fetchMock);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Create job role" }));
+    const createButton = await screen.findByRole("button", { name: "Create job role" });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
     const submit = screen.getByRole("button", { name: "Create" });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "   " } });

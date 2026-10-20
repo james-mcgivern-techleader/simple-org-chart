@@ -1,22 +1,24 @@
 package com.jm.simpleorgchart.user;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleService;
 
 @Service
 @Transactional(readOnly = true)
 public class UserService {
 
 	private final UserRepository repository;
+	private final JobRoleService jobRoleService;
 
-	public UserService(UserRepository repository) {
+	public UserService(UserRepository repository, JobRoleService jobRoleService) {
 		this.repository = repository;
+		this.jobRoleService = jobRoleService;
 	}
 
 	@Transactional
@@ -31,7 +33,7 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				command.jobRole(),
+				resolveJobRole(command.jobRoleId()),
 				command.roles());
 		return repository.save(user);
 	}
@@ -48,21 +50,6 @@ public class UserService {
 		return repository.searchByFullName(query.escapedLikeValue());
 	}
 
-	public List<UserTree> getUserTree() {
-		List<User> users = repository.findAllByOrderByIdAsc();
-		Map<UUID, List<User>> reportsByManagerId = users.stream()
-				.filter(user -> user.getManagerId() != null)
-				.collect(Collectors.groupingBy(
-						User::getManagerId,
-						LinkedHashMap::new,
-						Collectors.toList()));
-
-		return users.stream()
-				.filter(user -> user.getManagerId() == null)
-				.map(user -> buildTree(user, reportsByManagerId))
-				.toList();
-	}
-
 	@Transactional
 	public User replace(UUID id, UserCommand command) {
 		User user = get(id);
@@ -76,7 +63,7 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				command.jobRole(),
+				resolveJobRole(command.jobRoleId()),
 				command.roles());
 		return user;
 	}
@@ -86,10 +73,7 @@ public class UserService {
 		repository.delete(get(id));
 	}
 
-	private UserTree buildTree(User user, Map<UUID, List<User>> reportsByManagerId) {
-		List<UserTree> reports = reportsByManagerId.getOrDefault(user.getId(), List.of()).stream()
-				.map(report -> buildTree(report, reportsByManagerId))
-				.toList();
-		return new UserTree(user, reports);
+	private JobRole resolveJobRole(UUID jobRoleId) {
+		return jobRoleId == null ? null : jobRoleService.get(jobRoleId);
 	}
 }

@@ -33,7 +33,7 @@ class SessionControllerTests {
 	@Test
 	void returnsOnlyFrontendSafeLocalUserDataForAuthenticatedSession() throws Exception {
 		User user = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, "Mathematician",
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null,
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		LocalOidcUser principal = new LocalOidcUser(user.getId(), mock(OidcUser.class));
 		Authentication authentication = mock(Authentication.class);

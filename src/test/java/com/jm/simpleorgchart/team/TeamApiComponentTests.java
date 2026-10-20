@@ -69,7 +69,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				EmailAddress.of("team-admin@example.com"),
 				null,
 				null,
-				"Administrator",
+				null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
@@ -186,7 +186,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				EmailAddress.of("team-reader@example.com"),
 				null,
 				null,
-				"Reader",
+				null,
 				Set.of(UserRole.USER)));
 
 		performAs(get("/api/teams"), reader)

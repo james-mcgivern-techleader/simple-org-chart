@@ -16,6 +16,7 @@ import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
+import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 
@@ -24,6 +25,7 @@ public class ApiExceptionHandler {
 
 	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
 	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
+	private static final String JOB_ROLE_USER_CONSTRAINT = "fk_app_user_job_role";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 
 	@ExceptionHandler(UserNotFoundException.class)
@@ -60,6 +62,11 @@ public class ApiExceptionHandler {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_JOB_ROLE_NAME", exception.getMessage(), request);
 	}
 
+	@ExceptionHandler(JobRoleInUseException.class)
+	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
+	}
+
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ResponseEntity<ApiError> handleDataIntegrity(
 			DataIntegrityViolationException exception,
@@ -83,6 +90,13 @@ public class ApiExceptionHandler {
 					HttpStatus.CONFLICT,
 					"DUPLICATE_JOB_ROLE_NAME",
 					"Job role name is already in use",
+					request);
+		}
+		if (causeContains(exception, JOB_ROLE_USER_CONSTRAINT)) {
+			return error(
+					HttpStatus.CONFLICT,
+					"JOB_ROLE_IN_USE",
+					"Job role is assigned to one or more users",
 					request);
 		}
 		throw exception;

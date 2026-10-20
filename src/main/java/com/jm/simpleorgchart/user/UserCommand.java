@@ -8,6 +8,6 @@ public record UserCommand(
 		String email,
 		UUID managerId,
 		UUID teamId,
-		String jobRole,
+		UUID jobRoleId,
 		Set<UserRole> roles) {
 }

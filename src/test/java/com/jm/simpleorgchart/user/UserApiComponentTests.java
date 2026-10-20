@@ -35,6 +35,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -53,10 +55,14 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private UserRepository userRepository;
 
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
+
 	private User administrator;
 
 	@BeforeEach
 	void createAdministrator() {
+		jobRoleRepository.deleteAll();
 		administrator = userRepository.saveAndFlush(User.create(
 				"Test Administrator", EmailAddress.of("test-admin@example.com"), null, null, null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
@@ -64,6 +70,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void createsReadsUpdatesAndDeletesUser() throws Exception {
+		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Senior Software Engineer"));
 		MvcResult createResult = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, null, "[\"USER\"]")))
@@ -71,7 +78,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
 				.andExpect(jsonPath("$.managerId").isEmpty())
 				.andExpect(jsonPath("$.teamId").isEmpty())
-				.andExpect(jsonPath("$.jobRole").isEmpty())
+				.andExpect(jsonPath("$.jobRoleId").isEmpty())
 				.andExpect(jsonPath("$.roles[0]").value("USER"))
 				.andReturn();
 		UUID id = responseId(createResult);
@@ -91,7 +98,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 						" ADA.LOVELACE@EXAMPLE.COM ",
 						managerId,
 						teamId,
-						"Senior Software Engineer",
+						jobRole.getId(),
 						"[\"USER\", \"ADMIN\"]")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
@@ -99,7 +106,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
 				.andExpect(jsonPath("$.managerId").value(managerId.toString()))
 				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
-				.andExpect(jsonPath("$.jobRole").value("Senior Software Engineer"))
+				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.roles[1]").value("USER"));
 
@@ -132,20 +139,23 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void searchesUsersByLiteralFullNameWithNarrowResponse() throws Exception {
+		JobRole director = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
+		JobRole engineer = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
+		JobRole lead = jobRoleRepository.saveAndFlush(JobRole.create("Lead"));
 		userRepository.saveAllAndFlush(List.of(
-				searchUser("Alison Smith", "zeta@example.com", "Director"),
+				searchUser("Alison Smith", "zeta@example.com", director),
 				searchUser("alison smith", "alpha@example.com", null),
-				searchUser("Malison Jones", "malison@example.com", "Engineer"),
+				searchUser("Malison Jones", "malison@example.com", engineer),
 				searchUser("Li Wei", "li@example.com", null),
-				searchUser("Team 100% Lead", "percent@example.com", "Lead"),
-				searchUser("Under_score Lead", "underscore@example.com", "Lead")));
+				searchUser("Team 100% Lead", "percent@example.com", lead),
+				searchUser("Under_score Lead", "underscore@example.com", lead)));
 
 		perform(get("/api/users/search").queryParam("query", "ALI"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(3)))
 				.andExpect(jsonPath("$[0].*", hasSize(4)))
 				.andExpect(jsonPath("$[0].email").value("alpha@example.com"))
-				.andExpect(jsonPath("$[0].jobRole").isEmpty())
+				.andExpect(jsonPath("$[0].jobRoleId").isEmpty())
 				.andExpect(jsonPath("$[1].email").value("zeta@example.com"))
 				.andExpect(jsonPath("$[2].email").value("malison@example.com"));
 
@@ -172,7 +182,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, "Engineer", "[\"USER\"]")))
+				.content(requestJson("Duplicate", " casesensitive@example.com ", null, null, null, "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
 	}
@@ -186,7 +196,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 		perform(put("/api/users/{id}", missingId)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Missing", "missing@example.com", null, null, "Engineer", "[\"USER\"]")))
+				.content(requestJson("Missing", "missing@example.com", null, null, null, "[\"USER\"]")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 		perform(delete("/api/users/{id}", missingId))
@@ -198,13 +208,10 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	void rejectsMalformedAndOversizedCreateInputWithStableBadRequest() throws Exception {
 		assertInvalidRequest(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Invalid", "a..b@example.com", null, null, "Engineer", "[\"USER\"]")));
+				.content(requestJson("Invalid", "a..b@example.com", null, null, null, "[\"USER\"]")));
 		assertInvalidRequest(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("N".repeat(201), "valid@example.com", null, null, "Engineer", "[\"USER\"]")));
-		assertInvalidRequest(post("/api/users")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Valid", "valid@example.com", null, null, "R".repeat(201), "[\"USER\"]")));
+				.content(requestJson("N".repeat(201), "valid@example.com", null, null, null, "[\"USER\"]")));
 	}
 
 	@Test
@@ -213,7 +220,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 		assertInvalidRequest(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("N".repeat(201), "replace@example.com", null, null, "Engineer", "[\"USER\"]")));
+				.content(requestJson("N".repeat(201), "replace@example.com", null, null, null, "[\"USER\"]")));
 	}
 
 	@Test
@@ -229,17 +236,60 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
 	}
 
+	@Test
+	void rejectsUnknownJobRoleWithoutCreatingUser() throws Exception {
+		UUID missingJobRoleId = UUID.randomUUID();
+
+		perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Unknown Role",
+						"unknown-job-role@example.com",
+						null,
+						null,
+						missingJobRoleId,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("JOB_ROLE_NOT_FOUND"));
+
+		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
+	}
+
+	@Test
+	void rejectsUnknownJobRoleWithoutChangingExistingUser() throws Exception {
+		UUID userId = create("existing@example.com");
+		UUID missingJobRoleId = UUID.randomUUID();
+
+		perform(put("/api/users/{id}", userId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Changed Name",
+						"changed@example.com",
+						null,
+						null,
+						missingJobRoleId,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("JOB_ROLE_NOT_FOUND"));
+
+		perform(get("/api/users/{id}", userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.fullName").value("Example User"))
+				.andExpect(jsonPath("$.email").value("existing@example.com"))
+				.andExpect(jsonPath("$.jobRoleId").isEmpty());
+	}
+
 	private UUID create(String email) throws Exception {
 		MvcResult result = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Example User", email, null, null, "Engineer", "[\"USER\"]")))
+				.content(requestJson("Example User", email, null, null, null, "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(header().exists("Location"))
 				.andReturn();
 		return responseId(result);
 	}
 
-	private static User searchUser(String fullName, String email, String jobRole) {
+	private static User searchUser(String fullName, String email, JobRole jobRole) {
 		return User.create(fullName, EmailAddress.of(email), null, null, jobRole, Set.of(UserRole.USER));
 	}
 
@@ -270,7 +320,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 			String email,
 			UUID managerId,
 			UUID teamId,
-			String jobRole,
+			UUID jobRoleId,
 			String roles) {
 		return """
 				{
@@ -278,7 +328,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				  "email": "%s",
 				  "managerId": %s,
 				  "teamId": %s,
-				  "jobRole": %s,
+				  "jobRoleId": %s,
 				  "roles": %s
 				}
 				""".formatted(
@@ -286,7 +336,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				email,
 				managerId == null ? "null" : "\"" + managerId + "\"",
 				teamId == null ? "null" : "\"" + teamId + "\"",
-				jobRole == null ? "null" : "\"" + jobRole + "\"",
+				jobRoleId == null ? "null" : "\"" + jobRoleId + "\"",
 				roles);
 	}
 }

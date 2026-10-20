@@ -20,7 +20,9 @@ CREATE TABLE app_user (
     email VARCHAR(320) NOT NULL,
     manager_id UUID,
     team_id UUID,
-    job_role VARCHAR(200)
+    job_role_id UUID,
+    CONSTRAINT fk_app_user_job_role
+        FOREIGN KEY (job_role_id) REFERENCES job_role (id)
 );
 
 CREATE UNIQUE INDEX ux_app_user_email_lower ON app_user (LOWER(email));

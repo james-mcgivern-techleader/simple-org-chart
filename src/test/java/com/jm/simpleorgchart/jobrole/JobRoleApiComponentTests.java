@@ -69,7 +69,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				EmailAddress.of("job-role-admin@example.com"),
 				null,
 				null,
-				"Administrator",
+				null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
@@ -163,7 +163,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				EmailAddress.of("job-role-reader@example.com"),
 				null,
 				null,
-				"Reader",
+				null,
 				Set.of(UserRole.USER)));
 
 		performAs(get("/api/job-roles"), reader).andExpect(status().isOk());
@@ -178,6 +178,25 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get("/api/job-roles"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
+	void rejectsDeletingAJobRoleAssignedToAUser() throws Exception {
+		UUID roleId = create("Assigned Role");
+		JobRole role = jobRoleRepository.findById(roleId).orElseThrow();
+		userRepository.save(User.create(
+				"Assigned User",
+				EmailAddress.of("assigned@example.com"),
+				null,
+				null,
+				role,
+				Set.of(UserRole.USER)));
+
+		perform(delete("/api/job-roles/{id}", roleId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("JOB_ROLE_IN_USE"));
+
+		assertThat(jobRoleRepository.existsById(roleId)).isTrue();
 	}
 
 	private UUID create(String name) throws Exception {

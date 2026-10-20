@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class JobRoleServiceTests {
@@ -82,5 +83,20 @@ class JobRoleServiceTests {
 				.isInstanceOf(JobRoleNotFoundException.class);
 		assertThatThrownBy(() -> service.delete(missingId)).isInstanceOf(JobRoleNotFoundException.class);
 		verify(repository, never()).delete(any());
+	}
+
+	@Test
+	void rejectsDeletingJobRoleReferencedByAUser() {
+		JobRole role = JobRole.create("Engineer");
+		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
+		org.mockito.Mockito.doThrow(new DataIntegrityViolationException(
+				"constraint fk_app_user_job_role"))
+				.when(repository).flush();
+
+		assertThatThrownBy(() -> service.delete(role.getId()))
+				.isInstanceOf(JobRoleInUseException.class);
+
+		verify(repository).delete(role);
+		verify(repository).flush();
 	}
 }

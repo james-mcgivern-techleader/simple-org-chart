@@ -310,7 +310,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	private static String userJson(String email) {
 		return """
-				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRole":null,"roles":["USER"]}
+				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRoleId":null,"roles":["USER"]}
 				""".formatted(email);
 	}
 }

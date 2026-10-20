@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -164,8 +165,9 @@ class AuthenticatedUserServiceTests {
 	void synchronizesOnlyEmailForLaterLogins() {
 		UUID managerId = UUID.randomUUID();
 		UUID teamId = UUID.randomUUID();
+		JobRole jobRole = JobRole.create("Director");
 		User linked = User.create(
-				"Local Name", EmailAddress.of("before@example.com"), managerId, teamId, "Director",
+				"Local Name", EmailAddress.of("before@example.com"), managerId, teamId, jobRole,
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
@@ -176,7 +178,7 @@ class AuthenticatedUserServiceTests {
 
 		assertThat(linked.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
 		assertThat(linked.getFullName()).isEqualTo("Local Name");
-		assertThat(linked.getJobRole()).isEqualTo("Director");
+		assertThat(linked.getJobRole()).isSameAs(jobRole);
 		assertThat(linked.getManagerId()).isEqualTo(managerId);
 		assertThat(linked.getTeamId()).isEqualTo(teamId);
 		assertThat(linked.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
@@ -263,6 +265,6 @@ class AuthenticatedUserServiceTests {
 	}
 
 	private static User user(String fullName, String email, Set<UserRole> roles) {
-		return User.create(fullName, EmailAddress.of(email), null, null, "Engineer", roles);
+		return User.create(fullName, EmailAddress.of(email), null, null, null, roles);
 	}
 }

@@ -10,7 +10,7 @@ public record UserResponse(
 		String email,
 		UUID managerId,
 		UUID teamId,
-		String jobRole,
+		UUID jobRoleId,
 		List<UserRole> roles) {
 
 	static UserResponse from(User user) {
@@ -20,7 +20,7 @@ public record UserResponse(
 				user.getEmail().value(),
 				user.getManagerId(),
 				user.getTeamId(),
-				user.getJobRole(),
+				user.getJobRole() == null ? null : user.getJobRole().getId(),
 				user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList());
 	}
 }

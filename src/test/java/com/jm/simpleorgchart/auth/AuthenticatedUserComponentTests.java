@@ -26,6 +26,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
@@ -46,11 +48,15 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	private UserIdentityRepository identityRepository;
 
 	@Autowired
+	private JobRoleRepository jobRoleRepository;
+
+	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	@Test
 	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
+		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Edited Role"));
 		UUID manager = UUID.randomUUID();
 		UUID team = UUID.randomUUID();
 		TransactionTemplate loginTransaction = new TransactionTemplate(transactionManager);
@@ -62,7 +68,7 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 			assertThat(userRepository.findById(linked.getId()).orElseThrow().getFullName()).isEqualTo("Original Name");
 			profileTransaction.executeWithoutResult(profileStatus -> {
 				User edited = userRepository.findById(linked.getId()).orElseThrow();
-				edited.replaceDetails("Edited Name", edited.getEmail(), manager, team, "Edited Role",
+				edited.replaceDetails("Edited Name", edited.getEmail(), manager, team, jobRole,
 						Set.of(UserRole.USER, UserRole.ADMIN));
 			});
 			return authenticatedUserService.provision(identity("after@example.com"));
@@ -72,7 +78,7 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 		for (User user : List.of(persisted, synchronizedUser)) {
 			assertThat(user.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
 			assertThat(user.getFullName()).isEqualTo("Edited Name");
-			assertThat(user.getJobRole()).isEqualTo("Edited Role");
+			assertThat(user.getJobRole().getId()).isEqualTo(jobRole.getId());
 			assertThat(user.getManagerId()).isEqualTo(manager);
 			assertThat(user.getTeamId()).isEqualTo(team);
 			assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);

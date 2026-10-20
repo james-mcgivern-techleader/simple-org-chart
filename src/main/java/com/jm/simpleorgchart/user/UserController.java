@@ -52,11 +52,6 @@ public class UserController {
 		return service.list().stream().map(UserResponse::from).toList();
 	}
 
-	@GetMapping("/tree")
-	public List<UserTreeResponse> getUserTree() {
-		return service.getUserTree().stream().map(UserTreeResponse::from).toList();
-	}
-
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	public UserResponse replace(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {

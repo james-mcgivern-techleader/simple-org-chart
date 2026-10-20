@@ -14,9 +14,11 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import com.jm.simpleorgchart.id.UuidV7Generator;
+import com.jm.simpleorgchart.jobrole.JobRole;
 
 @Entity
 @Table(name = "app_user")
@@ -39,8 +41,9 @@ public class User {
 	@Column(name = "team_id")
 	private UUID teamId;
 
-	@Column(name = "job_role", length = 200)
-	private String jobRole;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "job_role_id")
+	private JobRole jobRole;
 
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -57,7 +60,7 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String jobRole,
+			JobRole jobRole,
 			Set<UserRole> roles) {
 		this.id = id;
 		this.fullName = fullName;
@@ -73,7 +76,7 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String jobRole,
+			JobRole jobRole,
 			Set<UserRole> roles) {
 		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, jobRole, roles);
 	}
@@ -83,7 +86,7 @@ public class User {
 			EmailAddress email,
 			UUID managerId,
 			UUID teamId,
-			String jobRole,
+			JobRole jobRole,
 			Set<UserRole> roles) {
 		this.fullName = fullName;
 		this.email = email;
@@ -117,7 +120,7 @@ public class User {
 		return teamId;
 	}
 
-	public String getJobRole() {
+	public JobRole getJobRole() {
 		return jobRole;
 	}
 

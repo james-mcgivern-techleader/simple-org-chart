@@ -6,13 +6,13 @@ public record UserSearchResponse(
 		UUID id,
 		String fullName,
 		String email,
-		String jobRole) {
+		UUID jobRoleId) {
 
 	static UserSearchResponse from(User user) {
 		return new UserSearchResponse(
 				user.getId(),
 				user.getFullName(),
 				user.getEmail().value(),
-				user.getJobRole());
+				user.getJobRole() == null ? null : user.getJobRole().getId());
 	}
 }

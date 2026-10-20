@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,17 +22,24 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
+import com.jm.simpleorgchart.jobrole.JobRoleService;
+
 @ExtendWith(MockitoExtension.class)
 class UserServiceTests {
 
 	@Mock
 	private UserRepository repository;
 
+	@Mock
+	private JobRoleService jobRoleService;
+
 	private UserService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new UserService(repository);
+		service = new UserService(repository, jobRoleService);
 	}
 
 	@Test
@@ -98,41 +104,21 @@ class UserServiceTests {
 	}
 
 	@Test
-	void buildsUserTreeFromOneOrderedRepositoryQuery() {
-		User firstRoot = user("first-root@example.com");
-		User firstReport = user("first-report@example.com", firstRoot.getId());
-		User nestedReport = user("nested-report@example.com", firstReport.getId());
-		User secondRoot = user("second-root@example.com");
-		when(repository.findAllByOrderByIdAsc())
-				.thenReturn(List.of(firstRoot, firstReport, nestedReport, secondRoot));
-
-		List<UserTree> tree = service.getUserTree();
-
-		assertThat(tree).hasSize(2);
-		assertThat(tree.get(0).user()).isSameAs(firstRoot);
-		assertThat(tree.get(0).reports()).hasSize(1);
-		assertThat(tree.get(0).reports().getFirst().user()).isSameAs(firstReport);
-		assertThat(tree.get(0).reports().getFirst().reports()).hasSize(1);
-		assertThat(tree.get(0).reports().getFirst().reports().getFirst().user()).isSameAs(nestedReport);
-		assertThat(tree.get(1).user()).isSameAs(secondRoot);
-		assertThat(tree.get(1).reports()).isEmpty();
-		verify(repository, times(1)).findAllByOrderByIdAsc();
-	}
-
-	@Test
 	void replacesDetailsAndPreservesIdentifier() {
 		User user = user("before@example.com");
 		UUID id = user.getId();
 		UUID managerId = UUID.randomUUID();
 		UUID teamId = UUID.randomUUID();
+		JobRole jobRole = JobRole.create("Manager");
 		UserCommand command = new UserCommand(
 				"After Name",
 				" BEFORE@EXAMPLE.COM ",
 				managerId,
 				teamId,
-				"Manager",
+				jobRole.getId(),
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
+		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
 
 		User replaced = service.replace(id, command);
 
@@ -141,9 +127,32 @@ class UserServiceTests {
 		assertThat(replaced.getEmail().value()).isEqualTo("before@example.com");
 		assertThat(replaced.getManagerId()).isEqualTo(managerId);
 		assertThat(replaced.getTeamId()).isEqualTo(teamId);
-		assertThat(replaced.getJobRole()).isEqualTo("Manager");
+		assertThat(replaced.getJobRole()).isSameAs(jobRole);
 		assertThat(replaced.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
+	}
+
+	@Test
+	void resolvesJobRoleWhenCreatingUser() {
+		JobRole jobRole = JobRole.create("Engineer");
+		UserCommand command = command("engineer@example.com", jobRole.getId(), Set.of(UserRole.USER));
+		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
+		when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		User created = service.create(command);
+
+		assertThat(created.getJobRole()).isSameAs(jobRole);
+	}
+
+	@Test
+	void rejectsUnknownJobRoleWithoutSavingUser() {
+		UUID jobRoleId = UUID.randomUUID();
+		UserCommand command = command("unknown-role@example.com", jobRoleId, Set.of(UserRole.USER));
+		when(jobRoleService.get(jobRoleId)).thenThrow(new JobRoleNotFoundException(jobRoleId));
+
+		assertThatThrownBy(() -> service.create(command)).isInstanceOf(JobRoleNotFoundException.class);
+
+		verify(repository, never()).save(any());
 	}
 
 	@Test
@@ -240,11 +249,11 @@ class UserServiceTests {
 	}
 
 	private static UserCommand command(String email) {
-		return command(email, "Engineer", Set.of(UserRole.USER));
+		return command(email, null, Set.of(UserRole.USER));
 	}
 
-	private static UserCommand command(String email, String jobRole, Set<UserRole> roles) {
-		return new UserCommand("Example User", email, null, null, jobRole, roles);
+	private static UserCommand command(String email, UUID jobRoleId, Set<UserRole> roles) {
+		return new UserCommand("Example User", email, null, null, jobRoleId, roles);
 	}
 
 	private static User user(String email) {
@@ -257,7 +266,7 @@ class UserServiceTests {
 				EmailAddress.of(email),
 				managerId,
 				null,
-				"Engineer",
+				null,
 				Set.of(UserRole.USER));
 	}
 }

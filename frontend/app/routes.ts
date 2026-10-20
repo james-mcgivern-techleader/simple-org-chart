@@ -5,5 +5,6 @@ export default [
   route("org-chart", "routes/org-chart.tsx"),
   route("users", "routes/users.tsx"),
   route("teams", "routes/teams.tsx"),
+  route("job-roles", "routes/job-roles.tsx"),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

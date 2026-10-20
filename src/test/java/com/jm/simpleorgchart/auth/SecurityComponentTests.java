@@ -160,6 +160,21 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void manageJobRolesPageRequiresAdminWhileJobRoleReadApiRemainsAvailable() throws Exception {
+		User user = saveUser("job-role-page-reader@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("job-role-page-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/job-roles").with(localLogin(user)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/job-roles/").with(localLogin(user)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/job-roles").with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/job-roles").with(localLogin(admin)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isOk());
+	}
+
+	@Test
 	void userSearchRequiresKnownUserButNotAdmin() throws Exception {
 		User user = saveUser("search-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("search-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));

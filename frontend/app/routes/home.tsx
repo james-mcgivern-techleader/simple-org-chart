@@ -49,6 +49,9 @@ export function HomeRoute(): ReactElement {
             <Button component={RouterLink} to="/teams" variant="outlined">
               Manage teams
             </Button>
+            <Button component={RouterLink} to="/job-roles" variant="outlined">
+              Manage job roles
+            </Button>
           </Stack>
         )}
       </Stack>

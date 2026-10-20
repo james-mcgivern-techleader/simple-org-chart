@@ -125,7 +125,11 @@ public class SecurityConfiguration {
 						"/", "/index.html", "/assets/**", "/favicon.ico", "/error",
 						"/oauth2/**", "/login/**", "/api/session", "/api/csrf")
 				.permitAll()
-				.requestMatchers(HttpMethod.GET, "/users", "/users/**", "/teams", "/teams/**")
+				.requestMatchers(
+						HttpMethod.GET,
+						"/users", "/users/**",
+						"/teams", "/teams/**",
+						"/job-roles", "/job-roles/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
 				.requestMatchers(HttpMethod.POST, "/api/users/**")

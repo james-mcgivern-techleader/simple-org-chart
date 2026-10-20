@@ -498,6 +498,14 @@ export function UsersRoute(): ReactElement {
         <Alert severity="error">We couldn’t load users. Please try again.</Alert>
       )}
 
+      {teamsState.status === "error" && (
+        <Alert severity="error">We couldn’t load teams. Please try again.</Alert>
+      )}
+
+      {jobRolesState.status === "error" && (
+        <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
+      )}
+
       {loadState.status === "loaded" && loadState.users.length === 0 && (
         <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
           <Typography color="text.secondary">No users found.</Typography>

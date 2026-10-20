@@ -406,6 +406,31 @@ describe("UsersRoute", () => {
 
     await screen.findByText("Ada Lovelace");
     expect(screen.getByRole("button", { name: "Create user" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      _catalogue === "teams"
+        ? "We couldn’t load teams. Please try again."
+        : "We couldn’t load job roles. Please try again.",
+    );
+  });
+
+  it("explains both catalogue failures when there are no users to edit", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+    renderUsersWithFetch(fetchMock, jsonResponse({}, 500), jsonResponse({}, 500));
+
+    await screen.findByText("No users found.");
+    expect(screen.getByText("We couldn’t load teams. Please try again.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn’t load job roles. Please try again.")).toBeInTheDocument();
   });
 
   it("prevents saving a user whose non-null job-role ID cannot be resolved", async () => {

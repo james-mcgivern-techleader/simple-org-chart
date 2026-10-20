@@ -120,6 +120,19 @@ describe("JobRolesRoute", () => {
     expect(screen.queryByText("Database detail")).toBeNull();
   });
 
+  it("disables creation until the catalogue has loaded", async () => {
+    renderJobRoles(new Promise(() => undefined));
+
+    expect(await screen.findByRole("button", { name: "Create job role" })).toBeDisabled();
+  });
+
+  it("keeps creation disabled after the catalogue fails", async () => {
+    renderJobRoles(jsonResponse({}, 500));
+
+    await screen.findByText("We couldn’t load job roles. Please try again.");
+    expect(screen.getByRole("button", { name: "Create job role" })).toBeDisabled();
+  });
+
   it("opens a populated edit dialog", async () => {
     renderJobRoles(jsonResponse(jobRoles));
     fireEvent.click(await screen.findByRole("button", { name: "Edit Director" }));

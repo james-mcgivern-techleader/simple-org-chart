@@ -237,7 +237,13 @@ export function JobRolesRoute(): ReactElement {
               View and update the job roles in the organisation.
             </Typography>
           </Box>
-          <Button onClick={openCreateDialog} variant="contained">Create job role</Button>
+          <Button
+            disabled={loadState.status !== "loaded"}
+            onClick={openCreateDialog}
+            variant="contained"
+          >
+            Create job role
+          </Button>
         </Stack>
       </Stack>
 

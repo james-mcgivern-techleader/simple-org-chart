@@ -31,13 +31,13 @@ The local client registration ID is `simple-org-chart`. Compose declares these a
 | `admin@simple-org-chart.test` (Ada Admin) | `USER`, `ADMIN` | Bootstrap administrator |
 | `user@simple-org-chart.test` (Uma User) | `USER` | Read-only user |
 
-Every authenticated identity is provisioned as a local application user. `USER` permits reading the org chart; `ADMIN` additionally permits creating, replacing, and deleting users. Roles belong to this application: OIDC roles are ignored, and the bootstrap email grants `ADMIN` only when the identity is first linked. Later changes to `APP_BOOTSTRAP_ADMIN_EMAILS` do not grant or revoke roles.
+Every authenticated identity is provisioned as a local application user. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles. Roles belong to this application: OIDC roles are ignored, and the bootstrap email grants `ADMIN` only when the identity is first linked. Later changes to `APP_BOOTSTRAP_ADMIN_EMAILS` do not grant or revoke roles.
 
 The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boot completes the confidential authorization-code flow, keeps all tokens server-side, and establishes the application session. Logout is a CSRF-protected `POST /logout`; it ends the application and toolkit sessions, returns to the public landing page, and allows another toolkit identity to be selected.
 
 ## Required clean installation
 
-This version rewrites the initial Flyway `V1` migration and has no data upgrade path. Before first starting it against an older checkout, destroy the old database. For Compose, the following command permanently deletes the project database volume and all of its data:
+This version rewrites the initial Flyway `V1` migration and has no data upgrade path. `V1` now creates the `job_role` catalogue and the nullable `app_user.job_role_id` foreign key as part of initialisation. Before first starting it against an older checkout, destroy the old database. For Compose, the following command permanently deletes the project database volume and all of its data:
 
 ```shell
 docker compose down --volumes
@@ -138,7 +138,7 @@ The user CRUD API is available under `/api/users`:
 | `PUT` | `/api/users/{id}` | Replace a user |
 | `DELETE` | `/api/users/{id}` | Delete a user |
 
-Authenticated users may read the API; mutations require the local `ADMIN` role and a valid CSRF token. Create and replace requests use this shape; `managerId`, `teamId`, and `jobRole` may be `null`:
+Authenticated users may read the API; mutations require the local `ADMIN` role and a valid CSRF token. Create and replace requests use this shape; `managerId`, `teamId`, and `jobRoleId` may be `null`. Association values are UUIDs from their respective catalogues:
 
 ```json
 {
@@ -146,7 +146,7 @@ Authenticated users may read the API; mutations require the local `ADMIN` role a
   "email": "ada@example.com",
   "managerId": null,
   "teamId": null,
-  "jobRole": "Engineer",
+  "jobRoleId": "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
   "roles": ["USER", "ADMIN"]
 }
 ```
@@ -161,12 +161,54 @@ The endpoint returns every match in deterministic full-name, email, and ID order
     "id": "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
     "fullName": "Li Wei",
     "email": "li.wei@example.com",
-    "jobRole": "Engineering Manager"
+    "jobRoleId": "018f09e0-7c21-7a12-9c4e-1f41d80e1482"
   }
 ]
 ```
 
 Selecting a manager in the frontend still writes the selected user's UUID through the unchanged `managerId` field on `POST` and `PUT` requests.
+
+## Job Role API
+
+Job roles are managed catalogue entries with only an `id` and `name`. IDs are generated as UUIDv7 values. The API is available under `/api/job-roles`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/job-roles` | Create a job role from `{ "name": "Engineer" }` |
+| `GET` | `/api/job-roles` | List job roles |
+| `GET` | `/api/job-roles/{id}` | Get a job role |
+| `PUT` | `/api/job-roles/{id}` | Replace a job role's name |
+| `DELETE` | `/api/job-roles/{id}` | Delete an unassigned job role |
+
+The two `GET` operations require the local `USER` role. Create, replace, and delete require `ADMIN` and a valid CSRF token. Names are unique without regard to case. Deleting a role still referenced by any user is rejected with HTTP `409` and error code `JOB_ROLE_IN_USE`; reassign or clear those users first.
+
+## Org Chart API
+
+`GET /api/org-chart` requires the local `USER` role and returns the complete reporting forest. The server loads users, teams, and job roles independently and enriches the tree in memory. Each node contains nullable nested `team` and `jobRole` summaries rather than scalar association names:
+
+```json
+[
+  {
+    "id": "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+    "fullName": "Li Wei",
+    "email": "li.wei@example.com",
+    "managerId": null,
+    "roles": ["USER"],
+    "team": {
+      "id": "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
+      "name": "Platform",
+      "colour": "#123456"
+    },
+    "jobRole": {
+      "id": "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
+      "name": "Engineering Manager"
+    },
+    "reports": []
+  }
+]
+```
+
+Either nested association may be `null`. `reports` recursively uses the same node shape, and multiple top-level entries represent separate roots in the forest.
 
 ## Package
 

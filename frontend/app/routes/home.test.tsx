@@ -54,6 +54,7 @@ describe("HomeRoute", () => {
     expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage job roles" })).toBeNull();
     expect(screen.getByRole("link", { name: "Org Chart" })).toHaveAttribute("href", "/org-chart");
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });
@@ -84,6 +85,7 @@ describe("HomeRoute", () => {
     );
 
     expect(await screen.findByRole("link", { name: "Manage users" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
     expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
     expect(screen.getByRole("link", { name: "Manage job roles" })).toHaveAttribute("href", "/job-roles");
   });

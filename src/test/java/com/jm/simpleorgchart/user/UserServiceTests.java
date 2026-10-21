@@ -178,6 +178,26 @@ class UserServiceTests {
 	}
 
 	@Test
+	void replaceRejectsUserAsTheirOwnManager() {
+		User user = user("self-manager@example.com");
+		UUID id = user.getId();
+		UserCommand command = new UserCommand(
+				"Self Manager",
+				"self-manager@example.com",
+				id,
+				null,
+				null,
+				Set.of(UserRole.USER));
+		when(repository.findById(id)).thenReturn(Optional.of(user));
+
+		assertThatThrownBy(() -> service.replace(id, command))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("A user cannot be their own manager");
+
+		assertThat(user.getManagerId()).isNull();
+	}
+
+	@Test
 	void deletesExistingUser() {
 		UUID id = UUID.randomUUID();
 		User user = user("delete@example.com");

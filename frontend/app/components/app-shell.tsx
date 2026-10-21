@@ -45,6 +45,9 @@ export function AppShell({ children, user, csrf }: AppShellProps): ReactElement 
                 <Typography component="span" sx={{ fontWeight: 700 }}>
                   {user.fullName}
                 </Typography>
+                <Button color="inherit" href="/profile" size="small">
+                  Profile
+                </Button>
                 {user.roles.map((role) => (
                   <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
                 ))}

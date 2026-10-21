@@ -29,7 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [csrf, setCsrf] = useState<CsrfState | null>(null);
 
   const refresh = useCallback(async () => {
-    setStatus("loading");
+    setStatus((current) => current === "ready" ? current : "loading");
     try {
       const [nextSession, nextCsrf] = await Promise.all([loadSession(), loadCsrf()]);
       setSession(nextSession);

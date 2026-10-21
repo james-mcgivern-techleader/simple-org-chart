@@ -96,6 +96,17 @@ public class User {
 		this.roles = validatedRoles(roles);
 	}
 
+	public void replaceProfile(
+			String fullName,
+			UUID managerId,
+			UUID teamId,
+			JobRole jobRole) {
+		this.fullName = fullName;
+		this.managerId = managerId;
+		this.teamId = teamId;
+		this.jobRole = jobRole;
+	}
+
 	public void synchronizeEmail(EmailAddress email) {
 		this.email = email;
 	}

@@ -53,6 +53,9 @@ public class UserService {
 	@Transactional
 	public User replace(UUID id, UserCommand command) {
 		User user = get(id);
+		if (id.equals(command.managerId())) {
+			throw new IllegalArgumentException("A user cannot be their own manager");
+		}
 		EmailAddress email = EmailAddress.of(command.email());
 		if (repository.existsByEmailAndIdNot(email, id)) {
 			throw new DuplicateEmailException(email);

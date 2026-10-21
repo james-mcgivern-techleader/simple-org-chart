@@ -168,6 +168,28 @@ The endpoint returns every match in deterministic full-name, email, and ID order
 
 Selecting a manager in the frontend still writes the selected user's UUID through the unchanged `managerId` field on `POST` and `PUT` requests.
 
+## Profile API
+
+Every authenticated local user can view and update their own profile through `/api/profile`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/profile` | Get the authenticated user's profile |
+| `PUT` | `/api/profile` | Replace the authenticated user's editable profile fields |
+
+The server derives the target user from the authenticated session; the request contains no user ID and cannot update another account. A profile update accepts only these fields:
+
+```json
+{
+  "fullName": "Ada Lovelace",
+  "managerId": null,
+  "teamId": null,
+  "jobRoleId": "018f09e0-7c21-7a12-9c4e-1f41d80e1482"
+}
+```
+
+Email remains synchronized from the OIDC provider, and application roles remain administrator-managed. Both are returned for display but are rejected if supplied in a profile update. Manager, team, and job-role identifiers must refer to existing records, and a user cannot select themselves as their manager. `PUT /api/profile` requires a valid CSRF token.
+
 ## Job Role API
 
 Job roles are managed catalogue entries with only an `id` and `name`. IDs are generated as UUIDv7 values. The API is available under `/api/job-roles`:

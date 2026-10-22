@@ -67,8 +67,12 @@ The Compose application activates the Spring `dev` profile automatically. On sta
 | Alex Morgan (`alex.morgan@example.test`) | None | None | CTO |
 | Sam Taylor (`sam.taylor@example.test`) | Team A | Alex Morgan | Engineering Manager |
 | Jordan Lee (`jordan.lee@example.test`) | Team B | Alex Morgan | Engineering Manager |
+| Priya Shah (`priya.shah@example.test`) | Team A | Sam Taylor | Tech Team Lead |
+| Marcus Chen (`marcus.chen@example.test`) | Team A | Sam Taylor | Tech Team Lead |
+| Elena Garcia (`elena.garcia@example.test`) | Team B | Jordan Lee | Tech Team Lead |
+| Noah Williams (`noah.williams@example.test`) | Team B | Jordan Lee | Tech Team Lead |
 
-The seed also creates the initially unused Team C and Tech Team Lead job role. Team A, Team B, and Team C use the colours `#2563eb`, `#16a34a`, and `#d97706`, respectively. All three users receive only the application `USER` role; they are not OIDC login identities.
+Each Tech Team Lead manages three seeded Engineers in the same team, for 19 users in total. Priya manages Aisha Patel, Ben Carter, and Chloe Martin; Marcus manages Daniel Kim, Eva Brown, and Felix Johnson; Elena manages Grace Wilson, Hugo Silva, and Isla Thompson; and Noah manages Jack Robinson, Kira Ahmed, and Liam Davis. The seed also creates the initially unused Team C. Team A, Team B, and Team C use the colours `#2563eb`, `#16a34a`, and `#d97706`, respectively. All seeded users receive only the application `USER` role; they are not OIDC login identities.
 
 Seeding runs only when the user, team, and job-role tables are all empty. If any of those tables already contains data, the entire seed is skipped, so later manual additions are preserved. Seed writes run in one transaction; an error rolls everything back and fails application startup.
 

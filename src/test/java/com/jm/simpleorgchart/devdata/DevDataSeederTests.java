@@ -1,16 +1,21 @@
 package com.jm.simpleorgchart.devdata;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -66,60 +71,85 @@ class DevDataSeederTests {
 		JobRole cto = JobRole.create("CTO");
 		JobRole engineeringManager = JobRole.create("Engineering Manager");
 		JobRole techTeamLead = JobRole.create("Tech Team Lead");
+		JobRole engineer = JobRole.create("Engineer");
 		Team teamA = Team.create("Team A", "#2563eb");
 		Team teamB = Team.create("Team B", "#16a34a");
 		Team teamC = Team.create("Team C", "#d97706");
-		User alex = User.create(
-				"Alex Morgan",
-				EmailAddress.of("alex.morgan@example.test"),
-				null,
-				null,
-				cto,
-				Set.of(UserRole.USER));
 
 		when(jobRoleService.create("CTO")).thenReturn(cto);
 		when(jobRoleService.create("Engineering Manager")).thenReturn(engineeringManager);
 		when(jobRoleService.create("Tech Team Lead")).thenReturn(techTeamLead);
+		when(jobRoleService.create("Engineer")).thenReturn(engineer);
 		when(teamService.create("Team A", "#2563eb")).thenReturn(teamA);
 		when(teamService.create("Team B", "#16a34a")).thenReturn(teamB);
 		when(teamService.create("Team C", "#d97706")).thenReturn(teamC);
-
-		UserCommand alexCommand = new UserCommand(
-				"Alex Morgan",
-				"alex.morgan@example.test",
-				null,
-				null,
-				cto.getId(),
-				Set.of(UserRole.USER));
-		UserCommand samCommand = new UserCommand(
-				"Sam Taylor",
-				"sam.taylor@example.test",
-				alex.getId(),
-				teamA.getId(),
-				engineeringManager.getId(),
-				Set.of(UserRole.USER));
-		UserCommand jordanCommand = new UserCommand(
-				"Jordan Lee",
-				"jordan.lee@example.test",
-				alex.getId(),
-				teamB.getId(),
-				engineeringManager.getId(),
-				Set.of(UserRole.USER));
-		when(userService.create(alexCommand)).thenReturn(alex);
+		Map<String, User> createdUsers = new HashMap<>();
+		when(userService.create(any(UserCommand.class))).thenAnswer(invocation -> {
+			UserCommand command = invocation.getArgument(0);
+			User user = User.create(
+					command.fullName(),
+					EmailAddress.of(command.email()),
+					command.managerId(),
+					command.teamId(),
+					null,
+					command.roles());
+			createdUsers.put(command.email(), user);
+			return user;
+		});
 
 		seeder.run(null);
 
-		InOrder creationOrder = inOrder(jobRoleService, teamService, userService);
-		creationOrder.verify(jobRoleService).create("CTO");
-		creationOrder.verify(jobRoleService).create("Engineering Manager");
-		creationOrder.verify(jobRoleService).create("Tech Team Lead");
-		creationOrder.verify(teamService).create("Team A", "#2563eb");
-		creationOrder.verify(teamService).create("Team B", "#16a34a");
-		creationOrder.verify(teamService).create("Team C", "#d97706");
-		creationOrder.verify(userService).create(alexCommand);
-		creationOrder.verify(userService).create(samCommand);
-		creationOrder.verify(userService).create(jordanCommand);
-		creationOrder.verifyNoMoreInteractions();
+		verify(jobRoleService).create("CTO");
+		verify(jobRoleService).create("Engineering Manager");
+		verify(jobRoleService).create("Tech Team Lead");
+		verify(jobRoleService).create("Engineer");
+		verify(teamService).create("Team A", "#2563eb");
+		verify(teamService).create("Team B", "#16a34a");
+		verify(teamService).create("Team C", "#d97706");
+
+		ArgumentCaptor<UserCommand> commands = ArgumentCaptor.forClass(UserCommand.class);
+		verify(userService, times(19)).create(commands.capture());
+		assertThat(commands.getAllValues()).containsExactly(
+				command("Alex Morgan", "alex.morgan@example.test", null, null, cto),
+				command("Sam Taylor", "sam.taylor@example.test", createdUsers.get("alex.morgan@example.test"), teamA,
+						engineeringManager),
+				command("Jordan Lee", "jordan.lee@example.test", createdUsers.get("alex.morgan@example.test"), teamB,
+						engineeringManager),
+				command("Priya Shah", "priya.shah@example.test", createdUsers.get("sam.taylor@example.test"), teamA,
+						techTeamLead),
+				command("Marcus Chen", "marcus.chen@example.test", createdUsers.get("sam.taylor@example.test"), teamA,
+						techTeamLead),
+				command("Elena Garcia", "elena.garcia@example.test", createdUsers.get("jordan.lee@example.test"), teamB,
+						techTeamLead),
+				command("Noah Williams", "noah.williams@example.test", createdUsers.get("jordan.lee@example.test"), teamB,
+						techTeamLead),
+				command("Aisha Patel", "aisha.patel@example.test", createdUsers.get("priya.shah@example.test"), teamA, engineer),
+				command("Ben Carter", "ben.carter@example.test", createdUsers.get("priya.shah@example.test"), teamA, engineer),
+				command("Chloe Martin", "chloe.martin@example.test", createdUsers.get("priya.shah@example.test"), teamA,
+						engineer),
+				command("Daniel Kim", "daniel.kim@example.test", createdUsers.get("marcus.chen@example.test"), teamA, engineer),
+				command("Eva Brown", "eva.brown@example.test", createdUsers.get("marcus.chen@example.test"), teamA, engineer),
+				command("Felix Johnson", "felix.johnson@example.test", createdUsers.get("marcus.chen@example.test"), teamA,
+						engineer),
+				command("Grace Wilson", "grace.wilson@example.test", createdUsers.get("elena.garcia@example.test"), teamB,
+						engineer),
+				command("Hugo Silva", "hugo.silva@example.test", createdUsers.get("elena.garcia@example.test"), teamB, engineer),
+				command("Isla Thompson", "isla.thompson@example.test", createdUsers.get("elena.garcia@example.test"), teamB,
+						engineer),
+				command("Jack Robinson", "jack.robinson@example.test", createdUsers.get("noah.williams@example.test"), teamB,
+						engineer),
+				command("Kira Ahmed", "kira.ahmed@example.test", createdUsers.get("noah.williams@example.test"), teamB, engineer),
+				command("Liam Davis", "liam.davis@example.test", createdUsers.get("noah.williams@example.test"), teamB, engineer));
+	}
+
+	private UserCommand command(String fullName, String email, User manager, Team team, JobRole jobRole) {
+		return new UserCommand(
+				fullName,
+				email,
+				manager == null ? null : manager.getId(),
+				team == null ? null : team.getId(),
+				jobRole.getId(),
+				Set.of(UserRole.USER));
 	}
 
 	@Test

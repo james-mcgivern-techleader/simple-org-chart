@@ -68,11 +68,12 @@ public class DevDataSeeder implements ApplicationRunner {
 
 		JobRole cto = jobRoleService.create("CTO");
 		JobRole engineeringManager = jobRoleService.create("Engineering Manager");
-		jobRoleService.create("Tech Team Lead");
+		JobRole techTeamLead = jobRoleService.create("Tech Team Lead");
+		JobRole engineer = jobRoleService.create("Engineer");
 
 		Team teamA = teamService.create("Team A", "#2563eb");
 		Team teamB = teamService.create("Team B", "#16a34a");
-		teamService.create("Team C", "#d97706");
+		Team teamC = teamService.create("Team C", "#d97706");
 
 		User alex = userService.create(new UserCommand(
 				"Alex Morgan",
@@ -81,14 +82,14 @@ public class DevDataSeeder implements ApplicationRunner {
 				null,
 				cto.getId(),
 				Set.of(UserRole.USER)));
-		userService.create(new UserCommand(
+		User sam = userService.create(new UserCommand(
 				"Sam Taylor",
 				"sam.taylor@example.test",
 				alex.getId(),
 				teamA.getId(),
 				engineeringManager.getId(),
 				Set.of(UserRole.USER)));
-		userService.create(new UserCommand(
+		User jordan = userService.create(new UserCommand(
 				"Jordan Lee",
 				"jordan.lee@example.test",
 				alex.getId(),
@@ -96,6 +97,37 @@ public class DevDataSeeder implements ApplicationRunner {
 				engineeringManager.getId(),
 				Set.of(UserRole.USER)));
 
-		LOGGER.info("Created development seed data (users=3, teams=3, jobRoles=3)");
+		User priya = createUser("Priya Shah", "priya.shah@example.test", sam, teamA, techTeamLead);
+		User marcus = createUser("Marcus Chen", "marcus.chen@example.test", sam, teamA, techTeamLead);
+		User elena = createUser("Elena Garcia", "elena.garcia@example.test", jordan, teamB, techTeamLead);
+		User noah = createUser("Noah Williams", "noah.williams@example.test", jordan, teamB, techTeamLead);
+
+		createUser("Aisha Patel", "aisha.patel@example.test", priya, teamA, engineer);
+		createUser("Ben Carter", "ben.carter@example.test", priya, teamA, engineer);
+		createUser("Chloe Martin", "chloe.martin@example.test", priya, teamA, engineer);
+
+		createUser("Daniel Kim", "daniel.kim@example.test", marcus, teamA, engineer);
+		createUser("Eva Brown", "eva.brown@example.test", marcus, teamA, engineer);
+		createUser("Felix Johnson", "felix.johnson@example.test", marcus, teamA, engineer);
+
+		createUser("Grace Wilson", "grace.wilson@example.test", elena, teamB, engineer);
+		createUser("Hugo Silva", "hugo.silva@example.test", elena, teamB, engineer);
+		createUser("Isla Thompson", "isla.thompson@example.test", elena, teamB, engineer);
+
+		createUser("Jack Robinson", "jack.robinson@example.test", noah, teamB, engineer);
+		createUser("Kira Ahmed", "kira.ahmed@example.test", noah, teamB, engineer);
+		createUser("Liam Davis", "liam.davis@example.test", noah, teamB, engineer);
+
+		LOGGER.info("Created development seed data (users=19, teams=3, jobRoles=4)");
+	}
+
+	private User createUser(String fullName, String email, User manager, Team team, JobRole jobRole) {
+		return userService.create(new UserCommand(
+				fullName,
+				email,
+				manager.getId(),
+				team.getId(),
+				jobRole.getId(),
+				Set.of(UserRole.USER)));
 	}
 }

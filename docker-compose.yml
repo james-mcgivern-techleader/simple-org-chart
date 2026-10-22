@@ -11,6 +11,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/simple_org_chart
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      SPRING_PROFILES_ACTIVE: dev
       OIDC_ISSUER: http://localhost:8081/
       OIDC_AUTHORIZATION_URI: http://localhost:8081/connect/authorize
       OIDC_TOKEN_URI: http://oidc:80/connect/token

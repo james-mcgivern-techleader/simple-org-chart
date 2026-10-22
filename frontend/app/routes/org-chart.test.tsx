@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -173,7 +173,7 @@ describe("OrgChartRoute", () => {
     expect(screen.getByRole("button", { name: "Grace Hopper: hide reports" })).toHaveStyle({ color: "#ffffff" });
   });
 
-  it("leaves a visible horizontal gap between reporting levels", async () => {
+  it("keeps a compact visible vertical gap between reporting levels", async () => {
     renderOrgChart(jsonResponse([orgChart[0]]));
 
     const managerCard = await screen.findByText("Grace Hopper");
@@ -184,18 +184,33 @@ describe("OrgChartRoute", () => {
     expect(managerNode).not.toBeNull();
     expect(reportNode).not.toBeNull();
 
-    const horizontalPosition = (node: Element | null): number => {
+    const verticalPosition = (node: Element | null): number => {
       const transform = node?.getAttribute("transform") ?? "";
-      const match = /^translate\(([-\d.]+),/.exec(transform);
+      const match = /^translate\([-\d.]+,\s*([-\d.]+)\)/.exec(transform);
       expect(match).not.toBeNull();
       return Number(match?.[1]);
     };
 
-    const cardWidth = 240;
+    const cardHeight = 104;
     const minimumVisibleGap = 40;
-    expect(horizontalPosition(reportNode) - horizontalPosition(managerNode)).toBeGreaterThanOrEqual(
-      cardWidth + minimumVisibleGap,
-    );
+    const maximumVisibleGap = 80;
+    const reportingLevelGap = verticalPosition(reportNode) - verticalPosition(managerNode);
+    expect(reportingLevelGap).toBeGreaterThanOrEqual(cardHeight + minimumVisibleGap);
+    expect(reportingLevelGap).toBeLessThanOrEqual(cardHeight + maximumVisibleGap);
+  });
+
+  it("centres the reporting tree within its viewport", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    renderOrgChart(jsonResponse([orgChart[0]]));
+
+    await screen.findByText("Grace Hopper");
+    const chart = screen.getByRole("region", { name: "Grace Hopper reporting tree" });
+    const treeGroup = chart.querySelector("g.rd3t-g");
+
+    expect(treeGroup).not.toBeNull();
+    await waitFor(() => {
+      expect(treeGroup).toHaveAttribute("transform", "translate(400,90) scale(0.78)");
+    });
   });
 
   it("collapses and expands a manager's reports with an identified accessible control", async () => {

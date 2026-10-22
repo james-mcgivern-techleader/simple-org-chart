@@ -7,7 +7,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { Fragment, useEffect, useState, type CSSProperties, type ReactElement } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import Tree, { type CustomNodeElementProps, type RawNodeDatum } from "react-d3-tree";
 import { Link as RouterLink } from "react-router";
 
@@ -242,6 +242,62 @@ function AccessibleHierarchy({ root }: { root: UserTreeNode }): ReactElement {
   );
 }
 
+function ReportingTree({ root }: { root: UserTreeNode }): ReactElement {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [viewportWidth, setViewportWidth] = useState(0);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+
+    const updateViewportWidth = (): void => setViewportWidth(viewport.clientWidth);
+    updateViewportWidth();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateViewportWidth);
+      return () => window.removeEventListener("resize", updateViewportWidth);
+    }
+
+    const observer = new ResizeObserver(updateViewportWidth);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <Fragment>
+      <Paper
+        aria-label={`${root.fullName} reporting tree`}
+        elevation={0}
+        ref={viewportRef}
+        role="region"
+        sx={{
+          height: { xs: 440, md: 520 },
+          overflow: "hidden",
+          border: "1px solid",
+          borderColor: "divider",
+          bgcolor: "rgba(246, 248, 252, 0.72)",
+        }}
+      >
+        <Tree
+          data={toTreeDatum(root)}
+          hasInteractiveNodes
+          nodeSize={{ x: 310, y: 180 }}
+          orientation="vertical"
+          pathFunc="step"
+          renderCustomNodeElement={(properties) => <UserNode {...properties} />}
+          scaleExtent={{ min: 0.35, max: 1.5 }}
+          separation={{ siblings: 1.15, nonSiblings: 1.35 }}
+          translate={{ x: viewportWidth > 0 ? viewportWidth / 2 : 150, y: 90 }}
+          zoom={0.78}
+        />
+      </Paper>
+      <AccessibleHierarchy root={root} />
+    </Fragment>
+  );
+}
+
 export function OrgChartRoute(): ReactElement {
   const { request } = useSession();
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
@@ -305,34 +361,7 @@ export function OrgChartRoute(): ReactElement {
       )}
 
       {loadState.status === "loaded" && loadState.roots.map((root) => (
-        <Fragment key={root.id}>
-          <Paper
-            aria-label={`${root.fullName} reporting tree`}
-            elevation={0}
-            role="region"
-            sx={{
-              height: { xs: 440, md: 520 },
-              overflow: "hidden",
-              border: "1px solid",
-              borderColor: "divider",
-              bgcolor: "rgba(246, 248, 252, 0.72)",
-            }}
-          >
-            <Tree
-              data={toTreeDatum(root)}
-              hasInteractiveNodes
-              nodeSize={{ x: 310, y: 310 }}
-              orientation="horizontal"
-              pathFunc="step"
-              renderCustomNodeElement={(properties) => <UserNode {...properties} />}
-              scaleExtent={{ min: 0.35, max: 1.5 }}
-              separation={{ siblings: 1.15, nonSiblings: 1.35 }}
-              translate={{ x: 150, y: 250 }}
-              zoom={0.78}
-            />
-          </Paper>
-          <AccessibleHierarchy root={root} />
-        </Fragment>
+        <ReportingTree key={root.id} root={root} />
       ))}
     </Stack>
   );

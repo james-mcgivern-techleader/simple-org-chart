@@ -45,6 +45,7 @@ export type OrgChartNodeData = OrgChartSyntheticNodeData | OrgChartEmployeeNodeD
 
 export type OrgChartGraphNode = {
   id: string;
+  children: string[];
   data: OrgChartNodeData;
   style?: {
     collapsed?: boolean;
@@ -80,6 +81,7 @@ export function readableCardTextColour(backgroundColour: string): string {
 export function flattenOrgChart(roots: UserTreeNode[]): OrgChartGraphModel {
   const nodes: OrgChartGraphNode[] = [{
     id: ORG_CHART_SYNTHETIC_ROOT_ID,
+    children: roots.map((root) => root.id),
     data: { kind: "synthetic" },
     style: { opacity: 0, size: [1, 1] },
   }];
@@ -98,6 +100,7 @@ export function flattenOrgChart(roots: UserTreeNode[]): OrgChartGraphModel {
     const cardColour = user.team?.colour ?? DEFAULT_CARD_COLOUR;
     nodes.push({
       id: user.id,
+      children: user.reports.map((report) => report.id),
       data: {
         kind: "employee",
         fullName: user.fullName,

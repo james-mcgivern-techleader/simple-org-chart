@@ -37,6 +37,7 @@ describe("flattenOrgChart", () => {
     ]);
     expect(graph.nodes[0]).toMatchObject({
       id: ORG_CHART_SYNTHETIC_ROOT_ID,
+      children: ["root-1", "root-2"],
       data: { kind: "synthetic" },
       style: { opacity: 0, size: [1, 1] },
     });
@@ -84,6 +85,7 @@ describe("flattenOrgChart", () => {
     });
     expect(graph.nodes[1]).toMatchObject({
       id: "root-1",
+      children: ["child-1"],
       data: {
         kind: "employee",
         fullName: "Grace Hopper",
@@ -98,6 +100,7 @@ describe("flattenOrgChart", () => {
     });
     expect(graph.nodes[2]).toMatchObject({
       id: "child-1",
+      children: [],
       data: {
         cardColour: "#ffffff",
         textColour: "#000000",

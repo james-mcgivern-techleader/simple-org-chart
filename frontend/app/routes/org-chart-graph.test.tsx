@@ -207,17 +207,30 @@ describe("OrgChartGraph", () => {
     expect(data.edges).toHaveLength(5);
   });
 
-  it("uses a compact top-to-bottom tree and does not enable node dragging or whole-node collapse", async () => {
+  it("uses card-aware compact-box spacing and gives custom handlers sole ownership of selection", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     await waitFor(() => expect(g6.instances).toHaveLength(1));
 
     const graph = latestGraph();
     expect(graph.options.renderer).toBeUndefined();
-    expect(graph.options.layout).toMatchObject({ type: "compact-box", direction: "TB" });
+    const layout = graph.options.layout as {
+      type: string;
+      direction: string;
+      getWidth: (datum: { id: string }) => number;
+      getHeight: (datum: { id: string }) => number;
+      getHGap: (datum: { id: string }) => number;
+      getVGap: (datum: { id: string }) => number;
+    };
+    expect(layout).toMatchObject({ type: "compact-box", direction: "TB" });
+    expect(layout.getWidth({ id: "root-1" })).toBe(260);
+    expect(layout.getHeight({ id: "root-1" })).toBe(124);
+    expect(layout.getHGap({ id: "root-1" })).toBe(50);
+    expect(layout.getVGap({ id: "root-1" })).toBe(70);
+    expect(layout.getWidth({ id: "__simple_org_chart_forest_root__" })).toBe(1);
+    expect(layout.getHeight({ id: "__simple_org_chart_forest_root__" })).toBe(1);
     expect(graph.options.behaviors).toEqual([
       "drag-canvas",
       "zoom-canvas",
-      "click-select",
       "optimize-viewport-transform",
     ]);
     expect(graph.options.behaviors).not.toContain("drag-element");

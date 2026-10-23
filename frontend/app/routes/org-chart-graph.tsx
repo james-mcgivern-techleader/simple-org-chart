@@ -15,6 +15,7 @@ import {
   ORG_CHART_MAX_INITIAL_ZOOM,
   ORG_CHART_NODE_GAP,
   ORG_CHART_NODE_HEIGHT,
+  ORG_CHART_NODE_WIDTH,
   ORG_CHART_RANK_GAP,
   ORG_CHART_SYNTHETIC_ROOT_ID,
   ORG_CHART_ZOOM_RANGE,
@@ -114,14 +115,23 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
         behaviors: [
           "drag-canvas",
           "zoom-canvas",
-          "click-select",
           "optimize-viewport-transform",
         ],
         layout: {
           type: "compact-box",
           direction: "TB",
-          nodeSep: ORG_CHART_NODE_GAP,
-          rankSep: ORG_CHART_NODE_HEIGHT + ORG_CHART_RANK_GAP,
+          getWidth: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
+            ? 1
+            : ORG_CHART_NODE_WIDTH,
+          getHeight: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
+            ? 1
+            : ORG_CHART_NODE_HEIGHT,
+          getHGap: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
+            ? 0
+            : ORG_CHART_NODE_GAP,
+          getVGap: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
+            ? 0
+            : ORG_CHART_RANK_GAP,
         },
         node: {
           type: (datum) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID

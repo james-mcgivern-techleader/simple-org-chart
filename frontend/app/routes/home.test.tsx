@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,14 +8,14 @@ import { renderWithTheme } from "../test/render";
 import HomeRoute from "./home";
 
 describe("HomeRoute", () => {
-  it("hides user management from a user without the admin role", async () => {
+  it("shows the core launchpad without administration to a non-admin", async () => {
     const fetchMock = vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
       path === "/api/session"
         ? {
             authenticated: true,
             user: {
               id: "d2fd8379-190a-4991-a413-0d3da20a2816",
-              fullName: "Ada Lovelace",
+              fullName: "  Ada   Lovelace  ",
               email: "ada@example.com",
               roles: ["USER"],
             },
@@ -40,26 +40,29 @@ describe("HomeRoute", () => {
     expect(banner).toHaveTextContent("Foundation");
 
     const main = screen.getByRole("main");
-    expect(main).toHaveTextContent("Organisation clarity");
+    expect(main).toHaveTextContent("Welcome back, Ada");
     expect(
-      screen.getByRole("heading", { level: 1, name: "See the shape of your team" }),
+      screen.getByRole("heading", { level: 1, name: "What would you like to do?" }),
     ).toBeInTheDocument();
-    expect(main).toHaveTextContent(
-      "A practical home for people, reporting lines, and teams.",
-    );
-    expect(main).toHaveTextContent("People");
-    expect(main).toHaveTextContent("Teams");
-    expect(main).toHaveTextContent("Structure");
-    expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
+    const links = within(main).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      expect.stringContaining("View org chart"),
+      expect.stringContaining("Edit my profile"),
+    ]);
+    expect(links[0]).toHaveAttribute("href", "/org-chart");
+    expect(links[1]).toHaveAttribute("href", "/profile");
+    expect(within(main).queryByText("Administration")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Manage people/i })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage job roles" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Org Chart" })).toHaveAttribute("href", "/org-chart");
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+    expect(within(main).queryByText("People")).toBeNull();
+    expect(within(main).queryByText("Teams")).toBeNull();
+    expect(within(main).queryByText("Structure")).toBeNull();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit|add|delete/i })).toBeNull();
   });
 
-  it("shows user and team management to an admin", async () => {
+  it("shows all launchpad destinations in order to an admin", async () => {
     vi.stubGlobal("fetch", vi.fn((path: string) => Promise.resolve(new Response(JSON.stringify(
       path === "/api/session"
         ? {
@@ -84,8 +87,18 @@ describe("HomeRoute", () => {
       </SessionProvider>,
     );
 
-    expect(await screen.findByRole("link", { name: "Manage users" })).toHaveAttribute("href", "/users");
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+    await screen.findByText("Administration");
+    const links = within(screen.getByRole("main")).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      expect.stringContaining("View org chart"),
+      expect.stringContaining("Edit my profile"),
+      expect.stringContaining("Manage people"),
+      expect.stringContaining("Manage teams"),
+      expect.stringContaining("Manage job roles"),
+    ]);
+    expect(links[0]).toHaveAttribute("href", "/org-chart");
+    expect(links[1]).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("link", { name: /Manage people/i })).toHaveAttribute("href", "/users");
     expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
     expect(screen.getByRole("link", { name: "Manage job roles" })).toHaveAttribute("href", "/job-roles");
   });

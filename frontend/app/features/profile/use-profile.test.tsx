@@ -1,0 +1,179 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApiRequest, ApiRequestResult } from "../../auth/session";
+import type { Profile, ProfileInput } from "./model";
+import { useProfile } from "./use-profile";
+
+const { refresh, request, session } = vi.hoisted(() => {
+  const request = vi.fn<ApiRequest>();
+  return {
+    refresh: vi.fn<() => Promise<void>>(),
+    request,
+    session: { request: request as ApiRequest },
+  };
+});
+
+vi.mock("../../auth/session-context", () => ({
+  useSession: () => ({ refresh, request: session.request }),
+}));
+
+const profile: Profile = {
+  id: "user-1",
+  fullName: "Ada Lovelace",
+  email: "ada@example.com",
+  managerId: null,
+  teamId: "team-1",
+  jobRoleId: null,
+  roles: ["USER"],
+};
+
+function jsonResult(payload: unknown, status = 200): ApiRequestResult {
+  return {
+    kind: "success",
+    response: new Response(JSON.stringify(payload), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+  };
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
+function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
+  return {
+    fullName: profile.fullName,
+    managerId: profile.managerId,
+    teamId: profile.teamId,
+    jobRoleId: profile.jobRoleId,
+    ...overrides,
+  };
+}
+
+describe("useProfile", () => {
+  beforeEach(() => {
+    session.request = request;
+    request.mockReset();
+    refresh.mockReset();
+    refresh.mockResolvedValue();
+  });
+
+  it("loads the profile into an idle editable state", async () => {
+    request.mockResolvedValue(jsonResult(profile));
+
+    const { result } = renderHook(() => useProfile());
+
+    expect(result.current.state).toEqual({ status: "loading" });
+    await waitFor(() => expect(result.current.state).toEqual({
+      status: "loaded",
+      profile,
+      saveStatus: "idle",
+    }));
+  });
+
+  it("moves to a safe load error when the profile response is malformed", async () => {
+    request.mockResolvedValue(jsonResult({ ...profile, roles: ["OWNER"] }));
+
+    const { result } = renderHook(() => useProfile());
+
+    await waitFor(() => expect(result.current.state).toEqual({ status: "error" }));
+  });
+
+  it("aborts the profile load when the hook unmounts", () => {
+    request.mockReturnValue(deferred<ApiRequestResult>().promise);
+
+    const { unmount } = renderHook(() => useProfile());
+    const signal = request.mock.calls[0]?.[1]?.signal;
+
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("refreshes the session before reporting a successful save", async () => {
+    const refreshCompletion = deferred<void>();
+    const savedProfile = { ...profile, fullName: "Ada Byron" };
+    request
+      .mockResolvedValueOnce(jsonResult(profile))
+      .mockResolvedValueOnce(jsonResult(savedProfile));
+    refresh.mockReturnValue(refreshCompletion.promise);
+    const { result } = renderHook(() => useProfile());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    let saveResult!: Promise<boolean>;
+    act(() => {
+      saveResult = result.current.save(input({ fullName: savedProfile.fullName }));
+    });
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saving",
+    });
+
+    await act(async () => {
+      refreshCompletion.resolve();
+      expect(await saveResult).toBe(true);
+    });
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
+    });
+  });
+
+  it("keeps successful save status when refreshed session credentials reload the profile", async () => {
+    const savedProfile = { ...profile, fullName: "Ada Byron" };
+    request
+      .mockResolvedValueOnce(jsonResult(profile))
+      .mockResolvedValueOnce(jsonResult(savedProfile));
+    const rendered = renderHook(() => useProfile());
+    await waitFor(() => expect(rendered.result.current.state.status).toBe("loaded"));
+    await act(async () => {
+      expect(await rendered.result.current.save(input({ fullName: savedProfile.fullName }))).toBe(true);
+    });
+    expect(rendered.result.current.state).toEqual({
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
+    });
+
+    const refreshedRequest = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(savedProfile));
+    session.request = refreshedRequest;
+    rendered.rerender();
+
+    await waitFor(() => expect(refreshedRequest).toHaveBeenCalledOnce());
+    expect(rendered.result.current.state).toEqual({
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
+    });
+  });
+
+  it("preserves the loaded profile and reports a safe save error on failure", async () => {
+    request
+      .mockResolvedValueOnce(jsonResult(profile))
+      .mockResolvedValueOnce({ kind: "access-denied" });
+    const { result } = renderHook(() => useProfile());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    await act(async () => {
+      expect(await result.current.save(input({ fullName: "Draft name" }))).toBe(false);
+    });
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile,
+      saveStatus: "error",
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});

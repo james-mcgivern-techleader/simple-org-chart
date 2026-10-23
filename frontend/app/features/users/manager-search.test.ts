@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  decodeManagerOption,
-  decodeManagerOptions,
   filterManagerOptions,
   managerSearchIssue,
   managerSearchSeed,
-  type ManagerOption,
 } from "./manager-search";
+import {
+  decodeManagerOption,
+  decodeManagerOptions,
+  type ManagerOption,
+} from "./model";
 
 const managers: ManagerOption[] = [
   { id: "1", fullName: "Li Wei", email: "li@example.com", jobRoleId: "director" },

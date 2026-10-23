@@ -1,0 +1,96 @@
+import type { LocalRole } from "../../auth/session";
+
+export type User = {
+  id: string;
+  fullName: string;
+  email: string;
+  managerId: string | null;
+  teamId: string | null;
+  jobRoleId: string | null;
+  roles: LocalRole[];
+};
+
+export type UserInput = Omit<User, "id">;
+
+export type UserDraft = UserInput;
+
+export type ManagerOption = Pick<User, "id" | "fullName" | "email" | "jobRoleId">;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isLocalRole(value: unknown): value is LocalRole {
+  return value === "USER" || value === "ADMIN";
+}
+
+export function decodeUser(value: unknown): User | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, fullName, email, managerId, teamId, jobRoleId, roles } = value;
+  if (
+    typeof id !== "string"
+    || typeof fullName !== "string"
+    || typeof email !== "string"
+    || !isNullableString(managerId)
+    || !isNullableString(teamId)
+    || !isNullableString(jobRoleId)
+    || !Array.isArray(roles)
+    || roles.length === 0
+    || !roles.every(isLocalRole)
+  ) {
+    return null;
+  }
+  return { id, fullName, email, managerId, teamId, jobRoleId, roles };
+}
+
+export function decodeUsers(value: unknown): User[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const users: User[] = [];
+  for (const item of value) {
+    const user = decodeUser(item);
+    if (!user) {
+      return null;
+    }
+    users.push(user);
+  }
+  return users;
+}
+
+export function decodeManagerOption(value: unknown): ManagerOption | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, fullName, email, jobRoleId } = value;
+  if (
+    typeof id !== "string"
+    || typeof fullName !== "string"
+    || typeof email !== "string"
+    || !isNullableString(jobRoleId)
+  ) {
+    return null;
+  }
+  return { id, fullName, email, jobRoleId };
+}
+
+export function decodeManagerOptions(value: unknown): ManagerOption[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const options: ManagerOption[] = [];
+  for (const item of value) {
+    const option = decodeManagerOption(item);
+    if (!option) {
+      return null;
+    }
+    options.push(option);
+  }
+  return options;
+}

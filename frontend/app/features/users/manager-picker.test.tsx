@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ApiRequestResult } from "../auth/session";
-import { renderWithTheme } from "../test/render";
+import type { ApiRequestResult } from "../../auth/session";
+import { renderWithTheme } from "../../test/render";
 import { ManagerPicker } from "./manager-picker";
 
 const manager = {
@@ -121,7 +121,6 @@ describe("ManagerPicker manager resolution", () => {
     expect(onManagerIdChange).not.toHaveBeenCalled();
   });
 });
-
 describe("ManagerPicker search", () => {
   it("waits for a valid raw seed, preserves trailing whitespace, and narrows locally", async () => {
     const request = vi.fn<(

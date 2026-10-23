@@ -1,10 +1,12 @@
 package com.jm.simpleorgchart.orgchart;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,5 +24,11 @@ public class OrgChartController {
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
 	public List<OrgChartResponse> getOrgChart() {
 		return service.getOrgChart().stream().map(OrgChartResponse::from).toList();
+	}
+
+	@GetMapping("/focused/{userId}")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	public OrgChartResponse getFocusedOrgChart(@PathVariable UUID userId) {
+		return OrgChartResponse.from(service.getFocusedOrgChart(userId));
 	}
 }

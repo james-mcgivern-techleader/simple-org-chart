@@ -17,6 +17,7 @@ import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
+import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 
@@ -65,6 +66,13 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(JobRoleInUseException.class)
 	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(InvalidOrgChartException.class)
+	ResponseEntity<ApiError> handleInvalidOrgChart(
+			InvalidOrgChartException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "ORG_CHART_INVALID", "Organisation chart is invalid", request);
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

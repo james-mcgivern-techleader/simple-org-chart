@@ -193,6 +193,26 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void focusedOrgChartRequiresKnownUserButNotAdmin() throws Exception {
+		User user = saveUser("focused-reader@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("focused-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()).with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()).with(localLogin(admin)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId())
+				.with(localLogin(UUID.randomUUID())))
+				.andExpect(status().isForbidden())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
 	void adminWriteRequiresCsrfAndCurrentDatabaseRole() throws Exception {
 		User user = saveUser("roles@example.com", Set.of(UserRole.USER));
 		CsrfExchange csrf = csrfExchange();

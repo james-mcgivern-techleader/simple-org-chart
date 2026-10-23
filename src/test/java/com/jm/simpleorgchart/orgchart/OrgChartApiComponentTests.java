@@ -88,6 +88,51 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void focusedChartRetainsTheAncestorPathAndSelectedDescendantsWithoutAncestorSiblings() throws Exception {
+		User chiefExecutive = userRepository.saveAndFlush(User.create(
+				"Chief Executive", EmailAddress.of("chief@example.com"), null, null, null, Set.of(UserRole.USER)));
+		User platformDirector = userRepository.saveAndFlush(User.create(
+				"Platform Director", EmailAddress.of("director@example.com"), chiefExecutive.getId(), null, null,
+				Set.of(UserRole.USER)));
+		userRepository.saveAndFlush(User.create(
+				"Sales Director", EmailAddress.of("sales@example.com"), chiefExecutive.getId(), null, null,
+				Set.of(UserRole.USER)));
+		User selected = userRepository.saveAndFlush(User.create(
+				"Selected Manager", EmailAddress.of("selected@example.com"), platformDirector.getId(), null, null,
+				Set.of(UserRole.USER)));
+		userRepository.saveAndFlush(User.create(
+				"Platform Peer", EmailAddress.of("peer@example.com"), platformDirector.getId(), null, null,
+				Set.of(UserRole.USER)));
+		User report = userRepository.saveAndFlush(User.create(
+				"Selected Report", EmailAddress.of("report-deep@example.com"), selected.getId(), null, null,
+				Set.of(UserRole.USER)));
+		User deepReport = userRepository.saveAndFlush(User.create(
+				"Deep Report", EmailAddress.of("deep@example.com"), report.getId(), null, null, Set.of(UserRole.USER)));
+
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", selected.getId())
+				.with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isMap())
+				.andExpect(jsonPath("$.id").value(chiefExecutive.getId().toString()))
+				.andExpect(jsonPath("$.reports", hasSize(1)))
+				.andExpect(jsonPath("$.reports[0].id").value(platformDirector.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$.reports[0].reports[0].id").value(selected.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].reports[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$.reports[0].reports[0].reports[0].id").value(report.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].reports[0].reports[0].reports[0].id")
+						.value(deepReport.getId().toString()));
+	}
+
+	@Test
+	void unknownFocusedUserMapsToEstablishedNotFoundError() throws Exception {
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", java.util.UUID.randomUUID())
+				.with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+	}
+
+	@Test
 	void anonymousRequestReceivesJsonUnauthorized() throws Exception {
 		mockMvc.perform(get("/api/org-chart"))
 				.andExpect(status().isUnauthorized())

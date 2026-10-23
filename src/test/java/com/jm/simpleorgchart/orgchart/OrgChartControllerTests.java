@@ -1,6 +1,8 @@
 package com.jm.simpleorgchart.orgchart;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -71,6 +73,68 @@ class OrgChartControllerTests {
 				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty())
 				.andExpect(jsonPath("$[0].teamId").doesNotExist())
 				.andExpect(jsonPath("$[0].jobRoleId").doesNotExist());
+	}
+
+	@Test
+	void returnsFocusedRecursiveObjectAndDelegatesSelectedUserId() throws Exception {
+		Team team = Team.create("Platform", "#123abc");
+		JobRole role = JobRole.create("Director");
+		User manager = user("Manager", "manager@example.com", null, team.getId(), role,
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		User selected = user("Selected", "selected@example.com", manager.getId(), null, null,
+				Set.of(UserRole.USER));
+		when(service.getFocusedOrgChart(selected.getId())).thenReturn(new OrgChartNode(manager, team, role, List.of(
+				new OrgChartNode(selected, null, null, List.of()))));
+
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", selected.getId())
+				.with(oidcLogin().oidcUser(principal(manager.getId()))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.*", hasSize(8)))
+				.andExpect(jsonPath("$.id").value(manager.getId().toString()))
+				.andExpect(jsonPath("$.fullName").value("Manager"))
+				.andExpect(jsonPath("$.email").value("manager@example.com"))
+				.andExpect(jsonPath("$.managerId").isEmpty())
+				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
+				.andExpect(jsonPath("$.roles[1]").value("USER"))
+				.andExpect(jsonPath("$.team.name").value("Platform"))
+				.andExpect(jsonPath("$.jobRole.name").value("Director"))
+				.andExpect(jsonPath("$.reports", hasSize(1)))
+				.andExpect(jsonPath("$.reports[0].*", hasSize(8)))
+				.andExpect(jsonPath("$.reports[0].id").value(selected.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].fullName").value("Selected"))
+				.andExpect(jsonPath("$.reports[0].email").value("selected@example.com"))
+				.andExpect(jsonPath("$.reports[0].managerId").value(manager.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].roles[0]").value("USER"))
+				.andExpect(jsonPath("$.reports[0].team").isEmpty())
+				.andExpect(jsonPath("$.reports[0].jobRole").isEmpty())
+				.andExpect(jsonPath("$.reports[0].reports").isEmpty());
+
+		verify(service).getFocusedOrgChart(selected.getId());
+	}
+
+	@Test
+	void mapsInvalidFocusedChartToStableConflictErrorWithoutExceptionDetails() throws Exception {
+		UUID selectedUserId = UUID.randomUUID();
+		when(service.getFocusedOrgChart(selectedUserId))
+				.thenThrow(new InvalidOrgChartException("Missing manager for manager@example.com with ADMIN role"));
+
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", selectedUserId)
+				.with(oidcLogin().oidcUser(principal(UUID.randomUUID()))))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("ORG_CHART_INVALID"))
+				.andExpect(jsonPath("$.path").value("/api/org-chart/focused/" + selectedUserId))
+				.andExpect(jsonPath("$.message").value("Organisation chart is invalid"));
+	}
+
+	@Test
+	void mapsMalformedFocusedUserIdToInvalidRequest() throws Exception {
+		mockMvc.perform(get("/api/org-chart/focused/not-a-uuid")
+				.with(oidcLogin().oidcUser(principal(UUID.randomUUID()))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+		verifyNoInteractions(service);
 	}
 
 	private static User user(

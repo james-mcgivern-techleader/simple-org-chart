@@ -418,6 +418,75 @@ describe("OrgChartGraph", () => {
     ));
   });
 
+  it("initially selects and details the focus below the zoom threshold and collapses only below it", async () => {
+    render(<OrgChartGraph focusedUserId="depth-1" onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.setElementState).toHaveBeenCalled());
+
+    expect(graph.zoom).toBeLessThan(ORG_CHART_DETAIL_ZOOM);
+    expect(graph.setElementState.mock.calls[0]?.[0]).toEqual({
+      "root-1": [],
+      "depth-1": ["selected", "detailed"],
+      "depth-2": [],
+      "root-2": [],
+    });
+    expect(graph.collapseElement.mock.calls.map(([id]) => id)).toEqual(["depth-2"]);
+    expect(graph.hideElement).toHaveBeenCalledWith([
+      "depth-3", "org-chart-edge:depth-2:depth-3",
+    ], false);
+
+    act(() => graph.emit("node:click", { target: { id: "depth-2" } }));
+    expect(graph.setElementState.mock.calls.at(-1)?.[0]).toMatchObject({
+      "depth-1": [], "depth-2": ["selected", "detailed"],
+    });
+
+    const nodeOptions = graph.options.node as {
+      style: (datum: Record<string, unknown>) => {
+        onToggleReports: (id: string, event: { stopPropagation: () => void }) => void;
+      };
+    };
+    const toggle = nodeOptions.style(graphData(graph).nodes[3]!).onToggleReports;
+    const stopPropagation = vi.fn();
+    toggle("depth-2", { stopPropagation });
+    await waitFor(() => expect(graph.setElementState.mock.calls.at(-1)?.[0]).toEqual({
+      "root-1": [], "depth-1": [], "depth-2": ["selected", "detailed"], "depth-3": [], "root-2": [],
+    }));
+    expect(graph.expandElement).toHaveBeenCalledWith("depth-2", { animation: false });
+    toggle("depth-2", { stopPropagation });
+    await waitFor(() => expect(graph.setElementState.mock.calls.at(-1)?.[0]).not.toHaveProperty("depth-3"));
+    expect(graph.collapseElement).toHaveBeenLastCalledWith("depth-2", { animation: false });
+    expect(stopPropagation).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports an invalid focus before constructing the graph", () => {
+    const onRenderError = vi.fn();
+    render(<OrgChartGraph focusedUserId="missing" onRenderError={onRenderError} roots={roots} />);
+
+    expect(onRenderError).toHaveBeenCalledTimes(1);
+    expect(g6.instances).toHaveLength(0);
+  });
+
+  it("reinitializes for a changed focus and ignores the previous pending render", async () => {
+    let resolveRender: (() => void) | undefined;
+    g6.setNextRender(new Promise((resolve) => { resolveRender = resolve; }));
+    const onRenderError = vi.fn();
+    const view = render(<OrgChartGraph focusedUserId="depth-1" onRenderError={onRenderError} roots={roots} />);
+    const previousGraph = latestGraph();
+    g6.setNextRender(null);
+
+    view.rerender(<OrgChartGraph focusedUserId="depth-2" onRenderError={onRenderError} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.setElementState).toHaveBeenCalledWith(
+      expect.objectContaining({ "depth-2": ["selected", "detailed"], "depth-3": [] }), false,
+    ));
+    expect(previousGraph.destroy).toHaveBeenCalledTimes(1);
+    expect(ResizeObserverFake.instances[0]?.disconnect).toHaveBeenCalledTimes(1);
+    await act(async () => resolveRender?.());
+    expect(previousGraph.collapseElement).not.toHaveBeenCalled();
+    expect(previousGraph.setElementState).not.toHaveBeenCalled();
+    expect(onRenderError).not.toHaveBeenCalled();
+  });
+
   it("uses current graph state to reveal and then hide reports from the same affordance", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();

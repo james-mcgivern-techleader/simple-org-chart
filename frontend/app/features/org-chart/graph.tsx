@@ -32,6 +32,7 @@ import {
 
 type OrgChartGraphProps = {
   roots: UserTreeNode[];
+  focusedUserId?: string | null;
   onRenderError: () => void;
 };
 
@@ -41,7 +42,7 @@ function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | null 
   return node.data.kind === "employee" ? node.data : null;
 }
 
-export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): ReactElement {
+export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
     let resizeScheduled = false;
     let fitted = false;
     let userNavigated = false;
-    let selectedId: string | null = null;
+    let selectedId: string | null = focusedUserId ?? null;
     let generation = 0;
     let reportOperation = Promise.resolve();
     const listeners: Array<[string, GraphEventHandler]> = [];
@@ -77,7 +78,7 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
     };
 
     try {
-      const model = flattenOrgChart(roots);
+      const model = flattenOrgChart(roots, focusedUserId);
       const employeeNodes = model.nodes.filter((node) => node.data.kind === "employee");
       const employeeIds = employeeNodes.map((node) => node.id);
       const initiallyCollapsedNodes = [...employeeNodes
@@ -377,7 +378,7 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
       onRenderError();
       return;
     }
-  }, [onRenderError, roots]);
+  }, [focusedUserId, onRenderError, roots]);
 
   return (
     <Paper

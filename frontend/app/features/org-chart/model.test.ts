@@ -153,6 +153,46 @@ describe("flattenOrgChart", () => {
     expect(graph.edges).toEqual([]);
   });
 
+  it("expandsAncestorsAndFocusedUserWhileCollapsingReportingBranchesBelowFocus", () => {
+    const chain = ["root", "ancestor", "focus", "direct-manager", "deeper-manager", "leaf"];
+    const roots = chain.reduceRight<UserTreeNode[]>((reports, id) => [
+      employee({ id, fullName: id, reports }),
+    ], []);
+
+    const graph = flattenOrgChart(roots, "focus");
+
+    expect(Object.fromEntries(graph.nodes.map((node) => [
+      node.id, node.style?.collapsed ?? false,
+    ]))).toEqual({
+      [ORG_CHART_SYNTHETIC_ROOT_ID]: false,
+      root: false,
+      ancestor: false,
+      focus: false,
+      "direct-manager": true,
+      "deeper-manager": true,
+      leaf: false,
+    });
+  });
+
+  it("rejectsAMissingFocusedIdentifier", () => {
+    const root = employee({ id: "root", fullName: "Root" });
+
+    expect(() => flattenOrgChart([root], "missing")).toThrowError(
+      "Org chart does not contain focused employee id: missing",
+    );
+    expect(() => flattenOrgChart([], "missing")).toThrowError();
+    expect(() => flattenOrgChart([root], ORG_CHART_SYNTHETIC_ROOT_ID)).toThrowError();
+  });
+
+  it("rejectsADuplicateFocusedIdentifier", () => {
+    const focus = employee({ id: "focus", fullName: "Focus" });
+    const root = employee({ id: "root", fullName: "Root", reports: [focus] });
+
+    expect(() => flattenOrgChart([root, focus], "focus")).toThrowError(
+      "Org chart contains duplicate employee id: focus",
+    );
+  });
+
   it("rejects duplicate employee identifiers", () => {
     const root = employee({
       id: "duplicate",

@@ -9,7 +9,10 @@ import {
 } from "./model";
 
 describe("G6 org-chart data contract", () => {
-  it("establishes the tree relationships used by collapse and expand", () => {
+  it.each([
+    { focusedUserId: null, reportCollapsed: true },
+    { focusedUserId: "report", reportCollapsed: false },
+  ])("establishes tree relationships and collapse data with focus $focusedUserId", ({ focusedUserId, reportCollapsed }) => {
     const nestedReport: UserTreeNode = {
       id: "nested-report",
       fullName: "Nested Report",
@@ -42,7 +45,7 @@ describe("G6 org-chart data contract", () => {
     };
     const graph = new Graph({
       container: document.createElement("div"),
-      data: flattenOrgChart([manager]),
+      data: flattenOrgChart([manager], focusedUserId),
       animation: false,
     });
 
@@ -51,6 +54,9 @@ describe("G6 org-chart data contract", () => {
     ]);
     expect(graph.getChildrenData("manager").map(({ id }) => id)).toEqual(["report"]);
     expect(graph.getChildrenData("report").map(({ id }) => id)).toEqual(["nested-report"]);
+    expect(graph.getNodeData("manager").style?.collapsed).toBe(false);
+    expect(graph.getNodeData("report").style?.collapsed).toBe(reportCollapsed);
+    expect(graph.getNodeData("nested-report").style?.collapsed).toBe(false);
 
     graph.destroy();
   });

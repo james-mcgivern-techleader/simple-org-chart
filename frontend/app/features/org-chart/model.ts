@@ -78,7 +78,10 @@ export function readableCardTextColour(backgroundColour: string): string {
   return luminance > 0.179 ? DARK_CARD_TEXT : LIGHT_CARD_TEXT;
 }
 
-export function flattenOrgChart(roots: UserTreeNode[]): OrgChartGraphModel {
+export function flattenOrgChart(
+  roots: UserTreeNode[],
+  focusedUserId?: string | null,
+): OrgChartGraphModel {
   const nodes: OrgChartGraphNode[] = [{
     id: ORG_CHART_SYNTHETIC_ROOT_ID,
     children: roots.map((root) => root.id),
@@ -138,6 +141,22 @@ export function flattenOrgChart(roots: UserTreeNode[]): OrgChartGraphModel {
 
   for (const root of roots) {
     visit(root, 0, null);
+  }
+
+  if (focusedUserId != null) {
+    const focus = nodes.find((node) => node.id === focusedUserId);
+    if (!focus || focus.data.kind !== "employee") {
+      throw new Error(`Org chart does not contain focused employee id: ${focusedUserId}`);
+    }
+    const focusDepth = focus.data.depth;
+    for (const node of nodes) {
+      if (node.data.kind === "employee") {
+        node.style = {
+          ...node.style,
+          collapsed: node.data.depth > focusDepth && node.data.reportCount > 0,
+        };
+      }
+    }
   }
 
   return { nodes, edges };

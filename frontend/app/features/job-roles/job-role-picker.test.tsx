@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithTheme } from "../test/render";
+import { renderWithTheme } from "../../test/render";
 import { JobRolePicker, type JobRoleOptionsState } from "./job-role-picker";
 
 const roles = [

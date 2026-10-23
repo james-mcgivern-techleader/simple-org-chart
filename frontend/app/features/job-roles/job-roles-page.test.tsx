@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AuthBoundary } from "../auth/auth-boundary";
-import { SessionProvider } from "../auth/session-context";
-import { renderWithTheme } from "../test/render";
-import JobRolesRoute from "./job-roles";
+import { AuthBoundary } from "../../auth/auth-boundary";
+import { SessionProvider } from "../../auth/session-context";
+import { renderWithTheme } from "../../test/render";
+import { JobRolesPage } from "./job-roles-page";
 
 const adminSession = {
   authenticated: true as const,
@@ -44,7 +44,7 @@ function renderWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
     <SessionProvider>
       <AuthBoundary>
         <MemoryRouter>
-          <JobRolesRoute />
+          <JobRolesPage />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -66,7 +66,7 @@ function renderJobRoles(response: Response | Promise<Response>): void {
   }));
 }
 
-describe("JobRolesRoute", () => {
+describe("JobRolesPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

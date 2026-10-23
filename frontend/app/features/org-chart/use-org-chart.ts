@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
-import { loadOrgChart } from "./api";
+import { loadFocusedOrgChart, loadOrgChart } from "./api";
 import type { UserTreeNode } from "./model";
 
 export type OrgChartLoadState =
@@ -10,9 +10,15 @@ export type OrgChartLoadState =
   | { status: "loaded"; roots: UserTreeNode[] }
   | { status: "error" };
 
-export function useOrgChart(): OrgChartLoadState {
+export function useOrgChart(focusedUserId: string | null = null): OrgChartLoadState {
   const { request } = useSession();
-  const [state, setState] = useState<OrgChartLoadState>({ status: "loading" });
+  const [requestState, setRequestState] = useState<{
+    focusedUserId: string | null;
+    state: OrgChartLoadState;
+  }>({ focusedUserId, state: { status: "loading" } });
+  const state = requestState.focusedUserId === focusedUserId
+    ? requestState.state
+    : ({ status: "loading" } as const);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -20,20 +26,26 @@ export function useOrgChart(): OrgChartLoadState {
       ...init,
       signal: controller.signal,
     });
+    const load = focusedUserId === null
+      ? loadOrgChart(abortableRequest)
+      : loadFocusedOrgChart(abortableRequest, focusedUserId);
 
-    void loadOrgChart(abortableRequest).then((result) => {
+    void load.then((result) => {
       if (controller.signal.aborted) {
         return;
       }
-      setState(result.status === "success"
-        ? { status: "loaded", roots: result.roots }
-        : { status: "error" });
+      setRequestState({
+        focusedUserId,
+        state: result.status === "success"
+          ? { status: "loaded", roots: result.roots }
+          : { status: "error" },
+      });
     });
 
     return () => {
       controller.abort();
     };
-  }, [request]);
+  }, [focusedUserId, request]);
 
   return state;
 }

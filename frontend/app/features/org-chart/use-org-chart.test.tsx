@@ -53,7 +53,7 @@ describe("useOrgChart", () => {
     const load = deferred<ApiRequestResult>();
     request.mockReturnValue(load.promise);
 
-    const { result } = renderHook(() => useOrgChart());
+    const { result } = renderHook(() => useOrgChart(null));
 
     expect(result.current).toEqual({ status: "loading" });
     load.resolve(jsonResult([root]));
@@ -66,7 +66,7 @@ describe("useOrgChart", () => {
   ])("moves to the safe error state after a %s", async (_label, response) => {
     request.mockResolvedValue(response);
 
-    const { result } = renderHook(() => useOrgChart());
+    const { result } = renderHook(() => useOrgChart(null));
 
     await waitFor(() => expect(result.current).toEqual({ status: "error" }));
   });
@@ -74,7 +74,7 @@ describe("useOrgChart", () => {
   it("aborts the request and ignores its completion after unmount", async () => {
     const load = deferred<ApiRequestResult>();
     request.mockReturnValue(load.promise);
-    const view = renderHook(() => useOrgChart());
+    const view = renderHook(() => useOrgChart(null));
     const signal = request.mock.calls[0]?.[1]?.signal;
 
     expect(signal).toBeInstanceOf(AbortSignal);
@@ -84,5 +84,91 @@ describe("useOrgChart", () => {
 
     await act(async () => load.resolve(jsonResult([root])));
     expect(signal?.aborted).toBe(true);
+  });
+
+  it("requests the full forest only when there is no focused ID", async () => {
+    request.mockResolvedValue(jsonResult([root]));
+
+    const { result } = renderHook(() => useOrgChart(null));
+
+    expect(request).toHaveBeenCalledWith("/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).not.toHaveBeenCalledWith(expect.stringContaining("/focused/"), expect.anything());
+    await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
+  });
+
+  it("requests only the encoded focused tree for a present ID", async () => {
+    request.mockResolvedValue(jsonResult(root));
+
+    const { result } = renderHook(() => useOrgChart("user/id ?"));
+
+    expect(request).toHaveBeenCalledWith(
+      "/api/org-chart/focused/user%2Fid%20%3F",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(request).not.toHaveBeenCalledWith("/api/org-chart", expect.anything());
+    await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
+  });
+
+  it("aborts and restarts requests when the committed focused ID changes", async () => {
+    const fullLoad = deferred<ApiRequestResult>();
+    const focusedLoad = deferred<ApiRequestResult>();
+    const resetLoad = deferred<ApiRequestResult>();
+    request
+      .mockReturnValueOnce(fullLoad.promise)
+      .mockReturnValueOnce(focusedLoad.promise)
+      .mockReturnValueOnce(resetLoad.promise);
+
+    const initialProps: { focusedUserId: string | null } = { focusedUserId: null };
+    const { rerender, result } = renderHook(
+      ({ focusedUserId }: { focusedUserId: string | null }) => useOrgChart(focusedUserId),
+      { initialProps },
+    );
+    const fullSignal = request.mock.calls[0]?.[1]?.signal;
+
+    rerender({ focusedUserId: "root-1" });
+    const focusedSignal = request.mock.calls[1]?.[1]?.signal;
+    rerender({ focusedUserId: null });
+
+    expect(fullSignal?.aborted).toBe(true);
+    expect(focusedSignal?.aborted).toBe(true);
+    expect(request).toHaveBeenNthCalledWith(1, "/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).toHaveBeenNthCalledWith(2, "/api/org-chart/focused/root-1", expect.objectContaining({ method: "GET" }));
+    expect(request).toHaveBeenNthCalledWith(3, "/api/org-chart", expect.objectContaining({ method: "GET" }));
+
+    resetLoad.resolve(jsonResult([root]));
+    await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
+  });
+
+  it("ignores a stale focused completion after Reset", async () => {
+    const focusedLoad = deferred<ApiRequestResult>();
+    const resetLoad = deferred<ApiRequestResult>();
+    request.mockReturnValueOnce(focusedLoad.promise).mockReturnValueOnce(resetLoad.promise);
+
+    const initialProps: { focusedUserId: string | null } = { focusedUserId: "root-1" };
+    const { rerender, result } = renderHook(
+      ({ focusedUserId }: { focusedUserId: string | null }) => useOrgChart(focusedUserId),
+      { initialProps },
+    );
+
+    rerender({ focusedUserId: null });
+    await act(async () => focusedLoad.resolve(jsonResult(root)));
+    expect(result.current).toEqual({ status: "loading" });
+
+    resetLoad.resolve(jsonResult([root]));
+    await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
+  });
+
+  it.each([
+    ["400 response", jsonResult({}, 400)],
+    ["404 response", jsonResult({}, 404)],
+    ["409 response", jsonResult({}, 409)],
+    ["invalid JSON", { kind: "success", response: new Response("invalid json") } as ApiRequestResult],
+    ["malformed tree", jsonResult({ ...root, managerId: "external-manager" })],
+  ])("moves to the safe error state after a focused %s", async (_label, response) => {
+    request.mockResolvedValue(response);
+
+    const { result } = renderHook(() => useOrgChart("root-1"));
+
+    await waitFor(() => expect(result.current).toEqual({ status: "error" }));
   });
 });

@@ -94,6 +94,11 @@ export function decodeUserTree(value: unknown): UserTreeNode[] | null {
   return roots;
 }
 
+export function decodeFocusedUserTree(value: unknown): UserTreeNode | null {
+  const root = decodeUserTreeNode(value);
+  return root && root.managerId === null ? root : null;
+}
+
 export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
   try {
     const result = await request("/api/org-chart", { method: "GET" });
@@ -102,6 +107,22 @@ export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartRes
     }
     const roots = decodeUserTree(await result.response.json());
     return roots ? { status: "success", roots } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function loadFocusedOrgChart(
+  request: ApiRequest,
+  userId: string,
+): Promise<LoadOrgChartResult> {
+  try {
+    const result = await request(`/api/org-chart/focused/${encodeURIComponent(userId)}`, { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) {
+      return { status: "failure" };
+    }
+    const root = decodeFocusedUserTree(await result.response.json());
+    return root ? { status: "success", roots: [root] } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }

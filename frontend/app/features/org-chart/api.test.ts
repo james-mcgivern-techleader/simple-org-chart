@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { decodeUserTree, loadOrgChart } from "./api";
+import { decodeFocusedUserTree, decodeUserTree, loadFocusedOrgChart, loadOrgChart } from "./api";
 
 const orgChart = [{
   id: "root-1",
@@ -75,6 +75,21 @@ describe("org chart decoder", () => {
   it("rejects a root that has a manager", () => {
     expect(decodeUserTree([{ ...orgChart[0], managerId: "external-manager" }])).toBeNull();
   });
+
+  it("decodes one focused root with its recursive reporting tree", () => {
+    expect(decodeFocusedUserTree(orgChart[0])).toEqual(orgChart[0]);
+  });
+
+  it.each([
+    ["an array instead of an object", orgChart],
+    ["a root with a manager", { ...orgChart[0], managerId: "external-manager" }],
+    ["a broken nested manager relationship", {
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], managerId: "someone-else" }],
+    }],
+  ])("rejects the complete focused tree for %s", (_label, value) => {
+    expect(decodeFocusedUserTree(value)).toBeNull();
+  });
 });
 
 describe("org chart API", () => {
@@ -105,5 +120,28 @@ describe("org chart API", () => {
     const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("private detail"));
 
     await expect(loadOrgChart(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("loads a focused tree as a one-root forest and encodes the user ID", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(orgChart[0]));
+
+    await expect(loadFocusedOrgChart(request, "user/id ?")).resolves.toEqual({
+      status: "success",
+      roots: [orgChart[0]],
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/api/org-chart/focused/user%2Fid%20%3F", { method: "GET" });
+  });
+
+  it.each([
+    ["400 response", jsonResult({}, 400)],
+    ["404 response", jsonResult({}, 404)],
+    ["409 response", jsonResult({}, 409)],
+    ["invalid JSON", { kind: "success", response: new Response("invalid json") } as ApiRequestResult],
+    ["malformed focused tree", jsonResult({ ...orgChart[0], managerId: "external-manager" })],
+  ])("fails safely for a focused %s", async (_label, response) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+
+    await expect(loadFocusedOrgChart(request, "root-1")).resolves.toEqual({ status: "failure" });
   });
 });

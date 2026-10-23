@@ -20,7 +20,6 @@ export type ReportAffordanceEvent = {
 
 export type ToggleReports = (
   id: string,
-  collapsed: boolean,
   event: ReportAffordanceEvent,
 ) => void;
 
@@ -44,15 +43,16 @@ function truncate(value: string): string {
   return `${value.slice(0, ORG_CHART_TEXT_MAX_LENGTH - 1)}…`;
 }
 
+const reportClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
+
 export class OrgChartEmployeeNode extends Rect {
-  private readonly handleReportClick = (event: FederatedPointerEvent): void => {
+  private handleReportClick(event: FederatedPointerEvent): void {
     const attributes = this.parsedAttributes as EmployeeNodeAttributes;
     attributes.onToggleReports?.(
       attributes.employeeId,
-      attributes.collapsed,
       event,
     );
-  };
+  }
 
   override render(attributes: Required<RectStyleProps>, container: Group): void {
     const employee = attributes as EmployeeNodeAttributes;
@@ -108,8 +108,18 @@ export class OrgChartEmployeeNode extends Rect {
       textAlign: "left",
       textBaseline: "middle",
     } : false, container, {
-      afterCreate: (shape) => shape.addEventListener("click", this.handleReportClick),
-      beforeDestroy: (shape) => shape.removeEventListener("click", this.handleReportClick),
+      afterCreate: (shape) => {
+        const listener = (event: FederatedPointerEvent): void => this.handleReportClick(event);
+        reportClickListeners.set(shape, listener);
+        shape.addEventListener("click", listener);
+      },
+      beforeDestroy: (shape) => {
+        const listener = reportClickListeners.get(shape);
+        if (listener) {
+          shape.removeEventListener("click", listener);
+          reportClickListeners.delete(shape);
+        }
+      },
     });
   }
 }

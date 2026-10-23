@@ -59,7 +59,16 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
     let userNavigated = false;
     let selectedId: string | null = null;
     let generation = 0;
+    let reportOperation = Promise.resolve();
     const listeners: Array<[string, GraphEventHandler]> = [];
+
+    viewport.style.visibility = "hidden";
+
+    const revealViewportIfCurrent = (currentGeneration: number): void => {
+      if (active && currentGeneration === generation) {
+        viewport.style.visibility = "visible";
+      }
+    };
 
     const failIfCurrent = (currentGeneration: number): void => {
       if (active && currentGeneration === generation) {
@@ -71,14 +80,79 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
       const model = flattenOrgChart(roots);
       const employeeNodes = model.nodes.filter((node) => node.data.kind === "employee");
       const employeeIds = employeeNodes.map((node) => node.id);
+      const initiallyCollapsedNodes = [...employeeNodes
+        .filter((node) => node.style?.collapsed)]
+        .sort((left, right) => {
+          const leftData = employeeData(left);
+          const rightData = employeeData(right);
+          return (rightData?.depth ?? 0) - (leftData?.depth ?? 0);
+        });
+      const collapsedIds = new Set(initiallyCollapsedNodes.map((node) => node.id));
+      const graphData = {
+        ...model,
+        nodes: model.nodes.map((node) => node.data.kind === "employee"
+          ? { ...node, style: { ...node.style, collapsed: false } }
+          : node),
+      };
+
+      const visibleElementIds = (): Set<string> => {
+        const visible = new Set<string>();
+        const nodesById = new Map(graphData.nodes.map((node) => [node.id, node]));
+        const visit = (id: string): void => {
+          const node = nodesById.get(id);
+          if (!node || visible.has(id)) {
+            return;
+          }
+          visible.add(id);
+          if (collapsedIds.has(id)) {
+            return;
+          }
+          node.children.forEach(visit);
+        };
+        visit(ORG_CHART_SYNTHETIC_ROOT_ID);
+        for (const edge of graphData.edges) {
+          if (visible.has(edge.source) && visible.has(edge.target)) {
+            visible.add(edge.id);
+          }
+        }
+        return visible;
+      };
+
+      const syncVisibility = async (currentGeneration: number): Promise<void> => {
+        if (!active || currentGeneration !== generation || !graph) {
+          return;
+        }
+        const currentGraph = graph;
+        const visible = visibleElementIds();
+        const allIds = [
+          ...graphData.nodes.map((node) => node.id),
+          ...graphData.edges.map((edge) => edge.id),
+        ];
+        const hiddenIds = allIds.filter((id) => !visible.has(id));
+        const visibleIds = allIds.filter((id) => visible.has(id));
+        if (hiddenIds.length > 0) {
+          await currentGraph.hideElement(hiddenIds, false);
+          if (!active || currentGeneration !== generation) {
+            return;
+          }
+        }
+        if (visibleIds.length > 0) {
+          await currentGraph.showElement(visibleIds, false);
+          if (!active || currentGeneration !== generation) {
+            return;
+          }
+        }
+        await currentGraph.layout();
+      };
 
       const applyDetailStates = (): void => {
-        if (!active || !graph) {
+        if (!active || !graph || !rendered) {
           return;
         }
         const currentGeneration = generation;
         const showAllDetails = graph.getZoom() >= ORG_CHART_DETAIL_ZOOM;
-        const states = Object.fromEntries(employeeIds.map((id) => {
+        const visible = visibleElementIds();
+        const states = Object.fromEntries(employeeIds.filter((id) => visible.has(id)).map((id) => {
           const selected = id === selectedId;
           return [id, [
             ...(selected ? ["selected"] : []),
@@ -88,19 +162,35 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
         void graph.setElementState(states, false).catch(() => failIfCurrent(currentGeneration));
       };
 
-      const toggleReports: ToggleReports = (id, collapsed, event): void => {
+      const toggleReports: ToggleReports = (id, event): void => {
         event.stopPropagation();
-        if (!active || !graph) {
-          return;
-        }
         const currentGeneration = generation;
-        const operation = collapsed
-          ? graph.expandElement(id, { animation: false })
-          : graph.collapseElement(id, { animation: false });
-        void operation
-          .then(() => {
-            if (active && currentGeneration === generation) {
+        reportOperation = reportOperation
+          .then(async () => {
+            if (!active || currentGeneration !== generation || !graph) {
+              return;
+            }
+            const currentGraph = graph;
+            viewport.style.visibility = "hidden";
+            try {
+              const collapsed = collapsedIds.has(id);
+              if (collapsed) {
+                await currentGraph.expandElement(id, { animation: false });
+              } else {
+                await currentGraph.collapseElement(id, { animation: false });
+              }
+              if (!active || currentGeneration !== generation) {
+                return;
+              }
+              if (collapsed) {
+                collapsedIds.delete(id);
+              } else {
+                collapsedIds.add(id);
+              }
+              await syncVisibility(currentGeneration);
               applyDetailStates();
+            } finally {
+              revealViewportIfCurrent(currentGeneration);
             }
           })
           .catch(() => failIfCurrent(currentGeneration));
@@ -108,7 +198,7 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
 
       graph = new Graph({
         container: viewport,
-        data: model as unknown as GraphData,
+        data: graphData as unknown as GraphData,
         padding: ORG_CHART_FIT_PADDING,
         zoomRange: ORG_CHART_ZOOM_RANGE,
         animation: false,
@@ -249,13 +339,27 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
 
       const currentGeneration = generation;
       void graph.render()
-        .then(() => {
+        .then(async () => {
+          if (!active || currentGeneration !== generation) {
+            return;
+          }
+          for (const node of initiallyCollapsedNodes) {
+            if (!active || currentGeneration !== generation || !graph) {
+              return;
+            }
+            await graph.collapseElement(node.id, { animation: false });
+          }
+          if (!active || currentGeneration !== generation) {
+            return;
+          }
+          await syncVisibility(currentGeneration);
           if (!active || currentGeneration !== generation) {
             return;
           }
           rendered = true;
           scheduleResize();
           applyDetailStates();
+          revealViewportIfCurrent(currentGeneration);
         })
         .catch(() => failIfCurrent(currentGeneration));
 

@@ -13,20 +13,58 @@ const g6 = vi.hoisted(() => {
   };
   let constructorError: Error | null = null;
   let nextRender: Promise<void> | null = null;
+  let nextHide: Promise<void> | null = null;
+  let nextExpand: Promise<void> | null = null;
+  let emitTransformDuringRender = false;
   const lifecycle: string[] = [];
 
   class FakeGraph {
     readonly handlers = new Map<string, Set<GraphHandler>>();
     readonly options: Record<string, unknown>;
+    private rendering = false;
     zoom = 0.5;
-    readonly render = vi.fn(() => nextRender ?? Promise.resolve());
+    readonly render = vi.fn(() => {
+      this.rendering = true;
+      try {
+        if (emitTransformDuringRender) {
+          this.emit("aftertransform");
+        }
+      } catch (error) {
+        this.rendering = false;
+        return Promise.reject(error);
+      }
+      return (nextRender ?? Promise.resolve()).finally(() => {
+        this.rendering = false;
+      });
+    });
     readonly resize = vi.fn();
     readonly fitView = vi.fn(() => Promise.resolve());
-    readonly setElementState = vi.fn(() => Promise.resolve());
-    readonly collapseElement = vi.fn(() => Promise.resolve());
-    readonly expandElement = vi.fn(() => Promise.resolve());
+    readonly setElementState = vi.fn((states: Record<string, string[]>) => {
+      void states;
+      return Promise.resolve();
+    });
+    readonly collapseElement = vi.fn((id: string) => {
+      const node = this.nodeData(id);
+      node.style = { ...(node.style as object), collapsed: true };
+      return Promise.resolve();
+    });
+    readonly expandElement = vi.fn((id: string) => {
+      return (nextExpand ?? Promise.resolve()).then(() => {
+        const node = this.nodeData(id);
+        node.style = { ...(node.style as object), collapsed: false };
+      });
+    });
     readonly destroy = vi.fn(() => lifecycle.push("graph.destroy"));
-    readonly getZoom = vi.fn(() => this.zoom);
+    readonly getZoom = vi.fn(() => {
+      if (this.rendering) {
+        throw new Error("viewport unavailable during render");
+      }
+      return this.zoom;
+    });
+    readonly getNodeData = vi.fn((id: string) => this.nodeData(id));
+    readonly showElement = vi.fn(() => Promise.resolve());
+    readonly hideElement = vi.fn(() => nextHide ?? Promise.resolve());
+    readonly layout = vi.fn(() => Promise.resolve());
     readonly on = vi.fn((event: string, handler: GraphHandler) => {
       const handlers = this.handlers.get(event) ?? new Set<GraphHandler>();
       handlers.add(handler);
@@ -47,6 +85,15 @@ const g6 = vi.hoisted(() => {
       instances.push(this);
     }
 
+    private nodeData(id: string): Record<string, unknown> {
+      const data = this.options.data as { nodes: Array<Record<string, unknown>> };
+      const node = data.nodes.find((candidate) => candidate.id === id);
+      if (!node) {
+        throw new Error(`Unknown node: ${id}`);
+      }
+      return node;
+    }
+
     emit(event: string, payload: unknown = {}): void {
       for (const handler of this.handlers.get(event) ?? []) {
         handler(payload);
@@ -65,6 +112,15 @@ const g6 = vi.hoisted(() => {
     },
     setNextRender: (promise: Promise<void> | null) => {
       nextRender = promise;
+    },
+    setNextHide: (promise: Promise<void> | null) => {
+      nextHide = promise;
+    },
+    setNextExpand: (promise: Promise<void> | null) => {
+      nextExpand = promise;
+    },
+    setEmitTransformDuringRender: (emit: boolean) => {
+      emitTransformDuringRender = emit;
     },
   };
 });
@@ -180,6 +236,9 @@ describe("OrgChartGraph", () => {
     g6.lifecycle.length = 0;
     g6.setConstructorError(null);
     g6.setNextRender(null);
+    g6.setNextHide(null);
+    g6.setNextExpand(null);
+    g6.setEmitTransformDuringRender(false);
     ResizeObserverFake.instances.length = 0;
     vi.stubGlobal("ResizeObserver", ResizeObserverFake);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
@@ -286,6 +345,41 @@ describe("OrgChartGraph", () => {
     await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
   });
 
+  it("keeps the viewport hidden until initial collapse visibility is synchronized", async () => {
+    let resolveRender: (() => void) | undefined;
+    g6.setNextRender(new Promise((resolve) => {
+      resolveRender = resolve;
+    }));
+    const view = render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const viewport = view.getByRole("region").querySelector<HTMLElement>("div");
+
+    expect(viewport).toHaveStyle({ visibility: "hidden" });
+
+    await act(async () => resolveRender?.());
+
+    await waitFor(() => expect(viewport).toHaveStyle({ visibility: "visible" }));
+  });
+
+  it("ignores transform events emitted before the initial render completes", async () => {
+    g6.setEmitTransformDuringRender(true);
+    const onRenderError = vi.fn();
+
+    render(<OrgChartGraph onRenderError={onRenderError} roots={roots} />);
+
+    await waitFor(() => expect(latestGraph().render).toHaveBeenCalledTimes(1));
+    expect(onRenderError).not.toHaveBeenCalled();
+  });
+
+  it("does not apply state to collapsed descendants that G6 has removed", async () => {
+    render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+
+    await waitFor(() => expect(graph.setElementState).toHaveBeenCalled());
+
+    const [states] = graph.setElementState.mock.calls.at(-1) ?? [];
+    expect(Object.keys(states ?? {})).toEqual(["root-1", "depth-1", "root-2"]);
+  });
+
   it("shows detail at the zoom threshold and for a selected node below it", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();
@@ -324,29 +418,38 @@ describe("OrgChartGraph", () => {
     ));
   });
 
-  it("expands or collapses only from the report affordance without selecting the node", async () => {
+  it("uses current graph state to reveal and then hide reports from the same affordance", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();
-    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(graph.hideElement).toHaveBeenCalledTimes(1));
+    graph.hideElement.mockClear();
     const nodeOptions = graph.options.node as {
       style: (datum: Record<string, unknown>) => {
-        onToggleReports?: (id: string, collapsed: boolean, event: { stopPropagation: () => void }) => void;
+        onToggleReports?: (id: string, event: { stopPropagation: () => void }) => void;
       };
     };
     const stopPropagation = vi.fn();
 
     nodeOptions.style(graphData(graph).nodes[2]!).onToggleReports?.(
       "depth-1",
-      true,
       { stopPropagation },
     );
     await waitFor(() => expect(graph.expandElement).toHaveBeenCalledWith("depth-1", { animation: false }));
-    nodeOptions.style(graphData(graph).nodes[1]!).onToggleReports?.(
-      "root-1",
-      false,
+    await waitFor(() => expect(graph.hideElement).toHaveBeenLastCalledWith([
+      "depth-3",
+      "org-chart-edge:depth-2:depth-3",
+    ], false));
+    nodeOptions.style(graphData(graph).nodes[2]!).onToggleReports?.(
+      "depth-1",
       { stopPropagation },
     );
-    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith("root-1", { animation: false }));
+    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith("depth-1", { animation: false }));
+    await waitFor(() => expect(graph.hideElement).toHaveBeenLastCalledWith([
+      "depth-2",
+      "depth-3",
+      "org-chart-edge:depth-1:depth-2",
+      "org-chart-edge:depth-2:depth-3",
+    ], false));
 
     expect(stopPropagation).toHaveBeenCalledTimes(2);
     expect(graph.setElementState).not.toHaveBeenCalledWith(
@@ -355,11 +458,84 @@ describe("OrgChartGraph", () => {
     );
   });
 
-  it("keeps deeper managers collapsed when their parent expands", async () => {
+  it("serializes rapid report operations across managers", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
-    await waitFor(() => expect(g6.instances).toHaveLength(1));
-    const nodes = graphData(latestGraph()).nodes;
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.hideElement).toHaveBeenCalledTimes(1));
+    const nodeOptions = graph.options.node as {
+      style: (datum: Record<string, unknown>) => {
+        onToggleReports?: (id: string, event: { stopPropagation: () => void }) => void;
+      };
+    };
+    let resolveExpand: (() => void) | undefined;
+    g6.setNextExpand(new Promise((resolve) => {
+      resolveExpand = resolve;
+    }));
+    graph.collapseElement.mockClear();
+    graph.expandElement.mockClear();
 
+    nodeOptions.style(graphData(graph).nodes[2]!).onToggleReports?.(
+      "depth-1",
+      { stopPropagation: vi.fn() },
+    );
+    nodeOptions.style(graphData(graph).nodes[1]!).onToggleReports?.(
+      "root-1",
+      { stopPropagation: vi.fn() },
+    );
+
+    await waitFor(() => expect(graph.expandElement).toHaveBeenCalledWith("depth-1", { animation: false }));
+    expect(graph.collapseElement).not.toHaveBeenCalledWith("root-1", { animation: false });
+
+    await act(async () => resolveExpand?.());
+
+    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith("root-1", { animation: false }));
+  });
+
+  it("keeps the viewport hidden while report visibility is synchronized", async () => {
+    const view = render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.hideElement).toHaveBeenCalledTimes(1));
+    const viewport = view.getByRole("region").querySelector<HTMLElement>("div");
+    const nodeOptions = graph.options.node as {
+      style: (datum: Record<string, unknown>) => {
+        onToggleReports?: (id: string, event: { stopPropagation: () => void }) => void;
+      };
+    };
+    let resolveExpand: (() => void) | undefined;
+    g6.setNextExpand(new Promise((resolve) => {
+      resolveExpand = resolve;
+    }));
+
+    nodeOptions.style(graphData(graph).nodes[2]!).onToggleReports?.(
+      "depth-1",
+      { stopPropagation: vi.fn() },
+    );
+
+    await waitFor(() => expect(graph.expandElement).toHaveBeenCalledWith("depth-1", { animation: false }));
+    expect(viewport).toHaveStyle({ visibility: "hidden" });
+
+    await act(async () => resolveExpand?.());
+
+    await waitFor(() => expect(viewport).toHaveStyle({ visibility: "visible" }));
+  });
+
+  it("renders expanded data before collapsing deeper managers first", async () => {
+    render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledTimes(2));
+    const nodes = graphData(graph).nodes;
+
+    expect(graph.render.mock.invocationCallOrder[0]).toBeLessThan(
+      graph.collapseElement.mock.invocationCallOrder[0]!,
+    );
+    expect(graph.collapseElement.mock.calls.map(([id]) => id)).toEqual(["depth-2", "depth-1"]);
+    expect(graph.hideElement).toHaveBeenCalledWith([
+      "depth-2",
+      "depth-3",
+      "org-chart-edge:depth-1:depth-2",
+      "org-chart-edge:depth-2:depth-3",
+    ], false);
+    expect(graph.layout).toHaveBeenCalledTimes(1);
     expect(nodes.find((node) => node.id === "depth-1")?.style).toMatchObject({ collapsed: true });
     expect(nodes.find((node) => node.id === "depth-2")?.style).toMatchObject({ collapsed: true });
   });
@@ -392,6 +568,22 @@ describe("OrgChartGraph", () => {
 
     expect(onRenderError).not.toHaveBeenCalled();
     expect(graph.fitView).not.toHaveBeenCalled();
+  });
+
+  it("stops visibility synchronization when unmounted during a graph update", async () => {
+    let resolveHide: (() => void) | undefined;
+    g6.setNextHide(new Promise((resolve) => {
+      resolveHide = resolve;
+    }));
+    const view = render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.hideElement).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+    await act(async () => resolveHide?.());
+
+    expect(graph.showElement).not.toHaveBeenCalled();
+    expect(graph.layout).not.toHaveBeenCalled();
   });
 
   it("disconnects observers and graph listeners before destroying the instance", async () => {

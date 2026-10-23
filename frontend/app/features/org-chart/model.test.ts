@@ -4,7 +4,7 @@ import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   flattenOrgChart,
   type UserTreeNode,
-} from "./org-chart-model";
+} from "./model";
 
 function employee(
   overrides: Partial<UserTreeNode> & Pick<UserTreeNode, "id" | "fullName">,

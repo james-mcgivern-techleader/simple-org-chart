@@ -23,12 +23,12 @@ import {
   type OrgChartEmployeeNodeData,
   type OrgChartGraphNode,
   type UserTreeNode,
-} from "./org-chart-model";
+} from "./model";
 import {
   ORG_CHART_EMPLOYEE_NODE_STYLE,
   ORG_CHART_EMPLOYEE_NODE_TYPE,
   type ToggleReports,
-} from "./org-chart-node";
+} from "./graph-node";
 
 type OrgChartGraphProps = {
   roots: UserTreeNode[];

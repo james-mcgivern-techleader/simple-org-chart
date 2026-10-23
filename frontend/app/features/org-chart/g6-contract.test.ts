@@ -6,7 +6,7 @@ import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   flattenOrgChart,
   type UserTreeNode,
-} from "./org-chart-model";
+} from "./model";
 
 describe("G6 org-chart data contract", () => {
   it("establishes the tree relationships used by collapse and expand", () => {

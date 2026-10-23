@@ -10,7 +10,7 @@ import {
   ORG_CHART_NODE_HEIGHT,
   ORG_CHART_NODE_WIDTH,
   ORG_CHART_TEXT_MAX_LENGTH,
-} from "./org-chart-model";
+} from "./model";
 
 export const ORG_CHART_EMPLOYEE_NODE_TYPE = "simple-org-chart-employee";
 

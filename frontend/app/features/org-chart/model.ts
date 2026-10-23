@@ -1,4 +1,4 @@
-import type { LocalRole } from "../auth/session";
+import type { LocalRole } from "../../auth/session";
 
 export type UserTreeNode = {
   id: string;

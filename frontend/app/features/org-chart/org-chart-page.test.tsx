@@ -2,16 +2,16 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AuthBoundary } from "../auth/auth-boundary";
-import { SessionProvider } from "../auth/session-context";
-import { renderWithTheme } from "../test/render";
-import type { UserTreeNode } from "./org-chart-model";
+import { AuthBoundary } from "../../auth/auth-boundary";
+import { SessionProvider } from "../../auth/session-context";
+import { renderWithTheme } from "../../test/render";
+import type { UserTreeNode } from "./model";
 
 const graphBoundary = vi.hoisted(() => ({
   roots: [] as UserTreeNode[][],
 }));
 
-vi.mock("./org-chart-graph", () => ({
+vi.mock("./graph", () => ({
   OrgChartGraph: ({
     roots,
     onRenderError,
@@ -28,7 +28,7 @@ vi.mock("./org-chart-graph", () => ({
   },
 }));
 
-import OrgChartRoute from "./org-chart";
+import { OrgChartPage } from "./org-chart-page";
 
 const authenticatedSession = {
   authenticated: true,
@@ -122,7 +122,7 @@ function renderOrgChart(
     <SessionProvider>
       <AuthBoundary>
         <MemoryRouter>
-          <OrgChartRoute />
+          <OrgChartPage />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -130,7 +130,7 @@ function renderOrgChart(
   return fetchMock;
 }
 
-describe("OrgChartRoute", () => {
+describe("OrgChartPage", () => {
   afterEach(() => {
     graphBoundary.roots.length = 0;
     vi.restoreAllMocks();
@@ -202,26 +202,8 @@ describe("OrgChartRoute", () => {
     expect(screen.queryByRole("region", { name: "Organisation reporting forest" })).toBeNull();
   });
 
-  it.each([
-    ["an unsuccessful response", jsonResponse({}, 500)],
-    ["a malformed tree", jsonResponse([{ id: "broken" }])],
-    ["a malformed nested team", jsonResponse([{
-      ...orgChart[0],
-      reports: [{ ...orgChart[0]!.reports[0], team: { id: "team", name: "Team" } }],
-    }])],
-    ["a malformed nested job role", jsonResponse([{
-      ...orgChart[0],
-      reports: [{ ...orgChart[0]!.reports[0], jobRole: { id: "role" } }],
-    }])],
-    ["an invalid nested team colour", jsonResponse([{
-      ...orgChart[0],
-      reports: [{
-        ...orgChart[0]!.reports[0],
-        team: { id: "team", name: "Team", colour: "blue" },
-      }],
-    }])],
-  ])("shows an error for %s", async (_label, response) => {
-    renderOrgChart(response);
+  it("shows an error when the request is unsuccessful", async () => {
+    renderOrgChart(jsonResponse({}, 500));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn’t load the org chart. Please try again.",

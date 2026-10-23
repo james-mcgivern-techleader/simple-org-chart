@@ -1,0 +1,108 @@
+import type { ApiRequest } from "../../auth/session";
+import type { UserTreeNode } from "./model";
+
+export type LoadOrgChartResult =
+  | { status: "success"; roots: UserTreeNode[] }
+  | { status: "failure" };
+
+const TEAM_COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function decodeTeam(value: unknown): UserTreeNode["team"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.name !== "string"
+    || typeof value.colour !== "string"
+    || !TEAM_COLOUR_PATTERN.test(value.colour)
+  ) {
+    return undefined;
+  }
+  return { id: value.id, name: value.name, colour: value.colour };
+}
+
+function decodeJobRole(value: unknown): UserTreeNode["jobRole"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") {
+    return undefined;
+  }
+  return { id: value.id, name: value.name };
+}
+
+function decodeUserTreeNode(value: unknown): UserTreeNode | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const team = decodeTeam(value.team);
+  const jobRole = decodeJobRole(value.jobRole);
+  if (
+    typeof value.id !== "string"
+    || typeof value.fullName !== "string"
+    || typeof value.email !== "string"
+    || (value.managerId !== null && typeof value.managerId !== "string")
+    || team === undefined
+    || jobRole === undefined
+    || !Array.isArray(value.roles)
+    || value.roles.length === 0
+    || !value.roles.every((role) => role === "USER" || role === "ADMIN")
+    || !Array.isArray(value.reports)
+  ) {
+    return null;
+  }
+
+  const reports: UserTreeNode[] = [];
+  for (const reportValue of value.reports) {
+    const report = decodeUserTreeNode(reportValue);
+    if (!report || report.managerId !== value.id) {
+      return null;
+    }
+    reports.push(report);
+  }
+
+  return {
+    id: value.id,
+    fullName: value.fullName,
+    email: value.email,
+    managerId: value.managerId,
+    team,
+    jobRole,
+    roles: value.roles,
+    reports,
+  };
+}
+
+export function decodeUserTree(value: unknown): UserTreeNode[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const roots: UserTreeNode[] = [];
+  for (const rootValue of value) {
+    const root = decodeUserTreeNode(rootValue);
+    if (!root || root.managerId !== null) {
+      return null;
+    }
+    roots.push(root);
+  }
+  return roots;
+}
+
+export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
+  try {
+    const result = await request("/api/org-chart", { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) {
+      return { status: "failure" };
+    }
+    const roots = decodeUserTree(await result.response.json());
+    return roots ? { status: "success", roots } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}

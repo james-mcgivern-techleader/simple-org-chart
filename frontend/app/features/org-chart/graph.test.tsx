@@ -1,7 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ORG_CHART_DETAIL_ZOOM, type UserTreeNode } from "./org-chart-model";
+import { ORG_CHART_DETAIL_ZOOM, type UserTreeNode } from "./model";
 
 type GraphHandler = (event: unknown) => void;
 
@@ -83,7 +83,7 @@ vi.mock("@antv/g6", () => ({
   register: g6.register,
 }));
 
-import { OrgChartGraph } from "./org-chart-graph";
+import { OrgChartGraph } from "./graph";
 
 class ResizeObserverFake {
   static instances: ResizeObserverFake[] = [];

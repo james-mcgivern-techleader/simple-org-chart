@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "../../auth/auth-boundary";
@@ -9,17 +9,21 @@ import type { UserTreeNode } from "./model";
 
 const graphBoundary = vi.hoisted(() => ({
   roots: [] as UserTreeNode[][],
+  focusedUserIds: [] as (string | undefined)[],
 }));
 
 vi.mock("./graph", () => ({
   OrgChartGraph: ({
     roots,
     onRenderError,
+    focusedUserId,
   }: {
     roots: UserTreeNode[];
     onRenderError: () => void;
+    focusedUserId?: string;
   }) => {
     graphBoundary.roots.push(roots);
+    graphBoundary.focusedUserIds.push(focusedUserId);
     return (
       <section aria-label="Organisation reporting forest" role="region">
         <button onClick={onRenderError} type="button">Simulate graph error</button>
@@ -99,8 +103,19 @@ function requestPath(input: RequestInfo | URL): string {
   return new URL(input.toString(), window.location.href).pathname;
 }
 
+function LocationObserver() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return <>
+    <output aria-label="Current URL">{location.pathname}{location.search}</output>
+    <button onClick={() => navigate(-1)}>Back</button>
+    <button onClick={() => navigate(1)}>Forward</button>
+  </>;
+}
+
 function renderOrgChart(
-  chartResponse: Response | Promise<Response>,
+  chartResponse: Response | Promise<Response> | ((path: string) => Response | Promise<Response>),
+  initialEntry = "/org-chart",
 ): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input);
@@ -114,15 +129,16 @@ function renderOrgChart(
         token: "csrf-value",
       }));
     }
-    return Promise.resolve(chartResponse);
+    return Promise.resolve(typeof chartResponse === "function" ? chartResponse(path) : chartResponse);
   });
   vi.stubGlobal("fetch", fetchMock);
 
   renderWithTheme(
     <SessionProvider>
       <AuthBoundary>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <OrgChartPage />
+          <LocationObserver />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -133,6 +149,7 @@ function renderOrgChart(
 describe("OrgChartPage", () => {
   afterEach(() => {
     graphBoundary.roots.length = 0;
+    graphBoundary.focusedUserIds.length = 0;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -222,4 +239,150 @@ describe("OrgChartPage", () => {
       roles: ["USER"],
     });
   });
+
+  it("loads only the direct focused URL, hydrates its selection, and exposes every descendant", async () => {
+    const fetchMock = renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=root-1");
+    const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(hierarchy).getByText(/Katherine Johnson/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue("Grace Hopper");
+    expect(graphBoundary.focusedUserIds).toEqual(["root-1"]);
+    expect(fetchMock.mock.calls.map(([input]) => requestPath(input)).filter((path) => path.startsWith("/api/org-chart")))
+      .toEqual(["/api/org-chart/focused/root-1"]);
+  });
+
+  it("hydrates a nested focused user without replacing later edits with the loaded display name", async () => {
+    renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=child-1");
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Ma" } });
+    expect(screen.getByRole("combobox")).toHaveValue("Ma");
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+  });
+
+  it("pushes Search into history while preserving other parameters and reloads Back and Forward views", async () => {
+    const fetchMock = renderOrgChart((path) => {
+      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      return jsonResponse(path === "/api/org-chart" ? orgChart : orgChart[0]);
+    }, "/org-chart?view=compact");
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    await chooseMargaret();
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact");
+    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart"]);
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("child-1"));
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=child-1");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(chartPaths(fetchMock)).toHaveLength(3));
+    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBeUndefined());
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("child-1"));
+    expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
+    expect(chartPaths(fetchMock)).toEqual([
+      "/api/org-chart", "/api/org-chart/focused/child-1", "/api/org-chart", "/api/org-chart/focused/child-1",
+    ]);
+  });
+
+  it.each(["request", "decoder", "render"])("replaces both focused chart representations on %s failure", async (failure) => {
+    const payload = failure === "decoder" ? { broken: true } : orgChart[0];
+    renderOrgChart(jsonResponse(payload, failure === "request" ? 500 : 200), "/org-chart?userId=child-1");
+    if (failure === "render") {
+      fireEvent.click(await screen.findByRole("button", { name: "Simulate graph error" }));
+    }
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t load the focused org chart/i);
+    expect(screen.getByRole("link", { name: "Reset search" })).toHaveAttribute("href", "/org-chart");
+    expect(screen.queryByRole("region", { name: "Organisation reporting forest" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+  });
+
+  it("retains a locally selected name after failure and Reset loads a fresh full chart with other parameters intact", async () => {
+    const freshFull = deferredResponse();
+    let fullRequests = 0;
+    const fetchMock = renderOrgChart((path) => {
+      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/org-chart") return ++fullRequests === 1 ? jsonResponse(orgChart) : freshFull.promise;
+      return jsonResponse({}, 500);
+    }, "/org-chart?view=compact");
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    await chooseMargaret();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
+    fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
+    expect(await screen.findByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact");
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart", "/api/org-chart/focused/child-1", "/api/org-chart"]);
+    await act(async () => freshFull.resolve(jsonResponse([orgChart[1]])));
+    const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(1);
+    expect(hierarchy).toHaveTextContent("Dorothy Vaughan");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("alert");
+    expect(chartPaths(fetchMock).at(-1)).toBe("/api/org-chart/focused/child-1");
+  });
+
+  it("allows Reset during focused loading and ignores the obsolete focused completion", async () => {
+    const focused = deferredResponse();
+    const full = deferredResponse();
+    const fetchMock = renderOrgChart((path) => path === "/api/org-chart" ? full.promise : focused.promise,
+      "/org-chart?userId=child-1&view=compact");
+    await screen.findByRole("progressbar", { name: "Loading org chart" });
+    fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
+    await waitFor(() => expect(chartPaths(fetchMock)).toHaveLength(2));
+    await act(async () => full.resolve(jsonResponse([orgChart[1]])));
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    await act(async () => focused.resolve(jsonResponse(orgChart[0])));
+    expect(screen.getByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Dorothy Vaughan");
+    expect(screen.queryByText(/Katherine Johnson/)).toBeNull();
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    expect(graphBoundary.focusedUserIds).toEqual([undefined]);
+  });
+
+  it("does not restore a previously loaded full chart when Reset interrupts a pending focus", async () => {
+    const focused = deferredResponse();
+    const reset = deferredResponse();
+    let fullRequests = 0;
+    renderOrgChart((path) => {
+      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/org-chart") return ++fullRequests === 1 ? jsonResponse(orgChart) : reset.promise;
+      return focused.promise;
+    });
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    await chooseMargaret();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByRole("progressbar", { name: "Loading org chart" });
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
+    await waitFor(() => expect(fullRequests).toBe(2));
+    expect(screen.getByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+    await act(async () => focused.resolve(jsonResponse(orgChart[0])));
+    expect(screen.getByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
+    await act(async () => reset.resolve(jsonResponse([orgChart[1]])));
+    expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Dorothy Vaughan");
+  });
 });
+
+const searchOption = {
+  id: "child-1", fullName: "Margaret Hamilton", email: "margaret@example.com",
+  jobRoleId: "role-lead", jobRoleName: "Engineering Lead",
+};
+
+async function chooseMargaret() {
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
+  fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
+}
+
+function chartPaths(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls.map(([input]) => requestPath(input)).filter((path) => path.startsWith("/api/org-chart"));
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((resolver) => { resolve = resolver; });
+  return { promise, resolve };
+}

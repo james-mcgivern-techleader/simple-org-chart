@@ -158,6 +158,29 @@ describe("useOrgChart", () => {
     await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
   });
 
+  it("waits for a fresh full response when Reset interrupts focus after a previous full load", async () => {
+    const focusedLoad = deferred<ApiRequestResult>();
+    const resetLoad = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(jsonResult([root]))
+      .mockReturnValueOnce(focusedLoad.promise)
+      .mockReturnValueOnce(resetLoad.promise);
+    const initialProps: { focusedUserId: string | null } = { focusedUserId: null };
+    const { result, rerender } = renderHook(
+      ({ focusedUserId }: { focusedUserId: string | null }) => useOrgChart(focusedUserId),
+      { initialProps },
+    );
+    await waitFor(() => expect(result.current.status).toBe("loaded"));
+    rerender({ focusedUserId: "root-1" });
+    expect(result.current).toEqual({ status: "loading" });
+    rerender({ focusedUserId: null });
+    expect(result.current).toEqual({ status: "loading" });
+    await act(async () => focusedLoad.resolve(jsonResult(root)));
+    expect(result.current).toEqual({ status: "loading" });
+    const freshRoot = { ...root, fullName: "Updated name" };
+    await act(async () => resetLoad.resolve(jsonResult([freshRoot])));
+    expect(result.current).toEqual({ status: "loaded", roots: [freshRoot] });
+  });
+
   it.each([
     ["400 response", jsonResult({}, 400)],
     ["404 response", jsonResult({}, 404)],

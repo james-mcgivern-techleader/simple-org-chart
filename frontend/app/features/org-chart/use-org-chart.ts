@@ -19,6 +19,11 @@ export function useOrgChart(focusedUserId: string | null = null): OrgChartLoadSt
   const state = requestState.focusedUserId === focusedUserId
     ? requestState.state
     : ({ status: "loading" } as const);
+  if (requestState.focusedUserId !== focusedUserId) {
+    // Forget the old view immediately, including when navigation returns to
+    // its ID before the intervening request has completed.
+    setRequestState({ focusedUserId, state: { status: "loading" } });
+  }
 
   useEffect(() => {
     const controller = new AbortController();

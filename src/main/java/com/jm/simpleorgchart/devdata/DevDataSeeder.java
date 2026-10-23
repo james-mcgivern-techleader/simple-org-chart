@@ -70,7 +70,13 @@ public class DevDataSeeder implements ApplicationRunner {
         Team teamB = teamService.create("Team B", "#16a34a");
         Team teamC = teamService.create("Team C", "#d97706");
 
-        User alex = createUser("Alex Morgan", "alex.morgan@example.test", null, null, cto);
+        User alex = userService.create(new UserCommand(
+                "Alex Morgan",
+                "alex.morgan@example.test",
+                null,
+                null,
+                cto.getId(),
+                Set.of(UserRole.USER)));
 
         User sam = createUser("Sam Taylor","sam.taylor@example.test", alex, teamA, engineeringManager);
         User jordan = createUser("Jordan Lee","jordan.lee@example.test", alex, teamB, engineeringManager);

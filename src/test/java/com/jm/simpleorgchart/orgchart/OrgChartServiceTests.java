@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.orgchart;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -86,6 +87,113 @@ class OrgChartServiceTests {
 		verify(userService, times(1)).list();
 		verify(teamService, times(1)).list();
 		verify(jobRoleService, times(1)).list();
+	}
+
+	@Test
+	void buildsRootSelectionWithItsCompleteDescendantSubtree() {
+		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
+		User firstReport = user("First Report", "first-report@example.com", root.getId(), null, null,
+				Set.of(UserRole.USER));
+		User secondReport = user("Second Report", "second-report@example.com", root.getId(), null, null,
+				Set.of(UserRole.USER));
+		User nestedReport = user("Nested Report", "nested-report@example.com", firstReport.getId(), null, null,
+				Set.of(UserRole.USER));
+		stubCatalogues(root, firstReport, secondReport, nestedReport);
+
+		OrgChartNode focusedTree = service.getFocusedOrgChart(root.getId());
+
+		assertTree(focusedTree, root.getId(),
+				expectedNode(firstReport.getId(), expectedNode(nestedReport.getId())),
+				expectedNode(secondReport.getId()));
+	}
+
+	@Test
+	void wrapsSelectedSubtreeInAncestorsWithoutAncestorSiblingBranches() {
+		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
+		User rootSibling = user("Root Sibling", "root-sibling@example.com", root.getId(), null, null,
+				Set.of(UserRole.USER));
+		User middle = user("Middle", "middle@example.com", root.getId(), null, null, Set.of(UserRole.USER));
+		User middleSibling = user("Middle Sibling", "middle-sibling@example.com", middle.getId(), null, null,
+				Set.of(UserRole.USER));
+		User selected = user("Selected", "selected@example.com", middle.getId(), null, null, Set.of(UserRole.USER));
+		User child = user("Child", "child@example.com", selected.getId(), null, null, Set.of(UserRole.USER));
+		User grandchild = user("Grandchild", "grandchild@example.com", child.getId(), null, null,
+				Set.of(UserRole.USER));
+		stubCatalogues(root, rootSibling, middle, middleSibling, selected, child, grandchild);
+
+		OrgChartNode focusedTree = service.getFocusedOrgChart(selected.getId());
+
+		assertTree(focusedTree, root.getId(), expectedNode(middle.getId(),
+				expectedNode(selected.getId(), expectedNode(child.getId(), expectedNode(grandchild.getId())))));
+	}
+
+	@Test
+	void loadsEachCatalogueOnceForAFocusedTree() {
+		User selected = user("Selected", "selected@example.com", null, null, null, Set.of(UserRole.USER));
+		stubCatalogues(selected);
+
+		service.getFocusedOrgChart(selected.getId());
+
+		verify(userService, times(1)).list();
+		verify(teamService, times(1)).list();
+		verify(jobRoleService, times(1)).list();
+	}
+
+	@Test
+	void throwsUserNotFoundForAnUnknownSelection() {
+		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
+		stubCatalogues(root);
+		UUID unknownUserId = UUID.randomUUID();
+
+		assertThatThrownBy(() -> service.getFocusedOrgChart(unknownUserId))
+				.isInstanceOf(com.jm.simpleorgchart.user.UserNotFoundException.class)
+				.hasMessage("User not found: " + unknownUserId);
+	}
+
+	@Test
+	void rejectsAMissingManagerInsteadOfReturningAPartialTree() {
+		User selected = user("Selected", "selected@example.com", UUID.randomUUID(), null, null,
+				Set.of(UserRole.USER));
+		stubCatalogues(selected);
+
+		assertThatThrownBy(() -> service.getFocusedOrgChart(selected.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("manager");
+	}
+
+	@Test
+	void rejectsASelectedUserWhoseManagerChainCycles() {
+		User manager = user("Manager", "manager@example.com", null, null, null, Set.of(UserRole.USER));
+		User selected = user("Selected", "selected@example.com", manager.getId(), null, null, Set.of(UserRole.USER));
+		manager.replaceProfile("Manager", selected.getId(), null, null);
+		stubCatalogues(selected, manager);
+
+		assertThatThrownBy(() -> service.getFocusedOrgChart(selected.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	private void stubCatalogues(User... users) {
+		when(userService.list()).thenReturn(List.of(users));
+		when(teamService.list()).thenReturn(List.of());
+		when(jobRoleService.list()).thenReturn(List.of());
+	}
+
+	private static ExpectedNode expectedNode(UUID userId, ExpectedNode... reports) {
+		return new ExpectedNode(userId, List.of(reports));
+	}
+
+	private static void assertTree(OrgChartNode actual, UUID expectedUserId, ExpectedNode... expectedReports) {
+		assertThat(actual.user().getId()).isEqualTo(expectedUserId);
+		assertThat(actual.reports()).hasSize(expectedReports.length);
+		for (int index = 0; index < expectedReports.length; index++) {
+			ExpectedNode expectedReport = expectedReports[index];
+			assertTree(actual.reports().get(index), expectedReport.userId(),
+					expectedReport.reports().toArray(ExpectedNode[]::new));
+		}
+	}
+
+	private record ExpectedNode(UUID userId, List<ExpectedNode> reports) {
 	}
 
 	private static User user(

@@ -488,6 +488,32 @@ describe("UsersPage", () => {
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
   });
 
+  it.each([
+    ["Team", ["Platform", "Design"]],
+    ["Job role", ["Engineer", "Admiral", "Principal Engineer"]],
+  ] as const)("preserves API order in the %s picker", async (label, expectedOptions) => {
+    renderUsersWithFetch(async (input) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      return jsonResponse(users);
+    });
+    const createButton = await screen.findByRole("button", { name: "Create user" });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
+    const picker = screen.getByRole("combobox", { name: label });
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent))
+      .toEqual(expectedOptions);
+  });
+
   it("preselects and changes the team from the edit-user autocomplete", async () => {
     const userWithTeam = { ...users[1], teamId: teams[0].id };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

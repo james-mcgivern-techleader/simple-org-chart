@@ -82,6 +82,36 @@ describe("useUsers", () => {
     expect(original).toEqual({ status: "loaded", users: [ada] });
   });
 
+  it("does not let an older update overwrite a newer update for the same user", async () => {
+    const older = deferred<ApiRequestResult>();
+    const newer = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(json([ada]))
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    let olderUpdate!: Promise<boolean>;
+    let newerUpdate!: Promise<boolean>;
+    act(() => {
+      olderUpdate = result.current.update("ada", { ...ada, fullName: "Older name" });
+      newerUpdate = result.current.update("ada", { ...ada, fullName: "Newest name" });
+    });
+    await act(async () => {
+      newer.resolve(json({ ...ada, fullName: "Newest name" }));
+      expect(await newerUpdate).toBe(true);
+    });
+    await act(async () => {
+      older.resolve(json({ ...ada, fullName: "Older name" }));
+      expect(await olderUpdate).toBe(true);
+    });
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      users: [{ ...ada, fullName: "Newest name" }],
+    });
+  });
+
   it.each(["create", "update"] as const)(
     "preserves the loaded collection when %s fails",
     async (operation) => {

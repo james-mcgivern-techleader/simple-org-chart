@@ -18,11 +18,11 @@ type UseJobRolesResult = {
   remove: (id: string) => Promise<DeleteJobRoleResult>;
 };
 
-function sortJobRoles(jobRoles: JobRole[]): JobRole[] {
-  return [...jobRoles].sort((left, right) => left.name.localeCompare(right.name));
+function orderJobRoles(jobRoles: JobRole[], order: "name" | "api"): JobRole[] {
+  return order === "api" ? jobRoles : [...jobRoles].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export function useJobRoles(): UseJobRolesResult {
+export function useJobRoles(order: "name" | "api" = "name"): UseJobRolesResult {
   const { request } = useSession();
   const [state, setState] = useState<JobRoleLoadState>({ status: "loading" });
   const mounted = useRef(true);
@@ -47,14 +47,14 @@ export function useJobRoles(): UseJobRolesResult {
         return;
       }
       setState(result.status === "success"
-        ? { status: "loaded", jobRoles: sortJobRoles(result.jobRoles) }
+        ? { status: "loaded", jobRoles: orderJobRoles(result.jobRoles, order) }
         : { status: "error" });
     });
 
     return () => {
       controller.abort();
     };
-  }, [request]);
+  }, [order, request]);
 
   const create = useCallback(async (input: JobRoleInput): Promise<boolean> => {
     const result = await createJobRole(request, input);
@@ -63,11 +63,11 @@ export function useJobRoles(): UseJobRolesResult {
     }
     if (mounted.current) {
       setState((current) => current.status === "loaded"
-        ? { status: "loaded", jobRoles: sortJobRoles([...current.jobRoles, result.jobRole]) }
+        ? { status: "loaded", jobRoles: orderJobRoles([...current.jobRoles, result.jobRole], order) }
         : current);
     }
     return true;
-  }, [request]);
+  }, [order, request]);
 
   const update = useCallback(async (id: string, input: JobRoleInput): Promise<boolean> => {
     const generation = (updateGenerations.current.get(id) ?? 0) + 1;
@@ -80,14 +80,14 @@ export function useJobRoles(): UseJobRolesResult {
       setState((current) => current.status === "loaded"
         ? {
             status: "loaded",
-            jobRoles: sortJobRoles(current.jobRoles.map((jobRole) => (
+            jobRoles: orderJobRoles(current.jobRoles.map((jobRole) => (
               jobRole.id === result.jobRole.id ? result.jobRole : jobRole
-            ))),
+            )), order),
           }
         : current);
     }
     return true;
-  }, [request]);
+  }, [order, request]);
 
   const remove = useCallback(async (id: string): Promise<DeleteJobRoleResult> => {
     const result = await deleteJobRole(request, id);

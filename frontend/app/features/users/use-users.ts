@@ -17,6 +17,7 @@ export function useUsers(): UseUsersResult {
   const { request } = useSession();
   const [state, setState] = useState<UserLoadState>({ status: "loading" });
   const mounted = useRef(true);
+  const updateGenerations = useRef(new Map<string, number>());
 
   useEffect(() => {
     mounted.current = true;
@@ -61,9 +62,11 @@ export function useUsers(): UseUsersResult {
 
   const update = useCallback(
     async (id: string, input: UserInput): Promise<boolean> => {
+      const generation = (updateGenerations.current.get(id) ?? 0) + 1;
+      updateGenerations.current.set(id, generation);
       const result = await updateUser(request, id, input);
       if (result.status !== "success") return false;
-      if (mounted.current) {
+      if (mounted.current && updateGenerations.current.get(id) === generation) {
         setState((current) =>
           current.status === "loaded"
             ? {

@@ -46,8 +46,8 @@ export function UsersPage(): ReactElement {
 function UsersContent(): ReactElement {
   const { request } = useSession();
   const { state, create, update } = useUsers();
-  const { state: teamsState } = useTeams();
-  const { state: jobRolesState } = useJobRoles();
+  const { state: teamsState } = useTeams("api");
+  const { state: jobRolesState } = useJobRoles("api");
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [searchField, setSearchField] = useState<SearchField>("fullName");

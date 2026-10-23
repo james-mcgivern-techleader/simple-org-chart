@@ -16,11 +16,11 @@ type UseTeamsResult = {
   update: (id: string, input: TeamInput) => Promise<boolean>;
 };
 
-function sortTeams(teams: Team[]): Team[] {
-  return [...teams].sort((left, right) => left.name.localeCompare(right.name));
+function orderTeams(teams: Team[], order: "name" | "api"): Team[] {
+  return order === "api" ? teams : [...teams].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export function useTeams(): UseTeamsResult {
+export function useTeams(order: "name" | "api" = "name"): UseTeamsResult {
   const { request } = useSession();
   const [state, setState] = useState<TeamLoadState>({ status: "loading" });
   const mounted = useRef(true);
@@ -45,14 +45,14 @@ export function useTeams(): UseTeamsResult {
         return;
       }
       setState(result.status === "success"
-        ? { status: "loaded", teams: sortTeams(result.teams) }
+        ? { status: "loaded", teams: orderTeams(result.teams, order) }
         : { status: "error" });
     });
 
     return () => {
       controller.abort();
     };
-  }, [request]);
+  }, [order, request]);
 
   const create = useCallback(async (input: TeamInput): Promise<boolean> => {
     const result = await createTeam(request, input);
@@ -61,11 +61,11 @@ export function useTeams(): UseTeamsResult {
     }
     if (mounted.current) {
       setState((current) => current.status === "loaded"
-        ? { status: "loaded", teams: sortTeams([...current.teams, result.team]) }
+        ? { status: "loaded", teams: orderTeams([...current.teams, result.team], order) }
         : current);
     }
     return true;
-  }, [request]);
+  }, [order, request]);
 
   const update = useCallback(async (id: string, input: TeamInput): Promise<boolean> => {
     const generation = (updateGenerations.current.get(id) ?? 0) + 1;
@@ -78,12 +78,12 @@ export function useTeams(): UseTeamsResult {
       setState((current) => current.status === "loaded"
         ? {
             status: "loaded",
-            teams: sortTeams(current.teams.map((team) => team.id === result.team.id ? result.team : team)),
+            teams: orderTeams(current.teams.map((team) => team.id === result.team.id ? result.team : team), order),
           }
         : current);
     }
     return true;
-  }, [request]);
+  }, [order, request]);
 
   return { state, create, update };
 }

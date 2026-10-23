@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AuthBoundary } from "../auth/auth-boundary";
-import { SessionProvider } from "../auth/session-context";
-import { renderWithTheme } from "../test/render";
-import TeamsRoute from "./teams";
+import { AuthBoundary } from "../../auth/auth-boundary";
+import { SessionProvider } from "../../auth/session-context";
+import { renderWithTheme } from "../../test/render";
+import TeamsRoute from "../../routes/teams";
 
 const authenticatedSession = {
   authenticated: true as const,
@@ -90,6 +90,13 @@ describe("TeamsRoute", () => {
     expect(screen.getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
       backgroundColor: "#123456",
     });
+  });
+
+  it("shows the loading state while the team request is pending", async () => {
+    renderTeams(new Promise<Response>(() => undefined));
+
+    expect(await screen.findByRole("progressbar", { name: "Loading teams" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("does not load or display the page for a user without the admin role", async () => {

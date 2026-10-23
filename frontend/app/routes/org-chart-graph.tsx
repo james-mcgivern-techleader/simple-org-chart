@@ -244,6 +244,7 @@ export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): Rea
             return;
           }
           rendered = true;
+          scheduleResize();
           applyDetailStates();
         })
         .catch(() => failIfCurrent(currentGeneration));

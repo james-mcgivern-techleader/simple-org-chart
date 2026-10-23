@@ -256,6 +256,23 @@ describe("OrgChartGraph", () => {
     expect(graph.fitView).toHaveBeenCalledTimes(1);
   });
 
+  it("fits after render when the initial resize arrives while layout is pending", async () => {
+    let resolveRender: (() => void) | undefined;
+    g6.setNextRender(new Promise((resolve) => {
+      resolveRender = resolve;
+    }));
+    render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+
+    act(() => ResizeObserverFake.instances[0]?.notify());
+    await waitFor(() => expect(graph.resize).toHaveBeenCalledWith(800, 520));
+    expect(graph.fitView).not.toHaveBeenCalled();
+
+    await act(async () => resolveRender?.());
+
+    await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
+  });
+
   it("shows detail at the zoom threshold and for a selected node below it", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();

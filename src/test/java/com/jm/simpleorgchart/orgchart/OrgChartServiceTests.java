@@ -162,6 +162,16 @@ class OrgChartServiceTests {
 	}
 
 	@Test
+	void rejectsADuplicatedSelectedUserId() {
+		User selected = user("Selected", "selected@example.com", null, null, null, Set.of(UserRole.USER));
+		when(userService.list()).thenReturn(List.of(selected, selected));
+
+		assertThatThrownBy(() -> service.getFocusedOrgChart(selected.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("Duplicate user ID");
+	}
+
+	@Test
 	void rejectsASelectedUserWhoseManagerChainCycles() {
 		User manager = user("Manager", "manager@example.com", null, null, null, Set.of(UserRole.USER));
 		User selected = user("Selected", "selected@example.com", manager.getId(), null, null, Set.of(UserRole.USER));

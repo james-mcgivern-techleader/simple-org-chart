@@ -51,8 +51,7 @@ public class OrgChartService {
 
 	public OrgChartNode getFocusedOrgChart(UUID userId) {
 		List<User> users = userService.list();
-		Map<UUID, User> usersById = users.stream()
-				.collect(Collectors.toMap(User::getId, Function.identity(), (first, ignored) -> first, LinkedHashMap::new));
+		Map<UUID, User> usersById = usersById(users);
 		Map<UUID, Team> teamsById = teamsById();
 		Map<UUID, JobRole> jobRolesById = jobRolesById();
 		Map<UUID, List<User>> reportsByManagerId = reportsByManagerId(users);
@@ -124,6 +123,16 @@ public class OrgChartService {
 	private Map<UUID, Team> teamsById() {
 		return teamService.list().stream()
 				.collect(Collectors.toMap(Team::getId, Function.identity(), (first, ignored) -> first, LinkedHashMap::new));
+	}
+
+	private Map<UUID, User> usersById(List<User> users) {
+		Map<UUID, User> usersById = new LinkedHashMap<>();
+		for (User user : users) {
+			if (usersById.putIfAbsent(user.getId(), user) != null) {
+				throw new InvalidOrgChartException("Duplicate user ID: " + user.getId());
+			}
+		}
+		return usersById;
 	}
 
 	private Map<UUID, JobRole> jobRolesById() {

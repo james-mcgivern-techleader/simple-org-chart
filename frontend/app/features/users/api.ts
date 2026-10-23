@@ -1,12 +1,13 @@
 import type { ApiRequest } from "../../auth/session";
 import {
   decodeManagerOption,
-  decodeManagerOptions,
   decodeUser,
+  decodeUserSearchOptions,
   decodeUsers,
   type ManagerOption,
   type User,
   type UserInput,
+  type UserSearchOption,
 } from "./model";
 
 export type ListUsersResult =
@@ -61,8 +62,8 @@ export type GetUserResult =
   | { status: "success"; user: ManagerOption }
   | { status: "failure" };
 
-export type SearchManagersResult =
-  | { status: "success"; managers: ManagerOption[] }
+export type UserSearchResult =
+  | { status: "success"; users: UserSearchOption[] }
   | { status: "failure" };
 
 export async function getUser(request: ApiRequest, id: string): Promise<GetUserResult> {
@@ -78,18 +79,18 @@ export async function getUser(request: ApiRequest, id: string): Promise<GetUserR
   }
 }
 
-export async function searchManagers(
+export async function searchUsers(
   request: ApiRequest,
   query: string,
-): Promise<SearchManagersResult> {
+): Promise<UserSearchResult> {
   try {
     const parameters = new URLSearchParams({ query });
     const result = await request(`/api/users/search?${parameters.toString()}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const managers = decodeManagerOptions(await result.response.json());
-    return managers ? { status: "success", managers } : { status: "failure" };
+    const users = decodeUserSearchOptions(await result.response.json());
+    return users ? { status: "success", users } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApiRequest } from "../../auth/session";
-import { getUser, searchManagers } from "./api";
+import { getUser, searchUsers } from "./api";
 import { filterManagerOptions, managerSearchIssue, managerSearchSeed } from "./manager-search";
 import type { ManagerOption } from "./model";
 
@@ -117,7 +117,7 @@ export function useManagerSearch({
       signal: controller.signal,
     });
 
-    void searchManagers(abortableRequest, rawSeed).then((result) => {
+    void searchUsers(abortableRequest, rawSeed).then((result) => {
       if (searchGeneration.current !== generation) {
         return;
       }
@@ -125,8 +125,14 @@ export function useManagerSearch({
         setSearchState("error");
         return;
       }
-      cache.current.set(seed, result.managers);
-      setOptions(result.managers);
+      const managers = result.users.map(({ id, fullName, email, jobRoleId }) => ({
+        id,
+        fullName,
+        email,
+        jobRoleId,
+      }));
+      cache.current.set(seed, managers);
+      setOptions(managers);
       setSearchState("loaded");
     });
 

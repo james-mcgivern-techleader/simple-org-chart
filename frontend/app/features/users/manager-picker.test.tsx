@@ -13,10 +13,10 @@ const manager = {
 };
 
 const candidates = [
-  manager,
-  { id: "manager-2", fullName: "Li Wen", email: "wen@example.com", jobRoleId: null },
-  { id: "manager-3", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: "lead" },
-  { id: "edited-user", fullName: "Li Writer", email: "self@example.com", jobRoleId: "writer" },
+  { ...manager, jobRoleName: "Director" },
+  { id: "manager-2", fullName: "Li Wen", email: "wen@example.com", jobRoleId: null, jobRoleName: null },
+  { id: "manager-3", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: "lead", jobRoleName: "Lead" },
+  { id: "edited-user", fullName: "Li Writer", email: "self@example.com", jobRoleId: "writer", jobRoleName: "Writer" },
 ];
 
 const jobRoleNames = new Map([
@@ -194,12 +194,12 @@ describe("ManagerPicker search", () => {
     fireEvent.change(managerInput(), { target: { value: "Ali" } });
     fireEvent.change(managerInput(), { target: { value: "Bet" } });
     await act(async () => newSearch.resolve(jsonResponse([
-      { id: "beta", fullName: "Beta Boss", email: "beta@example.com", jobRoleId: null },
+      { id: "beta", fullName: "Beta Boss", email: "beta@example.com", jobRoleId: null, jobRoleName: null },
     ])));
     expect(await screen.findByRole("option", { name: /Beta Boss/ })).toBeInTheDocument();
 
     await act(async () => oldSearch.resolve(jsonResponse([
-      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null },
+      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null, jobRoleName: null },
     ])));
     expect(screen.queryByRole("option", { name: /Alice Boss/ })).toBeNull();
   });
@@ -208,8 +208,8 @@ describe("ManagerPicker search", () => {
 describe("ManagerPicker selection and states", () => {
   it("shows distinguishing details and supports keyboard selection and clearing", async () => {
     const duplicateNames = [
-      { id: "a", fullName: "Sam Lee", email: "sam.one@example.com", jobRoleId: "director" },
-      { id: "b", fullName: "Sam Lee", email: "sam.two@example.com", jobRoleId: null },
+      { id: "a", fullName: "Sam Lee", email: "sam.one@example.com", jobRoleId: "director", jobRoleName: "Director" },
+      { id: "b", fullName: "Sam Lee", email: "sam.two@example.com", jobRoleId: null, jobRoleName: null },
     ];
     const request = vi.fn(async () => jsonResponse(duplicateNames));
     const { onManagerIdChange } = renderPicker(request);
@@ -227,7 +227,7 @@ describe("ManagerPicker selection and states", () => {
 
   it("labels manager job-role IDs that are missing from the catalogue", async () => {
     const request = vi.fn(async () => jsonResponse([
-      { id: "a", fullName: "Sam Lee", email: "sam@example.com", jobRoleId: "missing" },
+      { id: "a", fullName: "Sam Lee", email: "sam@example.com", jobRoleId: "missing", jobRoleName: "Former role" },
     ]));
     renderPicker(request);
 

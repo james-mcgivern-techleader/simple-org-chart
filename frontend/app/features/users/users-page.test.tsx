@@ -852,6 +852,7 @@ describe("UsersPage", () => {
           fullName: users[2].fullName,
           email: users[2].email,
           jobRoleId: users[2].jobRoleId,
+          jobRoleName: "Admiral",
         }]));
       }
       return Promise.resolve(jsonResponse(users));
@@ -898,6 +899,7 @@ describe("UsersPage", () => {
           fullName: users[2].fullName,
           email: users[2].email,
           jobRoleId: users[2].jobRoleId,
+          jobRoleName: "Admiral",
         }]));
       }
       if (path === `/api/users/${users[1].id}`) {

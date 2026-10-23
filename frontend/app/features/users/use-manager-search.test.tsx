@@ -21,6 +21,11 @@ const candidates = [
   { id: "edited-user", fullName: "Li Writer", email: "self@example.com", jobRoleId: "writer" },
 ];
 
+const searchCandidates = candidates.map((candidate) => ({
+  ...candidate,
+  jobRoleName: candidate.jobRoleId === null ? null : `${candidate.jobRoleId} name`,
+}));
+
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
     kind: "success",
@@ -100,7 +105,7 @@ describe("useManagerSearch manager resolution", () => {
 
 describe("useManagerSearch searching", () => {
   it("uses the first three raw characters, filters locally, and excludes the edited user", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(candidates));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(searchCandidates));
     const { result } = renderManagerSearch(request);
 
     act(() => result.current.input("Li"));
@@ -118,7 +123,7 @@ describe("useManagerSearch searching", () => {
   });
 
   it("reuses case-insensitive seed cache while preserving each local query", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(candidates));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(searchCandidates));
     const { result } = renderManagerSearch(request);
 
     act(() => result.current.input("LI Wei"));
@@ -134,7 +139,7 @@ describe("useManagerSearch searching", () => {
   it("retries the current raw seed after a failed search", async () => {
     const request = vi.fn<ApiRequest>()
       .mockResolvedValueOnce(jsonResult({}, 500))
-      .mockResolvedValueOnce(jsonResult(candidates));
+      .mockResolvedValueOnce(jsonResult(searchCandidates));
     const { result } = renderManagerSearch(request);
 
     act(() => result.current.input("Errant"));
@@ -184,12 +189,12 @@ describe("useManagerSearch searching", () => {
     act(() => result.current.input("Alice"));
     act(() => result.current.input("Betty"));
     await act(async () => newer.resolve(jsonResult([
-      { id: "beta", fullName: "Betty Boss", email: "beta@example.com", jobRoleId: null },
+      { id: "beta", fullName: "Betty Boss", email: "beta@example.com", jobRoleId: null, jobRoleName: null },
     ])));
     expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["beta"]);
 
     await act(async () => older.resolve(jsonResult([
-      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null },
+      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null, jobRoleName: null },
     ])));
     expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["beta"]);
   });
@@ -206,7 +211,7 @@ describe("useManagerSearch searching", () => {
     expect(onManagerIdChange).toHaveBeenCalledWith(null);
 
     await act(async () => pending.resolve(jsonResult([
-      { id: "beta", fullName: "Betty Boss", email: "beta@example.com", jobRoleId: null },
+      { id: "beta", fullName: "Betty Boss", email: "beta@example.com", jobRoleId: null, jobRoleName: null },
     ])));
     expect(result.current.visibleOptions).toEqual([]);
     expect(result.current.searchState).toBe("idle");

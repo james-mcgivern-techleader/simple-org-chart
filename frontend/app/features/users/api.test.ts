@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { createUser, getUser, listUsers, searchManagers, updateUser } from "./api";
+import { createUser, getUser, listUsers, searchUsers, updateUser } from "./api";
 import type { UserInput } from "./model";
 import {
   decodeManagerOption,
-  decodeManagerOptions,
   decodeUser,
+  decodeUserSearchOption,
+  decodeUserSearchOptions,
   decodeUsers,
 } from "./model";
 
@@ -25,6 +26,11 @@ const manager = {
   fullName: user.fullName,
   email: user.email,
   jobRoleId: user.jobRoleId,
+};
+
+const searchOption = {
+  ...manager,
+  jobRoleName: null,
 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -51,10 +57,22 @@ describe("users model", () => {
     expect(decodeUsers({ users: [user] })).toBeNull();
   });
 
-  it("decodes manager options narrowly and atomically", () => {
+  it("keeps the manager lookup decoder compatible with full user responses", () => {
     expect(decodeManagerOption({ ...user, unrelated: true })).toEqual(manager);
-    expect(decodeManagerOptions([manager, { ...manager, email: null }])).toBeNull();
-    expect(decodeManagerOptions({ managers: [manager] })).toBeNull();
+  });
+
+  it("decodes the exact user-search projection atomically", () => {
+    expect(decodeUserSearchOption(searchOption)).toEqual(searchOption);
+    expect(decodeUserSearchOptions([
+      searchOption,
+      { ...searchOption, id: "director", jobRoleId: "role-1", jobRoleName: "Director" },
+    ])).toEqual([
+      searchOption,
+      { ...searchOption, id: "director", jobRoleId: "role-1", jobRoleName: "Director" },
+    ]);
+    expect(decodeUserSearchOption({ ...searchOption, jobRoleName: undefined })).toBeNull();
+    expect(decodeUserSearchOptions([searchOption, { ...searchOption, email: null }])).toBeNull();
+    expect(decodeUserSearchOptions({ users: [searchOption] })).toBeNull();
   });
 });
 
@@ -70,12 +88,12 @@ describe("users manager API", () => {
     ]);
   });
 
-  it("searches with the exact raw query and decodes manager options", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([manager]));
+  it("searches with the exact raw query and decodes user-search options", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([searchOption]));
 
-    await expect(searchManagers(request, "Li ")).resolves.toEqual({
+    await expect(searchUsers(request, "Li ")).resolves.toEqual({
       status: "success",
-      managers: [manager],
+      users: [searchOption],
     });
     expect(request).toHaveBeenCalledTimes(1);
     const [input, init] = request.mock.calls[0];
@@ -95,13 +113,13 @@ describe("users manager API", () => {
     await expect(getUser(request, user.id)).resolves.toEqual({ status: "failure" });
   });
 
-  it("fails a manager search atomically when one result is malformed", async () => {
+  it("fails a user search atomically when one result is malformed", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([
-      manager,
-      { ...manager, id: 42 },
+      searchOption,
+      { ...searchOption, id: 42 },
     ]));
 
-    await expect(searchManagers(request, "Li ")).resolves.toEqual({ status: "failure" });
+    await expect(searchUsers(request, "Li ")).resolves.toEqual({ status: "failure" });
   });
 });
 

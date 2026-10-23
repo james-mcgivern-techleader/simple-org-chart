@@ -153,11 +153,19 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		perform(get("/api/users/search").queryParam("query", "ALI"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(3)))
-				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].*", hasSize(5)))
 				.andExpect(jsonPath("$[0].email").value("alpha@example.com"))
 				.andExpect(jsonPath("$[0].jobRoleId").isEmpty())
+				.andExpect(jsonPath("$[0].jobRoleName").isEmpty())
+				.andExpect(jsonPath("$[0].managerId").doesNotExist())
+				.andExpect(jsonPath("$[0].teamId").doesNotExist())
+				.andExpect(jsonPath("$[0].roles").doesNotExist())
 				.andExpect(jsonPath("$[1].email").value("zeta@example.com"))
-				.andExpect(jsonPath("$[2].email").value("malison@example.com"));
+				.andExpect(jsonPath("$[1].jobRoleId").value(director.getId().toString()))
+				.andExpect(jsonPath("$[1].jobRoleName").value("Director"))
+				.andExpect(jsonPath("$[2].email").value("malison@example.com"))
+				.andExpect(jsonPath("$[2].jobRoleId").value(engineer.getId().toString()))
+				.andExpect(jsonPath("$[2].jobRoleName").value("Engineer"));
 
 		perform(get("/api/users/search").queryParam("query", "Li "))
 				.andExpect(status().isOk())

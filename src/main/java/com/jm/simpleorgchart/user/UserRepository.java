@@ -20,12 +20,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 	@Query("update User u set u.email = :email where u.id = :id")
 	int synchronizeEmail(UUID id, EmailAddress email);
 
-	@Query(value = """
-			SELECT u.*
-			FROM app_user u
-			WHERE LOWER(u.full_name) LIKE LOWER('%' || :escapedQuery || '%') ESCAPE '!'
-			ORDER BY LOWER(u.full_name), LOWER(u.email), u.id
-			""", nativeQuery = true)
+	@Query("""
+			SELECT u
+			FROM User u
+			LEFT JOIN FETCH u.jobRole
+			WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :escapedQuery, '%')) ESCAPE '!'
+			ORDER BY LOWER(u.fullName), LOWER(u.email), u.id
+			""")
 	List<User> searchByFullName(String escapedQuery);
 
 	List<User> findAllByOrderByIdAsc();

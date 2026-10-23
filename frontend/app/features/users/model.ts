@@ -16,6 +16,10 @@ export type UserDraft = UserInput;
 
 export type ManagerOption = Pick<User, "id" | "fullName" | "email" | "jobRoleId">;
 
+export type UserSearchOption = ManagerOption & {
+  jobRoleName: string | null;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -80,13 +84,30 @@ export function decodeManagerOption(value: unknown): ManagerOption | null {
   return { id, fullName, email, jobRoleId };
 }
 
-export function decodeManagerOptions(value: unknown): ManagerOption[] | null {
+export function decodeUserSearchOption(value: unknown): UserSearchOption | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, fullName, email, jobRoleId, jobRoleName } = value;
+  if (
+    typeof id !== "string"
+    || typeof fullName !== "string"
+    || typeof email !== "string"
+    || !isNullableString(jobRoleId)
+    || !isNullableString(jobRoleName)
+  ) {
+    return null;
+  }
+  return { id, fullName, email, jobRoleId, jobRoleName };
+}
+
+export function decodeUserSearchOptions(value: unknown): UserSearchOption[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
-  const options: ManagerOption[] = [];
+  const options: UserSearchOption[] = [];
   for (const item of value) {
-    const option = decodeManagerOption(item);
+    const option = decodeUserSearchOption(item);
     if (!option) {
       return null;
     }

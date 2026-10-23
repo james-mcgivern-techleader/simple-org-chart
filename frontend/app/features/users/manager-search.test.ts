@@ -6,8 +6,6 @@ import {
   managerSearchSeed,
 } from "./manager-search";
 import {
-  decodeManagerOption,
-  decodeManagerOptions,
   type ManagerOption,
 } from "./model";
 
@@ -17,35 +15,6 @@ const managers: ManagerOption[] = [
   { id: "3", fullName: "LI WEN", email: "wen@example.com", jobRoleId: "lead" },
   { id: "4", fullName: "Ali Jones", email: "ali@example.com", jobRoleId: "manager" },
 ];
-
-describe("manager search decoding", () => {
-  it("decodes the narrow search response", () => {
-    expect(decodeManagerOption(managers[0])).toEqual(managers[0]);
-  });
-
-  it("accepts nullable job roles and ignores unrelated user fields", () => {
-    expect(decodeManagerOption({
-      ...managers[1],
-      managerId: "manager-id",
-      teamId: null,
-      roles: ["USER"],
-    })).toEqual(managers[1]);
-  });
-
-  it("rejects malformed options", () => {
-    expect(decodeManagerOption({ ...managers[0], id: 1 })).toBeNull();
-    expect(decodeManagerOption({ ...managers[0], fullName: null })).toBeNull();
-    expect(decodeManagerOption({ ...managers[0], email: undefined })).toBeNull();
-    expect(decodeManagerOption({ ...managers[0], jobRoleId: 42 })).toBeNull();
-    expect(decodeManagerOption({ ...managers[0], jobRoleId: undefined, jobRole: "Director" })).toBeNull();
-  });
-
-  it("decodes arrays atomically", () => {
-    expect(decodeManagerOptions(managers)).toEqual(managers);
-    expect(decodeManagerOptions({ managers })).toBeNull();
-    expect(decodeManagerOptions([managers[0], { ...managers[1], email: null }])).toBeNull();
-  });
-});
 
 describe("manager search validation", () => {
   it.each(["", "L", "Li"])("treats %j as too short", (query) => {

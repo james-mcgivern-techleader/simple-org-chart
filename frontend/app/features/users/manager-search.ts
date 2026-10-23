@@ -1,25 +1,19 @@
 import type { ManagerOption } from "./model";
+import {
+  filterUserSearchOptions,
+  userSearchIssue,
+  userSearchSeed,
+  type UserSearchIssue,
+} from "./user-search";
 
-export type ManagerSearchIssue = "too-short" | "leading-whitespace" | "too-long";
+export type ManagerSearchIssue = UserSearchIssue;
 
 export function managerSearchIssue(query: string): ManagerSearchIssue | null {
-  if (/^\s/u.test(query)) {
-    return "leading-whitespace";
-  }
-  if (query.length < 3) {
-    return "too-short";
-  }
-  if (query.length > 200) {
-    return "too-long";
-  }
-  return null;
+  return userSearchIssue(query);
 }
 
 export function managerSearchSeed(query: string): string | null {
-  if (managerSearchIssue(query) !== null) {
-    return null;
-  }
-  return query.slice(0, 3).toLowerCase();
+  return userSearchSeed(query);
 }
 
 export function filterManagerOptions(
@@ -27,8 +21,5 @@ export function filterManagerOptions(
   query: string,
   editedUserId: string,
 ): ManagerOption[] {
-  const normalizedQuery = query.toLowerCase();
-  return options.filter((option) => (
-    option.id !== editedUserId && option.fullName.toLowerCase().includes(normalizedQuery)
-  ));
+  return filterUserSearchOptions(options, query, editedUserId);
 }

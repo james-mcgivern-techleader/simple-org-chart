@@ -108,14 +108,17 @@ class UserControllerTests {
 		perform(get("/api/users/search").queryParam("query", "Li "))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
-				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].*", hasSize(5)))
 				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
 				.andExpect(jsonPath("$[0].fullName").value("Li Wei"))
 				.andExpect(jsonPath("$[0].email").value("first@example.com"))
 				.andExpect(jsonPath("$[0].jobRoleId").isEmpty())
+				.andExpect(jsonPath("$[0].jobRoleName").isEmpty())
 				.andExpect(jsonPath("$[0].managerId").doesNotExist())
+				.andExpect(jsonPath("$[0].teamId").doesNotExist())
 				.andExpect(jsonPath("$[0].roles").doesNotExist())
-				.andExpect(jsonPath("$[1].jobRoleId").value(director.getId().toString()));
+				.andExpect(jsonPath("$[1].jobRoleId").value(director.getId().toString()))
+				.andExpect(jsonPath("$[1].jobRoleName").value("Director"));
 		verify(service).search(query);
 	}
 

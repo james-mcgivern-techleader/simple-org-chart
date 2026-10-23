@@ -27,6 +27,11 @@ export type ApiRequestResult =
   | { kind: "anonymous" }
   | { kind: "access-denied" };
 
+export type ApiRequest = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<ApiRequestResult>;
+
 const anonymousSession: AnonymousSession = { authenticated: false };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

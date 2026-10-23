@@ -1,9 +1,11 @@
 import { act, render, waitFor } from "@testing-library/react";
+import hierarchy, { type CompactBoxOptions, type HierarchyData } from "@antv/hierarchy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ORG_CHART_DETAIL_ZOOM, type UserTreeNode } from "./model";
 
 type GraphHandler = (event: unknown) => void;
+type RenderBounds = { min: [number, number, number]; max: [number, number, number] };
 
 const g6 = vi.hoisted(() => {
   const instances: FakeGraph[] = [];
@@ -39,6 +41,15 @@ const g6 = vi.hoisted(() => {
     });
     readonly resize = vi.fn();
     readonly fitView = vi.fn(() => Promise.resolve());
+    readonly zoomTo = vi.fn((zoom: number) => {
+      this.zoom = zoom;
+      return Promise.resolve();
+    });
+    readonly getElementRenderBounds = vi.fn<(id: string) => RenderBounds>(() => ({
+      min: [100, 100, 0], max: [360, 224, 0],
+    }));
+    readonly getViewportByCanvas = vi.fn((point: number[]) => point);
+    readonly focusElement = vi.fn<(id: string, animation: boolean) => Promise<void>>(() => Promise.resolve());
     readonly setElementState = vi.fn((states: Record<string, string[]>) => {
       void states;
       return Promise.resolve();
@@ -230,6 +241,73 @@ function graphData(graph: InstanceType<typeof g6.FakeGraph>): {
   };
 }
 
+function simulateViewportGeometry(graph: InstanceType<typeof g6.FakeGraph>) {
+  const { nodes } = graphData(graph);
+  const options = graph.options.layout as CompactBoxOptions;
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const treeNode = (id: string): HierarchyData => ({
+    id,
+    children: (nodeById.get(id)!.children as string[]).map(treeNode),
+  });
+  const tree = hierarchy.compactBox(treeNode(String(nodes[0].id)), options);
+  const boundsById = new Map<string, RenderBounds>();
+  tree.eachNode((node) => {
+    const x = node.x + node.hgap;
+    const y = node.y + node.vgap;
+    boundsById.set(node.id, {
+      min: [x, y, 0],
+      max: [x + options.getWidth!(node.data), y + options.getHeight!(node.data), 0],
+    });
+  });
+  let width = 0;
+  let height = 0;
+  let offset = [0, 0];
+  const bounds = [...boundsById.values()];
+  const min = [Math.min(...bounds.map(({ min }) => min[0])), Math.min(...bounds.map(({ min }) => min[1]))];
+  const max = [Math.max(...bounds.map(({ max }) => max[0])), Math.max(...bounds.map(({ max }) => max[1]))];
+  const centerOn = (x: number, y: number) => {
+    offset = [width / 2 - x * graph.zoom, height / 2 - y * graph.zoom];
+  };
+  graph.resize.mockImplementation((nextWidth: number, nextHeight: number) => {
+    width = nextWidth;
+    height = nextHeight;
+  });
+  graph.fitView.mockImplementation(async () => {
+    const padding = graph.options.padding as number;
+    const [minZoom, maxZoom] = graph.options.zoomRange as [number, number];
+    graph.zoom = Math.max(minZoom, Math.min(maxZoom,
+      (width - 2 * padding) / (max[0] - min[0]),
+      (height - 2 * padding) / (max[1] - min[1]),
+    ));
+    centerOn((min[0] + max[0]) / 2, (min[1] + max[1]) / 2);
+  });
+  graph.getElementRenderBounds.mockImplementation((id) => boundsById.get(id)!);
+  graph.getViewportByCanvas.mockImplementation(([x, y]) => [x * graph.zoom + offset[0], y * graph.zoom + offset[1]]);
+  graph.focusElement.mockImplementation(async (id) => {
+    const { min, max } = boundsById.get(id)!;
+    centerOn((min[0] + max[0]) / 2, (min[1] + max[1]) / 2);
+  });
+  return {
+    panBy: (x: number, y: number) => { offset = [offset[0] + x, offset[1] + y]; },
+    boundsInViewport: (id: string) => {
+      const { min, max } = boundsById.get(id)!;
+      return { min: graph.getViewportByCanvas(min), max: graph.getViewportByCanvas(max) };
+    },
+  };
+}
+
+function deepChain(depth: number): UserTreeNode[] {
+  let reports: UserTreeNode[] = [];
+  for (let index = depth; index >= 0; index -= 1) {
+    reports = [{
+      id: `employee-${index}`, fullName: `Employee ${index}`, email: `employee-${index}@example.com`,
+      managerId: index === 0 ? null : `employee-${index - 1}`,
+      team: null, jobRole: null, roles: ["USER"], reports,
+    }];
+  }
+  return reports;
+}
+
 describe("OrgChartGraph", () => {
   beforeEach(() => {
     g6.instances.length = 0;
@@ -343,6 +421,85 @@ describe("OrgChartGraph", () => {
     await act(async () => resolveRender?.());
 
     await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
+  });
+
+  it("brings a deep focus fully into a short viewport when fitting reaches the minimum zoom", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+    const onRenderError = vi.fn();
+    render(<OrgChartGraph focusedUserId="employee-19" onRenderError={onRenderError} roots={deepChain(19)} />);
+    const graph = latestGraph();
+    const viewport = simulateViewportGeometry(graph);
+
+    await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
+
+    expect(graph.getZoom()).toBe(0.25);
+    const { min, max } = viewport.boundsInViewport("employee-19");
+    expect(min[0]).toBeGreaterThanOrEqual(0);
+    expect(min[1]).toBeGreaterThanOrEqual(0);
+    expect(max[0]).toBeLessThanOrEqual(360);
+    expect(max[1]).toBeLessThanOrEqual(480);
+    expect(onRenderError).not.toHaveBeenCalled();
+
+    act(() => {
+      graph.emit("canvas:dragstart");
+      viewport.panBy(30, -40);
+      ResizeObserverFake.instances[0]?.notify();
+    });
+    await waitFor(() => expect(graph.resize).toHaveBeenCalledTimes(2));
+    expect(viewport.boundsInViewport("employee-19")).toEqual({
+      min: [min[0] + 30, min[1] - 40], max: [max[0] + 30, max[1] - 40],
+    });
+    expect(graph.fitView).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the fitted composition when the focused card is already fully visible", async () => {
+    render(<OrgChartGraph focusedUserId="depth-1" onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
+
+    expect(graph.focusElement).not.toHaveBeenCalled();
+  });
+
+  it.each(["unmount", "supersede", "navigate"])("does not reposition after %s during the initial fit", async (action) => {
+    let resolveFit!: () => void;
+    const pendingFit = new Promise<void>((resolve) => { resolveFit = resolve; });
+    const onRenderError = vi.fn();
+    const view = render(<OrgChartGraph focusedUserId="depth-1" onRenderError={onRenderError} roots={roots} />);
+    const graph = latestGraph();
+    graph.fitView.mockReturnValueOnce(pendingFit);
+    graph.getElementRenderBounds.mockReturnValue({ min: [0, 1000, 0], max: [260, 1124, 0] });
+    await waitFor(() => expect(graph.fitView).toHaveBeenCalledTimes(1));
+
+    if (action === "unmount") view.unmount();
+    else if (action === "supersede") view.rerender(<OrgChartGraph focusedUserId="depth-2" onRenderError={onRenderError} roots={roots} />);
+    else act(() => graph.emit("canvas:wheel"));
+    await act(async () => resolveFit());
+
+    expect(graph.getElementRenderBounds).not.toHaveBeenCalled();
+    expect(graph.focusElement).not.toHaveBeenCalled();
+    expect(onRenderError).not.toHaveBeenCalled();
+  });
+
+  it.each(["unmount", "supersede", "navigate"])("does not reposition after %s while the initial zoom cap is pending", async (action) => {
+    let resolveZoom!: () => void;
+    const pendingZoom = new Promise<void>((resolve) => { resolveZoom = resolve; });
+    const onRenderError = vi.fn();
+    const view = render(<OrgChartGraph focusedUserId="depth-1" onRenderError={onRenderError} roots={roots} />);
+    const graph = latestGraph();
+    graph.zoom = 1.5;
+    graph.zoomTo.mockReturnValueOnce(pendingZoom);
+    graph.getElementRenderBounds.mockReturnValue({ min: [0, 1000, 0], max: [260, 1124, 0] });
+    await waitFor(() => expect(graph.zoomTo).toHaveBeenCalledTimes(1));
+
+    if (action === "unmount") view.unmount();
+    else if (action === "supersede") view.rerender(<OrgChartGraph focusedUserId="depth-2" onRenderError={onRenderError} roots={roots} />);
+    else act(() => graph.emit("canvas:dragstart"));
+    await act(async () => resolveZoom());
+
+    expect(graph.getElementRenderBounds).not.toHaveBeenCalled();
+    expect(graph.focusElement).not.toHaveBeenCalled();
+    expect(onRenderError).not.toHaveBeenCalled();
   });
 
   it("keeps the viewport hidden until initial collapse visibility is synchronized", async () => {

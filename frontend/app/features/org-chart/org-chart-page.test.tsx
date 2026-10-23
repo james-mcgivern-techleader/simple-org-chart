@@ -260,6 +260,35 @@ describe("OrgChartPage", () => {
     expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
   });
 
+  it("resolves an uppercase UUID direct link against lowercase response identifiers", async () => {
+    const userId = "abcdefab-1234-5678-90ab-abcdef123456";
+    const focusedTree = {
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], id: userId, reports: [] }],
+    };
+    const fetchMock = renderOrgChart(jsonResponse(focusedTree), `/org-chart?userId=${userId.toUpperCase()}`);
+
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+
+    expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
+    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
+    expect(graphBoundary.focusedUserIds).toEqual([userId]);
+    expect(chartPaths(fetchMock)).toEqual([`/api/org-chart/focused/${userId}`]);
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(`/org-chart?userId=${userId.toUpperCase()}`);
+  });
+
+  it.each(["NOT-A-UUID", "", " ABCDEFAB-1234-5678-90AB-ABCDEF123456 ", "ABCDEFAB-1234-5678-90AB-ABCDEF123456\n"])(
+    "preserves malformed focused URL input %j for backend validation",
+    async (userId) => {
+      const fetchMock = renderOrgChart(jsonResponse({}, 400), `/org-chart?userId=${encodeURIComponent(userId)}`);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t load the focused org chart/i);
+      expect(chartPaths(fetchMock)).toEqual([`/api/org-chart/focused/${encodeURIComponent(userId)}`]);
+      expect(screen.getByRole("link", { name: "Reset search" })).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+    },
+  );
+
   it("pushes Search into history while preserving other parameters and reloads Back and Forward views", async () => {
     const fetchMock = renderOrgChart((path) => {
       if (path === "/api/users/search") return jsonResponse([searchOption]);
@@ -294,6 +323,39 @@ describe("OrgChartPage", () => {
     expect(screen.getByRole("link", { name: "Reset search" })).toHaveAttribute("href", "/org-chart");
     expect(screen.queryByRole("region", { name: "Organisation reporting forest" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+  });
+
+  it.each(["request", "render"])("retries the same selected user after a focused %s failure", async (failure) => {
+    const retry = deferredResponse();
+    let focusedRequests = 0;
+    const fetchMock = renderOrgChart((path) => {
+      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/org-chart") return jsonResponse(orgChart);
+      if (++focusedRequests === 1) return jsonResponse(failure === "request" ? {} : orgChart[0], failure === "request" ? 500 : 200);
+      return retry.promise;
+    }, "/org-chart?view=compact");
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    await chooseMargaret();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    if (failure === "render") {
+      fireEvent.click(await screen.findByRole("button", { name: "Simulate graph error" }));
+    }
+    await screen.findByRole("alert");
+    expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
+
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
+    await act(async () => retry.resolve(jsonResponse(orgChart[0])));
+    expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Margaret Hamilton");
+    expect(screen.getByRole("region", { name: "Organisation reporting forest" })).toBeInTheDocument();
+    expect(chartPaths(fetchMock)).toEqual([
+      "/api/org-chart", "/api/org-chart/focused/child-1", "/api/org-chart/focused/child-1",
+    ]);
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=child-1");
   });
 
   it("retains a locally selected name after failure and Reset loads a fresh full chart with other parameters intact", async () => {

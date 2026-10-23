@@ -307,13 +307,26 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
         }
         fitted = true;
         const currentGeneration = generation;
-        void graph.fitView({ when: "always" }, false)
+        const currentGraph = graph;
+        void currentGraph.fitView({ when: "always" }, false)
           .then(async () => {
-            if (!active || currentGeneration !== generation || !graph) {
+            if (!active || currentGeneration !== generation || userNavigated) {
               return;
             }
-            if (graph.getZoom() > ORG_CHART_MAX_INITIAL_ZOOM) {
-              await graph.zoomTo(ORG_CHART_MAX_INITIAL_ZOOM, false);
+            if (currentGraph.getZoom() > ORG_CHART_MAX_INITIAL_ZOOM) {
+              await currentGraph.zoomTo(ORG_CHART_MAX_INITIAL_ZOOM, false);
+            }
+            if (!active || currentGeneration !== generation || userNavigated) {
+              return;
+            }
+            if (focusedUserId != null) {
+              // fitView respects minZoom, so a deep path can still put the focus offscreen.
+              const { min, max } = currentGraph.getElementRenderBounds(focusedUserId);
+              const [left, top] = currentGraph.getViewportByCanvas([min[0], min[1]]);
+              const [right, bottom] = currentGraph.getViewportByCanvas([max[0], max[1]]);
+              if (left < 0 || top < 0 || right > viewport.clientWidth || bottom > viewport.clientHeight) {
+                await currentGraph.focusElement(focusedUserId, false);
+              }
             }
             if (active && currentGeneration === generation) {
               applyDetailStates();

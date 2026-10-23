@@ -10,19 +10,22 @@ export type OrgChartLoadState =
   | { status: "loaded"; roots: UserTreeNode[] }
   | { status: "error" };
 
-export function useOrgChart(focusedUserId: string | null = null): OrgChartLoadState {
+export function useOrgChart(focusedUserId: string | null = null, reloadGeneration = 0): OrgChartLoadState {
   const { request } = useSession();
   const [requestState, setRequestState] = useState<{
     focusedUserId: string | null;
+    reloadGeneration: number;
     state: OrgChartLoadState;
-  }>({ focusedUserId, state: { status: "loading" } });
-  const state = requestState.focusedUserId === focusedUserId
+  }>({ focusedUserId, reloadGeneration, state: { status: "loading" } });
+  const isCurrentRequest = requestState.focusedUserId === focusedUserId
+    && requestState.reloadGeneration === reloadGeneration;
+  const state = isCurrentRequest
     ? requestState.state
     : ({ status: "loading" } as const);
-  if (requestState.focusedUserId !== focusedUserId) {
+  if (!isCurrentRequest) {
     // Forget the old view immediately, including when navigation returns to
     // its ID before the intervening request has completed.
-    setRequestState({ focusedUserId, state: { status: "loading" } });
+    setRequestState({ focusedUserId, reloadGeneration, state: { status: "loading" } });
   }
 
   useEffect(() => {
@@ -41,6 +44,7 @@ export function useOrgChart(focusedUserId: string | null = null): OrgChartLoadSt
       }
       setRequestState({
         focusedUserId,
+        reloadGeneration,
         state: result.status === "success"
           ? { status: "loaded", roots: result.roots }
           : { status: "error" },
@@ -50,7 +54,7 @@ export function useOrgChart(focusedUserId: string | null = null): OrgChartLoadSt
     return () => {
       controller.abort();
     };
-  }, [focusedUserId, request]);
+  }, [focusedUserId, reloadGeneration, request]);
 
   return state;
 }

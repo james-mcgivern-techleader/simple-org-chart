@@ -181,6 +181,42 @@ describe("useOrgChart", () => {
     expect(result.current).toEqual({ status: "loaded", roots: [freshRoot] });
   });
 
+  it("starts a fresh loading state when the same focused user is submitted again after failure", async () => {
+    const retry = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(jsonResult({}, 500)).mockReturnValueOnce(retry.promise);
+    const { result, rerender } = renderHook(
+      ({ submission }) => useOrgChart("root-1", submission),
+      { initialProps: { submission: 0 } },
+    );
+    await waitFor(() => expect(result.current).toEqual({ status: "error" }));
+
+    rerender({ submission: 1 });
+
+    expect(result.current).toEqual({ status: "loading" });
+    await act(async () => retry.resolve(jsonResult(root)));
+    expect(result.current).toEqual({ status: "loaded", roots: [root] });
+  });
+
+  it("aborts and ignores an older submission of the same focused user", async () => {
+    const previous = deferred<ApiRequestResult>();
+    const retry = deferred<ApiRequestResult>();
+    request.mockReturnValueOnce(previous.promise).mockReturnValueOnce(retry.promise);
+    const { result, rerender } = renderHook(
+      ({ submission }) => useOrgChart("root-1", submission),
+      { initialProps: { submission: 0 } },
+    );
+    const previousSignal = request.mock.calls[0]?.[1]?.signal;
+
+    rerender({ submission: 1 });
+
+    expect(previousSignal?.aborted).toBe(true);
+    await act(async () => previous.resolve(jsonResult(root)));
+    expect(result.current).toEqual({ status: "loading" });
+    const freshRoot = { ...root, fullName: "Updated name" };
+    await act(async () => retry.resolve(jsonResult(freshRoot)));
+    expect(result.current).toEqual({ status: "loaded", roots: [freshRoot] });
+  });
+
   it.each([
     ["400 response", jsonResult({}, 400)],
     ["404 response", jsonResult({}, 404)],

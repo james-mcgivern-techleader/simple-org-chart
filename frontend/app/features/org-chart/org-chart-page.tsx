@@ -76,9 +76,13 @@ function focusedOption(roots: UserTreeNode[] | null, userId: string | null): Use
 
 export function OrgChartPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
-  const userId = searchParams.get("userId");
+  const requestedUserId = searchParams.get("userId");
+  const userId = requestedUserId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)
+    ? requestedUserId.toLowerCase()
+    : requestedUserId;
   const { request } = useSession();
-  const loadState = useOrgChart(userId);
+  const [reloadGeneration, setReloadGeneration] = useState(0);
+  const loadState = useOrgChart(userId, reloadGeneration);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
   const hydratedOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
   const [selection, setSelection] = useState<{
@@ -128,6 +132,9 @@ export function OrgChartPage(): ReactElement {
         disabled={loadState.status === "loading"}
         onSearch={(option) => {
           setSelection({ userId, value: option });
+          if (option.id === userId) {
+            setReloadGeneration((current) => current + 1);
+          }
           const nextParams = new URLSearchParams(searchParams);
           nextParams.set("userId", option.id);
           setSearchParams(nextParams);

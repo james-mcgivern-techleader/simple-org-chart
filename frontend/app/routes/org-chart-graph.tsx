@@ -1,0 +1,300 @@
+import { Paper, Typography } from "@mui/material";
+import {
+  CanvasEvent,
+  Graph,
+  GraphEvent,
+  NodeEvent,
+  type GraphData,
+  type IElementEvent,
+} from "@antv/g6";
+import { useEffect, useRef, type ReactElement } from "react";
+
+import {
+  ORG_CHART_DETAIL_ZOOM,
+  ORG_CHART_FIT_PADDING,
+  ORG_CHART_MAX_INITIAL_ZOOM,
+  ORG_CHART_NODE_GAP,
+  ORG_CHART_NODE_HEIGHT,
+  ORG_CHART_RANK_GAP,
+  ORG_CHART_SYNTHETIC_ROOT_ID,
+  ORG_CHART_ZOOM_RANGE,
+  flattenOrgChart,
+  type OrgChartEmployeeNodeData,
+  type OrgChartGraphNode,
+  type UserTreeNode,
+} from "./org-chart-model";
+import {
+  ORG_CHART_EMPLOYEE_NODE_STYLE,
+  ORG_CHART_EMPLOYEE_NODE_TYPE,
+  type ToggleReports,
+} from "./org-chart-node";
+
+type OrgChartGraphProps = {
+  roots: UserTreeNode[];
+  onRenderError: () => void;
+};
+
+type GraphEventHandler = (event: unknown) => void;
+
+function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | null {
+  return node.data.kind === "employee" ? node.data : null;
+}
+
+export function OrgChartGraph({ roots, onRenderError }: OrgChartGraphProps): ReactElement {
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+
+    let graph: Graph | null = null;
+    let observer: ResizeObserver | null = null;
+    let active = true;
+    let rendered = false;
+    let resizeScheduled = false;
+    let fitted = false;
+    let userNavigated = false;
+    let selectedId: string | null = null;
+    let generation = 0;
+    const listeners: Array<[string, GraphEventHandler]> = [];
+
+    const failIfCurrent = (currentGeneration: number): void => {
+      if (active && currentGeneration === generation) {
+        onRenderError();
+      }
+    };
+
+    try {
+      const model = flattenOrgChart(roots);
+      const employeeNodes = model.nodes.filter((node) => node.data.kind === "employee");
+      const employeeIds = employeeNodes.map((node) => node.id);
+
+      const applyDetailStates = (): void => {
+        if (!active || !graph) {
+          return;
+        }
+        const currentGeneration = generation;
+        const showAllDetails = graph.getZoom() >= ORG_CHART_DETAIL_ZOOM;
+        const states = Object.fromEntries(employeeIds.map((id) => {
+          const selected = id === selectedId;
+          return [id, [
+            ...(selected ? ["selected"] : []),
+            ...(showAllDetails || selected ? ["detailed"] : []),
+          ]];
+        }));
+        void graph.setElementState(states, false).catch(() => failIfCurrent(currentGeneration));
+      };
+
+      const toggleReports: ToggleReports = (id, collapsed, event): void => {
+        event.stopPropagation();
+        if (!active || !graph) {
+          return;
+        }
+        const currentGeneration = generation;
+        const operation = collapsed
+          ? graph.expandElement(id, { animation: false })
+          : graph.collapseElement(id, { animation: false });
+        void operation
+          .then(() => {
+            if (active && currentGeneration === generation) {
+              applyDetailStates();
+            }
+          })
+          .catch(() => failIfCurrent(currentGeneration));
+      };
+
+      graph = new Graph({
+        container: viewport,
+        data: model as unknown as GraphData,
+        padding: ORG_CHART_FIT_PADDING,
+        zoomRange: ORG_CHART_ZOOM_RANGE,
+        animation: false,
+        behaviors: [
+          "drag-canvas",
+          "zoom-canvas",
+          "click-select",
+          "optimize-viewport-transform",
+        ],
+        layout: {
+          type: "compact-box",
+          direction: "TB",
+          nodeSep: ORG_CHART_NODE_GAP,
+          rankSep: ORG_CHART_NODE_HEIGHT + ORG_CHART_RANK_GAP,
+        },
+        node: {
+          type: (datum) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
+            ? "rect"
+            : ORG_CHART_EMPLOYEE_NODE_TYPE,
+          style: (datum) => {
+            const node = datum as unknown as OrgChartGraphNode;
+            const data = employeeData(node);
+            if (!data) {
+              return {
+                size: [1, 1],
+                opacity: 0,
+                pointerEvents: "none",
+                label: false,
+                icon: false,
+                port: false,
+              };
+            }
+            return {
+              ...ORG_CHART_EMPLOYEE_NODE_STYLE,
+              employeeId: node.id,
+              fullName: data.fullName,
+              email: data.email,
+              jobRoleName: data.jobRoleName ?? "",
+              reportCount: data.reportCount,
+              textColour: data.textColour,
+              fill: data.cardColour,
+              stroke: "rgba(49, 87, 213, 0.28)",
+              collapsed: node.style?.collapsed ?? false,
+              detailed: false,
+              selected: false,
+              onToggleReports: toggleReports,
+            };
+          },
+          state: {
+            selected: { selected: true, lineWidth: 3, stroke: "#3157d5" },
+            detailed: { detailed: true },
+          },
+        },
+        edge: {
+          type: "polyline",
+          style: (datum) => datum.data?.synthetic
+            ? { opacity: 0, pointerEvents: "none" }
+            : { stroke: "#98a2b8", lineWidth: 1.5, radius: 8 },
+        },
+      });
+
+      const addListener = (event: string, handler: GraphEventHandler): void => {
+        listeners.push([event, handler]);
+        graph?.on(event, handler);
+      };
+
+      addListener(NodeEvent.CLICK, (event) => {
+        selectedId = String((event as IElementEvent).target.id);
+        applyDetailStates();
+      });
+      addListener(CanvasEvent.CLICK, () => {
+        selectedId = null;
+        applyDetailStates();
+      });
+      addListener(GraphEvent.AFTER_TRANSFORM, applyDetailStates);
+      addListener(CanvasEvent.DRAG_START, () => {
+        userNavigated = true;
+      });
+      addListener(CanvasEvent.WHEEL, () => {
+        userNavigated = true;
+      });
+
+      const resize = (): void => {
+        resizeScheduled = false;
+        if (!active || !graph) {
+          return;
+        }
+        const width = viewport.clientWidth;
+        const height = viewport.clientHeight;
+        if (width <= 0 || height <= 0) {
+          return;
+        }
+        graph.resize(width, height);
+        if (!rendered || fitted || userNavigated) {
+          return;
+        }
+        fitted = true;
+        const currentGeneration = generation;
+        void graph.fitView({ when: "always" }, false)
+          .then(async () => {
+            if (!active || currentGeneration !== generation || !graph) {
+              return;
+            }
+            if (graph.getZoom() > ORG_CHART_MAX_INITIAL_ZOOM) {
+              await graph.zoomTo(ORG_CHART_MAX_INITIAL_ZOOM, false);
+            }
+            if (active && currentGeneration === generation) {
+              applyDetailStates();
+            }
+          })
+          .catch(() => failIfCurrent(currentGeneration));
+      };
+
+      const scheduleResize = (): void => {
+        if (resizeScheduled) {
+          return;
+        }
+        resizeScheduled = true;
+        queueMicrotask(resize);
+      };
+
+      if (typeof ResizeObserver === "undefined") {
+        window.addEventListener("resize", scheduleResize);
+        scheduleResize();
+      } else {
+        observer = new ResizeObserver(scheduleResize);
+        observer.observe(viewport);
+      }
+
+      const currentGeneration = generation;
+      void graph.render()
+        .then(() => {
+          if (!active || currentGeneration !== generation) {
+            return;
+          }
+          rendered = true;
+          applyDetailStates();
+        })
+        .catch(() => failIfCurrent(currentGeneration));
+
+      return () => {
+        active = false;
+        generation += 1;
+        observer?.disconnect();
+        window.removeEventListener("resize", scheduleResize);
+        for (const [event, handler] of listeners) {
+          graph?.off(event, handler);
+        }
+        graph?.destroy();
+      };
+    } catch {
+      onRenderError();
+      return;
+    }
+  }, [onRenderError, roots]);
+
+  return (
+    <Paper
+      aria-label="Organisation reporting forest"
+      elevation={0}
+      role="region"
+      sx={{
+        height: { xs: 480, md: 640 },
+        overflow: "hidden",
+        border: "1px solid",
+        borderColor: "divider",
+        bgcolor: "rgba(246, 248, 252, 0.72)",
+        position: "relative",
+      }}
+    >
+      <Typography
+        component="p"
+        sx={{
+          position: "absolute",
+          width: 1,
+          height: 1,
+          p: 0,
+          m: -1,
+          overflow: "hidden",
+          clip: "rect(0 0 0 0)",
+          whiteSpace: "nowrap",
+          border: 0,
+        }}
+      >
+        Drag to pan and scroll to zoom. Select an employee to show details and use a manager’s report control to expand or collapse one level.
+      </Typography>
+      <div ref={viewportRef} style={{ height: "100%", width: "100%" }} />
+    </Paper>
+  );
+}

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthBoundary } from "../../auth/auth-boundary";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
-import TeamsRoute from "../../routes/teams";
+import { TeamsPage } from "./teams-page";
 
 const authenticatedSession = {
   authenticated: true as const,
@@ -60,14 +60,14 @@ function renderTeamsWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
     <SessionProvider>
       <AuthBoundary>
         <MemoryRouter>
-          <TeamsRoute />
+          <TeamsPage />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
   );
 }
 
-describe("TeamsRoute", () => {
+describe("TeamsPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

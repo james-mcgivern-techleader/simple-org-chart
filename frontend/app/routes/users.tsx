@@ -1,1 +1,1 @@
-export { UsersPage as default, UsersPage as UsersRoute } from "../features/users/users-page";
+export { UsersPage as default } from "../features/users/users-page";

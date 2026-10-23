@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthBoundary } from "../../auth/auth-boundary";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
-import { UsersPage as UsersRoute } from "./users-page";
+import { UsersPage } from "./users-page";
 
 const authenticatedSession = {
   authenticated: true,
@@ -109,7 +109,7 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
     <SessionProvider>
       <AuthBoundary>
         <MemoryRouter>
-          <UsersRoute />
+          <UsersPage />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -132,7 +132,7 @@ function renderUsersWithFetch(
     <SessionProvider>
       <AuthBoundary>
         <MemoryRouter>
-          <UsersRoute />
+          <UsersPage />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -252,7 +252,7 @@ describe("UsersPage", () => {
     renderWithTheme(
       <SessionProvider>
         <AuthBoundary>
-          <MemoryRouter><UsersRoute /></MemoryRouter>
+          <MemoryRouter><UsersPage /></MemoryRouter>
         </AuthBoundary>
       </SessionProvider>,
     );

@@ -1,1 +1,1 @@
-export { TeamsPage as default, TeamsPage } from "../features/teams/teams-page";
+export { TeamsPage as default } from "../features/teams/teams-page";

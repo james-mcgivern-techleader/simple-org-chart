@@ -1,1 +1,1 @@
-export { OrgChartPage as default, OrgChartPage } from "../features/org-chart/org-chart-page";
+export { OrgChartPage as default } from "../features/org-chart/org-chart-page";

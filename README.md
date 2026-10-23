@@ -179,7 +179,7 @@ Authenticated users may read the API; mutations require the local `ADMIN` role a
 
 User search requires the local `USER` role; it does not require `ADMIN`. The query is a case-insensitive, literal substring match against `fullName`, so characters such as `%` and `_` are not treated as wildcards. The raw query must contain 3–200 characters and must not begin with whitespace. Trailing whitespace is valid and significant: `Li ` is valid, while ` li` is rejected. URL-encode the query when constructing the request.
 
-The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this four-field projection and do not include roles, team, or manager data:
+The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this five-field projection and do not include roles, team, or manager data. `jobRoleId` and `jobRoleName` are both `null` when the user has no job role:
 
 ```json
 [
@@ -187,7 +187,8 @@ The endpoint returns every match in deterministic full-name, email, and ID order
     "id": "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
     "fullName": "Li Wei",
     "email": "li.wei@example.com",
-    "jobRoleId": "018f09e0-7c21-7a12-9c4e-1f41d80e1482"
+    "jobRoleId": "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
+    "jobRoleName": "Engineering Manager"
   }
 ]
 ```
@@ -257,6 +258,12 @@ The two `GET` operations require the local `USER` role. Create, replace, and del
 ```
 
 Either nested association may be `null`. `reports` recursively uses the same node shape, and multiple top-level entries represent separate roots in the forest.
+
+`GET /api/org-chart/focused/{userId}` also requires the local `USER` role and returns one object in the same recursive node shape, rather than a one-element array. It contains the complete path from the topmost manager to the selected user and the selected user's complete descendant subtree. For example, focusing Carol in `Alice → Bob → Carol` returns that ancestor path plus every report below Carol, while omitting Alice's and Bob's other reporting branches.
+
+An unknown `userId` returns `404 USER_NOT_FOUND`. A missing manager, repeated user, or reporting cycle returns `409 ORG_CHART_INVALID`; this means a complete focused hierarchy could not be constructed, so the endpoint never returns a partial tree.
+
+In the browser, `/org-chart?userId=<uuid>` is the canonical focused view. Choosing an autocomplete result does not change the chart or URL until **Search** is activated. Search adds or replaces `userId`, preserves unrelated query parameters, and creates a history entry. **Reset search** removes only `userId`, preserves the other parameters, and starts a fresh request for the full organisation forest.
 
 ## Package
 

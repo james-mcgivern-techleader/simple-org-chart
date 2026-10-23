@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { getUser, searchManagers } from "./api";
+import { createUser, getUser, listUsers, searchManagers, updateUser } from "./api";
+import type { UserInput } from "./model";
 import {
   decodeManagerOption,
   decodeManagerOptions,
@@ -101,5 +102,44 @@ describe("users manager API", () => {
     ]));
 
     await expect(searchManagers(request, "Li ")).resolves.toEqual({ status: "failure" });
+  });
+});
+
+describe("users collection API", () => {
+  const input: UserInput = { ...user, roles: ["USER", "ADMIN"] };
+
+  it("lists and atomically decodes users using GET", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([user]));
+    await expect(listUsers(request)).resolves.toEqual({ status: "success", users: [user] });
+    expect(request).toHaveBeenCalledWith("/api/users", { method: "GET" });
+    request.mockResolvedValue(jsonResult([user, { ...user, roles: [] }]));
+    await expect(listUsers(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it.each(["create", "update"] as const)("sends exact %s input and decodes the saved user", async (operation) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(user));
+    const result = operation === "create"
+      ? await createUser(request, input)
+      : await updateUser(request, user.id, input);
+    expect(result).toEqual({ status: "success", user });
+    expect(request).toHaveBeenCalledWith(operation === "create" ? "/api/users" : "/api/users/user%2Fwith%20spaces", {
+      method: operation === "create" ? "POST" : "PUT",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Li Wei", email: "li@example.com", managerId: null,
+        teamId: "team-1", jobRoleId: null, roles: ["USER", "ADMIN"],
+      }),
+    });
+  });
+
+  it.each(["anonymous", "access-denied", "http", "json", "malformed", "throw"])("fails safely for %s list and mutation responses", async (failure) => {
+    for (const operation of [listUsers, (request: ApiRequest) => createUser(request, input), (request: ApiRequest) => updateUser(request, user.id, input)]) {
+      const request = vi.fn<ApiRequest>();
+      if (failure === "throw") request.mockRejectedValue(new Error("private detail"));
+      else if (failure === "anonymous" || failure === "access-denied") request.mockResolvedValue({ kind: failure });
+      else if (failure === "json") request.mockResolvedValue({ kind: "success", response: new Response("invalid json") });
+      else request.mockResolvedValue(jsonResult({ fullName: "private detail" }, failure === "http" ? 500 : 200));
+      await expect(operation(request)).resolves.toEqual({ status: "failure" });
+    }
   });
 });

@@ -1,0 +1,102 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApiRequest, ApiRequestResult } from "../../auth/session";
+import type { User } from "./model";
+import { useUsers } from "./use-users";
+
+const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
+vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
+const ada: User = {
+  id: "ada",
+  fullName: "Ada",
+  email: "ada@example.com",
+  managerId: null,
+  teamId: null,
+  jobRoleId: null,
+  roles: ["USER"],
+};
+function json(payload: unknown): ApiRequestResult {
+  return { kind: "success", response: new Response(JSON.stringify(payload)) };
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((next) => {
+    resolve = next;
+  });
+  return { promise, resolve };
+}
+
+describe("useUsers", () => {
+  beforeEach(() => request.mockReset());
+
+  it("loads instances independently and aborts a pending list on unmount", async () => {
+    const pending = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(json([ada])).mockReturnValueOnce(pending.promise);
+    const first = renderHook(() => useUsers());
+    const second = renderHook(() => useUsers());
+    expect(first.result.current.state).toEqual({ status: "loading" });
+    await waitFor(() =>
+      expect(first.result.current.state).toEqual({ status: "loaded", users: [ada] }),
+    );
+    expect(second.result.current.state).toEqual({ status: "loading" });
+    const signal = request.mock.calls[1][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    second.unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => pending.resolve(json([])));
+    expect(first.result.current.state).toEqual({ status: "loaded", users: [ada] });
+  });
+
+  it("fails the list atomically", async () => {
+    request.mockResolvedValue(json([ada, { ...ada, email: 1 }]));
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state).toEqual({ status: "error" }));
+  });
+
+  it("reconciles create and update only after successful responses without mutating previous collections", async () => {
+    const pending = deferred<ApiRequestResult>();
+    const grace = { ...ada, id: "grace", fullName: "Grace" };
+    request
+      .mockResolvedValueOnce(json([ada]))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(json({ ...ada, fullName: "Ada Byron" }));
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    const original = result.current.state;
+    let creation!: Promise<boolean>;
+    act(() => {
+      creation = result.current.create(grace);
+    });
+    expect(result.current.state).toBe(original);
+    await act(async () => {
+      pending.resolve(json(grace));
+      expect(await creation).toBe(true);
+    });
+    await act(async () => {
+      expect(await result.current.update("ada", { ...ada, fullName: "Ada Byron" })).toBe(true);
+    });
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      users: [{ ...ada, fullName: "Ada Byron" }, grace],
+    });
+    expect(original).toEqual({ status: "loaded", users: [ada] });
+  });
+
+  it.each(["create", "update"] as const)(
+    "preserves the loaded collection when %s fails",
+    async (operation) => {
+      request.mockResolvedValueOnce(json([ada])).mockResolvedValueOnce({ kind: "access-denied" });
+      const { result } = renderHook(() => useUsers());
+      await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+      const original = result.current.state;
+      await act(async () => {
+        const saved =
+          operation === "create"
+            ? await result.current.create(ada)
+            : await result.current.update("ada", ada);
+        expect(saved).toBe(false);
+      });
+      expect(result.current.state).toBe(original);
+    },
+  );
+});

@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AuthBoundary } from "../auth/auth-boundary";
-import { SessionProvider } from "../auth/session-context";
-import { renderWithTheme } from "../test/render";
-import UsersRoute from "./users";
+import { AuthBoundary } from "../../auth/auth-boundary";
+import { SessionProvider } from "../../auth/session-context";
+import { renderWithTheme } from "../../test/render";
+import { UsersPage as UsersRoute } from "./users-page";
 
 const authenticatedSession = {
   authenticated: true,
@@ -48,8 +48,8 @@ const users = [
 ];
 
 const teams = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform" },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform", colour: "#ffffff" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design", colour: "#ffffff" },
 ];
 
 const jobRoles = [
@@ -145,7 +145,7 @@ function renderedNames(): string[] {
   ));
 }
 
-describe("UsersRoute", () => {
+describe("UsersPage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -465,6 +465,9 @@ describe("UsersRoute", () => {
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Manage users" })).toBeNull();
     expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/users")).toBe(false);
+    const requests = vi.mocked(fetch).mock.calls.map(([input]) => requestPath(input));
+    expect(requests).not.toContain("/api/teams");
+    expect(requests).not.toContain("/api/job-roles");
   });
 
   it("opens an edit dialog populated with the selected user", async () => {

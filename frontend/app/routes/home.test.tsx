@@ -51,6 +51,7 @@ describe("HomeRoute", () => {
     ]);
     expect(links[0]).toHaveAttribute("href", "/org-chart");
     expect(links[1]).toHaveAttribute("href", "/profile");
+    expect(screen.getByText("Explore people and reporting lines")).toHaveStyle({ color: "rgb(255, 255, 255)" });
     expect(within(main).queryByText("Administration")).toBeNull();
     expect(screen.queryByRole("link", { name: /Manage people/i })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();

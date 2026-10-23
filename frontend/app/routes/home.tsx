@@ -80,7 +80,7 @@ export function HomeRoute(): ReactElement {
             <Typography component="span" sx={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>
               View org chart
             </Typography>
-            <Typography component="span" sx={{ display: "block", mt: 0.5, color: "rgba(255,255,255,0.76)" }}>
+            <Typography component="span" sx={{ display: "block", mt: 0.5, color: "common.white" }}>
               Explore people and reporting lines
             </Typography>
           </Box>

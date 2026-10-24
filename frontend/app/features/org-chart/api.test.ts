@@ -8,6 +8,7 @@ import {
   decodeUserTree,
   loadFocusedTeamOrgChart,
   loadFocusedUserOrgChart,
+  loadFullOrgChart,
   loadOrgChart,
   loadReportsByManagerId,
 } from "./api";
@@ -176,6 +177,35 @@ describe("org chart decoder", () => {
 });
 
 describe("org chart API", () => {
+  it("loads the complete reporting forest using GET", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(orgChart));
+
+    await expect(loadFullOrgChart(request)).resolves.toEqual({
+      status: "success",
+      roots: orgChart,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/api/org-chart", { method: "GET" });
+  });
+
+  it.each([
+    ["anonymous result", { kind: "anonymous" } as ApiRequestResult],
+    ["access-denied result", { kind: "access-denied" } as ApiRequestResult],
+    ["non-OK response", jsonResult({}, 500)],
+    ["invalid JSON", { kind: "success", response: new Response("invalid json") } as ApiRequestResult],
+    ["malformed forest", jsonResult([{ ...orgChart[0], managerId: "external-manager" }])],
+  ])("fails the complete forest safely for a %s", async (_label, response) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+
+    await expect(loadFullOrgChart(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("fails the complete forest safely when the request rejects", async () => {
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("private detail"));
+
+    await expect(loadFullOrgChart(request)).resolves.toEqual({ status: "failure" });
+  });
+
   it("loads and atomically decodes the reporting forest using GET", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(orgChart));
 

@@ -160,6 +160,19 @@ export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartRes
   }
 }
 
+export async function loadFullOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
+  try {
+    const result = await request("/api/org-chart", { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) {
+      return { status: "failure" };
+    }
+    const roots = decodeUserTree(await result.response.json());
+    return roots ? { status: "success", roots } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
 export async function loadReportsByManagerId(
   request: ApiRequest,
   managerId: string,

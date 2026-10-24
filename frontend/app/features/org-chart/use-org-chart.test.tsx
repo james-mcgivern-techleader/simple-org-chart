@@ -98,6 +98,45 @@ describe("useOrgChart", () => {
     await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
   });
 
+  it("requests the complete forest when full-org mode is enabled", async () => {
+    request.mockResolvedValue(jsonResult([root]));
+
+    const { result } = renderHook(() => useOrgChart(null, 0, true, true));
+
+    expect(request).toHaveBeenCalledWith("/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).not.toHaveBeenCalledWith("/api/org-chart/default", expect.anything());
+    await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
+  });
+
+  it("moves to the safe error state when the complete forest fails", async () => {
+    request.mockResolvedValue(jsonResult({}, 500));
+
+    const { result } = renderHook(() => useOrgChart(null, 0, true, true));
+
+    await waitFor(() => expect(result.current).toEqual({ status: "error" }));
+  });
+
+  it("ignores a stale default completion after switching to full-org mode", async () => {
+    const defaultLoad = deferred<ApiRequestResult>();
+    const fullLoad = deferred<ApiRequestResult>();
+    request.mockReturnValueOnce(defaultLoad.promise).mockReturnValueOnce(fullLoad.promise);
+    const { rerender, result } = renderHook(
+      ({ fullOrg }) => useOrgChart(null, 0, true, fullOrg),
+      { initialProps: { fullOrg: false } },
+    );
+
+    const defaultSignal = request.mock.calls[0]?.[1]?.signal;
+    rerender({ fullOrg: true });
+
+    expect(defaultSignal?.aborted).toBe(true);
+    expect(request).toHaveBeenNthCalledWith(2, "/api/org-chart", expect.objectContaining({ method: "GET" }));
+    await act(async () => defaultLoad.resolve(jsonResult([root])));
+    expect(result.current).toEqual({ status: "loading" });
+    const completeRoot = { ...root, fullName: "Complete root" };
+    await act(async () => fullLoad.resolve(jsonResult([completeRoot])));
+    expect(result.current).toEqual({ status: "loaded", roots: [completeRoot] });
+  });
+
   it("requests only the encoded focused tree for a present ID", async () => {
     request.mockResolvedValue(jsonResult(root));
 

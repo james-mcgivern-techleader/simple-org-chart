@@ -248,6 +248,40 @@ class UserServiceTests {
 	}
 
 	@Test
+	void normalizesSupplierNameAndDerivesContractorStatus() {
+		User contractor = User.create(
+				"Example User",
+				EmailAddress.of("example@example.com"),
+				null,
+				null,
+				null,
+				"  External Partners Ltd  ",
+				Set.of(UserRole.USER));
+
+		assertThat(contractor.getSupplierName()).isEqualTo("External Partners Ltd");
+		assertThat(contractor.isContractor()).isTrue();
+
+		contractor.replaceProfile("Example User", null, null, null, "   ");
+
+		assertThat(contractor.getSupplierName()).isNull();
+		assertThat(contractor.isContractor()).isFalse();
+	}
+
+	@Test
+	void rejectsSupplierNameLongerThanTwoHundredCharacters() {
+		assertThatThrownBy(() -> User.create(
+				"Example User",
+				EmailAddress.of("example@example.com"),
+				null,
+				null,
+				null,
+				"x".repeat(201),
+				Set.of(UserRole.USER)))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Supplier name must be at most 200 characters");
+	}
+
+	@Test
 	void declaresReadOnlyQueriesAndTransactionalWrites() throws Exception {
 		Transactional classTransaction = AnnotatedElementUtils.findMergedAnnotation(
 				UserService.class,

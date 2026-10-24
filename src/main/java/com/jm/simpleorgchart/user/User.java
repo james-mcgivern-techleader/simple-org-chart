@@ -45,6 +45,9 @@ public class User {
 	@JoinColumn(name = "job_role_id")
 	private JobRole jobRole;
 
+	@Column(name = "supplier_name", length = 200)
+	private String supplierName;
+
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
 	@Enumerated(EnumType.STRING)
@@ -61,6 +64,7 @@ public class User {
 			UUID managerId,
 			UUID teamId,
 			JobRole jobRole,
+			String supplierName,
 			Set<UserRole> roles) {
 		this.id = id;
 		this.fullName = fullName;
@@ -68,6 +72,7 @@ public class User {
 		this.managerId = managerId;
 		this.teamId = teamId;
 		this.jobRole = jobRole;
+		this.supplierName = SupplierNames.normalize(supplierName);
 		this.roles = validatedRoles(roles);
 	}
 
@@ -78,7 +83,18 @@ public class User {
 			UUID teamId,
 			JobRole jobRole,
 			Set<UserRole> roles) {
-		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, jobRole, roles);
+		return create(fullName, email, managerId, teamId, jobRole, null, roles);
+	}
+
+	public static User create(
+			String fullName,
+			EmailAddress email,
+			UUID managerId,
+			UUID teamId,
+			JobRole jobRole,
+			String supplierName,
+			Set<UserRole> roles) {
+		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, jobRole, supplierName, roles);
 	}
 
 	public void replaceDetails(
@@ -88,11 +104,23 @@ public class User {
 			UUID teamId,
 			JobRole jobRole,
 			Set<UserRole> roles) {
+		replaceDetails(fullName, email, managerId, teamId, jobRole, supplierName, roles);
+	}
+
+	public void replaceDetails(
+			String fullName,
+			EmailAddress email,
+			UUID managerId,
+			UUID teamId,
+			JobRole jobRole,
+			String supplierName,
+			Set<UserRole> roles) {
 		this.fullName = fullName;
 		this.email = email;
 		this.managerId = managerId;
 		this.teamId = teamId;
 		this.jobRole = jobRole;
+		this.supplierName = SupplierNames.normalize(supplierName);
 		this.roles = validatedRoles(roles);
 	}
 
@@ -101,10 +129,20 @@ public class User {
 			UUID managerId,
 			UUID teamId,
 			JobRole jobRole) {
+		replaceProfile(fullName, managerId, teamId, jobRole, supplierName);
+	}
+
+	public void replaceProfile(
+			String fullName,
+			UUID managerId,
+			UUID teamId,
+			JobRole jobRole,
+			String supplierName) {
 		this.fullName = fullName;
 		this.managerId = managerId;
 		this.teamId = teamId;
 		this.jobRole = jobRole;
+		this.supplierName = SupplierNames.normalize(supplierName);
 	}
 
 	public void synchronizeEmail(EmailAddress email) {
@@ -133,6 +171,14 @@ public class User {
 
 	public JobRole getJobRole() {
 		return jobRole;
+	}
+
+	public String getSupplierName() {
+		return supplierName;
+	}
+
+	public boolean isContractor() {
+		return supplierName != null;
 	}
 
 	public Set<UserRole> getRoles() {

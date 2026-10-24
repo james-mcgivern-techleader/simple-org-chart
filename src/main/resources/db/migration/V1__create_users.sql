@@ -21,6 +21,7 @@ CREATE TABLE app_user (
     manager_id UUID,
     team_id UUID,
     job_role_id UUID,
+    supplier_name VARCHAR(200),
     CONSTRAINT fk_app_user_job_role
         FOREIGN KEY (job_role_id) REFERENCES job_role (id)
 );

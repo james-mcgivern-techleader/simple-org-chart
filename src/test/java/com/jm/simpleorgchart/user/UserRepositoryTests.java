@@ -51,6 +51,7 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 				managerId,
 				teamId,
 				jobRole,
+				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
 
 		repository.saveAndFlush(user);
@@ -66,6 +67,12 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getJobRole().getId()).isEqualTo(jobRole.getId());
 		assertThat(restored.getJobRole().getName()).isEqualTo("Principal Engineer");
 		assertThat(restored.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(restored.getSupplierName()).isEqualTo("External Partners Ltd");
+		assertThat(restored.isContractor()).isTrue();
+		assertThat(jdbcClient.sql("SELECT supplier_name FROM app_user WHERE id = :id")
+				.param("id", user.getId())
+				.query(String.class)
+				.single()).isEqualTo("External Partners Ltd");
 		assertThat(jdbcClient.sql("SELECT role FROM app_user_role WHERE user_id = :id")
 				.param("id", user.getId())
 				.query(String.class)
@@ -169,6 +176,7 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 				managerId,
 				teamId,
 				jobRole,
+				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		repository.flush();
 		entityManager.clear();
@@ -181,6 +189,27 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getTeamId()).isEqualTo(teamId);
 		assertThat(restored.getJobRole().getId()).isEqualTo(jobRole.getId());
 		assertThat(restored.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(restored.getSupplierName()).isEqualTo("External Partners Ltd");
+		assertThat(restored.isContractor()).isTrue();
+
+		restored.replaceDetails(
+				"Updated Name",
+				EmailAddress.of("after@example.com"),
+				managerId,
+				teamId,
+				jobRole,
+				"   ",
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		repository.flush();
+		entityManager.clear();
+		User cleared = repository.findById(id).orElseThrow();
+
+		assertThat(cleared.getSupplierName()).isNull();
+		assertThat(cleared.isContractor()).isFalse();
+		assertThat(jdbcClient.sql("SELECT supplier_name IS NULL FROM app_user WHERE id = :id")
+				.param("id", id)
+				.query(Boolean.class)
+				.single()).isTrue();
 	}
 
 	@Test

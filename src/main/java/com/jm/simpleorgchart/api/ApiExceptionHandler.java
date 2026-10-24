@@ -18,6 +18,7 @@ import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
+import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 
@@ -73,6 +74,24 @@ public class ApiExceptionHandler {
 			InvalidOrgChartException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "ORG_CHART_INVALID", "Organisation chart is invalid", request);
+	}
+
+	@ExceptionHandler(OrgChartRenderException.class)
+	ResponseEntity<ApiError> handleOrgChartRender(
+			OrgChartRenderException exception,
+			HttpServletRequest request) {
+		return switch (exception.reason()) {
+			case UNAVAILABLE -> error(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"ORG_CHART_RENDER_UNAVAILABLE",
+					"Organisation chart rendering is unavailable",
+					request);
+			case TIMEOUT -> error(
+					HttpStatus.GATEWAY_TIMEOUT,
+					"ORG_CHART_RENDER_TIMEOUT",
+					"Organisation chart rendering timed out",
+					request);
+		};
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

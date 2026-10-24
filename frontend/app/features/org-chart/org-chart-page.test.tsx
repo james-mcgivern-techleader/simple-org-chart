@@ -245,6 +245,63 @@ describe("OrgChartPage", () => {
     expect(within(key).getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
       backgroundColor: "#123456",
     });
+    const controls = screen.getByRole("region", { name: "Org chart controls" });
+    expect(controls).toContainElement(key);
+    expect(within(controls).getByRole("link", { name: "Show full org" })).toBeInTheDocument();
+  });
+
+  it("shows the full organisation from a focused view and preserves unrelated parameters", async () => {
+    const fetchMock = renderOrgChart((path) => {
+      if (path === "/api/org-chart/focused-user/child-1") return jsonResponse(orgChart[0]);
+      if (path === "/api/org-chart") return jsonResponse(orgChart);
+      return jsonResponse({}, 404);
+    }, "/org-chart?view=compact&userId=child-1");
+    const chart = await screen.findByRole("region", { name: "Organisation reporting forest" });
+    const controls = screen.getByRole("region", { name: "Org chart controls" });
+    const showFullOrg = within(controls).getByRole("link", { name: "Show full org" });
+
+    expect(chart.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(showFullOrg).toHaveAttribute("href", "/org-chart?view=compact&full=true");
+    fireEvent.click(showFullOrg);
+
+    await waitFor(() => expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent("/org-chart?view=compact&full=true"));
+    await waitFor(() => expect(chartPaths(fetchMock)).toEqual([
+      "/api/org-chart/focused-user/child-1",
+      "/api/org-chart",
+    ]));
+    expect(graphBoundary.initialExpansion.at(-1)).toBe("all");
+    expect(graphBoundary.focusedUserIds.at(-1)).toBeUndefined();
+    expect(screen.queryByRole("link", { name: "Show full org" })).toBeNull();
+  });
+
+  it("right-aligns the full-org link when there is no team key", async () => {
+    renderOrgChart(jsonResponse([orgChart[1]]));
+
+    await screen.findByRole("region", { name: "Organisation reporting forest" });
+    const controls = screen.getByRole("region", { name: "Org chart controls" });
+    const link = within(controls).getByRole("link", { name: "Show full org" });
+
+    expect(screen.queryByRole("region", { name: "Team colour key" })).toBeNull();
+    expect(link.parentElement).toHaveStyle({ marginLeft: "auto" });
+  });
+
+  it("leaves full-org mode when a user is selected", async () => {
+    const fetchMock = renderOrgChart((path) => {
+      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/org-chart/focused-user/child-1") return jsonResponse(orgChart[0]);
+      return jsonResponse(orgChart);
+    }, "/org-chart?view=compact&full=true");
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+
+    await chooseMargaret();
+
+    await waitFor(() => expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent("/org-chart?view=compact&userId=child-1"));
+    expect(chartPaths(fetchMock)).toEqual([
+      "/api/org-chart",
+      "/api/org-chart/focused-user/child-1",
+    ]);
   });
 
   it("updates the team colour key when expanded reports introduce a team", async () => {

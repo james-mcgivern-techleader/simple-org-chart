@@ -169,10 +169,11 @@ export function OrgChartPage(): ReactElement {
       : teamId !== null
         ? { kind: "team", id: teamId }
         : null;
+  const fullOrg = !ambiguousFocus && focus === null && searchParams.get("full") === "true";
   const focusKey = ambiguousFocus ? "ambiguous" : focus === null ? "full" : `${focus.kind}:${focus.id}`;
   const { request } = useSession();
   const [reloadGeneration, setReloadGeneration] = useState(0);
-  const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus);
+  const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus, fullOrg);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
   const [dynamicallyLoadedTeams, setDynamicallyLoadedTeams] = useState<{
     roots: UserTreeNode[] | null;
@@ -267,6 +268,8 @@ export function OrgChartPage(): ReactElement {
   const resetParams = new URLSearchParams(searchParams);
   resetParams.delete("userId");
   resetParams.delete("teamId");
+  const fullOrgParams = new URLSearchParams(resetParams);
+  fullOrgParams.set("full", "true");
   const resetLink = (
     <MuiLink
       component={RouterLink}
@@ -315,6 +318,7 @@ export function OrgChartPage(): ReactElement {
           const nextParams = new URLSearchParams(searchParams);
           nextParams.delete("userId");
           nextParams.delete("teamId");
+          nextParams.delete("full");
           nextParams.set(nextSelection.kind === "user" ? "userId" : "teamId", nextSelection.option.id);
           setSearchParams(nextParams, { state: { orgChartSearchMode: nextSelection.kind } });
         }}
@@ -363,12 +367,30 @@ export function OrgChartPage(): ReactElement {
               <OrgChartGraph
                 roots={loadState.roots}
                 focusedUserId={focus?.kind === "user" ? focus.id : undefined}
-                initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
-                loadReports={focus === null ? handleLoadReports : undefined}
+                initialExpansion={fullOrg || focus?.kind === "team" ? "all" : "progressive"}
+                loadReports={focus === null && !fullOrg ? handleLoadReports : undefined}
                 onRenderError={handleGraphRenderError}
                 onReportsLoaded={handleReportsLoaded}
               />
-              <TeamColourKey teams={teams} />
+              <Box
+                aria-label="Org chart controls"
+                component="section"
+                sx={{ alignItems: "flex-start", display: "flex", flexWrap: "wrap", gap: 2 }}
+              >
+                <TeamColourKey teams={teams} />
+                {!fullOrg && (
+                  <Box sx={{ ml: "auto" }}>
+                    <MuiLink
+                      component={RouterLink}
+                      state={{ orgChartSearchMode: mode }}
+                      to={{ search: `?${fullOrgParams}` }}
+                      onClick={() => setSelection({ focusKey: "full", value: null })}
+                    >
+                      Show full org
+                    </MuiLink>
+                  </Box>
+                )}
+              </Box>
             </>
           )}
           <AccessibleHierarchy roots={loadState.roots} />

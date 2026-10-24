@@ -56,7 +56,8 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123abc"));
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
 		reader = userRepository.saveAndFlush(User.create(
-				"Reader", EmailAddress.of("reader@example.com"), null, team.getId(), role, Set.of(UserRole.USER)));
+				"Reader", EmailAddress.of("reader@example.com"), null, team.getId(), role,
+				"  External Partners Ltd  ", Set.of(UserRole.USER)));
 		userRepository.saveAndFlush(User.create(
 				"Report", EmailAddress.of("report@example.com"), reader.getId(), null, null, Set.of(UserRole.USER)));
 	}
@@ -68,7 +69,9 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$", hasSize(1)))
 				.andExpect(jsonPath("$[0].team.name").value("Platform"))
 				.andExpect(jsonPath("$[0].jobRole.name").value("Director"))
+				.andExpect(jsonPath("$[0].supplierName").value("External Partners Ltd"))
 				.andExpect(jsonPath("$[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$[0].reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].team").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].jobRole").isEmpty());
 
@@ -118,6 +121,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.reports[0].id").value(platformDirector.getId().toString()))
 				.andExpect(jsonPath("$.reports[0].reports", hasSize(1)))
 				.andExpect(jsonPath("$.reports[0].reports[0].id").value(selected.getId().toString()))
+				.andExpect(jsonPath("$.reports[0].reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$.reports[0].reports[0].reports", hasSize(1)))
 				.andExpect(jsonPath("$.reports[0].reports[0].reports[0].id").value(report.getId().toString()))
 				.andExpect(jsonPath("$.reports[0].reports[0].reports[0].reports[0].id")

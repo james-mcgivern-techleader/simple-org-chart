@@ -13,6 +13,7 @@ function employee(
     id: overrides.id,
     fullName: overrides.fullName,
     email: overrides.email ?? `${overrides.id}@example.com`,
+    supplierName: overrides.supplierName ?? null,
     managerId: overrides.managerId ?? null,
     team: overrides.team ?? null,
     jobRole: overrides.jobRole ?? null,
@@ -64,6 +65,7 @@ describe("flattenOrgChart", () => {
       id: "root-1",
       fullName: "Grace Hopper",
       email: "grace@example.com",
+      supplierName: "External Partners Ltd",
       team: { id: "team-1", name: "Platform", colour: "#123456" },
       jobRole: { id: "role-1", name: "Director" },
       reports: [
@@ -90,6 +92,7 @@ describe("flattenOrgChart", () => {
         kind: "employee",
         fullName: "Grace Hopper",
         email: "grace@example.com",
+        supplierName: "External Partners Ltd",
         jobRoleName: "Director",
         cardColour: "#123456",
         textColour: "#ffffff",

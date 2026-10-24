@@ -34,6 +34,7 @@ function AccessibleUser({ user }: { user: UserTreeNode }): ReactElement {
     <li>
       <span>
         {user.fullName}
+        {user.supplierName !== null ? `, contractor, supplier ${user.supplierName}` : ""}
         {user.jobRole ? `, ${user.jobRole.name}` : ""}
         {`, ${user.email}`}
       </span>

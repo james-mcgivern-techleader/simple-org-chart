@@ -2,7 +2,7 @@ import { act, render, waitFor } from "@testing-library/react";
 import hierarchy, { type CompactBoxOptions, type HierarchyData } from "@antv/hierarchy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ORG_CHART_DETAIL_ZOOM, type UserTreeNode } from "./model";
+import { ORG_CHART_DETAIL_ZOOM, ORG_CHART_NODE_HEIGHT, type UserTreeNode } from "./model";
 
 type GraphHandler = (event: unknown) => void;
 type RenderBounds = { min: [number, number, number]; max: [number, number, number] };
@@ -172,6 +172,7 @@ const roots: UserTreeNode[] = [
     id: "root-1",
     fullName: "Grace Hopper",
     email: "grace@example.com",
+    supplierName: "External Partners Ltd",
     managerId: null,
     team: { id: "team-1", name: "Platform", colour: "#123456" },
     jobRole: { id: "role-1", name: "Director" },
@@ -181,6 +182,7 @@ const roots: UserTreeNode[] = [
         id: "depth-1",
         fullName: "Margaret Hamilton",
         email: "margaret@example.com",
+        supplierName: null,
         managerId: "root-1",
         team: null,
         jobRole: { id: "role-2", name: "Lead" },
@@ -190,6 +192,7 @@ const roots: UserTreeNode[] = [
             id: "depth-2",
             fullName: "Katherine Johnson",
             email: "katherine@example.com",
+            supplierName: null,
             managerId: "depth-1",
             team: null,
             jobRole: null,
@@ -199,6 +202,7 @@ const roots: UserTreeNode[] = [
                 id: "depth-3",
                 fullName: "Mary Jackson",
                 email: "mary@example.com",
+                supplierName: null,
                 managerId: "depth-2",
                 team: null,
                 jobRole: null,
@@ -215,6 +219,7 @@ const roots: UserTreeNode[] = [
     id: "root-2",
     fullName: "Dorothy Vaughan",
     email: "dorothy@example.com",
+    supplierName: null,
     managerId: null,
     team: null,
     jobRole: null,
@@ -301,7 +306,7 @@ function deepChain(depth: number): UserTreeNode[] {
   for (let index = depth; index >= 0; index -= 1) {
     reports = [{
       id: `employee-${index}`, fullName: `Employee ${index}`, email: `employee-${index}@example.com`,
-      managerId: index === 0 ? null : `employee-${index - 1}`,
+      supplierName: null, managerId: index === 0 ? null : `employee-${index - 1}`,
       team: null, jobRole: null, roles: ["USER"], reports,
     }];
   }
@@ -342,6 +347,17 @@ describe("OrgChartGraph", () => {
       "root-2",
     ]);
     expect(data.edges).toHaveLength(5);
+    const style = (latestGraph().options.node as {
+      style: (datum: unknown) => Record<string, unknown>;
+    }).style;
+    expect(style(data.nodes[1])).toMatchObject({
+      supplierName: "External Partners Ltd",
+      contractor: true,
+    });
+    expect(style(data.nodes[2])).toMatchObject({
+      supplierName: "",
+      contractor: false,
+    });
   });
 
   it("uses card-aware compact-box spacing and gives custom handlers sole ownership of selection", async () => {
@@ -360,7 +376,7 @@ describe("OrgChartGraph", () => {
     };
     expect(layout).toMatchObject({ type: "compact-box", direction: "TB" });
     expect(layout.getWidth({ id: "root-1" })).toBe(260);
-    expect(layout.getHeight({ id: "root-1" })).toBe(124);
+    expect(layout.getHeight({ id: "root-1" })).toBe(ORG_CHART_NODE_HEIGHT);
     expect(layout.getHGap({ id: "root-1" })).toBe(50);
     expect(layout.getVGap({ id: "root-1" })).toBe(70);
     expect(layout.getWidth({ id: "__simple_org_chart_forest_root__" })).toBe(1);

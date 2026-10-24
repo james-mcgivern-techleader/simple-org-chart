@@ -246,6 +246,8 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
               employeeId: node.id,
               fullName: data.fullName,
               email: data.email,
+              supplierName: data.supplierName ?? "",
+              contractor: data.supplierName !== null,
               jobRoleName: data.jobRoleName ?? "",
               reportCount: data.reportCount,
               textColour: data.textColour,

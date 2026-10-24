@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const g6 = vi.hoisted(() => {
   let clickListener: ((event: { stopPropagation: () => void }) => void) | undefined;
   let clickTarget: object | undefined;
+  const shapes: Record<string, Record<string, unknown>> = {};
 
   class FakeRect {
     parsedAttributes: unknown;
@@ -22,7 +23,12 @@ const g6 = vi.hoisted(() => {
       _container: unknown,
       hooks?: { afterCreate?: (shape: { addEventListener: (type: string, listener: unknown) => void }) => void },
     ): void {
-      if (key !== "report-affordance" || attributes === false) {
+      if (attributes === false) {
+        delete shapes[key];
+        return;
+      }
+      shapes[key] = attributes;
+      if (key !== "report-affordance") {
         return;
       }
       hooks?.afterCreate?.({
@@ -47,9 +53,11 @@ const g6 = vi.hoisted(() => {
     click: (event: { stopPropagation: () => void }) => {
       clickListener?.call(clickTarget, event);
     },
+    shapes,
     reset: () => {
       clickListener = undefined;
       clickTarget = undefined;
+      Object.keys(shapes).forEach((key) => delete shapes[key]);
     },
   };
 });
@@ -72,6 +80,8 @@ describe("OrgChartEmployeeNode", () => {
       employeeId: "manager",
       fullName: "Manager",
       email: "manager@example.com",
+      supplierName: "",
+      contractor: false,
       jobRoleName: "Director",
       textColour: "#000000",
       reportCount: 1,
@@ -88,5 +98,57 @@ describe("OrgChartEmployeeNode", () => {
     const event = { stopPropagation: vi.fn() };
     g6.click(event);
     expect(onToggleReports).toHaveBeenCalledWith("manager", event);
+  });
+
+  it("renders decorated contractor names in compact and detailed cards while reserving supplier and report lines", () => {
+    const attributes = {
+      employeeId: "manager",
+      fullName: "External Contractor",
+      email: "external@example.com",
+      supplierName: "External Partners Ltd",
+      contractor: true,
+      jobRoleName: "Director",
+      textColour: "#000000",
+      reportCount: 2,
+      collapsed: false,
+      detailed: false,
+      selected: false,
+    };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    expect(g6.shapes.name?.text).toBe("◆ External Contractor ◆");
+    expect(g6.shapes.supplier).toBeUndefined();
+
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
+      ...attributes,
+      detailed: true,
+    });
+    expect(g6.shapes.name?.text).toBe("◆ External Contractor ◆");
+    expect(g6.shapes.supplier).toMatchObject({ text: "External Partners Ltd", textAlign: "right" });
+    expect(g6.shapes.supplier?.y).not.toBe(g6.shapes["report-affordance"]?.y);
+  });
+
+  it("truncates only a contractor's inner name and leaves employees undecorated", () => {
+    const attributes = {
+      employeeId: "long-name",
+      fullName: "An exceptionally long external contractor name that cannot fit on a narrow card",
+      email: "long@example.com",
+      supplierName: "External Partners Ltd",
+      contractor: true,
+      jobRoleName: "",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: false,
+      selected: false,
+    };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    expect(g6.shapes.name?.text).toMatch(/^◆ .+… ◆$/);
+
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
+      ...attributes,
+      contractor: false,
+      supplierName: "",
+    });
+    expect(g6.shapes.name?.text).not.toContain("◆");
   });
 });

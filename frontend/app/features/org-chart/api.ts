@@ -47,6 +47,7 @@ function decodeUserTreeNode(value: unknown): UserTreeNode | null {
     typeof value.id !== "string"
     || typeof value.fullName !== "string"
     || typeof value.email !== "string"
+    || (value.supplierName !== null && typeof value.supplierName !== "string")
     || (value.managerId !== null && typeof value.managerId !== "string")
     || team === undefined
     || jobRole === undefined
@@ -71,6 +72,7 @@ function decodeUserTreeNode(value: unknown): UserTreeNode | null {
     id: value.id,
     fullName: value.fullName,
     email: value.email,
+    supplierName: value.supplierName,
     managerId: value.managerId,
     team,
     jobRole,

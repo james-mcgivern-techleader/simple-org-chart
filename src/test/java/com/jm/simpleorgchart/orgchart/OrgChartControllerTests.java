@@ -44,9 +44,9 @@ class OrgChartControllerTests {
 		Team team = Team.create("Platform", "#123abc");
 		JobRole role = JobRole.create("Director");
 		User manager = user("Manager", "manager@example.com", null, team.getId(), role,
-				Set.of(UserRole.USER, UserRole.ADMIN));
+				"  External Partners Ltd  ", Set.of(UserRole.USER, UserRole.ADMIN));
 		User report = user("Report", "report@example.com", manager.getId(), null, null,
-				Set.of(UserRole.USER));
+				null, Set.of(UserRole.USER));
 		when(service.getOrgChart()).thenReturn(List.of(
 				new OrgChartNode(manager, team, role, List.of(
 						new OrgChartNode(report, null, null, List.of())))));
@@ -54,10 +54,11 @@ class OrgChartControllerTests {
 		mockMvc.perform(get("/api/org-chart").with(oidcLogin().oidcUser(principal(manager.getId()))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(1)))
-				.andExpect(jsonPath("$[0].*", hasSize(8)))
+				.andExpect(jsonPath("$[0].*", hasSize(9)))
 				.andExpect(jsonPath("$[0].id").value(manager.getId().toString()))
 				.andExpect(jsonPath("$[0].fullName").value("Manager"))
 				.andExpect(jsonPath("$[0].email").value("manager@example.com"))
+				.andExpect(jsonPath("$[0].supplierName").value("External Partners Ltd"))
 				.andExpect(jsonPath("$[0].managerId").isEmpty())
 				.andExpect(jsonPath("$[0].roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$[0].roles[1]").value("USER"))
@@ -68,6 +69,7 @@ class OrgChartControllerTests {
 				.andExpect(jsonPath("$[0].jobRole.name").value("Director"))
 				.andExpect(jsonPath("$[0].reports", hasSize(1)))
 				.andExpect(jsonPath("$[0].reports[0].managerId").value(manager.getId().toString()))
+				.andExpect(jsonPath("$[0].reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].team").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].jobRole").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty())
@@ -80,29 +82,31 @@ class OrgChartControllerTests {
 		Team team = Team.create("Platform", "#123abc");
 		JobRole role = JobRole.create("Director");
 		User manager = user("Manager", "manager@example.com", null, team.getId(), role,
-				Set.of(UserRole.USER, UserRole.ADMIN));
+				"External Partners Ltd", Set.of(UserRole.USER, UserRole.ADMIN));
 		User selected = user("Selected", "selected@example.com", manager.getId(), null, null,
-				Set.of(UserRole.USER));
+				null, Set.of(UserRole.USER));
 		when(service.getFocusedOrgChart(selected.getId())).thenReturn(new OrgChartNode(manager, team, role, List.of(
 				new OrgChartNode(selected, null, null, List.of()))));
 
 		mockMvc.perform(get("/api/org-chart/focused/{userId}", selected.getId())
 				.with(oidcLogin().oidcUser(principal(manager.getId()))))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.*", hasSize(8)))
+				.andExpect(jsonPath("$.*", hasSize(9)))
 				.andExpect(jsonPath("$.id").value(manager.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Manager"))
 				.andExpect(jsonPath("$.email").value("manager@example.com"))
+				.andExpect(jsonPath("$.supplierName").value("External Partners Ltd"))
 				.andExpect(jsonPath("$.managerId").isEmpty())
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.roles[1]").value("USER"))
 				.andExpect(jsonPath("$.team.name").value("Platform"))
 				.andExpect(jsonPath("$.jobRole.name").value("Director"))
 				.andExpect(jsonPath("$.reports", hasSize(1)))
-				.andExpect(jsonPath("$.reports[0].*", hasSize(8)))
+				.andExpect(jsonPath("$.reports[0].*", hasSize(9)))
 				.andExpect(jsonPath("$.reports[0].id").value(selected.getId().toString()))
 				.andExpect(jsonPath("$.reports[0].fullName").value("Selected"))
 				.andExpect(jsonPath("$.reports[0].email").value("selected@example.com"))
+				.andExpect(jsonPath("$.reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$.reports[0].managerId").value(manager.getId().toString()))
 				.andExpect(jsonPath("$.reports[0].roles[0]").value("USER"))
 				.andExpect(jsonPath("$.reports[0].team").isEmpty())
@@ -143,8 +147,9 @@ class OrgChartControllerTests {
 			UUID managerId,
 			UUID teamId,
 			JobRole jobRole,
+			String supplierName,
 			Set<UserRole> roles) {
-		return User.create(name, EmailAddress.of(email), managerId, teamId, jobRole, roles);
+		return User.create(name, EmailAddress.of(email), managerId, teamId, jobRole, supplierName, roles);
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

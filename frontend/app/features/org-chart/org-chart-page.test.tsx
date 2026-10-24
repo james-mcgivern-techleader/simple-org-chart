@@ -49,6 +49,7 @@ const orgChart: UserTreeNode[] = [
     id: "root-1",
     fullName: "Grace Hopper",
     email: "grace@example.com",
+    supplierName: "External Partners Ltd",
     managerId: null,
     team: { id: "team-platform", name: "Platform", colour: "#123456" },
     jobRole: { id: "role-director", name: "Director" },
@@ -58,6 +59,7 @@ const orgChart: UserTreeNode[] = [
         id: "child-1",
         fullName: "Margaret Hamilton",
         email: "margaret@example.com",
+        supplierName: null,
         managerId: "root-1",
         team: null,
         jobRole: { id: "role-lead", name: "Engineering Lead" },
@@ -67,6 +69,7 @@ const orgChart: UserTreeNode[] = [
             id: "grandchild-1",
             fullName: "Katherine Johnson",
             email: "katherine@example.com",
+            supplierName: null,
             managerId: "child-1",
             team: null,
             jobRole: null,
@@ -81,6 +84,7 @@ const orgChart: UserTreeNode[] = [
     id: "root-2",
     fullName: "Dorothy Vaughan",
     email: "dorothy@example.com",
+    supplierName: null,
     managerId: null,
     team: null,
     jobRole: { id: "role-manager", name: "Manager" },
@@ -177,7 +181,7 @@ describe("OrgChartPage", () => {
     expect(screen.getAllByRole("list", { name: "Organisation reporting hierarchy" })).toHaveLength(1);
     const [grace, margaret, katherine, dorothy] = within(hierarchy).getAllByRole("listitem");
     expect(grace.querySelector(":scope > span")).toHaveTextContent(
-      "Grace Hopper, Director, grace@example.com",
+      "Grace Hopper, contractor, supplier External Partners Ltd, Director, grace@example.com",
     );
     expect(margaret.querySelector(":scope > span")).toHaveTextContent(
       "Margaret Hamilton, Engineering Lead, margaret@example.com",

@@ -4,6 +4,7 @@ export type UserTreeNode = {
   id: string;
   fullName: string;
   email: string;
+  supplierName: string | null;
   managerId: string | null;
   team: { id: string; name: string; colour: string } | null;
   jobRole: { id: string; name: string } | null;
@@ -13,7 +14,7 @@ export type UserTreeNode = {
 
 export const ORG_CHART_SYNTHETIC_ROOT_ID = "__simple_org_chart_forest_root__";
 export const ORG_CHART_NODE_WIDTH = 260;
-export const ORG_CHART_NODE_HEIGHT = 124;
+export const ORG_CHART_NODE_HEIGHT = 172;
 export const ORG_CHART_NODE_GAP = 50;
 export const ORG_CHART_RANK_GAP = 70;
 export const ORG_CHART_DETAIL_ZOOM = 0.75;
@@ -34,6 +35,7 @@ export type OrgChartEmployeeNodeData = {
   kind: "employee";
   fullName: string;
   email: string;
+  supplierName: string | null;
   jobRoleName: string | null;
   cardColour: string;
   textColour: string;
@@ -108,6 +110,7 @@ export function flattenOrgChart(
         kind: "employee",
         fullName: user.fullName,
         email: user.email,
+        supplierName: user.supplierName,
         jobRoleName: user.jobRole?.name ?? null,
         cardColour,
         textColour: readableCardTextColour(cardColour),

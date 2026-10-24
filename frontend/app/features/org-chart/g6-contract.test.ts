@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
+  ORG_CHART_NODE_HEIGHT,
   flattenOrgChart,
   type UserTreeNode,
 } from "./model";
@@ -17,6 +18,7 @@ describe("G6 org-chart data contract", () => {
       id: "nested-report",
       fullName: "Nested Report",
       email: "nested@example.com",
+      supplierName: null,
       managerId: "report",
       team: null,
       jobRole: null,
@@ -27,6 +29,7 @@ describe("G6 org-chart data contract", () => {
       id: "report",
       fullName: "Report",
       email: "report@example.com",
+      supplierName: null,
       managerId: "manager",
       team: null,
       jobRole: null,
@@ -37,6 +40,7 @@ describe("G6 org-chart data contract", () => {
       id: "manager",
       fullName: "Manager",
       email: "manager@example.com",
+      supplierName: "External Partners Ltd",
       managerId: null,
       team: null,
       jobRole: null,
@@ -71,7 +75,7 @@ describe("G6 org-chart data contract", () => {
     }, {
       direction: "TB",
       getWidth: ({ id }) => id === ORG_CHART_SYNTHETIC_ROOT_ID ? 1 : 260,
-      getHeight: ({ id }) => id === ORG_CHART_SYNTHETIC_ROOT_ID ? 1 : 124,
+      getHeight: ({ id }) => id === ORG_CHART_SYNTHETIC_ROOT_ID ? 1 : ORG_CHART_NODE_HEIGHT,
       getHGap: ({ id }) => id === ORG_CHART_SYNTHETIC_ROOT_ID ? 0 : 50,
       getVGap: ({ id }) => id === ORG_CHART_SYNTHETIC_ROOT_ID ? 0 : 70,
     });
@@ -82,6 +86,6 @@ describe("G6 org-chart data contract", () => {
     const right = positioned.get("right")!;
     const manager = positioned.get("manager")!;
     expect(Math.abs(right.x - left.x)).toBeGreaterThanOrEqual(260 + 50);
-    expect(Math.abs(left.y - manager.y)).toBeGreaterThanOrEqual(124 + 70);
+    expect(Math.abs(left.y - manager.y)).toBeGreaterThanOrEqual(ORG_CHART_NODE_HEIGHT + 70);
   });
 });

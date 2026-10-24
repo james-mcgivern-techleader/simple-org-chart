@@ -110,7 +110,7 @@ Sorting uses the existing locale-aware collator. As with Team and Job role, miss
 
 The org-chart decoder requires `supplierName` to be a string or `null` on every node and carries it through `UserTreeNode` and the flattened employee node data. A contractor is derived with `supplierName !== null`.
 
-The custom Canvas node builds its name text as `◆ ${fullName} ◆` for a contractor and leaves employee names unchanged. The marker is present in compact and detailed states because the name is always visible. Truncation applies to the complete decorated display name, keeping both card width and rendering cost bounded.
+The custom Canvas node builds its name text as `◆ ${fullName} ◆` for a contractor and leaves employee names unchanged. The marker is present in compact and detailed states because the name is always visible. For contractors, truncate the inner full name to the available width before adding the markers so both diamonds remain present; ordinary employee names keep the existing truncation behaviour.
 
 Detailed cards use a fixed five-line layout:
 

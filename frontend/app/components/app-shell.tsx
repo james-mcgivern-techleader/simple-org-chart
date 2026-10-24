@@ -29,23 +29,13 @@ export function AppShell({ children, user, csrf }: AppShellProps): ReactElement 
               <Typography component="div" variant="h6">
                 Simple Org Chart
               </Typography>
-              <Chip
-                label="Foundation"
-                size="small"
-                sx={{
-                  color: "rgba(255,255,255,0.82)",
-                  bgcolor: "rgba(255,255,255,0.1)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  fontWeight: 650,
-                }}
-              />
             </Stack>
             {user && csrf && (
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <Typography component="span" sx={{ fontWeight: 700 }}>
                   {user.fullName}
                 </Typography>
-                {user.roles.map((role) => (
+                {user.roles.filter((role) => role !== "USER").map((role) => (
                   <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
                 ))}
                 <Box component="form" action="/logout" method="post">

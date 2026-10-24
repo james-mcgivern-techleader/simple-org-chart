@@ -37,7 +37,7 @@ describe("HomeRoute", () => {
     await screen.findByText("Ada Lovelace");
     const banner = screen.getByRole("banner");
     expect(banner).toHaveTextContent("Simple Org Chart");
-    expect(banner).toHaveTextContent("Foundation");
+    expect(within(banner).queryByText("Foundation")).toBeNull();
 
     const main = screen.getByRole("main");
     expect(main).toHaveTextContent("Welcome back, Ada");

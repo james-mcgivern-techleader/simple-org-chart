@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +6,7 @@ import { renderWithTheme } from "../test/render";
 import { AppShell } from "./app-shell";
 
 describe("AppShell", () => {
-  it("keeps account controls but omits profile navigation", () => {
+  it("keeps account controls without Foundation or USER labels", () => {
     renderWithTheme(
       <MemoryRouter>
         <AppShell
@@ -30,8 +30,9 @@ describe("AppShell", () => {
     const banner = screen.getByRole("banner");
     expect(banner).toHaveTextContent("Simple Org Chart");
     expect(banner).toHaveTextContent("Ada Lovelace");
-    expect(banner).toHaveTextContent("USER");
-    expect(banner).toHaveTextContent("ADMIN");
+    expect(within(banner).queryByText("Foundation")).toBeNull();
+    expect(within(banner).queryByText("USER")).toBeNull();
+    expect(within(banner).getByText("ADMIN")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
     expect(screen.getByRole("button", { name: "Log out" })).toHaveAttribute("type", "submit");
     expect(banner.querySelector('input[name="_csrf"]')).toHaveAttribute("value", "csrf-value");

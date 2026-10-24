@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.team.Team;
+import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamService;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserNotFoundException;
@@ -73,6 +74,28 @@ public class OrgChartService {
 		return selectedSubtree;
 	}
 
+	public List<OrgChartNode> getFocusedTeamOrgChart(UUID teamId) {
+		List<User> users = userService.list();
+		Map<UUID, User> usersById = usersById(users);
+		Map<UUID, Team> teamsById = teamsById(teamService.list());
+		Map<UUID, JobRole> jobRolesById = jobRolesById(jobRoleService.list());
+		if (!teamsById.containsKey(teamId)) {
+			throw new TeamNotFoundException(teamId);
+		}
+		validateReportingGraph(users, usersById);
+
+		List<User> members = users.stream()
+				.filter(user -> teamId.equals(user.getTeamId()))
+				.toList();
+		Set<UUID> memberIds = members.stream().map(User::getId).collect(Collectors.toSet());
+		Map<UUID, List<User>> reportsByManagerId = reportsByManagerId(members);
+
+		return members.stream()
+				.filter(user -> user.getManagerId() == null || !memberIds.contains(user.getManagerId()))
+				.map(user -> buildNode(user, teamsById, jobRolesById, reportsByManagerId))
+				.toList();
+	}
+
 	private OrgChartNode buildNode(
 			User user,
 			Map<UUID, Team> teamsById,
@@ -121,8 +144,17 @@ public class OrgChartService {
 	}
 
 	private Map<UUID, Team> teamsById() {
-		return teamService.list().stream()
-				.collect(Collectors.toMap(Team::getId, Function.identity(), (first, ignored) -> first, LinkedHashMap::new));
+		return teamsById(teamService.list());
+	}
+
+	private Map<UUID, Team> teamsById(List<Team> teams) {
+		Map<UUID, Team> teamsById = new LinkedHashMap<>();
+		for (Team team : teams) {
+			if (teamsById.putIfAbsent(team.getId(), team) != null) {
+				throw new InvalidOrgChartException("Duplicate team ID: " + team.getId());
+			}
+		}
+		return teamsById;
 	}
 
 	private Map<UUID, User> usersById(List<User> users) {
@@ -136,8 +168,48 @@ public class OrgChartService {
 	}
 
 	private Map<UUID, JobRole> jobRolesById() {
-		return jobRoleService.list().stream()
-				.collect(Collectors.toMap(JobRole::getId, Function.identity(), (first, ignored) -> first, LinkedHashMap::new));
+		return jobRolesById(jobRoleService.list());
+	}
+
+	private Map<UUID, JobRole> jobRolesById(List<JobRole> jobRoles) {
+		Map<UUID, JobRole> jobRolesById = new LinkedHashMap<>();
+		for (JobRole jobRole : jobRoles) {
+			if (jobRolesById.putIfAbsent(jobRole.getId(), jobRole) != null) {
+				throw new InvalidOrgChartException("Duplicate job role ID: " + jobRole.getId());
+			}
+		}
+		return jobRolesById;
+	}
+
+	private void validateReportingGraph(List<User> users, Map<UUID, User> usersById) {
+		Map<UUID, VisitState> visitStates = new LinkedHashMap<>();
+		for (User start : users) {
+			if (visitStates.get(start.getId()) == VisitState.VALIDATED) {
+				continue;
+			}
+			List<UUID> path = new ArrayList<>();
+			User current = start;
+			while (current != null) {
+				VisitState currentState = visitStates.get(current.getId());
+				if (currentState == VisitState.VALIDATED) {
+					break;
+				}
+				if (currentState == VisitState.VISITING) {
+					throw new InvalidOrgChartException("Reporting cycle detected at user: " + current.getId());
+				}
+				visitStates.put(current.getId(), VisitState.VISITING);
+				path.add(current.getId());
+				UUID managerId = current.getManagerId();
+				if (managerId == null) {
+					break;
+				}
+				current = usersById.get(managerId);
+				if (current == null) {
+					throw new InvalidOrgChartException("Missing manager: " + managerId);
+				}
+			}
+			path.forEach(userId -> visitStates.put(userId, VisitState.VALIDATED));
+		}
 	}
 
 	private Map<UUID, List<User>> reportsByManagerId(List<User> users) {
@@ -157,5 +229,10 @@ public class OrgChartService {
 		Team team = user.getTeamId() == null ? null : teamsById.get(user.getTeamId());
 		JobRole jobRole = user.getJobRole() == null ? null : jobRolesById.get(user.getJobRole().getId());
 		return new OrgChartNode(user, team, jobRole, reports);
+	}
+
+	private enum VisitState {
+		VISITING,
+		VALIDATED
 	}
 }

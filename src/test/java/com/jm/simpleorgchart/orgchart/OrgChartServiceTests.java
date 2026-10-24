@@ -183,9 +183,171 @@ class OrgChartServiceTests {
 				.hasMessageContaining("cycle");
 	}
 
+	@Test
+	void buildsInducedTeamForestWithOnlyImmediateSameTeamEdges() {
+		Team teamA = Team.create("Team A", "#111111");
+		Team teamB = Team.create("Team B", "#222222");
+		User alice = user("Alice", "alice@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
+		User bob = user("Bob", "bob@example.com", alice.getId(), teamB.getId(), null, Set.of(UserRole.USER));
+		User carol = user("Carol", "carol@example.com", bob.getId(), teamA.getId(), null, Set.of(UserRole.USER));
+		User dana = user("Dana", "dana@example.com", alice.getId(), teamA.getId(), null, Set.of(UserRole.USER));
+		stubCatalogues(List.of(teamA, teamB), alice, bob, carol, dana);
+
+		List<OrgChartNode> forest = service.getFocusedTeamOrgChart(teamA.getId());
+
+		assertThat(forest).hasSize(2);
+		assertTree(forest.get(0), alice.getId(), expectedNode(dana.getId()));
+		assertTree(forest.get(1), carol.getId());
+		assertThat(forest).flatExtracting(OrgChartNode::reports)
+				.extracting(node -> node.user().getId())
+				.doesNotContain(bob.getId());
+	}
+
+	@Test
+	void keepsSeparatedTeamMembersAsRootsWithTheirRealManagerIds() {
+		Team teamA = Team.create("Team A", "#111111");
+		Team teamB = Team.create("Team B", "#222222");
+		User alice = user("Alice", "alice@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
+		User bob = user("Bob", "bob@example.com", alice.getId(), teamB.getId(), null, Set.of(UserRole.USER));
+		User carol = user("Carol", "carol@example.com", bob.getId(), teamA.getId(), null, Set.of(UserRole.USER));
+		stubCatalogues(List.of(teamA, teamB), alice, bob, carol);
+
+		List<OrgChartNode> forest = service.getFocusedTeamOrgChart(teamA.getId());
+
+		assertThat(forest).extracting(node -> node.user().getId()).containsExactly(alice.getId(), carol.getId());
+		assertThat(forest.get(1).user().getManagerId()).isEqualTo(bob.getId());
+	}
+
+	@Test
+	void returnsEmptyForestForKnownTeamWithoutMembers() {
+		Team emptyTeam = Team.create("Empty", "#111111");
+		stubCatalogues(List.of(emptyTeam));
+
+		assertThat(service.getFocusedTeamOrgChart(emptyTeam.getId())).isEmpty();
+	}
+
+	@Test
+	void throwsTeamNotFoundForUnknownSelection() {
+		Team knownTeam = Team.create("Known", "#111111");
+		stubCatalogues(List.of(knownTeam));
+		UUID unknownTeamId = UUID.randomUUID();
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(unknownTeamId))
+				.isInstanceOf(com.jm.simpleorgchart.team.TeamNotFoundException.class)
+				.hasMessage("Team not found: " + unknownTeamId);
+	}
+
+	@Test
+	void loadsEachCatalogueOnceForAFocusedTeamForest() {
+		Team team = Team.create("Team", "#111111");
+		User member = user("Member", "member@example.com", null, team.getId(), null, Set.of(UserRole.USER));
+		stubCatalogues(List.of(team), member);
+
+		service.getFocusedTeamOrgChart(team.getId());
+
+		verify(userService, times(1)).list();
+		verify(teamService, times(1)).list();
+		verify(jobRoleService, times(1)).list();
+	}
+
+	@Test
+	void rejectsDuplicateUserIdsInFocusedTeamCatalogue() {
+		Team team = Team.create("Team", "#111111");
+		User member = user("Member", "member@example.com", null, team.getId(), null, Set.of(UserRole.USER));
+		when(userService.list()).thenReturn(List.of(member, member));
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("Duplicate user ID");
+	}
+
+	@Test
+	void rejectsMissingManagerIdsInFocusedTeamCatalogue() {
+		Team team = Team.create("Team", "#111111");
+		User member = user("Member", "member@example.com", UUID.randomUUID(), team.getId(), null,
+				Set.of(UserRole.USER));
+		stubCatalogues(List.of(team), member);
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("Missing manager");
+	}
+
+	@Test
+	void rejectsSelfCycleInFocusedTeamCatalogue() {
+		Team team = Team.create("Team", "#111111");
+		User member = user("Member", "member@example.com", null, team.getId(), null, Set.of(UserRole.USER));
+		member.replaceProfile("Member", member.getId(), team.getId(), null);
+		stubCatalogues(List.of(team), member);
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	@Test
+	void rejectsMultiUserSameTeamCycleInFocusedTeamCatalogue() {
+		Team team = Team.create("Team", "#111111");
+		User first = user("First", "first@example.com", null, team.getId(), null, Set.of(UserRole.USER));
+		User second = user("Second", "second@example.com", first.getId(), team.getId(), null, Set.of(UserRole.USER));
+		first.replaceProfile("First", second.getId(), team.getId(), null);
+		stubCatalogues(List.of(team), first, second);
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	@Test
+	void rejectsCrossTeamCycleInFocusedTeamCatalogue() {
+		Team teamA = Team.create("Team A", "#111111");
+		Team teamB = Team.create("Team B", "#222222");
+		User first = user("First", "first@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
+		User second = user("Second", "second@example.com", first.getId(), teamB.getId(), null, Set.of(UserRole.USER));
+		first.replaceProfile("First", second.getId(), teamA.getId(), null);
+		stubCatalogues(List.of(teamA, teamB), first, second);
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(teamA.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	@Test
+	void rejectsDisconnectedCycleOutsideSelectedTeam() {
+		Team teamA = Team.create("Team A", "#111111");
+		Team teamB = Team.create("Team B", "#222222");
+		User selectedMember = user("Alice", "alice@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
+		User first = user("First", "first@example.com", null, teamB.getId(), null, Set.of(UserRole.USER));
+		User second = user("Second", "second@example.com", first.getId(), teamB.getId(), null, Set.of(UserRole.USER));
+		first.replaceProfile("First", second.getId(), teamB.getId(), null);
+		stubCatalogues(List.of(teamA, teamB), selectedMember, first, second);
+
+		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(teamA.getId()))
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	@Test
+	void acceptsSiblingsSharingPreviouslyValidatedManager() {
+		Team team = Team.create("Team", "#111111");
+		User manager = user("Manager", "manager@example.com", null, team.getId(), null, Set.of(UserRole.USER));
+		User first = user("First", "first@example.com", manager.getId(), team.getId(), null, Set.of(UserRole.USER));
+		User second = user("Second", "second@example.com", manager.getId(), team.getId(), null, Set.of(UserRole.USER));
+		stubCatalogues(List.of(team), manager, first, second);
+
+		List<OrgChartNode> forest = service.getFocusedTeamOrgChart(team.getId());
+
+		assertThat(forest).hasSize(1);
+		assertTree(forest.getFirst(), manager.getId(), expectedNode(first.getId()), expectedNode(second.getId()));
+	}
+
 	private void stubCatalogues(User... users) {
+		stubCatalogues(List.of(), users);
+	}
+
+	private void stubCatalogues(List<Team> teams, User... users) {
 		when(userService.list()).thenReturn(List.of(users));
-		when(teamService.list()).thenReturn(List.of());
+		when(teamService.list()).thenReturn(teams);
 		when(jobRoleService.list()).thenReturn(List.of());
 	}
 

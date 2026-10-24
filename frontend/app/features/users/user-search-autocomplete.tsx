@@ -16,18 +16,28 @@ import { useUserSearch } from "./use-user-search";
 
 export type UserSearchAutocompleteProps = {
   disabled: boolean;
+  initialInputValue?: string;
   onChange: (value: UserSearchOption | null) => void;
+  onInputValueChange?: (value: string) => void;
   request: ApiRequest;
   value: UserSearchOption | null;
 };
 
 export function UserSearchAutocomplete({
   disabled,
+  initialInputValue,
   onChange,
+  onInputValueChange,
   request,
   value,
 }: UserSearchAutocompleteProps): ReactElement {
-  const controller = useUserSearch({ onChange, request, value });
+  const controller = useUserSearch({
+    initialInputValue,
+    onChange,
+    onInputValueChange,
+    request,
+    value,
+  });
 
   return (
     <Stack spacing={1}>

@@ -56,6 +56,24 @@ function userInput(): HTMLInputElement {
 }
 
 describe("UserSearchAutocomplete", () => {
+  it("shows transferable initial text and reports edits", () => {
+    const onInputValueChange = vi.fn<(value: string) => void>();
+    renderWithTheme(
+      <UserSearchAutocomplete
+        disabled={false}
+        initialInputValue="Alice"
+        onChange={() => undefined}
+        onInputValueChange={onInputValueChange}
+        request={vi.fn<ApiRequest>()}
+        value={null}
+      />,
+    );
+
+    expect(userInput()).toHaveValue("Alice");
+    fireEvent.change(userInput(), { target: { value: "Alice B" } });
+    expect(onInputValueChange).toHaveBeenCalledWith("Alice B");
+  });
+
   it("distinguishes duplicate names with email and job-role context", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(duplicateNames));
     renderWithTheme(<ControlledAutocomplete request={request} />);

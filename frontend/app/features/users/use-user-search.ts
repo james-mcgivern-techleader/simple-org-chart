@@ -19,6 +19,8 @@ export type UserSearchController = {
 };
 
 type UseUserSearchOptions = {
+  initialInputValue?: string;
+  onInputValueChange?: (value: string) => void;
   request: ApiRequest;
   value: UserSearchOption | null;
   onChange: (value: UserSearchOption | null) => void;
@@ -39,18 +41,23 @@ function validationText(query: string): string | undefined {
 }
 
 export function useUserSearch({
+  initialInputValue = "",
+  onInputValueChange,
   request,
   value,
   onChange,
 }: UseUserSearchOptions): UserSearchController {
-  const [inputValue, setInputValue] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [inputValue, setInputValue] = useState(initialInputValue);
+  const [searchQuery, setSearchQuery] = useState(initialInputValue);
   const [options, setOptions] = useState<UserSearchOption[]>([]);
   const [searchState, setSearchState] = useState<UserSearchState>("idle");
   const [retryVersion, setRetryVersion] = useState(0);
   const searchGeneration = useRef(0);
   const cache = useRef(new Map<string, UserSearchOption[]>());
-  const rawSeeds = useRef(new Map<string, string>());
+  const initialSeed = userSearchSeed(initialInputValue);
+  const rawSeeds = useRef(new Map<string, string>(initialSeed === null
+    ? []
+    : [[initialSeed, initialInputValue.slice(0, 3)]]));
 
   const seed = userSearchSeed(searchQuery);
 
@@ -98,6 +105,7 @@ export function useUserSearch({
       onChange(null);
     }
     setInputValue(nextValue);
+    onInputValueChange?.(nextValue);
     setSearchQuery(nextValue);
     const nextSeed = userSearchSeed(nextValue);
     if (nextSeed === null) {
@@ -119,6 +127,7 @@ export function useUserSearch({
 
   function change(option: UserSearchOption | null): void {
     onChange(option);
+    onInputValueChange?.(option?.fullName ?? "");
     setInputValue("");
     setSearchQuery("");
     setOptions([]);

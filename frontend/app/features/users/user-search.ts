@@ -1,25 +1,14 @@
 import type { UserSearchOption } from "./model";
+import { searchIssue, searchSeed, type SearchIssue } from "../search/search-query";
 
-export type UserSearchIssue = "too-short" | "leading-whitespace" | "too-long";
+export type UserSearchIssue = SearchIssue;
 
 export function userSearchIssue(query: string): UserSearchIssue | null {
-  if (/^\s/u.test(query)) {
-    return "leading-whitespace";
-  }
-  if (query.length < 3) {
-    return "too-short";
-  }
-  if (query.length > 200) {
-    return "too-long";
-  }
-  return null;
+  return searchIssue(query);
 }
 
 export function userSearchSeed(query: string): string | null {
-  if (userSearchIssue(query) !== null) {
-    return null;
-  }
-  return query.slice(0, 3).toLowerCase();
+  return searchSeed(query);
 }
 
 export function filterUserSearchOptions<T extends Pick<UserSearchOption, "id" | "fullName">>(

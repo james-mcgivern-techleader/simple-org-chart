@@ -6,6 +6,8 @@ export type Team = {
 
 export type TeamOption = Pick<Team, "id" | "name">;
 
+export type TeamSearchOption = Team;
+
 export type TeamInput = Pick<Team, "name" | "colour">;
 
 export const DEFAULT_TEAM_COLOUR = "#ffffff";

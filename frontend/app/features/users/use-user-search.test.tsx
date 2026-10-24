@@ -147,6 +147,24 @@ describe("useUserSearch querying", () => {
 });
 
 describe("useUserSearch controlled selection", () => {
+  // The org-chart search remounts this controller when its search domain changes.
+  it("starts from transferable input and reports subsequent visible input changes", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(candidates));
+    const onInputValueChange = vi.fn<(value: string) => void>();
+    const { result } = renderHook(() => useUserSearch({
+      request,
+      value: null,
+      onChange: vi.fn(),
+      initialInputValue: "Li ",
+      onInputValueChange,
+    }));
+
+    expect(result.current.inputValue).toBe("Li ");
+    await waitFor(() => expect(result.current.searchState).toBe("loaded"));
+    act(() => result.current.input("Li W"));
+    expect(onInputValueChange).toHaveBeenCalledWith("Li W");
+  });
+
   it("emits selection and clear changes without owning the selected value", () => {
     const request = vi.fn<ApiRequest>();
     const rendered = renderUserSearch(request);

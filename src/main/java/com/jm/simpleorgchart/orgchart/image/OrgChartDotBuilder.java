@@ -14,6 +14,9 @@ import com.jm.simpleorgchart.orgchart.OrgChartNode;
 public final class OrgChartDotBuilder {
 
 	private static final Comparator<OrgChartNode> BY_ID = Comparator.comparing(node -> node.user().getId().toString());
+	// The 195 pt table leaves 169 pt after border/padding; retain 4 pt for ink overhang/rounding.
+	private static final int TEXT_WIDTH_POINTS = 165;
+	private static final int CONTRACTOR_MARKER_EM_UNITS = 2300; // Two 0.8 em diamonds + two 0.35 em spaces.
 
 	public String build(List<OrgChartNode> roots) {
 		// SVG dimensions use points. Avoid a second DPI scale: 195 pt is 260 CSS px in the browser.
@@ -54,16 +57,17 @@ public final class OrgChartDotBuilder {
 		String background = node.team() == null ? "#ffffff" : node.team().getColour();
 		// Colour is an attribute, never free-form HTML; reject invalid persisted data without echoing it.
 		if (background == null || !background.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Invalid team colour");
-		String name = display(node.user().getFullName(), node.user().isContractor() ? 30 : 34);
+		String name = display(node.user().getFullName(), node.user().isContractor() ? 30 : 34,
+				48, node.user().isContractor() ? CONTRACTOR_MARKER_EM_UNITS : 0);
 		if (node.user().isContractor()) name = "◆ " + name + " ◆";
 		dot.append("  ").append(id(node)).append(" [class=\"employee-card\", label=<<FONT COLOR=\"")
 				.append(textColour(background)).append("\"><TABLE WIDTH=\"195\" HEIGHT=\"129\" FIXEDSIZE=\"TRUE\"")
 				.append(" STYLE=\"ROUNDED\" BORDER=\"1\" COLOR=\"#c5d0f3\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"12\" BGCOLOR=\"")
 				.append(background).append("\"><TR><TD><TABLE BORDER=\"0\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"0\">");
 		appendRow(dot, name, "12", true, false);
-		appendRow(dot, node.jobRole() == null ? null : display(node.jobRole().getName(), 34), "9.75", true, false);
-		appendRow(dot, display(node.user().getEmail().value(), 34), "9", false, false);
-		appendRow(dot, node.user().getSupplierName() == null ? null : display(node.user().getSupplierName(), 34), "9", false, true);
+		appendRow(dot, node.jobRole() == null ? null : display(node.jobRole().getName(), 34, 39, 0), "9.75", true, false);
+		appendRow(dot, display(node.user().getEmail().value(), 34, 36, 0), "9", false, false);
+		appendRow(dot, node.user().getSupplierName() == null ? null : display(node.user().getSupplierName(), 34, 36, 0), "9", false, true);
 		dot.append("<TR><TD HEIGHT=\"19\"> </TD></TR></TABLE></TD></TR></TABLE></FONT>>];\n");
 	}
 
@@ -80,15 +84,47 @@ public final class OrgChartDotBuilder {
 		dot.append("</FONT></TD></TR>");
 	}
 
-	private static String display(String text, int maximumLength) {
+	private static String display(String text, int maximumLength, int fontSizeQuarterPoints, int reservedEmUnits) {
 		String normalized = text.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ');
-		if (normalized.length() > maximumLength) {
-			int end = maximumLength - 1;
-			if (Character.isHighSurrogate(normalized.charAt(end - 1))) end--;
-			normalized = normalized.substring(0, end) + "…";
-		}
-		return normalized.replace("&", "&amp;").replace("\"", "&quot;").replace("'", "&#39;")
+		String fitted = fit(normalized, maximumLength, fontSizeQuarterPoints, reservedEmUnits);
+		return fitted.replace("&", "&amp;").replace("\"", "&quot;").replace("'", "&#39;")
 				.replace("\\", "&#92;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
+	private static String fit(String text, int maximumLength, int fontSizeQuarterPoints, int reservedEmUnits) {
+		// Integer thousandths of an em keep layout decisions deterministic without host font measurement.
+		int available = TEXT_WIDTH_POINTS * 4000 / fontSizeQuarterPoints - reservedEmUnits;
+		if (text.length() <= maximumLength && text.codePoints().map(OrgChartDotBuilder::advanceEmUnits).sum() <= available) {
+			return text;
+		}
+		int used = advanceEmUnits('…');
+		int end = 0;
+		while (end < text.length()) {
+			int codePoint = text.codePointAt(end);
+			int next = end + Character.charCount(codePoint);
+			int advance = advanceEmUnits(codePoint);
+			if (next > maximumLength - 1 || used + advance > available) break;
+			used += advance;
+			end = next;
+		}
+		return text.substring(0, end) + "…";
+	}
+
+	private static int advanceEmUnits(int codePoint) {
+		// Conservative ceilings across DejaVu Sans regular/bold 2.37. The largest font advance is
+		// 4129/2048 em (<2.1); W is 2259/2048 (<1.15). Unknown code points take the full ceiling.
+		// Source: github.com/dejavu-fonts/dejavu-fonts/tree/version_2_37/src
+		// Packaged Graphviz visual fixtures remain the oracle for actual shaping and font fallback.
+		if (codePoint == '…') return 1000;
+		if (codePoint == '◆') return 800;
+		if (codePoint == ' ' || codePoint == 'i' || codePoint == 'l' || codePoint == 'j') return 350;
+		if ("I.,:;'|".indexOf(codePoint) >= 0) return 400;
+		if ("frt!()".indexOf(codePoint) >= 0) return 500;
+		if (codePoint >= '0' && codePoint <= '9') return 700;
+		if (codePoint == 'M' || codePoint == 'w') return 1050;
+		if (codePoint >= 'a' && codePoint <= 'z' && codePoint != 'm') return 750;
+		if (codePoint >= 'A' && codePoint <= 'Z' && codePoint != 'W') return 900;
+		return codePoint >= 32 && codePoint <= 126 ? 1150 : 2100;
 	}
 
 	private static String textColour(String background) {

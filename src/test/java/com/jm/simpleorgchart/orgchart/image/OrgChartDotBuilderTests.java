@@ -79,39 +79,72 @@ class OrgChartDotBuilderTests {
 
 	@Test
 	void truncatesDisplayedFieldsAt34CharactersAndReservesContractorDiamonds() {
-		String longText = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+		String longText = "i".repeat(36);
 		var user = node(1, longText, longText, JobRole.create(longText), List.of());
-		user.user().synchronizeEmail(EmailAddress.of("abcdefghijklmnopqrstuvwxyz0123456789@example.com"));
+		user.user().synchronizeEmail(EmailAddress.of("i".repeat(36) + "@example.com"));
 		String dot = new OrgChartDotBuilder().build(List.of(user, node(2, longText, null, null, List.of())));
-		assertThat(dot).contains("<B>◆ ABCDEFGHIJKLMNOPQRSTUVWXYZ012… ◆</B>",
-				"<B>ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456…</B>",
-				">ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456…</FONT>", ">abcdefghijklmnopqrstuvwxyz0123456…</FONT>");
+		assertThat(dot).contains("<B>◆ " + "i".repeat(29) + "… ◆</B>",
+				"<B>" + "i".repeat(33) + "…</B>", ">" + "i".repeat(33) + "…</FONT>");
 		assertThat(dot).doesNotContain(longText);
 	}
 
 	@Test
-	void preservesExactly34CharactersWithoutEllipsis() {
-		String dot = new OrgChartDotBuilder().build(List.of(node(1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01234567", null, null, List.of())));
-		assertThat(dot).contains("<B>ABCDEFGHIJKLMNOPQRSTUVWXYZ01234567</B>").doesNotContain("…");
+	void preservesExactly34NarrowCharactersWithoutEllipsis() {
+		String dot = new OrgChartDotBuilder().build(List.of(node(1, "i".repeat(34), null, null, List.of())));
+		assertThat(dot).contains("<B>" + "i".repeat(34) + "</B>").doesNotContain("…");
+	}
+
+	@Test
+	void fitsWideNamesRolesEmailsAndSuppliersInsideTheirPointBudgets() {
+		String dot = new OrgChartDotBuilder().build(wideGlyphForest());
+		// Hand-derived bounds for the 165 pt usable width, including a 1 em ellipsis:
+		// name: (11 × 1.15 + 1) × 12 = 163.8 pt; role: (13 × 1.15 + 1) × 9.75 = 155.5125 pt;
+		// email/supplier: (15 × 1.15 + 1) × 9 = 164.25 pt.
+		assertThat(dot).contains("<FONT POINT-SIZE=\"12\"><B>WWWWWWWWWWW…</B>",
+				"<FONT POINT-SIZE=\"9.75\"><B>WWWWWWWWWWWWW…</B>",
+				"<FONT POINT-SIZE=\"9\">mmmmmmmmmmmmmmm…</FONT>",
+				"ALIGN=\"RIGHT\"><FONT POINT-SIZE=\"9\">WWWWWWWWWWWWWWW…</FONT>");
+		// Two diamonds and two spaces cost 2.3 em: (9 × 1.15 + 1 + 2.3) × 12 = 163.8 pt.
+		assertThat(dot).contains("<B>◆ WWWWWWWWW… ◆</B>");
+		assertThat(dot).doesNotContain("W".repeat(16), "m".repeat(16));
+	}
+
+	@Test
+	void fitsBeforeTheCharacterLimitAndRetainsTextThatFitsWithoutAnUnnecessaryEllipsis() {
+		String dot = new OrgChartDotBuilder().build(List.of(node(1, "WWWWWWWWWWW", null, null, List.of()),
+				node(2, "WWWWWWWWWWWW", null, null, List.of())));
+		assertThat(dot).contains("<B>WWWWWWWWWWW</B>", "<B>WWWWWWWWWWW…</B>")
+				.doesNotContain("<B>WWWWWWWWWWWW</B>");
+	}
+
+	@Test
+	void reservesWorstCaseWidthForUnknownNonAsciiGlyphs() {
+		// U+1671 is the widest advance in the DejaVu Sans Bold source (4129 / 2048 em).
+		String wide = "\u1671".repeat(34);
+		String dot = new OrgChartDotBuilder().build(List.of(node(1, wide, wide, JobRole.create(wide), List.of())));
+		// Conservative 2.1 em per unknown code point; these literals include marker/ellipsis budgets.
+		assertThat(dot).contains("<B>◆ \u1671\u1671\u1671\u1671… ◆</B>",
+				"<FONT POINT-SIZE=\"9.75\"><B>\u1671\u1671\u1671\u1671\u1671\u1671\u1671…</B>",
+				"<FONT POINT-SIZE=\"9\">\u1671\u1671\u1671\u1671\u1671\u1671\u1671\u1671…</FONT>");
 	}
 
 	@Test
 	void escapesEveryDisplayedFieldAndNormalizesNewlinesBeforeWritingHtmlLabels() {
-		String hostile = "É\"\\<>&\r\nZ\nQ\rR";
+		String hostile = "É\"\\<>&\r\ni\ni\ri";
 		var employee = node(1, hostile, hostile, JobRole.create(hostile), List.of());
 		// The domain value rejects hostile email syntax; exercise the builder boundary with the same value accessor.
 		EmailAddress email = mock(EmailAddress.class);
 		when(email.value()).thenReturn(hostile);
 		employee.user().synchronizeEmail(email);
 		String dot = new OrgChartDotBuilder().build(List.of(employee));
-		assertThat(dot).contains("<B>◆ É&quot;&#92;&lt;&gt;&amp; Z Q R ◆</B>",
-				"<B>É&quot;&#92;&lt;&gt;&amp; Z Q R</B>", ">É&quot;&#92;&lt;&gt;&amp; Z Q R</FONT>");
+		assertThat(dot).contains("<B>◆ É&quot;&#92;&lt;&gt;&amp; i i i ◆</B>",
+				"<B>É&quot;&#92;&lt;&gt;&amp; i i i</B>", ">É&quot;&#92;&lt;&gt;&amp; i i i</FONT>");
 		assertThat(dot.lines().filter(line -> line.contains("class=\"employee-card\""))).hasSize(1);
 		assertThat(dot).doesNotContain(hostile, "\\", "\r");
-		String injection = "\"];x->y;<IMG SRC=\"x\">&";
+		String injection = "\";x->y;<B X='z'>&";
 		String injected = new OrgChartDotBuilder().build(List.of(node(1, injection, injection, JobRole.create(injection), List.of())));
-		assertThat(injected).doesNotContain("<IMG", "x->y", "SRC=\"x\"")
-				.contains("&quot;];x-&gt;y;&lt;IMG SRC=&quot;x&quot;&gt;&amp;");
+		assertThat(injected).doesNotContain("<B X", "x->y", "X='z'")
+				.contains("&quot;;x-&gt;y;&lt;B X=&#39;z&#39;&gt;&amp;");
 		assertThat(injected.lines().filter(line -> line.contains(" -> "))).hasSize(1);
 	}
 
@@ -133,6 +166,16 @@ class OrgChartDotBuilderTests {
 	}
 
 	static OrgChartNode node(int id) { return node(id, "Person " + id, null, null, List.of()); }
+
+	/** Shared with the planned packaged Graphviz visual regressions: adjacent wide-text cards. */
+	static List<OrgChartNode> wideGlyphForest() {
+		String wide = "W".repeat(34);
+		var employee = node(1, wide, null, JobRole.create(wide), List.of());
+		var contractor = node(2, wide, wide, JobRole.create(wide), List.of());
+		employee.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
+		contractor.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
+		return List.of(employee, contractor);
+	}
 
 	static OrgChartNode node(int id, String name, String supplier, JobRole role, List<OrgChartNode> reports) {
 		User user = User.create(name, EmailAddress.of("person@example.com"), null, null, role, supplier, Set.of(UserRole.USER));

@@ -37,7 +37,7 @@ public class UserProfileService {
 		validateManager(userId, user.getManagerId(), command.managerId());
 		validateTeam(user.getTeamId(), command.teamId());
 		JobRole jobRole = resolveJobRole(command.jobRoleId());
-		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole);
+		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole, command.supplierName());
 		return user;
 	}
 

@@ -6,5 +6,10 @@ public record UserProfileCommand(
 		String fullName,
 		UUID managerId,
 		UUID teamId,
-		UUID jobRoleId) {
+		UUID jobRoleId,
+		String supplierName) {
+
+	public UserProfileCommand(String fullName, UUID managerId, UUID teamId, UUID jobRoleId) {
+		this(fullName, managerId, teamId, jobRoleId, null);
+	}
 }

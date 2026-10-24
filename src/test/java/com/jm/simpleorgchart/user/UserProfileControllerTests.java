@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -46,7 +48,7 @@ class UserProfileControllerTests {
 
 		mockMvc.perform(get("/api/profile").with(localLogin(user.getId())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.*", hasSize(7)))
+				.andExpect(jsonPath("$.*", hasSize(8)))
 				.andExpect(jsonPath("$.id").value(user.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Profile User"))
 				.andExpect(jsonPath("$.email").value("profile@example.com"));
@@ -67,7 +69,7 @@ class UserProfileControllerTests {
 				.with(localLogin(user.getId()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Updated Name", managerId, teamId, jobRole.getId())))
+				.content(profileJson("Updated Name", managerId, teamId, jobRole.getId(), "  External Partners Ltd  ")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.fullName").value("Updated Name"))
 				.andExpect(jsonPath("$.managerId").value(managerId.toString()))
@@ -75,7 +77,26 @@ class UserProfileControllerTests {
 				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.email").value("profile@example.com"))
 				.andExpect(jsonPath("$.roles[0]").value("USER"));
-		verify(service).update(eq(user.getId()), any(UserProfileCommand.class));
+		ArgumentCaptor<UserProfileCommand> command = ArgumentCaptor.forClass(UserProfileCommand.class);
+		verify(service).update(eq(user.getId()), command.capture());
+		assertThat(command.getValue().supplierName()).isEqualTo("External Partners Ltd");
+	}
+
+	@Test
+	void normalizesBlankSupplierNameAndRejectsMeaningfulOverlongSupplier() throws Exception {
+		User user = user();
+		when(service.update(eq(user.getId()), any(UserProfileCommand.class))).thenReturn(user);
+		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, null, " ".repeat(201))))
+				.andExpect(status().isOk());
+		ArgumentCaptor<UserProfileCommand> command = ArgumentCaptor.forClass(UserProfileCommand.class);
+		verify(service).update(eq(user.getId()), command.capture());
+		assertThat(command.getValue().supplierName()).isNull();
+
+		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, null, "x".repeat(201))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test
@@ -130,17 +151,23 @@ class UserProfileControllerTests {
 	}
 
 	private static String profileJson(String fullName, UUID managerId, UUID teamId, UUID jobRoleId) {
+		return profileJson(fullName, managerId, teamId, jobRoleId, null);
+	}
+
+	private static String profileJson(String fullName, UUID managerId, UUID teamId, UUID jobRoleId, String supplierName) {
 		return """
 				{
 				  "fullName": "%s",
 				  "managerId": %s,
 				  "teamId": %s,
-				  "jobRoleId": %s
+				  "jobRoleId": %s,
+				  "supplierName": %s
 				}
 				""".formatted(
 				fullName,
 				managerId == null ? "null" : "\"" + managerId + "\"",
 				teamId == null ? "null" : "\"" + teamId + "\"",
-				jobRoleId == null ? "null" : "\"" + jobRoleId + "\"");
+				jobRoleId == null ? "null" : "\"" + jobRoleId + "\"",
+				supplierName == null ? "null" : "\"" + supplierName + "\"");
 	}
 }

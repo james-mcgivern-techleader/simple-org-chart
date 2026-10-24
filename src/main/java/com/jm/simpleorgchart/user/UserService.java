@@ -34,6 +34,7 @@ public class UserService {
 				command.managerId(),
 				command.teamId(),
 				resolveJobRole(command.jobRoleId()),
+				command.supplierName(),
 				command.roles());
 		return repository.save(user);
 	}
@@ -67,6 +68,7 @@ public class UserService {
 				command.managerId(),
 				command.teamId(),
 				resolveJobRole(command.jobRoleId()),
+				command.supplierName(),
 				command.roles());
 		return user;
 	}

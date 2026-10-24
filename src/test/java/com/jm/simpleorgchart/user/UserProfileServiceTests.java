@@ -63,7 +63,7 @@ class UserProfileServiceTests {
 		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
 
 		User updated = service.update(user.getId(), new UserProfileCommand(
-				"Updated Name", manager.getId(), team.getId(), jobRole.getId()));
+				"Updated Name", manager.getId(), team.getId(), jobRole.getId(), "  External Partners Ltd  "));
 
 		assertThat(updated.getFullName()).isEqualTo("Updated Name");
 		assertThat(updated.getManagerId()).isEqualTo(manager.getId());
@@ -71,6 +71,7 @@ class UserProfileServiceTests {
 		assertThat(updated.getJobRole()).isSameAs(jobRole);
 		assertThat(updated.getEmail()).isEqualTo(EmailAddress.of("person@example.com"));
 		assertThat(updated.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(updated.getSupplierName()).isEqualTo("External Partners Ltd");
 	}
 
 	@Test

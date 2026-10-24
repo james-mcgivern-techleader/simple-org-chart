@@ -73,13 +73,14 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Senior Software Engineer"));
 		MvcResult createResult = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Ada Lovelace", " Ada.Lovelace@Example.COM ", null, null, null, "  External Partners Ltd  ", "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
 				.andExpect(jsonPath("$.managerId").isEmpty())
 				.andExpect(jsonPath("$.teamId").isEmpty())
 				.andExpect(jsonPath("$.jobRoleId").isEmpty())
 				.andExpect(jsonPath("$.roles[0]").value("USER"))
+				.andExpect(jsonPath("$.supplierName").value("External Partners Ltd"))
 				.andReturn();
 		UUID id = responseId(createResult);
 		UUID managerId = UUID.randomUUID();
@@ -89,7 +90,8 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		perform(get("/api/users/{id}", id))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
-				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"));
+				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
+				.andExpect(jsonPath("$.supplierName").value("External Partners Ltd"));
 
 		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
@@ -99,6 +101,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 						managerId,
 						teamId,
 						jobRole.getId(),
+						"   ",
 						"[\"USER\", \"ADMIN\"]")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
@@ -108,7 +111,9 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
 				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
-				.andExpect(jsonPath("$.roles[1]").value("USER"));
+				.andExpect(jsonPath("$.roles[1]").value("USER"))
+				.andExpect(jsonPath("$.supplierName").isEmpty());
+		assertThat(userRepository.findById(id).orElseThrow().getSupplierName()).isNull();
 
 		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNoContent());
@@ -297,8 +302,27 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 		return responseId(result);
 	}
 
+	private static String requestJson(String fullName, String email, UUID managerId, UUID teamId, UUID jobRoleId, String supplierName, String roles) {
+		return """
+				{
+				  "fullName": "%s",
+				  "email": "%s",
+				  "managerId": %s,
+				  "teamId": %s,
+				  "jobRoleId": %s,
+				  "supplierName": %s,
+				  "roles": %s
+				}
+				""".formatted(fullName, email, jsonUuid(managerId), jsonUuid(teamId), jsonUuid(jobRoleId),
+				supplierName == null ? "null" : "\"" + supplierName + "\"", roles);
+	}
+
 	private static User searchUser(String fullName, String email, JobRole jobRole) {
 		return User.create(fullName, EmailAddress.of(email), null, null, jobRole, Set.of(UserRole.USER));
+	}
+
+	private static String jsonUuid(UUID value) {
+		return value == null ? "null" : "\"" + value + "\"";
 	}
 
 	private void assertInvalidRequest(

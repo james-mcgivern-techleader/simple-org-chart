@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.blankOrNullString;
@@ -27,6 +28,7 @@ import java.util.UUID;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -57,10 +59,10 @@ class UserControllerTests {
 
 		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Ada Lovelace", "Ada@Example.COM", null, null, jobRole.getId(), "[\"USER\"]")))
+				.content(requestJson("Ada Lovelace", "Ada@Example.COM", null, null, jobRole.getId(), "  External Partners Ltd  ", "[\"USER\"]")))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", "/api/users/" + created.getId()))
-				.andExpect(jsonPath("$.*", hasSize(7)))
+				.andExpect(jsonPath("$.*", hasSize(8)))
 				.andExpect(jsonPath("$.id").value(created.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Example User"))
 				.andExpect(jsonPath("$.email").value("ada@example.com"))
@@ -68,7 +70,34 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.teamId").isEmpty())
 				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.roles[0]").value("USER"))
+				.andExpect(jsonPath("$.supplierName").isEmpty())
 				.andExpect(jsonPath("$.username").doesNotExist());
+		ArgumentCaptor<UserCommand> command = ArgumentCaptor.forClass(UserCommand.class);
+		verify(service).create(command.capture());
+		assertThat(command.getValue().supplierName()).isEqualTo("External Partners Ltd");
+	}
+
+	@Test
+	void normalizesBlankSupplierNameBeforeCreatingUser() throws Exception {
+		when(service.create(any(UserCommand.class))).thenReturn(user("blank@example.com"));
+
+		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Blank", "blank@example.com", null, null, null, "   ", "[\"USER\"]")))
+				.andExpect(status().isCreated());
+
+		ArgumentCaptor<UserCommand> command = ArgumentCaptor.forClass(UserCommand.class);
+		verify(service).create(command.capture());
+		assertThat(command.getValue().supplierName()).isNull();
+	}
+
+	@Test
+	void rejectsMeaningfulOverlongSupplierButAcceptsWhitespaceOnlySupplier() throws Exception {
+		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Long", "long@example.com", null, null, null, "x".repeat(201), "[\"USER\"]")), "/api/users");
+		when(service.create(any(UserCommand.class))).thenReturn(user("spaces@example.com"));
+		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Spaces", "spaces@example.com", null, null, null, " ".repeat(201), "[\"USER\"]")))
+				.andExpect(status().isCreated());
 	}
 
 	@Test
@@ -324,6 +353,7 @@ class UserControllerTests {
 			UUID managerId,
 			UUID teamId,
 			UUID jobRoleId,
+			String supplierName,
 			String roles) {
 		return """
 				{
@@ -332,6 +362,7 @@ class UserControllerTests {
 				  "managerId": %s,
 				  "teamId": %s,
 				  "jobRoleId": %s,
+				  "supplierName": %s,
 				  "roles": %s
 				}
 				""".formatted(
@@ -340,6 +371,11 @@ class UserControllerTests {
 				managerId == null ? "null" : "\"" + managerId + "\"",
 				teamId == null ? "null" : "\"" + teamId + "\"",
 				jobRoleId == null ? "null" : "\"" + jobRoleId + "\"",
+				supplierName == null ? "null" : "\"" + supplierName + "\"",
 				roles);
+	}
+
+	private static String requestJson(String fullName, String email, UUID managerId, UUID teamId, UUID jobRoleId, String roles) {
+		return requestJson(fullName, email, managerId, teamId, jobRoleId, null, roles);
 	}
 }

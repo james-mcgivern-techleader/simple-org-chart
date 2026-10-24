@@ -16,7 +16,12 @@ public record UserRequest(
 		UUID managerId,
 		UUID teamId,
 		UUID jobRoleId,
+		@Size(max = 200) String supplierName,
 		@NotEmpty List<@NotNull UserRole> roles) {
+
+	public UserRequest {
+		supplierName = SupplierNames.normalize(supplierName);
+	}
 
 	UserCommand toCommand() {
 		if (roles == null || roles.isEmpty()) {
@@ -27,6 +32,6 @@ public record UserRequest(
 				|| new HashSet<>(copiedRoles).size() != copiedRoles.size()) {
 			throw new IllegalArgumentException("User roles must be non-empty, unique, and include USER");
 		}
-		return new UserCommand(fullName, email, managerId, teamId, jobRoleId, Set.copyOf(copiedRoles));
+		return new UserCommand(fullName, email, managerId, teamId, jobRoleId, supplierName, Set.copyOf(copiedRoles));
 	}
 }

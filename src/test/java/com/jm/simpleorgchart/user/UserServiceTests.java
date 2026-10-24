@@ -44,7 +44,8 @@ class UserServiceTests {
 
 	@Test
 	void createsUserWithNormalizedEmailAndUuidV7() {
-		UserCommand command = command(" Ada@Example.COM ", null, Set.of(UserRole.USER));
+		UserCommand command = new UserCommand("Example User", " Ada@Example.COM ", null, null, null,
+				"  External Partners Ltd  ", Set.of(UserRole.USER));
 		when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		User created = service.create(command);
@@ -54,6 +55,7 @@ class UserServiceTests {
 		assertThat(created.getEmail().value()).isEqualTo("ada@example.com");
 		assertThat(created.getJobRole()).isNull();
 		assertThat(created.getRoles()).containsExactly(UserRole.USER);
+		assertThat(created.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(repository).save(created);
 	}
 
@@ -116,6 +118,7 @@ class UserServiceTests {
 				managerId,
 				teamId,
 				jobRole.getId(),
+				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
@@ -129,6 +132,7 @@ class UserServiceTests {
 		assertThat(replaced.getTeamId()).isEqualTo(teamId);
 		assertThat(replaced.getJobRole()).isSameAs(jobRole);
 		assertThat(replaced.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(replaced.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
 	}
 

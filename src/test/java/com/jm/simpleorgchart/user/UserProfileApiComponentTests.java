@@ -70,7 +70,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 				.with(localLogin(user.getId()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Updated Profile", manager.getId(), team.getId(), jobRole.getId())))
+				.content(profileJson("Updated Profile", manager.getId(), team.getId(), jobRole.getId(), "  External Partners Ltd  ")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(user.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Updated Profile"))
@@ -79,11 +79,22 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.email").value("profile@example.com"))
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
-				.andExpect(jsonPath("$.roles[1]").value("USER"));
+				.andExpect(jsonPath("$.roles[1]").value("USER"))
+				.andExpect(jsonPath("$.supplierName").value("External Partners Ltd"));
 
 		User persisted = userRepository.findById(user.getId()).orElseThrow();
 		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("profile@example.com"));
 		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(persisted.getSupplierName()).isEqualTo("External Partners Ltd");
+
+		mockMvc.perform(put("/api/profile")
+				.with(localLogin(user.getId()))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Updated Profile", manager.getId(), team.getId(), jobRole.getId(), "   ")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.supplierName").isEmpty());
+		assertThat(userRepository.findById(user.getId()).orElseThrow().getSupplierName()).isNull();
 	}
 
 	@Test
@@ -132,18 +143,24 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private static String profileJson(String fullName, UUID managerId, UUID teamId, UUID jobRoleId) {
+		return profileJson(fullName, managerId, teamId, jobRoleId, null);
+	}
+
+	private static String profileJson(String fullName, UUID managerId, UUID teamId, UUID jobRoleId, String supplierName) {
 		return """
 				{
 				  "fullName": "%s",
 				  "managerId": %s,
 				  "teamId": %s,
-				  "jobRoleId": %s
+				  "jobRoleId": %s,
+				  "supplierName": %s
 				}
 				""".formatted(
 				fullName,
 				jsonUuid(managerId),
 				jsonUuid(teamId),
-				jsonUuid(jobRoleId));
+				jsonUuid(jobRoleId),
+				supplierName == null ? "null" : "\"" + supplierName + "\"");
 	}
 
 	private static String jsonUuid(UUID value) {

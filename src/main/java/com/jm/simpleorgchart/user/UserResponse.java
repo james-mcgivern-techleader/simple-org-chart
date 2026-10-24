@@ -11,7 +11,8 @@ public record UserResponse(
 		UUID managerId,
 		UUID teamId,
 		UUID jobRoleId,
-		List<UserRole> roles) {
+		List<UserRole> roles,
+		String supplierName) {
 
 	static UserResponse from(User user) {
 		return new UserResponse(
@@ -21,6 +22,7 @@ public record UserResponse(
 				user.getManagerId(),
 				user.getTeamId(),
 				user.getJobRole() == null ? null : user.getJobRole().getId(),
-				user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList());
+				user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList(),
+				user.getSupplierName());
 	}
 }

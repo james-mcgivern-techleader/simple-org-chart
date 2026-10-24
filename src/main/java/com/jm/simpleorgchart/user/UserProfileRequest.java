@@ -13,10 +13,15 @@ public record UserProfileRequest(
 		@NotBlank @Size(max = 200) String fullName,
 		UUID managerId,
 		UUID teamId,
-		UUID jobRoleId) {
+		UUID jobRoleId,
+		@Size(max = 200) String supplierName) {
+
+	public UserProfileRequest {
+		supplierName = SupplierNames.normalize(supplierName);
+	}
 
 	UserProfileCommand toCommand() {
-		return new UserProfileCommand(fullName, managerId, teamId, jobRoleId);
+		return new UserProfileCommand(fullName, managerId, teamId, jobRoleId, supplierName);
 	}
 
 	@JsonAnySetter

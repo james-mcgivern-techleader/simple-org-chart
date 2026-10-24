@@ -321,6 +321,18 @@ describe("OrgChartPage", () => {
     expect(screen.queryByRole("region", { name: "Organisation reporting forest" })).toBeNull();
   });
 
+  it("keeps an empty team pending until its name is hydrated", async () => {
+    const team = deferredResponse();
+    renderOrgChart((path) => path === "/api/teams/team-platform"
+      ? team.promise
+      : jsonResponse([]), "/org-chart?teamId=team-platform");
+
+    expect(await screen.findByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
+    expect(screen.queryByText("No users found.")).toBeNull();
+    await act(async () => team.resolve(jsonResponse(teamSearchOption)));
+    expect(await screen.findByText("No users found in Platform.")).toBeInTheDocument();
+  });
+
   it("errors a URL containing both focus parameters without requesting a chart", async () => {
     const fetchMock = renderOrgChart(jsonResponse(orgChart), "/org-chart?view=compact&userId=alice&teamId=team-platform");
 
@@ -626,6 +638,31 @@ describe("OrgChartPage", () => {
 
     expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Carol Example");
     expect(focusedRequests).toBe(2);
+  });
+
+  it("retries failed team metadata with the same locally selected team", async () => {
+    let teamRequests = 0;
+    renderOrgChart((path) => {
+      if (path === "/api/teams/search") return jsonResponse([teamSearchOption]);
+      if (path === "/api/teams/team-platform") {
+        teamRequests += 1;
+        return teamRequests === 1 ? jsonResponse({}, 500) : jsonResponse(teamSearchOption);
+      }
+      if (path === "/api/org-chart/focused-team/team-platform") return jsonResponse(teamForest);
+      return jsonResponse(orgChart);
+    });
+    await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    fireEvent.click(screen.getByRole("radio", { name: "Team" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Team name" }), { target: { value: "Pla" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Platform.*#123456/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Carol Example");
+    expect(teamRequests).toBe(2);
   });
 });
 

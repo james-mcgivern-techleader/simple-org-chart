@@ -169,16 +169,18 @@ export function OrgChartPage(): ReactElement {
   const hydratedUserOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
   const [teamHydration, setTeamHydration] = useState<{
     teamId: string | null;
+    reloadGeneration: number;
     status: "idle" | "loading" | "loaded" | "error";
     team: Team | null;
   }>(() => teamId === null || ambiguousFocus
-    ? { teamId: null, status: "idle", team: null }
-    : { teamId, status: "loading", team: null });
-  const currentTeamHydration = !ambiguousFocus && teamId !== null && teamHydration.teamId === teamId
+    ? { teamId: null, reloadGeneration, status: "idle", team: null }
+    : { teamId, reloadGeneration, status: "loading", team: null });
+  const currentTeamHydration = !ambiguousFocus && teamId !== null
+    && teamHydration.teamId === teamId && teamHydration.reloadGeneration === reloadGeneration
     ? teamHydration
     : teamId === null || ambiguousFocus
-      ? { teamId: null, status: "idle" as const, team: null }
-      : { teamId, status: "loading" as const, team: null };
+      ? { teamId: null, reloadGeneration, status: "idle" as const, team: null }
+      : { teamId, reloadGeneration, status: "loading" as const, team: null };
 
   useEffect(() => {
     if (ambiguousFocus || teamId === null) return;
@@ -186,11 +188,11 @@ export function OrgChartPage(): ReactElement {
     void getTeam((input, init = {}) => request(input, { ...init, signal: controller.signal }), teamId).then((result) => {
       if (controller.signal.aborted) return;
       setTeamHydration(result.status === "success"
-        ? { teamId, status: "loaded", team: result.team }
-        : { teamId, status: "error", team: null });
+        ? { teamId, reloadGeneration, status: "loaded", team: result.team }
+        : { teamId, reloadGeneration, status: "error", team: null });
     });
     return () => controller.abort();
-  }, [ambiguousFocus, request, teamId]);
+  }, [ambiguousFocus, reloadGeneration, request, teamId]);
 
   const hydratedSelection: OrgChartSearchSelection | null = focus?.kind === "user" && hydratedUserOption !== null
     ? { kind: "user", option: hydratedUserOption }
@@ -230,6 +232,10 @@ export function OrgChartPage(): ReactElement {
     || graphRenderFailed
     || (focus.kind === "team" && currentTeamHydration.status === "error")
   );
+  const emptyTeamHydrationLoading = loadState.status === "loaded"
+    && loadState.roots.length === 0
+    && focus?.kind === "team"
+    && currentTeamHydration.status === "loading";
   const resetParams = new URLSearchParams(searchParams);
   resetParams.delete("userId");
   resetParams.delete("teamId");
@@ -295,7 +301,7 @@ export function OrgChartPage(): ReactElement {
         <Alert severity="error">Choose either a user or a team in the URL, not both. {resetLink}</Alert>
       )}
 
-      {loadState.status === "loading" && !ambiguousFocus && (
+      {(loadState.status === "loading" || emptyTeamHydrationLoading) && !ambiguousFocus && (
         <Box sx={{ display: "grid", minHeight: 240, placeItems: "center" }}>
           <CircularProgress aria-label="Loading org chart" />
         </Box>
@@ -309,7 +315,8 @@ export function OrgChartPage(): ReactElement {
         <Alert severity="error">We couldn’t load the org chart. Please try again.</Alert>
       )}
 
-      {loadState.status === "loaded" && loadState.roots.length === 0 && !focusedError && (
+      {loadState.status === "loaded" && loadState.roots.length === 0
+        && !focusedError && !emptyTeamHydrationLoading && (
         <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
           <Typography color="text.secondary">
             {focus?.kind === "team" && currentTeamHydration.team !== null

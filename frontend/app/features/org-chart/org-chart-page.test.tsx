@@ -13,6 +13,7 @@ const graphBoundary = vi.hoisted(() => ({
   focusedUserIds: [] as (string | undefined)[],
   initialExpansion: [] as ("progressive" | "all" | undefined)[],
   loadReports: [] as (((managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>) | undefined)[],
+  onReportsLoaded: [] as (((reports: UserTreeNode[]) => void) | undefined)[],
 }));
 
 vi.mock("./graph", () => ({
@@ -22,17 +23,20 @@ vi.mock("./graph", () => ({
     focusedUserId,
     initialExpansion,
     loadReports,
+    onReportsLoaded,
   }: {
     roots: UserTreeNode[];
     onRenderError: () => void;
     focusedUserId?: string;
     initialExpansion?: "progressive" | "all";
     loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
+    onReportsLoaded?: (reports: UserTreeNode[]) => void;
   }) => {
     graphBoundary.roots.push(roots);
     graphBoundary.focusedUserIds.push(focusedUserId);
     graphBoundary.initialExpansion.push(initialExpansion);
     graphBoundary.loadReports.push(loadReports);
+    graphBoundary.onReportsLoaded.push(onReportsLoaded);
     return (
       <section aria-label="Organisation reporting forest" role="region">
         <button onClick={onRenderError} type="button">Simulate graph error</button>
@@ -169,6 +173,7 @@ describe("OrgChartPage", () => {
     graphBoundary.focusedUserIds.length = 0;
     graphBoundary.initialExpansion.length = 0;
     graphBoundary.loadReports.length = 0;
+    graphBoundary.onReportsLoaded.length = 0;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -239,6 +244,28 @@ describe("OrgChartPage", () => {
     });
     expect(within(key).getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
       backgroundColor: "#123456",
+    });
+  });
+
+  it("updates the team colour key when expanded reports introduce a team", async () => {
+    renderOrgChart(jsonResponse(orgChart));
+    const key = await screen.findByRole("region", { name: "Team colour key" });
+    const newlyLoadedReport: UserTreeNode = {
+      ...orgChart[0]!.reports[0]!,
+      id: "new-report",
+      team: { id: "team-analytics", name: "Analytics", colour: "#abcdef" },
+      reportCount: 0,
+      reports: [],
+    };
+
+    act(() => graphBoundary.onReportsLoaded.at(-1)?.([newlyLoadedReport]));
+
+    expect(within(key).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Analytics",
+      "Platform",
+    ]);
+    expect(within(key).getByRole("img", { name: "Analytics colour: #abcdef" })).toHaveStyle({
+      backgroundColor: "#abcdef",
     });
   });
 

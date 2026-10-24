@@ -786,6 +786,33 @@ describe("OrgChartGraph", () => {
     expect(loadReports).toHaveBeenCalledTimes(1);
   });
 
+  it("reports newly merged direct reports to consumers", async () => {
+    const loadedReport: UserTreeNode = {
+      ...roots[0]!.reports[0]!.reports[0]!,
+      managerId: "depth-1",
+      team: { id: "team-2", name: "Analytics", colour: "#abcdef" },
+      reportCount: 0,
+      reports: [],
+    };
+    const loadReports = vi.fn().mockResolvedValue({ status: "success", roots: [loadedReport] });
+    const onReportsLoaded = vi.fn();
+    render(
+      <OrgChartGraph
+        loadReports={loadReports}
+        onRenderError={vi.fn()}
+        onReportsLoaded={onReportsLoaded}
+        roots={shallowRoots}
+      />,
+    );
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "depth-1");
+
+    await waitFor(() => expect(graph.setData).toHaveBeenCalledTimes(1));
+    expect(onReportsLoaded).toHaveBeenCalledWith([loadedReport]);
+  });
+
   it("renders a newly loaded manager as collapsed until its own reports are fetched", async () => {
     const loadedManager: UserTreeNode = {
       ...roots[0]!.reports[0]!.reports[0]!,

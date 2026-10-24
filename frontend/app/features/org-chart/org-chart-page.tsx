@@ -77,6 +77,14 @@ function teamKeyItems(roots: UserTreeNode[]): TeamKeyItem[] {
   return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
+function mergeTeamKeyItems(...teamLists: TeamKeyItem[][]): TeamKeyItem[] {
+  const teams = new Map<string, TeamKeyItem>();
+  for (const team of teamLists.flat()) {
+    if (!teams.has(team.id)) teams.set(team.id, team);
+  }
+  return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
 function TeamColourKey({ teams }: { teams: TeamKeyItem[] }): ReactElement | null {
   if (teams.length === 0) return null;
 
@@ -166,7 +174,14 @@ export function OrgChartPage(): ReactElement {
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
-  const teams = useMemo(() => loadedRoots === null ? [] : teamKeyItems(loadedRoots), [loadedRoots]);
+  const [dynamicallyLoadedTeams, setDynamicallyLoadedTeams] = useState<{
+    roots: UserTreeNode[] | null;
+    teams: TeamKeyItem[];
+  }>({ roots: null, teams: [] });
+  const teams = useMemo(() => mergeTeamKeyItems(
+    loadedRoots === null ? [] : teamKeyItems(loadedRoots),
+    dynamicallyLoadedTeams.roots === loadedRoots ? dynamicallyLoadedTeams.teams : [],
+  ), [dynamicallyLoadedTeams, loadedRoots]);
   const hydratedUserOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
   const [teamHydration, setTeamHydration] = useState<{
     teamId: string | null;
@@ -232,6 +247,14 @@ export function OrgChartPage(): ReactElement {
     (managerId: string, signal: AbortSignal) => loadReportsByManagerId(request, managerId, signal),
     [request],
   );
+  const handleReportsLoaded = useCallback((reports: UserTreeNode[]): void => {
+    const reportTeams = teamKeyItems(reports);
+    if (reportTeams.length === 0) return;
+    setDynamicallyLoadedTeams((current) => ({
+      roots: loadedRoots,
+      teams: mergeTeamKeyItems(current.roots === loadedRoots ? current.teams : [], reportTeams),
+    }));
+  }, [loadedRoots]);
   const focusedError = focus !== null && (
     loadState.status === "error"
     || graphRenderFailed
@@ -343,6 +366,7 @@ export function OrgChartPage(): ReactElement {
                 initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
                 loadReports={focus === null ? handleLoadReports : undefined}
                 onRenderError={handleGraphRenderError}
+                onReportsLoaded={handleReportsLoaded}
               />
               <TeamColourKey teams={teams} />
             </>

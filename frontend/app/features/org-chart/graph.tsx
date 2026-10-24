@@ -39,6 +39,7 @@ type OrgChartGraphProps = {
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
   onRenderError: () => void;
+  onReportsLoaded?: (reports: UserTreeNode[]) => void;
 };
 
 type GraphEventHandler = (event: unknown) => void;
@@ -53,6 +54,7 @@ export function OrgChartGraph({
   initialExpansion = "progressive",
   loadReports,
   onRenderError,
+  onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -229,6 +231,7 @@ export function OrgChartGraph({
                   if (!active || currentGeneration !== generation) {
                     return;
                   }
+                  onReportsLoaded?.(result.roots);
                   if (result.roots.length === 0) {
                     collapsedIds.delete(id);
                     await syncVisibility(currentGeneration);
@@ -454,7 +457,7 @@ export function OrgChartGraph({
       onRenderError();
       return;
     }
-  }, [focusedUserId, initialExpansion, loadReports, onRenderError, roots]);
+  }, [focusedUserId, initialExpansion, loadReports, onRenderError, onReportsLoaded, roots]);
 
   return (
     <Paper

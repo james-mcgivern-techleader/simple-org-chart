@@ -226,7 +226,7 @@ describe("ProfilePage", () => {
       supplierName: "External Partners Ltd",
     });
     expect(fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/missing-manager"))
-      .toHaveLength(2);
+      .toHaveLength(1);
   });
 
   it("submits only editable profile fields and refreshes the session name", async () => {

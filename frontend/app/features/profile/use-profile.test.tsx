@@ -132,30 +132,50 @@ describe("useProfile", () => {
     });
   });
 
-  it("keeps successful save status when refreshed session credentials reload the profile", async () => {
+  it("keeps a save response ahead of a stale load but accepts a later profile reload", async () => {
     const savedProfile = { ...profile, fullName: "Ada Byron" };
-    request
-      .mockResolvedValueOnce(jsonResult(profile))
-      .mockResolvedValueOnce(jsonResult(savedProfile));
+    const staleLoad = deferred<ApiRequestResult>();
+    const refreshCompletion = deferred<void>();
+    request.mockResolvedValueOnce(jsonResult(profile));
+    refresh.mockReturnValue(refreshCompletion.promise);
     const rendered = renderHook(() => useProfile());
     await waitFor(() => expect(rendered.result.current.state.status).toBe("loaded"));
+
+    const requestDuringSave = vi.fn<ApiRequest>()
+      .mockReturnValueOnce(staleLoad.promise)
+      .mockResolvedValueOnce(jsonResult(savedProfile));
+    session.request = requestDuringSave;
+    rendered.rerender();
+    await waitFor(() => expect(requestDuringSave).toHaveBeenCalledOnce());
+
+    let saveResult!: Promise<boolean>;
+    act(() => {
+      saveResult = rendered.result.current.save(input({ fullName: savedProfile.fullName }));
+    });
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     await act(async () => {
-      expect(await rendered.result.current.save(input({ fullName: savedProfile.fullName }))).toBe(true);
+      staleLoad.resolve(jsonResult(profile));
     });
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
       profile: savedProfile,
-      saveStatus: "saved",
+      saveStatus: "saving",
     });
 
-    const refreshedRequest = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(savedProfile));
-    session.request = refreshedRequest;
+    await act(async () => {
+      refreshCompletion.resolve();
+      expect(await saveResult).toBe(true);
+    });
+
+    const refreshedProfile = { ...savedProfile, supplierName: "Updated supplier" };
+    const laterRequest = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(refreshedProfile));
+    session.request = laterRequest;
     rendered.rerender();
 
-    await waitFor(() => expect(refreshedRequest).toHaveBeenCalledOnce());
+    await waitFor(() => expect(laterRequest).toHaveBeenCalledOnce());
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
-      profile: savedProfile,
+      profile: refreshedProfile,
       saveStatus: "saved",
     });
   });

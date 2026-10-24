@@ -33,7 +33,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const [nextSession, nextCsrf] = await Promise.all([loadSession(), loadCsrf()]);
       setSession(nextSession);
-      setCsrf(nextCsrf);
+      setCsrf((current) => current
+        && current.parameterName === nextCsrf.parameterName
+        && current.headerName === nextCsrf.headerName
+        && current.token === nextCsrf.token
+        ? current
+        : nextCsrf);
       setStatus("ready");
     } catch {
       setSession(anonymousSession);

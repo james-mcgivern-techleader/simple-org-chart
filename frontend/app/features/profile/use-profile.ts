@@ -21,6 +21,8 @@ export function useProfile(): UseProfileResult {
   const { refresh, request } = useSession();
   const [state, setState] = useState<ProfileLoadState>({ status: "loading" });
   const mounted = useRef(true);
+  const loadVersion = useRef(0);
+  const saveInFlight = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -31,27 +33,24 @@ export function useProfile(): UseProfileResult {
 
   useEffect(() => {
     const controller = new AbortController();
+    const version = ++loadVersion.current;
+    const startedDuringSave = saveInFlight.current;
     const abortableRequest: ApiRequest = (input, init = {}) => request(input, {
       ...init,
       signal: controller.signal,
     });
 
     void loadProfile(abortableRequest).then((result) => {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || startedDuringSave || version !== loadVersion.current) {
         return;
       }
-      setState((current) => {
-        if (current.status === "loaded" && ["saving", "saved"].includes(current.saveStatus)) {
-          return current;
-        }
-        return result.status === "success"
+      setState((current) => result.status === "success"
           ? {
               status: "loaded",
               profile: result.profile,
               saveStatus: current.status === "loaded" ? current.saveStatus : "idle",
             }
-          : { status: "error" };
-      });
+          : { status: "error" });
     });
 
     return () => {
@@ -60,6 +59,8 @@ export function useProfile(): UseProfileResult {
   }, [request]);
 
   const save = useCallback(async (input: ProfileInput): Promise<boolean> => {
+    loadVersion.current += 1;
+    saveInFlight.current = true;
     if (mounted.current) {
       setState((current) => current.status === "loaded"
         ? { ...current, saveStatus: "saving" }
@@ -68,6 +69,7 @@ export function useProfile(): UseProfileResult {
 
     const result = await saveProfile(request, input);
     if (result.status !== "success") {
+      saveInFlight.current = false;
       if (mounted.current) {
         setState((current) => current.status === "loaded"
           ? { ...current, saveStatus: "error" }
@@ -82,11 +84,13 @@ export function useProfile(): UseProfileResult {
     try {
       await refresh();
     } catch {
+      saveInFlight.current = false;
       if (mounted.current) {
         setState({ status: "loaded", profile: result.profile, saveStatus: "error" });
       }
       return false;
     }
+    saveInFlight.current = false;
     if (mounted.current) {
       setState({ status: "loaded", profile: result.profile, saveStatus: "saved" });
     }

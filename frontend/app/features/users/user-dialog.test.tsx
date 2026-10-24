@@ -7,15 +7,16 @@ import type { JobRoleOptionsState } from "../job-roles/job-role-picker";
 import type { User } from "./model";
 import { UserDialog } from "./user-dialog";
 
-const ada: User = {
+const ada = {
   id: "ada",
   fullName: "Ada",
   email: "ada@example.com",
   managerId: null,
   teamId: null,
   jobRoleId: null,
+  supplierName: "External Partners Ltd",
   roles: ["USER"],
-};
+} as User;
 const request = vi.fn<ApiRequest>().mockResolvedValue({ kind: "access-denied" });
 const catalogues: { teamsState: TeamOptionsState; jobRolesState: JobRoleOptionsState } = {
   teamsState: { status: "loaded", teams: [] },
@@ -23,7 +24,7 @@ const catalogues: { teamsState: TeamOptionsState; jobRolesState: JobRoleOptionsS
 };
 
 describe("UserDialog", () => {
-  it("populates editing, prevents email changes, and keeps USER when ADMIN is toggled", async () => {
+  it("populates editing, submits supplier input, prevents email changes, and keeps USER when ADMIN is toggled", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     const onClose = vi.fn();
     renderWithTheme(
@@ -37,7 +38,12 @@ describe("UserDialog", () => {
       />,
     );
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("External Partners Ltd");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveAttribute("maxlength", "200");
     expect(screen.getByRole("textbox", { name: "Email" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Supplier name" }), {
+      target: { value: "New Supplier" },
+    });
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "ADMIN" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -48,6 +54,7 @@ describe("UserDialog", () => {
       managerId: null,
       teamId: null,
       jobRoleId: null,
+      supplierName: "New Supplier",
       roles: ["USER", "ADMIN"],
     });
   });
@@ -64,6 +71,8 @@ describe("UserDialog", () => {
       />,
     );
     expect(screen.getByRole("textbox", { name: "Email" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveAttribute("maxlength", "200");
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ada" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
       target: { value: "ada@example.com" },
@@ -76,6 +85,7 @@ describe("UserDialog", () => {
         managerId: null,
         teamId: null,
         jobRoleId: null,
+        supplierName: null,
         roles: ["USER"],
       }),
     );

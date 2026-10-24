@@ -6,15 +6,16 @@ import { useUsers } from "./use-users";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
-const ada: User = {
+const ada = {
   id: "ada",
   fullName: "Ada",
   email: "ada@example.com",
   managerId: null,
   teamId: null,
   jobRoleId: null,
+  supplierName: null,
   roles: ["USER"],
-};
+} as User;
 function json(payload: unknown): ApiRequestResult {
   return { kind: "success", response: new Response(JSON.stringify(payload)) };
 }

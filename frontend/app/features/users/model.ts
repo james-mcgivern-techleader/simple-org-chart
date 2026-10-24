@@ -7,6 +7,7 @@ export type User = {
   managerId: string | null;
   teamId: string | null;
   jobRoleId: string | null;
+  supplierName: string | null;
   roles: LocalRole[];
 };
 
@@ -32,11 +33,17 @@ function isLocalRole(value: unknown): value is LocalRole {
   return value === "USER" || value === "ADMIN";
 }
 
+export function normalizeSupplierName(value: string | null): string | null {
+  if (value === null) return null;
+  const normalized = value.trim();
+  return normalized === "" ? null : normalized;
+}
+
 export function decodeUser(value: unknown): User | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { id, fullName, email, managerId, teamId, jobRoleId, roles } = value;
+  const { id, fullName, email, managerId, teamId, jobRoleId, supplierName, roles } = value;
   if (
     typeof id !== "string"
     || typeof fullName !== "string"
@@ -44,13 +51,15 @@ export function decodeUser(value: unknown): User | null {
     || !isNullableString(managerId)
     || !isNullableString(teamId)
     || !isNullableString(jobRoleId)
+    || !isNullableString(supplierName)
+    || (supplierName !== null && supplierName.length > 200)
     || !Array.isArray(roles)
     || roles.length === 0
     || !roles.every(isLocalRole)
   ) {
     return null;
   }
-  return { id, fullName, email, managerId, teamId, jobRoleId, roles };
+  return { id, fullName, email, managerId, teamId, jobRoleId, supplierName, roles };
 }
 
 export function decodeUsers(value: unknown): User[] | null {

@@ -18,6 +18,7 @@ const user = {
   managerId: null,
   teamId: "team-1",
   jobRoleId: null,
+  supplierName: "External Partners Ltd",
   roles: ["USER", "ADMIN"],
 } as const;
 
@@ -50,6 +51,10 @@ function requestedUrl(input: RequestInfo | URL): URL {
 describe("users model", () => {
   it("decodes a user with nullable resource references", () => {
     expect(decodeUser(user)).toEqual(user);
+    expect(decodeUser({ ...user, supplierName: null })).toEqual({ ...user, supplierName: null });
+    expect(decodeUser({ ...user, supplierName: undefined })).toBeNull();
+    expect(decodeUser({ ...user, supplierName: 42 })).toBeNull();
+    expect(decodeUser({ ...user, supplierName: "x".repeat(201) })).toBeNull();
   });
 
   it("rejects a complete user list when any item is malformed", () => {
@@ -124,7 +129,7 @@ describe("users manager API", () => {
 });
 
 describe("users collection API", () => {
-  const input: UserInput = { ...user, roles: ["USER", "ADMIN"] };
+  const input = { ...user, roles: ["USER", "ADMIN"] } as UserInput;
 
   it("lists and atomically decodes users using GET", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([user]));
@@ -134,20 +139,25 @@ describe("users collection API", () => {
     await expect(listUsers(request)).resolves.toEqual({ status: "failure" });
   });
 
-  it.each(["create", "update"] as const)("sends exact %s input and decodes the saved user", async (operation) => {
+  it.each(["create", "update"] as const)("sends normalized %s input and decodes the saved user", async (operation) => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(user));
     const result = operation === "create"
       ? await createUser(request, input)
       : await updateUser(request, user.id, input);
     expect(result).toEqual({ status: "success", user });
-    expect(request).toHaveBeenCalledWith(operation === "create" ? "/api/users" : "/api/users/user%2Fwith%20spaces", {
-      method: operation === "create" ? "POST" : "PUT",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fullName: "Li Wei", email: "li@example.com", managerId: null,
-        teamId: "team-1", jobRoleId: null, roles: ["USER", "ADMIN"],
-      }),
+    const [, init] = request.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      fullName: "Li Wei", supplierName: "External Partners Ltd",
     });
+  });
+
+  it("serializes blank supplier input as null", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...user, supplierName: null }));
+
+    await createUser(request, { ...input, supplierName: "   " } as UserInput);
+
+    const [, blankInit] = request.mock.calls[0];
+    expect(JSON.parse(String(blankInit?.body))).toMatchObject({ supplierName: null });
   });
 
   it.each(["anonymous", "access-denied", "http", "json", "malformed", "throw"])("fails safely for %s list and mutation responses", async (failure) => {

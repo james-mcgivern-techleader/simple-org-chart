@@ -25,6 +25,7 @@ const users = [
     managerId: null,
     teamId: null,
     jobRoleId: null,
+    supplierName: null,
     roles: ["USER"],
   },
   {
@@ -34,6 +35,7 @@ const users = [
     managerId: null,
     teamId: null,
     jobRoleId: "role-engineer",
+    supplierName: "External Partners Ltd",
     roles: ["USER"],
   },
   {
@@ -43,6 +45,7 @@ const users = [
     managerId: null,
     teamId: null,
     jobRoleId: "role-admiral",
+    supplierName: null,
     roles: ["USER", "ADMIN"],
   },
 ];
@@ -329,7 +332,7 @@ describe("UsersPage", () => {
     const graceRow = screen.getByText("Grace Hopper").closest("tr");
     expect(within(adaRow!).getByRole("cell", { name: "Design" })).toBeInTheDocument();
     expect(within(zoeRow!).getByRole("cell", { name: "Platform" })).toBeInTheDocument();
-    expect(within(graceRow!).getByRole("cell", { name: "—" })).toBeInTheDocument();
+    expect(within(graceRow!).getAllByRole("cell")[2]).toHaveTextContent("—");
 
     fireEvent.click(screen.getByRole("button", { name: /team/i }));
 
@@ -628,6 +631,7 @@ describe("UsersPage", () => {
       managerId: null,
       teamId: teams[0].id,
       jobRoleId: null,
+      supplierName: null,
       roles: ["USER"],
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -651,6 +655,7 @@ describe("UsersPage", () => {
             managerId: null,
             teamId: teams[0].id,
             jobRoleId: null,
+            supplierName: null,
             roles: ["USER"],
           });
           return jsonResponse(createdUser, 201);
@@ -913,6 +918,7 @@ describe("UsersPage", () => {
             managerId: users[2].id,
             teamId,
             jobRoleId: "role-principal",
+            supplierName: "External Partners Ltd",
             roles: ["USER", "ADMIN"],
           });
           return jsonResponse(updatedUser);

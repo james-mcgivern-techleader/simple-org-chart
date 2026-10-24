@@ -13,6 +13,7 @@ const users: User[] = [
     managerId: null,
     teamId: null,
     jobRoleId: "missing",
+    supplierName: null,
     roles: ["USER"],
   },
   {
@@ -22,6 +23,7 @@ const users: User[] = [
     managerId: null,
     teamId: "a",
     jobRoleId: "a",
+    supplierName: "Zulu Supplier",
     roles: ["USER"],
   },
   {
@@ -31,6 +33,7 @@ const users: User[] = [
     managerId: null,
     teamId: "b",
     jobRoleId: "b",
+    supplierName: "Alpha Supplier",
     roles: ["USER"],
   },
 ];
@@ -92,7 +95,7 @@ describe("UsersTable", () => {
     expect(onEdit).toHaveBeenCalledWith(users[1]);
   });
 
-  it.each(["Team", "Job role"])("keeps missing %s values last in both sort directions", (label) => {
+  it.each(["Team", "Job role", "Supplier"])("keeps missing %s values last in both sort directions", (label) => {
     renderWithTheme(<Harness />);
     const heading = within(screen.getByRole("columnheader", { name: label })).getByRole("button");
     fireEvent.click(heading);
@@ -100,6 +103,8 @@ describe("UsersTable", () => {
     fireEvent.click(heading);
     expect(names()).toEqual(["Ada", "Grace", "Zoe"]);
     expect(screen.getByText("Unknown job role")).toBeInTheDocument();
+    const zoeRow = screen.getByRole("button", { name: "Edit Zoe" }).closest("tr");
+    expect(within(zoeRow!).getAllByRole("cell")[4]).toHaveTextContent("—");
   });
 
   it("filters case-insensitively by each selected field and restores empty results", () => {
@@ -110,6 +115,7 @@ describe("UsersTable", () => {
       ["Email", "alpha@", "Zoe"],
       ["Team", "design", "Grace"],
       ["Job role", "engineer 10", "Ada"],
+      ["Supplier", "zulu supplier", "Ada"],
     ]) {
       fireEvent.click(screen.getByRole("radio", { name: field }));
       fireEvent.change(search, { target: { value: query } });

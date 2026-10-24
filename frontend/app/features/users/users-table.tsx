@@ -21,7 +21,7 @@ import {
 import { useMemo, type ReactElement } from "react";
 import type { User } from "./model";
 
-export type SortField = "fullName" | "email" | "team" | "jobRole";
+export type SortField = "fullName" | "email" | "team" | "jobRole" | "supplierName";
 export type SearchField = SortField;
 export type SortDirection = "asc" | "desc";
 
@@ -30,6 +30,7 @@ const columns: { field: SortField; label: string }[] = [
   { field: "email", label: "Email" },
   { field: "team", label: "Team" },
   { field: "jobRole", label: "Job role" },
+  { field: "supplierName", label: "Supplier" },
 ];
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -55,6 +56,7 @@ function userFieldValue(
 ): string {
   if (field === "team") return teamNames.get(user.teamId ?? "") ?? "";
   if (field === "jobRole") return jobRoleNames.get(user.jobRoleId ?? "") ?? "";
+  if (field === "supplierName") return user.supplierName ?? "";
   return user[field];
 }
 
@@ -68,7 +70,7 @@ function compareUsers(
 ): number {
   const leftValue = userFieldValue(left, field, teamNames, jobRoleNames);
   const rightValue = userFieldValue(right, field, teamNames, jobRoleNames);
-  if (field === "team" || field === "jobRole") {
+  if (field === "team" || field === "jobRole" || field === "supplierName") {
     const leftMissing = leftValue.trim().length === 0;
     const rightMissing = rightValue.trim().length === 0;
     if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
@@ -205,6 +207,7 @@ export function UsersTable({
                       ? "—"
                       : (jobRoleNames.get(user.jobRoleId) ?? "Unknown job role")}
                   </TableCell>
+                  <TableCell>{user.supplierName ?? "—"}</TableCell>
                   <TableCell align="right">
                     <IconButton
                       aria-label={`Edit ${user.fullName}`}

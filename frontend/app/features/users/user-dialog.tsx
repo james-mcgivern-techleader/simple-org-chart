@@ -46,6 +46,7 @@ export function UserDialog({
           managerId: initialUser.managerId,
           teamId: initialUser.teamId,
           jobRoleId: initialUser.jobRoleId,
+          supplierName: initialUser.supplierName,
           roles: [...initialUser.roles],
         }
       : {
@@ -54,6 +55,7 @@ export function UserDialog({
           managerId: null,
           teamId: null,
           jobRoleId: null,
+          supplierName: null,
           roles: ["USER"],
         },
   );
@@ -135,6 +137,16 @@ export function UserDialog({
               required
               type="email"
               value={draft.email}
+            />
+            <TextField
+              disabled={saving}
+              fullWidth
+              label="Supplier name"
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, supplierName: event.target.value }))
+              }
+              value={draft.supplierName ?? ""}
+              slotProps={{ htmlInput: { maxLength: 200 } }}
             />
             <ManagerPicker
               key={mode === "edit" ? initialUser.id : "create"}

@@ -4,6 +4,7 @@ import {
   decodeUser,
   decodeUserSearchOptions,
   decodeUsers,
+  normalizeSupplierName,
   type ManagerOption,
   type User,
   type UserInput,
@@ -40,7 +41,15 @@ async function saveUser(
     const result = await request(path, {
       method,
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, email, managerId, teamId, jobRoleId, roles }),
+      body: JSON.stringify({
+        fullName,
+        email,
+        managerId,
+        teamId,
+        jobRoleId,
+        supplierName: normalizeSupplierName(input.supplierName),
+        roles,
+      }),
     });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
     const user = decodeUser(await result.response.json());

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -122,6 +123,53 @@ class CommonsExecGraphvizCommandExecutorTests {
 	}
 
 	@Test
+	void concurrentFailuresRetainRenderCapacityUntilTheChildHasExited() throws Exception {
+		Path ready = temporaryDirectory.resolve("concurrent-failures");
+		var calls = new AtomicInteger();
+		var properties = new OrgChartImageProperties("dot", Duration.ofSeconds(15), 1024, 1024,
+				1, Duration.ofSeconds(2));
+		var renderer = new ProcessGraphvizRenderer(properties, renderRequest -> {
+			if (calls.incrementAndGet() > 1) {
+				return executor.execute(request("echo", "<svg/>".getBytes(StandardCharsets.UTF_8),
+						1024, 1024, Duration.ofSeconds(5)));
+			}
+			var command = request("stdout", new byte[0], 32, 1024, Duration.ofSeconds(15), ready.toString());
+			return executor.execute(new GraphvizCommandExecutor.Request(command.command(), command.stdin(),
+					command.deadline(), command.stdoutLimit(), command.stderrLimit(), Duration.ofSeconds(2)));
+		});
+		var failure = new AtomicReference<OrgChartRenderException.Reason>();
+		var interrupted = new AtomicBoolean();
+		Thread caller = Thread.ofPlatform().start(() -> {
+			try { renderer.render(new byte[0]); }
+			catch (OrgChartRenderException exception) {
+				failure.set(exception.reason());
+				interrupted.set(Thread.currentThread().isInterrupted());
+			}
+		});
+		try {
+			long pid = awaitReady(ready);
+			awaitFile(Path.of(ready + ".terminated")); // The overflow thread is inside its grace wait.
+			caller.interrupt(); // A second failure must not notify completion ahead of that thread.
+			caller.join(150);
+			assertThat(ProcessHandle.of(pid).orElseThrow().isAlive()).isTrue();
+			assertThatThrownBy(() -> renderer.render(new byte[0]))
+					.isInstanceOfSatisfying(OrgChartRenderException.class, exception -> assertThat(exception.reason())
+							.isEqualTo(OrgChartRenderException.Reason.UNAVAILABLE));
+			assertThat(calls.get()).isEqualTo(1);
+			caller.join(4000);
+			assertThat(caller.isAlive()).isFalse();
+			assertThat(failure.get()).isEqualTo(OrgChartRenderException.Reason.UNAVAILABLE);
+			assertThat(interrupted).isTrue();
+			assertThat(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)).isFalse();
+			assertThat(renderer.render(new byte[0])).isEqualTo("<svg/>".getBytes(StandardCharsets.UTF_8));
+		} finally {
+			caller.interrupt();
+			executor.shutdown();
+			caller.join(4000);
+		}
+	}
+
+	@Test
 	void shutdownTerminatesActiveChildrenAndRejectsNewWork() throws Exception {
 		Path ready = temporaryDirectory.resolve("shutdown");
 		var request = request("stubborn", new byte[2 * 1024 * 1024], 1024, 1024,
@@ -157,11 +205,17 @@ class CommonsExecGraphvizCommandExecutorTests {
 	}
 
 	private long awaitReady(Path ready) throws Exception {
+		awaitFile(ready);
+		return readPid(ready);
+	}
+
+	private void awaitFile(Path ready) throws Exception {
 		long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
 		while ((!Files.exists(ready) || Files.size(ready) == 0) && System.nanoTime() < end) {
 			Thread.sleep(10);
 		}
-		return readPid(ready);
+		assertThat(ready).exists();
+		assertThat(Files.size(ready)).isPositive();
 	}
 
 	private long readPid(Path ready) throws Exception { return Long.parseLong(Files.readString(ready)); }

@@ -62,6 +62,15 @@ class ProcessGraphvizRendererTests {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = { "<svg>", "<svg><g></svg>", "<svg/><svg/>", "<svg/>trailing text" })
+	void rejectsMalformedSvgDocumentsAfterTheOpeningElement(String output) {
+		var renderer = new ProcessGraphvizRenderer(properties, request -> result(0, output, ""));
+		assertThatThrownBy(() -> renderer.render(bytes("dot")))
+				.isInstanceOfSatisfying(OrgChartRenderException.class,
+						exception -> assertThat(exception.reason()).isEqualTo(OrgChartRenderException.Reason.UNAVAILABLE));
+	}
+
+	@ParameterizedTest
 	@EnumSource(GraphvizCommandException.Reason.class)
 	void mapsOnlyDeadlineFailureToTimeout(GraphvizCommandException.Reason reason) {
 		var renderer = new ProcessGraphvizRenderer(properties, request -> { throw new GraphvizCommandException(reason); });

@@ -87,12 +87,14 @@ public final class ProcessGraphvizRenderer implements GraphvizRenderer {
 		XMLStreamReader reader = null;
 		try {
 			reader = factory.createXMLStreamReader(new ByteArrayInputStream(bytes));
+			boolean foundDocumentElement = false;
 			while (reader.hasNext()) {
-				if (reader.next() == XMLStreamConstants.START_ELEMENT) {
-					return reader.getLocalName().equals("svg") && reader.getPrefix().isEmpty();
+				if (reader.next() == XMLStreamConstants.START_ELEMENT && !foundDocumentElement) {
+					if (!reader.getLocalName().equals("svg") || !reader.getPrefix().isEmpty()) return false;
+					foundDocumentElement = true;
 				}
 			}
-			return false;
+			return foundDocumentElement;
 		} catch (XMLStreamException exception) {
 			return false;
 		} finally {

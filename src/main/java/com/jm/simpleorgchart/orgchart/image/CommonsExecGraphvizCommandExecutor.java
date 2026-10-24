@@ -45,6 +45,7 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 			active.remove(execution);
 			throw new GraphvizCommandException(Reason.IO_FAILED);
 		}
+		boolean interrupted = false;
 		try {
 			execution.start(remaining);
 			long waitNanos = remaining.toNanos() - (System.nanoTime() - started);
@@ -53,11 +54,17 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 			}
 		} catch (InterruptedException exception) {
 			execution.fail(Reason.INTERRUPTED);
-			Thread.currentThread().interrupt();
-			throw new GraphvizCommandException(Reason.INTERRUPTED);
+			interrupted = true;
 		} catch (IOException exception) {
 			execution.fail(Reason.START_FAILED);
-			active.remove(execution);
+			execution.finish();
+		}
+		// Cancellation requests termination; only the completion callback confirms it.
+		// Keep the caller (and its renderer permit) until the child and pumps finish.
+		interrupted |= execution.awaitCompletion();
+		if (interrupted) {
+			Thread.currentThread().interrupt();
+			throw new GraphvizCommandException(Reason.INTERRUPTED);
 		}
 		Reason failure = execution.failure.get();
 		if (failure != null) throw new GraphvizCommandException(failure);
@@ -68,7 +75,11 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 	@PreDestroy
 	public void shutdown() {
 		shuttingDown.set(true);
-		active.forEach(execution -> execution.fail(Reason.IO_FAILED));
+		var executions = active.toArray(Execution[]::new);
+		for (Execution execution : executions) execution.fail(Reason.IO_FAILED);
+		boolean interrupted = false;
+		for (Execution execution : executions) interrupted |= execution.awaitCompletion();
+		if (interrupted) Thread.currentThread().interrupt();
 	}
 
 	private final class Execution implements ExecuteResultHandler {
@@ -132,7 +143,19 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 		void fail(Reason reason) {
 			failure.compareAndSet(null, reason);
 			terminate();
-			completed.countDown();
+		}
+
+		boolean awaitCompletion() {
+			boolean interrupted = false;
+			while (true) {
+				try {
+					completed.await();
+					return interrupted;
+				} catch (InterruptedException exception) {
+					interrupted = true;
+					fail(Reason.INTERRUPTED);
+				}
+			}
 		}
 
 		private void terminate() {
@@ -145,14 +168,20 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 		@Override
 		public void onProcessComplete(int exitCode) {
 			this.exitCode = exitCode;
-			active.remove(this);
-			completed.countDown();
+			finish();
 		}
 
 		@Override
 		public void onProcessFailed(ExecuteException exception) {
 			fail(process.get() == null ? Reason.START_FAILED : Reason.IO_FAILED);
+			Process launched = process.get();
+			if (launched != null) launched.onExit().join();
+			finish();
+		}
+
+		private void finish() {
 			active.remove(this);
+			completed.countDown();
 		}
 	}
 

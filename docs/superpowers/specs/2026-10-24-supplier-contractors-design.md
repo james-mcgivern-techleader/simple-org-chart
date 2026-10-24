@@ -76,9 +76,11 @@ Do not add a new Flyway migration. This project treats the base migration as mut
 The normalization contract is:
 
 - `null` becomes `null`;
-- trim leading and trailing whitespace;
+- trim leading and trailing characters from the explicit ECMAScript whitespace set: U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, and U+FEFF; preserve internal whitespace and characters outside that set;
 - an empty trimmed value becomes `null`;
-- a non-empty value longer than 200 characters is rejected rather than truncated.
+- a non-empty value longer than 200 UTF-16 code units is rejected rather than truncated, consistently with Java and JavaScript string lengths.
+
+The Java and TypeScript implementations pin that same character set explicitly so normalization cannot drift with platform whitespace definitions. The frontend applies the same length check before sending a request; its existing save-failure handling reports invalid input. API request normalization and domain checks remain authoritative safeguards for direct API and internal callers.
 
 OIDC-created users and existing call sites that have no supplier create users with `null`. Development seed data may give one user a supplier so the feature is visible locally, but this must not change seeder idempotency or counts.
 

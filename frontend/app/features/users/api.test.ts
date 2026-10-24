@@ -129,7 +129,7 @@ describe("users manager API", () => {
 });
 
 describe("users collection API", () => {
-  const input = { ...user, roles: ["USER", "ADMIN"] } as UserInput;
+  const input = { ...user, supplierName: "  External Partners Ltd  ", roles: ["USER", "ADMIN"] } as UserInput;
 
   it("lists and atomically decodes users using GET", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([user]));
@@ -145,10 +145,49 @@ describe("users collection API", () => {
       ? await createUser(request, input)
       : await updateUser(request, user.id, input);
     expect(result).toEqual({ status: "success", user });
-    const [, init] = request.mock.calls[0];
-    expect(JSON.parse(String(init?.body))).toMatchObject({
-      fullName: "Li Wei", supplierName: "External Partners Ltd",
-    });
+    expect(request.mock.calls).toEqual([[
+      operation === "create" ? "/api/users" : "/api/users/user%2Fwith%20spaces",
+      {
+        method: operation === "create" ? "POST" : "PUT",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: "Li Wei",
+          email: "li@example.com",
+          managerId: null,
+          teamId: "team-1",
+          jobRoleId: null,
+          supplierName: "External Partners Ltd",
+          roles: ["USER", "ADMIN"],
+        }),
+      },
+    ]]);
+  });
+
+  it.each(["create", "update"] as const)("normalizes Unicode supplier values before %s serialization", async (operation) => {
+    const whitespace = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    for (const [supplierName, expected] of [
+      [whitespace.repeat(201), null],
+      [whitespace + "External\u00a0Partners" + whitespace, "External\u00a0Partners"],
+      [whitespace + "x".repeat(200) + whitespace, "x".repeat(200)],
+    ] as const) {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...user, supplierName: expected }));
+      const result = operation === "create"
+        ? await createUser(request, { ...input, supplierName })
+        : await updateUser(request, user.id, { ...input, supplierName });
+      expect(result.status).toBe("success");
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(request.mock.calls[0][1]?.body)).supplierName).toBe(expected);
+    }
+  });
+
+  it.each(["create", "update"] as const)("fails %s safely without submitting a normalized supplier longer than 200 characters", async (operation) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(user));
+    const overlongInput = { ...input, supplierName: "\u00a0" + "x".repeat(201) + "\ufeff" };
+    const result = operation === "create"
+      ? await createUser(request, overlongInput)
+      : await updateUser(request, user.id, overlongInput);
+    expect(result).toEqual({ status: "failure" });
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("serializes blank supplier input as null", async () => {

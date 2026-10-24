@@ -26,6 +26,37 @@ function jsonResult(payload: unknown, status = 200): ApiRequestResult {
 }
 
 describe("profile API", () => {
+  it("normalizes Unicode supplier values before profile serialization", async () => {
+    const whitespace = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    for (const [supplierName, expected] of [
+      [whitespace.repeat(201), null],
+      [whitespace + "External\u00a0Partners" + whitespace, "External\u00a0Partners"],
+      [whitespace + "x".repeat(200) + whitespace, "x".repeat(200)],
+    ] as const) {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...profile, supplierName: expected }));
+      const input: ProfileInput = {
+        fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: null, supplierName,
+      };
+      await expect(saveProfile(request, input)).resolves.toEqual({
+        status: "success", profile: { ...profile, supplierName: expected },
+      });
+      expect(request.mock.calls).toEqual([["/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, supplierName: expected }),
+      }]]);
+    }
+  });
+
+  it("fails safely without submitting a normalized supplier longer than 200 characters", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(profile));
+    await expect(saveProfile(request, {
+      fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: null,
+      supplierName: "\u00a0" + "x".repeat(201) + "\ufeff",
+    })).resolves.toEqual({ status: "failure" });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("loads and decodes the authenticated profile", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(profile));
 

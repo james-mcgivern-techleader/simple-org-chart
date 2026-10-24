@@ -26,9 +26,15 @@ public class OrgChartController {
 		return service.getOrgChart().stream().map(OrgChartResponse::from).toList();
 	}
 
-	@GetMapping("/focused/{userId}")
+	@GetMapping("/focused-user/{userId}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
 	public OrgChartResponse getFocusedOrgChart(@PathVariable UUID userId) {
 		return OrgChartResponse.from(service.getFocusedOrgChart(userId));
+	}
+
+	@GetMapping("/focused-team/{teamId}")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	public List<OrgChartResponse> getFocusedTeamOrgChart(@PathVariable UUID teamId) {
+		return service.getFocusedTeamOrgChart(teamId).stream().map(OrgChartResponse::from).toList();
 	}
 }

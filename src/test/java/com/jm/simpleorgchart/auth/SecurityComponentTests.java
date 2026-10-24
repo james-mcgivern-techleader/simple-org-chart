@@ -35,6 +35,7 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.Cookie;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -53,6 +54,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
 
 	@Autowired
 	private JsonMapper jsonMapper;
@@ -214,19 +218,32 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	void focusedOrgChartRequiresKnownUserButNotAdmin() throws Exception {
 		User user = saveUser("focused-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("focused-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		UUID teamId = teamRepository.saveAndFlush(com.jm.simpleorgchart.team.Team.create("Focused Team", "#123abc")).getId();
 
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()).with(localLogin(user)))
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", user.getId()).with(localLogin(user)))
 				.andExpect(status().isOk());
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()).with(localLogin(admin)))
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", user.getId()).with(localLogin(admin)))
 				.andExpect(status().isOk());
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId()))
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", user.getId()))
 				.andExpect(status().isUnauthorized())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", user.getId())
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", user.getId())
 				.with(localLogin(UUID.randomUUID())))
 				.andExpect(status().isForbidden())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamId).with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamId).with(localLogin(admin)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamId))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamId)
+				.with(localLogin(UUID.randomUUID())))
+				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 	}
 

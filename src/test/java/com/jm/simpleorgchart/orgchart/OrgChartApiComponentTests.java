@@ -112,7 +112,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 		User deepReport = userRepository.saveAndFlush(User.create(
 				"Deep Report", EmailAddress.of("deep@example.com"), report.getId(), null, null, Set.of(UserRole.USER)));
 
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", selected.getId())
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", selected.getId())
 				.with(oidcLogin().oidcUser(principal(reader))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$").isMap())
@@ -130,10 +130,55 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void unknownFocusedUserMapsToEstablishedNotFoundError() throws Exception {
-		mockMvc.perform(get("/api/org-chart/focused/{userId}", java.util.UUID.randomUUID())
+		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", java.util.UUID.randomUUID())
 				.with(oidcLogin().oidcUser(principal(reader))))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+	}
+
+	@Test
+	void focusedTeamReturnsExactInducedForestAndPreservesOmittedManagerId() throws Exception {
+		userRepository.deleteAll();
+		teamRepository.deleteAll();
+		Team teamA = teamRepository.saveAndFlush(Team.create("Team A", "#111111"));
+		Team teamB = teamRepository.saveAndFlush(Team.create("Team B", "#222222"));
+		User alice = userRepository.saveAndFlush(User.create(
+				"Alice", EmailAddress.of("alice@example.com"), null, teamA.getId(), null, Set.of(UserRole.USER)));
+		User bob = userRepository.saveAndFlush(User.create(
+				"Bob", EmailAddress.of("bob@example.com"), alice.getId(), teamB.getId(), null, Set.of(UserRole.USER)));
+		User carol = userRepository.saveAndFlush(User.create(
+				"Carol", EmailAddress.of("carol@example.com"), bob.getId(), teamA.getId(), null, Set.of(UserRole.USER)));
+		User dana = userRepository.saveAndFlush(User.create(
+				"Dana", EmailAddress.of("dana@example.com"), alice.getId(), teamA.getId(), null, Set.of(UserRole.USER)));
+
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamA.getId())
+				.with(oidcLogin().oidcUser(principal(alice))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].id").value(alice.getId().toString()))
+				.andExpect(jsonPath("$[0].managerId").isEmpty())
+				.andExpect(jsonPath("$[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$[0].reports[0].id").value(dana.getId().toString()))
+				.andExpect(jsonPath("$[1].id").value(carol.getId().toString()))
+				.andExpect(jsonPath("$[1].managerId").value(bob.getId().toString()))
+				.andExpect(jsonPath("$[1].reports").isEmpty());
+	}
+
+	@Test
+	void focusedTeamReturnsEmptyArrayForKnownTeamWithoutMembers() throws Exception {
+		Team emptyTeam = teamRepository.saveAndFlush(Team.create("Empty Team", "#333333"));
+
+		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", emptyTeam.getId())
+				.with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void oldFocusedPathIsAbsent() throws Exception {
+		mockMvc.perform(get("/api/org-chart/focused/{userId}", reader.getId())
+				.with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isNotFound());
 	}
 
 	@Test

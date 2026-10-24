@@ -37,7 +37,11 @@ function decodeJobRole(value: unknown): UserTreeNode["jobRole"] | undefined {
   return { id: value.id, name: value.name };
 }
 
-function decodeUserTreeNode(value: unknown): UserTreeNode | null {
+function decodeUserTreeNode(
+  value: unknown,
+  seenIds: Set<string>,
+  expectedManagerId: string | null | undefined,
+): UserTreeNode | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -55,14 +59,17 @@ function decodeUserTreeNode(value: unknown): UserTreeNode | null {
     || value.roles.length === 0
     || !value.roles.every((role) => role === "USER" || role === "ADMIN")
     || !Array.isArray(value.reports)
+    || (expectedManagerId !== undefined && value.managerId !== expectedManagerId)
+    || seenIds.has(value.id)
   ) {
     return null;
   }
+  seenIds.add(value.id);
 
   const reports: UserTreeNode[] = [];
   for (const reportValue of value.reports) {
-    const report = decodeUserTreeNode(reportValue);
-    if (!report || report.managerId !== value.id) {
+    const report = decodeUserTreeNode(reportValue, seenIds, value.id);
+    if (!report) {
       return null;
     }
     reports.push(report);
@@ -85,10 +92,11 @@ export function decodeUserTree(value: unknown): UserTreeNode[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
+  const seenIds = new Set<string>();
   const roots: UserTreeNode[] = [];
   for (const rootValue of value) {
-    const root = decodeUserTreeNode(rootValue);
-    if (!root || root.managerId !== null) {
+    const root = decodeUserTreeNode(rootValue, seenIds, null);
+    if (!root) {
       return null;
     }
     roots.push(root);
@@ -97,8 +105,23 @@ export function decodeUserTree(value: unknown): UserTreeNode[] | null {
 }
 
 export function decodeFocusedUserTree(value: unknown): UserTreeNode | null {
-  const root = decodeUserTreeNode(value);
-  return root && root.managerId === null ? root : null;
+  return decodeUserTreeNode(value, new Set<string>(), null);
+}
+
+export function decodeFocusedTeamForest(value: unknown): UserTreeNode[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const seenIds = new Set<string>();
+  const roots: UserTreeNode[] = [];
+  for (const rootValue of value) {
+    const root = decodeUserTreeNode(rootValue, seenIds, undefined);
+    if (!root) {
+      return null;
+    }
+    roots.push(root);
+  }
+  return roots;
 }
 
 export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
@@ -114,17 +137,33 @@ export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartRes
   }
 }
 
-export async function loadFocusedOrgChart(
+export async function loadFocusedUserOrgChart(
   request: ApiRequest,
   userId: string,
 ): Promise<LoadOrgChartResult> {
   try {
-    const result = await request(`/api/org-chart/focused/${encodeURIComponent(userId)}`, { method: "GET" });
+    const result = await request(`/api/org-chart/focused-user/${encodeURIComponent(userId)}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
     const root = decodeFocusedUserTree(await result.response.json());
     return root ? { status: "success", roots: [root] } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function loadFocusedTeamOrgChart(
+  request: ApiRequest,
+  teamId: string,
+): Promise<LoadOrgChartResult> {
+  try {
+    const result = await request(`/api/org-chart/focused-team/${encodeURIComponent(teamId)}`, { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) {
+      return { status: "failure" };
+    }
+    const roots = decodeFocusedTeamForest(await result.response.json());
+    return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }

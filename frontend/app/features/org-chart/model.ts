@@ -12,6 +12,11 @@ export type UserTreeNode = {
   reports: UserTreeNode[];
 };
 
+export type OrgChartFocus =
+  | { kind: "user"; id: string }
+  | { kind: "team"; id: string }
+  | null;
+
 export const ORG_CHART_SYNTHETIC_ROOT_ID = "__simple_org_chart_forest_root__";
 export const ORG_CHART_NODE_WIDTH = 260;
 export const ORG_CHART_NODE_HEIGHT = 172;

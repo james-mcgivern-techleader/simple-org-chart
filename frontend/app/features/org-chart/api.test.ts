@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { decodeFocusedUserTree, decodeUserTree, loadFocusedOrgChart, loadOrgChart } from "./api";
+import {
+  decodeFocusedTeamForest,
+  decodeFocusedUserTree,
+  decodeUserTree,
+  loadFocusedTeamOrgChart,
+  loadFocusedUserOrgChart,
+  loadOrgChart,
+} from "./api";
 
 const orgChart = [{
   id: "root-1",
@@ -81,6 +88,14 @@ describe("org chart decoder", () => {
     expect(decodeUserTree([{ ...orgChart[0], managerId: "external-manager" }])).toBeNull();
   });
 
+  it("rejects duplicate IDs anywhere in a full forest", () => {
+    expect(decodeUserTree([orgChart[0], orgChart[0]])).toBeNull();
+    expect(decodeUserTree([{
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], id: orgChart[0].id }],
+    }])).toBeNull();
+  });
+
   it("decodes one focused root with its recursive reporting tree", () => {
     expect(decodeFocusedUserTree(orgChart[0])).toEqual(orgChart[0]);
   });
@@ -94,6 +109,33 @@ describe("org chart decoder", () => {
     }],
   ])("rejects the complete focused tree for %s", (_label, value) => {
     expect(decodeFocusedUserTree(value)).toBeNull();
+  });
+
+  it("decodes a focused team forest whose filtered root retains an external manager", () => {
+    const forest = [{
+      ...orgChart[0],
+      id: "team-root",
+      managerId: "external-manager",
+      reports: [{ ...orgChart[0].reports[0], managerId: "team-root" }],
+    }];
+
+    expect(decodeFocusedTeamForest(forest)).toEqual(forest);
+  });
+
+  it.each([
+    ["object instead of array", orgChart[0]],
+    ["malformed nested relationship", [{
+      ...orgChart[0],
+      reports: [{ ...orgChart[0].reports[0], managerId: "elsewhere" }],
+    }]],
+    ["duplicate roots", [orgChart[0], orgChart[0]]],
+    ["duplicate descendant", [{
+      ...orgChart[0],
+      reports: [orgChart[0].reports[0], orgChart[0].reports[0]],
+    }]],
+    ["malformed node", [{ ...orgChart[0], fullName: 42 }]],
+  ])("rejects a focused team forest with %s", (_label, value) => {
+    expect(decodeFocusedTeamForest(value)).toBeNull();
   });
 });
 
@@ -130,12 +172,26 @@ describe("org chart API", () => {
   it("loads a focused tree as a one-root forest and encodes the user ID", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(orgChart[0]));
 
-    await expect(loadFocusedOrgChart(request, "user/id ?")).resolves.toEqual({
+    await expect(loadFocusedUserOrgChart(request, "user/id ?")).resolves.toEqual({
       status: "success",
       roots: [orgChart[0]],
     });
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith("/api/org-chart/focused/user%2Fid%20%3F", { method: "GET" });
+    expect(request).toHaveBeenCalledWith("/api/org-chart/focused-user/user%2Fid%20%3F", { method: "GET" });
+  });
+
+  it("loads a focused team forest and encodes the team ID", async () => {
+    const forest = [{ ...orgChart[0], managerId: "external-manager" }];
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(forest));
+
+    await expect(loadFocusedTeamOrgChart(request, "team/id ?")).resolves.toEqual({
+      status: "success",
+      roots: forest,
+    });
+    expect(request).toHaveBeenCalledWith(
+      "/api/org-chart/focused-team/team%2Fid%20%3F",
+      { method: "GET" },
+    );
   });
 
   it.each([
@@ -147,6 +203,14 @@ describe("org chart API", () => {
   ])("fails safely for a focused %s", async (_label, response) => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(response);
 
-    await expect(loadFocusedOrgChart(request, "root-1")).resolves.toEqual({ status: "failure" });
+    await expect(loadFocusedUserOrgChart(request, "root-1")).resolves.toEqual({ status: "failure" });
+    await expect(loadFocusedTeamOrgChart(request, "team-1")).resolves.toEqual({ status: "failure" });
+  });
+
+  it("fails safely when focused requests reject", async () => {
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("private detail"));
+
+    await expect(loadFocusedUserOrgChart(request, "root-1")).resolves.toEqual({ status: "failure" });
+    await expect(loadFocusedTeamOrgChart(request, "team-1")).resolves.toEqual({ status: "failure" });
   });
 });

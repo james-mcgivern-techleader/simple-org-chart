@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   apiRequest,
@@ -27,21 +27,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [session, setSession] = useState<SessionState>(anonymousSession);
   const [csrf, setCsrf] = useState<CsrfState | null>(null);
+  const requestCsrf = useRef<CsrfState | null>(null);
 
   const refresh = useCallback(async () => {
     setStatus((current) => current === "ready" ? current : "loading");
     try {
       const [nextSession, nextCsrf] = await Promise.all([loadSession(), loadCsrf()]);
       setSession(nextSession);
-      setCsrf((current) => current
-        && current.parameterName === nextCsrf.parameterName
-        && current.headerName === nextCsrf.headerName
-        && current.token === nextCsrf.token
-        ? current
-        : nextCsrf);
+      // Credential rotation updates transport state without invalidating
+      // consumers' data-loading effects through a new request identity.
+      requestCsrf.current = nextCsrf;
+      setCsrf(nextCsrf);
       setStatus("ready");
     } catch {
       setSession(anonymousSession);
+      requestCsrf.current = null;
       setCsrf(null);
       setStatus("error");
     }
@@ -57,9 +57,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const request = useCallback(
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const result = await apiRequest(input, init, csrf ?? undefined);
+      const result = await apiRequest(input, init, requestCsrf.current ?? undefined);
       if (result.kind === "anonymous") {
         setSession(anonymousSession);
+        requestCsrf.current = null;
         setCsrf(null);
         setStatus("ready");
       } else if (result.kind === "access-denied") {
@@ -67,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       return result;
     },
-    [csrf],
+    [],
   );
 
   const value = useMemo(

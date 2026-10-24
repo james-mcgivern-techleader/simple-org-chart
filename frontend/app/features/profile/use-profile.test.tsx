@@ -168,11 +168,23 @@ describe("useProfile", () => {
     });
 
     const refreshedProfile = { ...savedProfile, supplierName: "Updated supplier" };
-    const laterRequest = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(refreshedProfile));
+    const laterBody = deferred<Profile>();
+    const laterResponse = jsonResult(refreshedProfile);
+    if (laterResponse.kind !== "success") throw new Error("Expected a successful response");
+    vi.spyOn(laterResponse.response, "json").mockReturnValue(laterBody.promise);
+    const laterRequest = vi.fn<ApiRequest>().mockResolvedValue(laterResponse);
     session.request = laterRequest;
     rendered.rerender();
 
     await waitFor(() => expect(laterRequest).toHaveBeenCalledOnce());
+    expect(rendered.result.current.state).toEqual({
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
+    });
+    await act(async () => {
+      laterBody.resolve(refreshedProfile);
+    });
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
       profile: refreshedProfile,

@@ -55,6 +55,66 @@ function AccessibleHierarchy({ roots }: { roots: UserTreeNode[] }): ReactElement
   );
 }
 
+type TeamKeyItem = NonNullable<UserTreeNode["team"]>;
+
+function teamKeyItems(roots: UserTreeNode[]): TeamKeyItem[] {
+  const teams = new Map<string, TeamKeyItem>();
+  const remaining = [...roots];
+  while (remaining.length > 0) {
+    const user = remaining.pop()!;
+    if (user.team !== null && !teams.has(user.team.id)) {
+      teams.set(user.team.id, user.team);
+    }
+    remaining.push(...user.reports);
+  }
+  return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function TeamColourKey({ teams }: { teams: TeamKeyItem[] }): ReactElement | null {
+  if (teams.length === 0) return null;
+
+  return (
+    <Box aria-label="Team colour key" component="section">
+      <Typography component="h2" sx={{ fontSize: "0.9rem", fontWeight: 700, mb: 1 }}>
+        Teams
+      </Typography>
+      <Box
+        component="ul"
+        sx={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: { xs: 1.5, sm: 3 },
+          listStyle: "none",
+          m: 0,
+          p: 0,
+        }}
+      >
+        {teams.map((team) => (
+          <Box
+            component="li"
+            key={team.id}
+            sx={{ alignItems: "center", display: "flex", gap: 1, minWidth: "max-content" }}
+          >
+            <Box
+              aria-label={`${team.name} colour: ${team.colour}`}
+              role="img"
+              sx={{
+                bgcolor: team.colour,
+                border: "1px solid",
+                borderColor: "rgba(16, 24, 40, 0.22)",
+                borderRadius: "2px",
+                height: 14,
+                width: 14,
+              }}
+            />
+            <Typography component="span" sx={{ fontSize: "0.9rem" }}>{team.name}</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
 function focusedOption(roots: UserTreeNode[] | null, userId: string | null): UserSearchOption | null {
   if (roots === null || userId === null) return null;
   const matches: UserTreeNode[] = [];
@@ -85,6 +145,7 @@ export function OrgChartPage(): ReactElement {
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const loadState = useOrgChart(userId, reloadGeneration);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
+  const teams = useMemo(() => loadedRoots === null ? [] : teamKeyItems(loadedRoots), [loadedRoots]);
   const hydratedOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
   const [selection, setSelection] = useState<{
     userId: string | null;
@@ -172,7 +233,10 @@ export function OrgChartPage(): ReactElement {
           {graphRenderFailed ? (
             <Alert severity="error">We couldn’t render the visual org chart.</Alert>
           ) : (
-            <OrgChartGraph roots={loadState.roots} focusedUserId={userId ?? undefined} onRenderError={handleGraphRenderError} />
+            <>
+              <OrgChartGraph roots={loadState.roots} focusedUserId={userId ?? undefined} onRenderError={handleGraphRenderError} />
+              <TeamColourKey teams={teams} />
+            </>
           )}
           <AccessibleHierarchy roots={loadState.roots} />
         </>

@@ -174,6 +174,40 @@ describe("OrgChartPage", () => {
     expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/teams")).toBe(false);
   });
 
+  it("shows an alphabetical team colour key beneath the chart without duplicate teams", async () => {
+    const chartWithRepeatedTeams: UserTreeNode[] = [
+      {
+        ...orgChart[0],
+        reports: [
+          {
+            ...orgChart[0].reports[0],
+            team: { id: "team-platform", name: "Platform", colour: "#123456" },
+          },
+        ],
+      },
+      {
+        ...orgChart[1],
+        team: { id: "team-analytics", name: "Analytics", colour: "#abcdef" },
+      },
+    ];
+    renderOrgChart(jsonResponse(chartWithRepeatedTeams));
+
+    const chart = await screen.findByRole("region", { name: "Organisation reporting forest" });
+    const key = screen.getByRole("region", { name: "Team colour key" });
+    expect(chart.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(key).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(key).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Analytics",
+      "Platform",
+    ]);
+    expect(within(key).getByRole("img", { name: "Analytics colour: #abcdef" })).toHaveStyle({
+      backgroundColor: "#abcdef",
+    });
+    expect(within(key).getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
+      backgroundColor: "#123456",
+    });
+  });
+
   it("renders one complete accessible hierarchy containing every root and descendant", async () => {
     renderOrgChart(jsonResponse(orgChart));
 

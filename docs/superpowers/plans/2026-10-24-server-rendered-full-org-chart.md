@@ -4,9 +4,9 @@
 
 **Goal:** Add a supplemental `/full-org-chart` page that displays an on-demand, server-rendered Graphviz SVG of the complete organisation without changing the existing interactive chart.
 
-**Architecture:** The existing `OrgChartService.getOrgChart()` supplies the validated full forest to a pure DOT builder. A bounded `ProcessBuilder` adapter invokes packaged Graphviz and a dedicated authenticated controller returns the resulting SVG; React fetches it as a blob, displays it at intrinsic size in a two-axis scroll container, and keeps navigation, errors, download, and the team key outside the image.
+**Architecture:** The existing `OrgChartService.getOrgChart()` supplies the validated full forest to a pure DOT builder. A small Graphviz policy renderer delegates process mechanics to an Apache Commons Exec command adapter, and a dedicated authenticated controller returns the resulting SVG; React fetches it as a blob, displays it at intrinsic size in a two-axis scroll container, and keeps navigation, errors, download, and the team key outside the image.
 
-**Tech Stack:** Java 25, Spring Boot 4.1.1, Graphviz `dot`, Maven/Spring Boot Cloud Native Buildpacks, React 19, React Router 7, Material UI 9, Vitest, JUnit 5, Mockito, Testcontainers PostgreSQL.
+**Tech Stack:** Java 25, Spring Boot 4.1.1, Apache Commons Exec 1.6.0, Graphviz `dot`, Maven/Spring Boot Cloud Native Buildpacks, React 19, React Router 7, Material UI 9, Vitest, JUnit 5, Mockito, Testcontainers PostgreSQL.
 
 **Spec:** `docs/superpowers/specs/2026-10-24-full-org-chart-design.md`
 
@@ -18,18 +18,18 @@
 - Support 1–999 employees and at most 10 reporting levels, with no separate direct-report fan-out cap.
 - Employee cards are 260×172 CSS-equivalent pixels and contain name, optional contractor diamonds, optional role, email, optional supplier, and team colour; never show report counts or expand/collapse language.
 - Truncate displayed card text at 34 characters with a terminal ellipsis and use DejaVu Sans for deterministic measurement.
-- Invoke Graphviz through `ProcessBuilder` with fixed arguments and no shell; bound time, stdout, stderr, and concurrent processes.
+- Invoke Graphviz through Apache Commons Exec 1.6.0 with fixed arguments and no shell; use `PumpStreamHandler` and `ExecuteWatchdog`, while retaining application-owned bounds for time, stdout, stderr, and concurrent processes.
 - Default limits are a 10-second render timeout, 16 MiB SVG output, 64 KiB stderr, two concurrent renders, and a 250 ms graceful-termination interval; all must be positive validated properties.
 - Return `503 ORG_CHART_RENDER_UNAVAILABLE` for unavailable/start/non-zero/malformed/overflow/saturation failures and `504 ORG_CHART_RENDER_TIMEOUT` for timeouts, without exposing DOT, PII, executable paths, or stderr.
 - Successful SVG responses use `image/svg+xml`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`; the sole inline style is the fixed card-shadow rule added by the server.
 - Never inject SVG into the React DOM; render a blob URL through `<img>` and revoke every created object URL.
 - Continue building `simple-org-chart:latest` without a Dockerfile. Use `paketobuildpacks/ubuntu-noble-builder:0.0.204`, `docker.io/paketobuildpacks/apt:0.3.0`, and `docker.io/paketobuildpacks/java:22.5.0`; install `graphviz` and `fonts-dejavu-core` with `BP_APT_PACKAGES`.
-- A local `dot` executable is required only when manually exercising the endpoint through `spring-boot:run`; unit and controller tests use a fake process/renderer boundary.
+- A local `dot` executable is required only when manually exercising the endpoint through `spring-boot:run`; renderer-policy tests fake the command executor, adapter tests launch a test-only Java child process, and controller tests fake the renderer.
 
 ## Review Focus
 
 - Labels containing quotes, backslashes, HTML metacharacters, newlines, and non-ASCII text must remain one inert card label; Task 2 adds an injection-focused DOT test.
-- A process that fills stdout and stderr concurrently must not deadlock, and overflow must kill it; Task 1 adds concurrent-drain and bounded-stream tests.
+- A process that fills stdout and stderr concurrently must not deadlock, and overflow must kill it; Task 1 runs the real Commons Exec adapter against a test-only Java child process and separately tests the bounded sink.
 - A third simultaneous request when the configured limit is two must fail immediately and must not start another process; Task 1 adds a semaphore saturation test.
 - An aborted, superseded, or unmounted frontend request must not publish a stale blob URL and every prior URL must be revoked; Task 5 adds lifecycle tests.
 - Broad 999-person and deep 10-level fixtures must render within 10 seconds with attached, non-overlapping geometry; Task 6 adds packaged-image stress and visual checks.
@@ -44,7 +44,12 @@
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartImageConfiguration.java` — property registration and production renderer bean wiring.
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartRenderException.java` — typed `UNAVAILABLE`/`TIMEOUT` failure without sensitive diagnostics.
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizRenderer.java` — renderer/probe abstraction used by orchestration and tests.
-- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/ProcessGraphvizRenderer.java` — semaphore, process lifecycle, concurrent bounded drains, timeout, validation, and safe logs.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizCommandExecutor.java` — narrow request/result port between Graphviz policy and process mechanics.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizCommandException.java` — process-mechanics failure categories without command, stderr, or employee data.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/CommonsExecGraphvizCommandExecutor.java` — Commons Exec command, pumps, watchdog, exit, and cleanup integration.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/BoundedByteArrayOutputStream.java` — independently testable stdout/stderr byte cap.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/ProcessTerminator.java` — captured-process normal then forced termination after the configured grace interval.
+- Create `src/main/java/com/jm/simpleorgchart/orgchart/image/ProcessGraphvizRenderer.java` — small semaphore, fixed-command, SVG-validation, failure-mapping, and safe-log policy facade.
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizAvailabilityReporter.java` — non-fatal startup `dot -V` probe and safe availability/version log.
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartDotBuilder.java` — deterministic forest-to-DOT conversion and complete card labels.
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartSvgDecorator.java` — add a fixed card-shadow style to validated Graphviz SVG without using organisation data.
@@ -52,6 +57,7 @@
 - Create `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartImageController.java` — authenticated SVG representation and response headers.
 - Modify `src/main/java/com/jm/simpleorgchart/api/ApiExceptionHandler.java` — stable 503/504 renderer errors.
 - Modify `src/main/resources/application.properties` — explicit renderer defaults and environment override for the executable.
+- Modify `pom.xml` — add the pinned Apache Commons Exec 1.6.0 dependency.
 
 ### Frontend
 
@@ -76,37 +82,51 @@
 - Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartImageConfiguration.java`
 - Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/OrgChartRenderException.java`
 - Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizRenderer.java`
+- Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizCommandExecutor.java`
+- Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizCommandException.java`
+- Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/CommonsExecGraphvizCommandExecutor.java`
+- Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/BoundedByteArrayOutputStream.java`
+- Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/ProcessTerminator.java`
 - Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/ProcessGraphvizRenderer.java`
 - Create: `src/main/java/com/jm/simpleorgchart/orgchart/image/GraphvizAvailabilityReporter.java`
+- Modify: `pom.xml`
 - Modify: `src/main/resources/application.properties`
 - Test: `src/test/java/com/jm/simpleorgchart/orgchart/image/OrgChartImagePropertiesTests.java`
+- Test: `src/test/java/com/jm/simpleorgchart/orgchart/image/BoundedByteArrayOutputStreamTests.java`
+- Test: `src/test/java/com/jm/simpleorgchart/orgchart/image/CommonsExecGraphvizCommandExecutorTests.java`
 - Test: `src/test/java/com/jm/simpleorgchart/orgchart/image/ProcessGraphvizRendererTests.java`
 - Test: `src/test/java/com/jm/simpleorgchart/orgchart/image/GraphvizAvailabilityReporterTests.java`
+- Test fixture: `src/test/java/com/jm/simpleorgchart/orgchart/image/GraphvizCommandFixtureMain.java`
 
 **Interfaces:**
 - Produces: `GraphvizRenderer.render(byte[] dot) -> byte[]` and `GraphvizRenderer.version() -> String`.
+- Produces: `GraphvizCommandExecutor.execute(Request) -> Result`, where `Request` contains the fixed argument vector, stdin bytes, deadline, stdout/stderr limits, and termination grace; `Result` contains exit code, separate stdout/stderr bytes, and elapsed time.
+- Produces: `GraphvizCommandException.reason() -> Reason`, where `Reason` is `START_FAILED`, `TIMED_OUT`, `STDOUT_LIMIT`, `STDERR_LIMIT`, `INTERRUPTED`, or `IO_FAILED`.
 - Produces: `OrgChartRenderException.reason() -> Reason`, where `Reason` is `UNAVAILABLE` or `TIMEOUT`.
-- Consumes later: `OrgChartImageService` depends only on `GraphvizRenderer`, never `Process`.
+- Consumes: `ProcessGraphvizRenderer` depends only on `GraphvizCommandExecutor`, never Apache Commons Exec or `Process`.
+- Consumes later: `OrgChartImageService` depends only on `GraphvizRenderer`.
 
 - [ ] **Step 1: Write failing property-binding tests.** Assert valid defaults bind to executable `dot`, 10 seconds, 16 MiB, 64 KiB, concurrency 2, and 250 ms; parameterize zero/negative values and blank executable as startup validation failures.
 - [ ] **Step 2: Run the property tests and confirm they fail because `OrgChartImageProperties` does not exist.**
 
 Run: `./mvnw -Dtest=OrgChartImagePropertiesTests test`
 
-- [ ] **Step 3: Add `@ConfigurationProperties("app.org-chart.image")` with Jakarta validation, register it through `OrgChartImageConfiguration`, and add the exact defaults in `application.properties`.** Allow `GRAPHVIZ_DOT_EXECUTABLE` to override only the executable name/path; keep every process argument fixed in Java.
+- [ ] **Step 3: Add Apache Commons Exec 1.6.0 and the validated properties.** Add `org.apache.commons:commons-exec:1.6.0` to `pom.xml`; add `@ConfigurationProperties("app.org-chart.image")` with Jakarta validation, register it through `OrgChartImageConfiguration`, and add the exact defaults in `application.properties`. Allow `GRAPHVIZ_DOT_EXECUTABLE` to override only the executable name/path; keep every process argument fixed in Java.
 - [ ] **Step 4: Run the property tests and confirm they pass.**
-- [ ] **Step 5: Write failing fake-process tests.** Cover success, `dot -V`, missing executable/start failure, non-zero exit, timeout, interruption with restored interrupt flag, empty output, non-SVG output, stdout overflow, stderr overflow, a process that blocks while stdin/stdout/stderr are active, process termination, and a third render rejected before process start when two permits are occupied.
-- [ ] **Step 6: Run the adapter tests and confirm they fail because the renderer boundary is absent.**
+- [ ] **Step 5: Write failing bounded-sink and real adapter tests.** Test exact-limit success and one-byte overflow independently. Use `java.home/bin/java` to run `GraphvizCommandFixtureMain` modes that echo valid bytes, fill stdout and stderr concurrently, sleep/block with stdin open, and exit non-zero. Assert separate capture, no pipe deadlock, start failure, exit status, timeout, stdout/stderr overflow, bounded normal-then-forced termination, and interruption with the caller interrupt flag restored. These tests must not invoke a shell or require Graphviz.
+- [ ] **Step 6: Write failing renderer-policy tests with a fake `GraphvizCommandExecutor`.** Cover render success, `dot -V`, fixed command vectors, non-zero exit, timeout mapping, all other executor-failure mappings, empty output, non-SVG output, safe diagnostics, and a third render rejected before executor invocation when two fair-semaphore permits are occupied. Cover the non-fatal startup reporter separately.
+- [ ] **Step 7: Run the adapter and policy tests and confirm they fail because the boundaries are absent.**
 
-Run: `./mvnw -Dtest=ProcessGraphvizRendererTests,GraphvizAvailabilityReporterTests test`
+Run: `./mvnw -Dtest=BoundedByteArrayOutputStreamTests,CommonsExecGraphvizCommandExecutorTests,ProcessGraphvizRendererTests,GraphvizAvailabilityReporterTests test`
 
-- [ ] **Step 7: Implement the renderer boundary.** `ProcessGraphvizRenderer` must execute only `[executable, "-Tsvg"]` for rendering and `[executable, "-V"]` for probing, use a fair `Semaphore.tryAcquire()`, write/close stdin and drain stdout/stderr concurrently on virtual threads under one render deadline, cap bytes while reading, wait no longer than the configured timeout in total, destroy then forcibly destroy after 250 ms, require the first document element after Graphviz's optional XML declaration/doctype/comments to be `<svg`, and log only category, elapsed milliseconds, byte counts, and exit code.
-- [ ] **Step 8: Implement the non-fatal startup reporter.** Log the bounded `version()` result when available; catch typed failures and log renderer unavailable without preventing Spring startup or gating later retry attempts.
-- [ ] **Step 9: Run the Task 1 tests and confirm they pass without a local Graphviz installation.**
-- [ ] **Step 10: Commit.**
+- [ ] **Step 8: Implement the Commons Exec adapter.** `CommonsExecGraphvizCommandExecutor` configures `DefaultExecutor`, `PumpStreamHandler`, and `ExecuteWatchdog`; gives stdin to the stream handler; captures stdout/stderr in distinct `BoundedByteArrayOutputStream` instances; and uses asynchronous execution plus a caller-side bounded wait so interruption remains observable. A small `DefaultExecutor` subclass captures the launched `Process` for `ProcessTerminator`; the adapter tracks active handles until completion and terminates them from `@PreDestroy`. On deadline, overflow callback, interruption, or shutdown, request normal destruction, wait no more than the configured grace interval, then call `destroyForcibly()` if the process is still alive. Restore the caller's interrupt flag before throwing `INTERRUPTED`, never return partial bytes after failure, and keep command text and captured stderr out of exception messages.
+- [ ] **Step 9: Implement the small Graphviz policy facade.** `ProcessGraphvizRenderer` executes only `[executable, "-Tsvg"]` for rendering and `[executable, "-V"]` for probing, uses a fair `Semaphore.tryAcquire()`, maps only `TIMED_OUT` to `OrgChartRenderException.TIMEOUT` and every other executor/non-zero failure to `UNAVAILABLE`, requires the first document element after Graphviz's optional XML declaration/doctype/comments to be `<svg`, and logs only category, elapsed milliseconds, byte counts, and exit code. For `version()`, prefer non-empty stdout and otherwise use stderr because Graphviz commonly reports its version there; normalize control characters and enforce the stderr byte bound before returning or logging it.
+- [ ] **Step 10: Implement the non-fatal startup reporter.** Log the bounded `version()` result when available; catch typed failures and log renderer unavailable without preventing Spring startup or gating later retry attempts.
+- [ ] **Step 11: Run the Task 1 tests and confirm they pass without a local Graphviz installation.**
+- [ ] **Step 12: Commit.**
 
 ```bash
-git add src/main/java/com/jm/simpleorgchart/orgchart/image src/main/resources/application.properties src/test/java/com/jm/simpleorgchart/orgchart/image
+git add pom.xml src/main/java/com/jm/simpleorgchart/orgchart/image src/main/resources/application.properties src/test/java/com/jm/simpleorgchart/orgchart/image
 git commit -m "feat: add bounded Graphviz process adapter"
 ```
 

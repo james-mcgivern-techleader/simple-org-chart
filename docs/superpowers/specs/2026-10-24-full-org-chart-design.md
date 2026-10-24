@@ -116,8 +116,9 @@ Keep domain data retrieval, DOT construction, process execution, and HTTP repres
 
 - The existing `OrgChartService` remains the source of the complete hierarchy and is not coupled to Graphviz.
 - A DOT builder maps `List<OrgChartNode>` to a deterministic DOT string. This component owns identifiers, card attributes, escaping, truncation, colour contrast, and reporting edges but performs no I/O.
-- A Graphviz process adapter accepts DOT bytes and returns SVG bytes. It owns executable configuration, process lifecycle, concurrency limits, timeout, output limits, and diagnostic context but knows nothing about users or teams.
-- An image service composes the org-chart service, DOT builder, and process adapter.
+- A Graphviz renderer accepts DOT bytes and returns SVG bytes. It owns the fixed `dot` commands, concurrency bulkhead, SVG validation, safe diagnostics, and translation into rendering failures but knows nothing about users or teams.
+- A narrow command-executor port separates that Graphviz policy from generic process mechanics. Its Apache Commons Exec implementation owns stdin/stdout/stderr pumping, watchdog timeout, exit status, bounded capture, and process cleanup.
+- An image service composes the org-chart service, DOT builder, and Graphviz renderer.
 - A dedicated image controller serves `GET /api/org-chart/image.svg`; the existing JSON controller retains its class-level JSON media type and existing contracts.
 
 The endpoint requires the same local `USER` membership as the JSON org-chart endpoints. On success it returns `200`, `Content-Type: image/svg+xml`, UTF-8 SVG bytes, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and a restrictive content security policy suitable for a generated static image. A download query or dedicated content-disposition parameter is not required: the React page may create an authenticated blob download and choose the filename client-side.
@@ -126,14 +127,24 @@ Expected domain validation failures retain the established API error mapping. Re
 
 ## Process Safety and Resource Bounds
 
-- Invoke Graphviz directly with `ProcessBuilder` and a fixed argument vector such as `dot -Tsvg`; never invoke a shell.
-- Write DOT to standard input and close it.
-- Drain standard output and standard error concurrently to avoid process deadlock.
+- Use Apache Commons Exec 1.6.0 for external-process execution. Its `PumpStreamHandler` owns concurrent stdin/stdout/stderr pumping and its `ExecuteWatchdog` owns the primary timeout termination path; do not implement those mechanisms directly with raw `ProcessBuilder` threads.
+- Invoke Graphviz as a direct fixed argument vector such as `dot -Tsvg`; never invoke a shell and never interpolate organisation data into the command.
+- Write DOT to standard input and close it through the Commons Exec stream handler.
+- Capture standard output and standard error separately through small application-owned bounded output streams. Commons Exec does not replace the application limits or error contract.
 - Enforce configurable but bounded defaults for render timeout, maximum SVG bytes, maximum stderr bytes, and maximum concurrent renders.
-- On timeout, cancellation, output overflow, or application shutdown, destroy the process and escalate to forced termination when needed.
+- On timeout, cancellation, output overflow, or application shutdown, let the watchdog perform normal destruction and use a small command-executor-local fallback to escalate to forced termination after the configured grace interval when the captured process remains alive. The singleton adapter tracks active process handles only for this cleanup window and removes each handle on completion.
 - Treat interruption correctly by restoring the Java thread's interrupted status.
 - Verify successful exit, non-empty output, and an SVG document prefix before returning bytes.
 - Do not include raw DOT or personally identifiable card text in logs.
+
+`ProcessGraphvizRenderer` must remain a small Graphviz-specific policy class. It delegates execution to `GraphvizCommandExecutor`, uses a fair semaphore for the rendering bulkhead, validates returned SVG, maps command failures to `UNAVAILABLE` or `TIMEOUT`, and records safe metrics. `CommonsExecGraphvizCommandExecutor` is the only class that depends on Apache Commons Exec. A separate bounded byte sink keeps output-limit code independently testable.
+
+### Process-library alternatives
+
+- Apache Commons Exec 1.6.0 is selected because it is a focused Apache-licensed process library with stream pumping, watchdog timeout, exit handling, and lifecycle cleanup while still allowing application-owned bounded sinks.
+- `guru.nidi:graphviz-java` was considered but not selected. Its graph DSL and multiple native/JavaScript rendering engines add breadth that this application does not need, while the application would still need its own concurrency, byte-limit, error, and no-fallback policy.
+- `org.zeroturnaround:zt-exec` was considered but not selected. It offers a smaller fluent wrapper, but its stream implementation is derived from Commons Exec and does not remove the application-specific controls; using Commons Exec directly is the simpler dependency boundary.
+- Raw JDK `ProcessBuilder` remains the underlying platform mechanism but is not used directly by application code because reimplementing concurrent stream pumping and watchdog behavior adds avoidable correctness risk.
 
 The first release renders fresh on every successful request. The implementation records duration and output size in structured logs. Add caching only after representative measurements justify it and an invalidation boundary is deliberately designed.
 
@@ -149,7 +160,7 @@ The representative performance envelope is 1–999 employees and no more than 10
 - Continue selecting Java 25 from the existing Maven property.
 - Verify the packaged image can execute `dot -V` and render a minimal DOT fixture without any host Graphviz installation.
 
-For `./mvnw spring-boot:run`, Graphviz remains an explicit local runtime prerequisite if the image endpoint is exercised. Unit and controller tests do not require a local executable because they test through a fake process boundary. The documented packaged Compose workflow is the supported no-local-Graphviz path.
+For `./mvnw spring-boot:run`, Graphviz remains an explicit local runtime prerequisite if the image endpoint is exercised. Unit and controller tests do not require a local Graphviz executable: renderer-policy tests fake the command executor, process-adapter tests launch a test-only Java child process, and controller tests fake the renderer. The documented packaged Compose workflow is the supported no-local-Graphviz path.
 
 ## Failure Behaviour and Operability
 
@@ -175,7 +186,7 @@ For `./mvnw spring-boot:run`, Graphviz remains an explicit local runtime prerequ
 
 - Success returns bounded SVG bytes.
 - Non-zero exit, timeout, interruption, empty output, invalid prefix, stdout overflow, and stderr overflow produce typed failures and terminate the process.
-- Concurrent stream draining cannot deadlock when both streams contain data.
+- A test-only Java child process exercises real Commons Exec input/output behavior without requiring local Graphviz: simultaneous stdout/stderr production cannot deadlock, blocking input is timed out, and forced termination is bounded.
 - Concurrency limits reject or bound excess simultaneous rendering rather than spawning unbounded processes.
 
 ### Spring tests

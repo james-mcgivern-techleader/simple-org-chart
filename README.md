@@ -231,6 +231,31 @@ Job roles are managed catalogue entries with only an `id` and `name`. IDs are ge
 
 The two `GET` operations require the local `USER` role. Create, replace, and delete require `ADMIN` and a valid CSRF token. Names are unique without regard to case. Deleting a role still referenced by any user is rejected with HTTP `409` and error code `JOB_ROLE_IN_USE`; reassign or clear those users first.
 
+## Team API
+
+Teams are catalogue entries with an `id`, unique `name`, and six-digit lowercase hexadecimal `colour` such as `#123456`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/teams` | Create a team |
+| `GET` | `/api/teams` | List teams |
+| `GET` | `/api/teams/search?query=<name fragment>` | Search teams by name |
+| `GET` | `/api/teams/{id}` | Get a team |
+| `PUT` | `/api/teams/{id}` | Replace a team |
+| `DELETE` | `/api/teams/{id}` | Delete an unassigned team |
+
+The read operations require the local `USER` role. Mutations require `ADMIN` and a valid CSRF token. Team search uses the same raw-query rules as user search: 3–200 characters, no leading whitespace, literal case-insensitive substring matching, and significant trailing whitespace. Results are ordered by team name and ID and use the normal team representation:
+
+```json
+[
+  {
+    "id": "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
+    "name": "Platform",
+    "colour": "#123456"
+  }
+]
+```
+
 ## Org Chart API
 
 `GET /api/org-chart` requires the local `USER` role and returns the complete reporting forest. The server loads users, teams, and job roles independently and enriches the tree in memory. Each node contains nullable nested `team` and `jobRole` summaries rather than scalar association names:
@@ -259,11 +284,40 @@ The two `GET` operations require the local `USER` role. Create, replace, and del
 
 Either nested association may be `null`. `reports` recursively uses the same node shape, and multiple top-level entries represent separate roots in the forest.
 
-`GET /api/org-chart/focused/{userId}` also requires the local `USER` role and returns one object in the same recursive node shape, rather than a one-element array. It contains the complete path from the topmost manager to the selected user and the selected user's complete descendant subtree. For example, focusing Carol in `Alice → Bob → Carol` returns that ancestor path plus every report below Carol, while omitting Alice's and Bob's other reporting branches.
+`GET /api/org-chart/focused-user/{userId}` also requires the local `USER` role and returns one object in the same recursive node shape, rather than a one-element array. It contains the complete path from the topmost manager to the selected user and the selected user's complete descendant subtree. For example, focusing Carol in `Alice → Bob → Carol` returns that ancestor path plus every report below Carol, while omitting Alice's and Bob's other reporting branches.
 
 An unknown `userId` returns `404 USER_NOT_FOUND`. A missing manager, repeated user, or reporting cycle returns `409 ORG_CHART_INVALID`; this means a complete focused hierarchy could not be constructed, so the endpoint never returns a partial tree.
 
-In the browser, `/org-chart?userId=<uuid>` is the canonical focused view. Choosing an autocomplete result does not change the chart or URL until **Search** is activated. Search adds or replaces `userId`, preserves unrelated query parameters, and creates a history entry. **Reset search** removes only `userId`, preserves the other parameters, and starts a fresh request for the full organisation forest.
+`GET /api/org-chart/focused-team/{teamId}` requires the local `USER` role and returns the reporting forest induced by that team's members. Only selected-team users appear. A user is nested under their real manager only when that manager belongs to the same team; otherwise the user becomes a separate root. Root `managerId` values are not rewritten, so a filtered root may still name an omitted manager.
+
+For example, if `Alice (Team A) → Bob (Team B) → Carol (Team A)`, focusing Team A returns Alice and Carol as separate roots, while preserving Carol's real `managerId`:
+
+```json
+[
+  {
+    "id": "alice-id",
+    "fullName": "Alice",
+    "managerId": null,
+    "team": { "id": "team-a-id", "name": "Team A", "colour": "#123456" },
+    "reports": []
+  },
+  {
+    "id": "carol-id",
+    "fullName": "Carol",
+    "managerId": "bob-id",
+    "team": { "id": "team-a-id", "name": "Team A", "colour": "#123456" },
+    "reports": []
+  }
+]
+```
+
+The complete user catalogue is validated iteratively before team filtering. Missing managers, duplicate users, and reporting cycles—including cycles outside the selected team—return `409 ORG_CHART_INVALID`. An unknown team returns `404 TEAM_NOT_FOUND`; a known team with no members returns `200 []`; malformed UUIDs return `400 INVALID_REQUEST`.
+
+In the browser, radio buttons switch the shared search box between User and Team search. Changing mode preserves the visible text, clears any selected suggestion, reruns autocomplete in the new domain, clears either committed focus, and loads a fresh full chart. Choosing a suggestion does not change the chart or URL until **Search** is activated.
+
+Committed views use either `/org-chart?userId=<uuid>` or `/org-chart?teamId=<uuid>`, never both. Search deletes the other focus parameter, preserves unrelated parameters, and creates a history entry. A URL containing both focus parameters displays a recoverable error and makes no chart request. Direct team links hydrate the selected team's name and colour through `GET /api/teams/{id}`, including for the named empty-team state. **Reset search** removes both focus parameters, preserves unrelated parameters and the current valid radio mode, and starts a fresh full-forest request.
+
+The former `/api/org-chart/focused/{userId}` route has been removed outright. Backend and frontend must therefore be deployed together when adopting `/focused-user/{userId}` and `/focused-team/{teamId}`.
 
 ## Package
 

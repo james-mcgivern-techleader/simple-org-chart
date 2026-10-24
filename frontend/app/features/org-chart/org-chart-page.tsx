@@ -7,14 +7,20 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useCallback, useMemo, useState, type CSSProperties, type ReactElement } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
+import { Link as RouterLink, useLocation, useSearchParams } from "react-router";
 
 import { useSession } from "../../auth/session-context";
+import { getTeam } from "../teams/api";
+import type { Team } from "../teams/model";
 import type { UserSearchOption } from "../users/model";
 import { OrgChartGraph } from "./graph";
-import type { UserTreeNode } from "./model";
-import { OrgChartSearch } from "./org-chart-search";
+import type { OrgChartFocus, UserTreeNode } from "./model";
+import {
+  OrgChartSearch,
+  type OrgChartSearchMode,
+  type OrgChartSearchSelection,
+} from "./org-chart-search";
 import { useOrgChart } from "./use-org-chart";
 
 const screenReaderOnlyStyle: CSSProperties = {
@@ -137,39 +143,102 @@ function focusedOption(roots: UserTreeNode[] | null, userId: string | null): Use
 
 export function OrgChartPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const requestedUserId = searchParams.get("userId");
+  const requestedTeamId = searchParams.get("teamId");
   const userId = requestedUserId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)
     ? requestedUserId.toLowerCase()
     : requestedUserId;
+  const teamId = requestedTeamId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTeamId)
+    ? requestedTeamId.toLowerCase()
+    : requestedTeamId;
+  const ambiguousFocus = userId !== null && teamId !== null;
+  const focus: OrgChartFocus = ambiguousFocus
+    ? null
+    : userId !== null
+      ? { kind: "user", id: userId }
+      : teamId !== null
+        ? { kind: "team", id: teamId }
+        : null;
+  const focusKey = ambiguousFocus ? "ambiguous" : focus === null ? "full" : `${focus.kind}:${focus.id}`;
   const { request } = useSession();
   const [reloadGeneration, setReloadGeneration] = useState(0);
-  const loadState = useOrgChart(userId, reloadGeneration);
+  const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
   const teams = useMemo(() => loadedRoots === null ? [] : teamKeyItems(loadedRoots), [loadedRoots]);
-  const hydratedOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
+  const hydratedUserOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
+  const [teamHydration, setTeamHydration] = useState<{
+    teamId: string | null;
+    status: "idle" | "loading" | "loaded" | "error";
+    team: Team | null;
+  }>(() => teamId === null || ambiguousFocus
+    ? { teamId: null, status: "idle", team: null }
+    : { teamId, status: "loading", team: null });
+  const currentTeamHydration = !ambiguousFocus && teamId !== null && teamHydration.teamId === teamId
+    ? teamHydration
+    : teamId === null || ambiguousFocus
+      ? { teamId: null, status: "idle" as const, team: null }
+      : { teamId, status: "loading" as const, team: null };
+
+  useEffect(() => {
+    if (ambiguousFocus || teamId === null) return;
+    const controller = new AbortController();
+    void getTeam((input, init = {}) => request(input, { ...init, signal: controller.signal }), teamId).then((result) => {
+      if (controller.signal.aborted) return;
+      setTeamHydration(result.status === "success"
+        ? { teamId, status: "loaded", team: result.team }
+        : { teamId, status: "error", team: null });
+    });
+    return () => controller.abort();
+  }, [ambiguousFocus, request, teamId]);
+
+  const hydratedSelection: OrgChartSearchSelection | null = focus?.kind === "user" && hydratedUserOption !== null
+    ? { kind: "user", option: hydratedUserOption }
+    : focus?.kind === "team" && currentTeamHydration.status === "loaded" && currentTeamHydration.team !== null
+      ? { kind: "team", option: currentTeamHydration.team }
+      : null;
   const [selection, setSelection] = useState<{
-    userId: string | null;
-    value: UserSearchOption | null | undefined;
-  }>({ userId, value: undefined });
+    focusKey: string;
+    value: OrgChartSearchSelection | null | undefined;
+  }>({ focusKey, value: undefined });
   // Keep a chosen option when navigation commits its ID; discard other local
   // edits when history moves to a different view.
-  if (selection.userId !== userId) {
-    setSelection({ userId, value: selection.value?.id === userId ? selection.value : undefined });
+  if (selection.focusKey !== focusKey) {
+    const selectionKey = selection.value === null || selection.value === undefined
+      ? null
+      : `${selection.value.kind}:${selection.value.option.id}`;
+    setSelection({ focusKey, value: selectionKey === focusKey ? selection.value : undefined });
   }
-  const selectedOption = selection.value === undefined ? hydratedOption : selection.value;
+  const selectedOption = selection.focusKey === focusKey && selection.value !== undefined
+    ? selection.value
+    : hydratedSelection;
+  const historyMode = typeof location.state === "object" && location.state !== null
+    && "orgChartSearchMode" in location.state
+    && (location.state.orgChartSearchMode === "user" || location.state.orgChartSearchMode === "team")
+    ? location.state.orgChartSearchMode
+    : null;
+  const expectedMode: OrgChartSearchMode = focus?.kind ?? historyMode ?? "user";
+  const [mode, setMode] = useState<OrgChartSearchMode>(expectedMode);
+  if (mode !== expectedMode) setMode(expectedMode);
   const [failedRoots, setFailedRoots] = useState<UserTreeNode[] | null>(null);
   const graphRenderFailed = loadedRoots !== null && failedRoots === loadedRoots;
   const handleGraphRenderError = useCallback((): void => {
     setFailedRoots(loadedRoots);
   }, [loadedRoots]);
-  const focusedError = userId !== null && (loadState.status === "error" || graphRenderFailed);
+  const focusedError = focus !== null && (
+    loadState.status === "error"
+    || graphRenderFailed
+    || (focus.kind === "team" && currentTeamHydration.status === "error")
+  );
   const resetParams = new URLSearchParams(searchParams);
   resetParams.delete("userId");
+  resetParams.delete("teamId");
   const resetLink = (
     <MuiLink
       component={RouterLink}
       to={{ search: resetParams.size > 0 ? `?${resetParams}` : "" }}
-      onClick={() => setSelection({ userId: null, value: null })}
+      state={{ orgChartSearchMode: mode }}
+      onClick={() => setSelection({ focusKey: "full", value: null })}
     >
       Reset search
     </MuiLink>
@@ -190,25 +259,43 @@ export function OrgChartPage(): ReactElement {
       </Stack>
 
       <OrgChartSearch
-        key={userId === null ? "full" : `focused:${userId}`}
         disabled={loadState.status === "loading"}
-        onSearch={(option) => {
-          setSelection({ userId, value: option });
-          if (option.id === userId) {
+        mode={mode}
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
+          setSelection({ focusKey: "full", value: null });
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete("userId");
+          nextParams.delete("teamId");
+          setSearchParams(nextParams, { state: { orgChartSearchMode: nextMode } });
+        }}
+        onSearch={(nextSelection) => {
+          const nextFocusKey = `${nextSelection.kind}:${nextSelection.option.id}`;
+          // Keep the selected label through the render that precedes the URL
+          // navigation; the focus-key reconciliation retains it once the new
+          // parameter becomes current.
+          setSelection({ focusKey, value: nextSelection });
+          if (nextFocusKey === focusKey) {
             setReloadGeneration((current) => current + 1);
           }
           const nextParams = new URLSearchParams(searchParams);
-          nextParams.set("userId", option.id);
-          setSearchParams(nextParams);
+          nextParams.delete("userId");
+          nextParams.delete("teamId");
+          nextParams.set(nextSelection.kind === "user" ? "userId" : "teamId", nextSelection.option.id);
+          setSearchParams(nextParams, { state: { orgChartSearchMode: nextSelection.kind } });
         }}
         request={request}
         value={selectedOption}
-        onValueChange={(value) => setSelection({ userId, value })}
+        onValueChange={(value) => setSelection({ focusKey, value })}
       />
 
-      {userId !== null && !focusedError && <Box>{resetLink}</Box>}
+      {focus !== null && !focusedError && <Box>{resetLink}</Box>}
 
-      {loadState.status === "loading" && (
+      {ambiguousFocus && (
+        <Alert severity="error">Choose either a user or a team in the URL, not both. {resetLink}</Alert>
+      )}
+
+      {loadState.status === "loading" && !ambiguousFocus && (
         <Box sx={{ display: "grid", minHeight: 240, placeItems: "center" }}>
           <CircularProgress aria-label="Loading org chart" />
         </Box>
@@ -218,13 +305,17 @@ export function OrgChartPage(): ReactElement {
         <Alert severity="error">We couldn’t load the focused org chart. {resetLink}</Alert>
       )}
 
-      {loadState.status === "error" && userId === null && (
+      {loadState.status === "error" && focus === null && !ambiguousFocus && (
         <Alert severity="error">We couldn’t load the org chart. Please try again.</Alert>
       )}
 
-      {loadState.status === "loaded" && loadState.roots.length === 0 && (
+      {loadState.status === "loaded" && loadState.roots.length === 0 && !focusedError && (
         <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
-          <Typography color="text.secondary">No users found.</Typography>
+          <Typography color="text.secondary">
+            {focus?.kind === "team" && currentTeamHydration.team !== null
+              ? `No users found in ${currentTeamHydration.team.name}.`
+              : "No users found."}
+          </Typography>
         </Paper>
       )}
 
@@ -234,7 +325,11 @@ export function OrgChartPage(): ReactElement {
             <Alert severity="error">We couldn’t render the visual org chart.</Alert>
           ) : (
             <>
-              <OrgChartGraph roots={loadState.roots} focusedUserId={userId ?? undefined} onRenderError={handleGraphRenderError} />
+              <OrgChartGraph
+                roots={loadState.roots}
+                focusedUserId={focus?.kind === "user" ? focus.id : undefined}
+                onRenderError={handleGraphRenderError}
+              />
               <TeamColourKey teams={teams} />
             </>
           )}

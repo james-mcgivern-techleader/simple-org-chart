@@ -12,13 +12,13 @@ export type OrgChartLoadState =
   | { status: "error" };
 
 export function useOrgChart(
-  focus: OrgChartFocus | string = null,
+  focus: OrgChartFocus = null,
   reloadGeneration = 0,
   enabled = true,
 ): OrgChartLoadState {
   const { request } = useSession();
-  const focusKind = typeof focus === "string" ? "user" : focus?.kind ?? null;
-  const focusId = typeof focus === "string" ? focus : focus?.id ?? null;
+  const focusKind = focus?.kind ?? null;
+  const focusId = focus?.id ?? null;
   const [requestState, setRequestState] = useState<{
     enabled: boolean;
     focusKind: "user" | "team" | null;

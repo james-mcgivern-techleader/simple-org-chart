@@ -40,13 +40,18 @@ export function useProfile(): UseProfileResult {
       if (controller.signal.aborted) {
         return;
       }
-      setState((current) => result.status === "success"
-        ? {
-            status: "loaded",
-            profile: result.profile,
-            saveStatus: current.status === "loaded" ? current.saveStatus : "idle",
-          }
-        : { status: "error" });
+      setState((current) => {
+        if (current.status === "loaded" && ["saving", "saved"].includes(current.saveStatus)) {
+          return current;
+        }
+        return result.status === "success"
+          ? {
+              status: "loaded",
+              profile: result.profile,
+              saveStatus: current.status === "loaded" ? current.saveStatus : "idle",
+            }
+          : { status: "error" };
+      });
     });
 
     return () => {

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -81,17 +82,27 @@ public class ApiExceptionHandler {
 			OrgChartRenderException exception,
 			HttpServletRequest request) {
 		return switch (exception.reason()) {
-			case UNAVAILABLE -> error(
+			case UNAVAILABLE -> rendererError(
 					HttpStatus.SERVICE_UNAVAILABLE,
 					"ORG_CHART_RENDER_UNAVAILABLE",
 					"Organisation chart rendering is unavailable",
 					request);
-			case TIMEOUT -> error(
+			case TIMEOUT -> rendererError(
 					HttpStatus.GATEWAY_TIMEOUT,
 					"ORG_CHART_RENDER_TIMEOUT",
 					"Organisation chart rendering timed out",
 					request);
 		};
+	}
+
+	private static ResponseEntity<ApiError> rendererError(
+			HttpStatus status,
+			String code,
+			String message,
+			HttpServletRequest request) {
+		return ResponseEntity.status(status)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(new ApiError(status.value(), code, message, request.getRequestURI()));
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

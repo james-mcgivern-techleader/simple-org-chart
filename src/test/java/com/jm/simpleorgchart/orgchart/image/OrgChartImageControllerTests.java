@@ -71,9 +71,11 @@ class OrgChartImageControllerTests {
 	void mapsUnavailableRendererToStableGenericServiceUnavailableError() throws Exception {
 		when(service.renderSvg()).thenThrow(new OrgChartRenderException(OrgChartRenderException.Reason.UNAVAILABLE));
 
-		mockMvc.perform(get("/api/org-chart/image.svg").with(oidcLogin().oidcUser(principal())))
+		mockMvc.perform(get("/api/org-chart/image.svg")
+				.accept("image/svg+xml")
+				.with(oidcLogin().oidcUser(principal())))
 				.andExpect(status().isServiceUnavailable())
-				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(4)))
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("ORG_CHART_RENDER_UNAVAILABLE"))
@@ -89,9 +91,11 @@ class OrgChartImageControllerTests {
 	void mapsRendererTimeoutToStableGenericGatewayTimeoutError() throws Exception {
 		when(service.renderSvg()).thenThrow(new OrgChartRenderException(OrgChartRenderException.Reason.TIMEOUT));
 
-		mockMvc.perform(get("/api/org-chart/image.svg").with(oidcLogin().oidcUser(principal())))
+		mockMvc.perform(get("/api/org-chart/image.svg")
+				.accept("image/svg+xml")
+				.with(oidcLogin().oidcUser(principal())))
 				.andExpect(status().isGatewayTimeout())
-				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(4)))
 				.andExpect(jsonPath("$.status").value(504))
 				.andExpect(jsonPath("$.code").value("ORG_CHART_RENDER_TIMEOUT"))

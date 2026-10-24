@@ -127,6 +127,47 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void searchesTeamsByLiteralNameWithExactResponse() throws Exception {
+		create("Platform");
+		create("Alpha Platform");
+		create("Operations");
+		create("Team 100%");
+		create("Under_score");
+		create("Bang! Team");
+		create("Li Wei");
+
+		perform(get("/api/teams/search").queryParam("query", "PLA"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].*", hasSize(3)))
+				.andExpect(jsonPath("$[0].name").value("Alpha Platform"))
+				.andExpect(jsonPath("$[0].colour").value("#ffffff"))
+				.andExpect(jsonPath("$[1].name").value("Platform"));
+		perform(get("/api/teams/search").queryParam("query", "100%"))
+				.andExpect(jsonPath("$[0].name").value("Team 100%"));
+		perform(get("/api/teams/search").queryParam("query", "r_s"))
+				.andExpect(jsonPath("$[0].name").value("Under_score"));
+		perform(get("/api/teams/search").queryParam("query", "ng!"))
+				.andExpect(jsonPath("$[0].name").value("Bang! Team"));
+		perform(get("/api/teams/search").queryParam("query", "Li "))
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].name").value("Li Wei"));
+		perform(get("/api/teams/search").queryParam("query", "Nobody"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void rejectsInvalidTeamSearchQueries() throws Exception {
+		perform(get("/api/teams/search"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		perform(get("/api/teams/search").queryParam("query", "Li"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
 	void rejectsCaseInsensitiveDuplicateNamesOnCreateAndReplace() throws Exception {
 		UUID firstId = create("Engineering");
 		UUID secondId = create("Operations");

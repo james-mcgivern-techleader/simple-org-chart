@@ -32,6 +32,10 @@ public class TeamService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public List<Team> search(TeamSearchQuery query) {
+		return repository.searchByName(query.escapedLikeValue());
+	}
+
 	@Transactional
 	public Team replace(UUID id, String name, String colour) {
 		Team team = get(id);

@@ -2,16 +2,20 @@ package com.jm.simpleorgchart.team;
 
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.blankOrNullString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,6 +41,47 @@ class TeamControllerTests {
 	private TeamService service;
 
 	@Test
+	void searchesTeamsWithExactResponse() throws Exception {
+		Team first = Team.create("Core Platform", "#12ABEF");
+		Team second = Team.create("Developer Platform", "#abcdef");
+		TeamSearchQuery query = TeamSearchQuery.of("Pla");
+		when(service.search(query)).thenReturn(List.of(first, second));
+
+		mockMvc.perform(get("/api/teams/search")
+				.with(oidcLogin().oidcUser(principal()))
+				.queryParam("query", "Pla"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].*", hasSize(3)))
+				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
+				.andExpect(jsonPath("$[0].name").value("Core Platform"))
+				.andExpect(jsonPath("$[0].colour").value("#12abef"))
+				.andExpect(jsonPath("$[1].id").value(second.getId().toString()));
+		verify(service).search(query);
+	}
+
+	@Test
+	void returnsEmptyTeamSearchResults() throws Exception {
+		TeamSearchQuery query = TeamSearchQuery.of("Nobody");
+		when(service.search(query)).thenReturn(List.of());
+
+		mockMvc.perform(get("/api/teams/search")
+				.with(oidcLogin().oidcUser(principal()))
+				.queryParam("query", "Nobody"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void rejectsMissingOrInvalidTeamSearchQuery() throws Exception {
+		assertInvalidSearch(get("/api/teams/search"));
+		assertInvalidSearch(get("/api/teams/search").queryParam("query", "Li"));
+		assertInvalidSearch(get("/api/teams/search").queryParam("query", " li"));
+		assertInvalidSearch(get("/api/teams/search").queryParam("query", "   "));
+		assertInvalidSearch(get("/api/teams/search").queryParam("query", "A".repeat(201)));
+	}
+
+	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
 		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
 				"write failed",
@@ -59,5 +104,15 @@ class TeamControllerTests {
 		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
 				Map.of("iss", "https://issuer.example.test", "sub", "controller-admin"));
 		return new LocalOidcUser(UUID.randomUUID(), new DefaultOidcUser(Set.of(), idToken));
+	}
+
+	private void assertInvalidSearch(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		mockMvc.perform(request.with(oidcLogin().oidcUser(principal())))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.path").value("/api/teams/search"));
 	}
 }

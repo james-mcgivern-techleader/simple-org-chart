@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,6 +34,12 @@ public class TeamController {
 	public ResponseEntity<TeamResponse> create(@Valid @RequestBody TeamRequest request) {
 		TeamResponse response = TeamResponse.from(service.create(request.name(), request.colour()));
 		return ResponseEntity.created(URI.create("/api/teams/" + response.id())).body(response);
+	}
+
+	@GetMapping("/search")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	public List<TeamResponse> search(@RequestParam String query) {
+		return service.search(TeamSearchQuery.of(query)).stream().map(TeamResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")

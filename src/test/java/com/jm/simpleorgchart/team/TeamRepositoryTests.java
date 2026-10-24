@@ -63,6 +63,45 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void searchesNamesCaseInsensitivelyInDeterministicOrder() {
+		repository.saveAllAndFlush(List.of(
+				Team.create("Platform", "#ffffff"),
+				Team.create("Alpha Platform", "#ffffff"),
+				Team.create("Operations", "#ffffff"),
+				Team.create("People", "#ffffff")));
+
+		assertThat(repository.searchByName(TeamSearchQuery.of("PLA").escapedLikeValue()))
+				.extracting(Team::getName)
+				.containsExactly("Alpha Platform", "Platform");
+	}
+
+	@Test
+	void preservesTrailingWhitespaceAndTreatsLikeControlsAsLiteralSearchText() {
+		repository.saveAllAndFlush(List.of(
+				Team.create("Team 100%", "#ffffff"),
+				Team.create("Under_score", "#ffffff"),
+				Team.create("Bang! Team", "#ffffff"),
+				Team.create("Li Wei", "#ffffff"),
+				Team.create("Lime", "#ffffff")));
+
+		assertThat(repository.searchByName(TeamSearchQuery.of("100%").escapedLikeValue()))
+				.extracting(Team::getName).containsExactly("Team 100%");
+		assertThat(repository.searchByName(TeamSearchQuery.of("r_s").escapedLikeValue()))
+				.extracting(Team::getName).containsExactly("Under_score");
+		assertThat(repository.searchByName(TeamSearchQuery.of("ng!").escapedLikeValue()))
+				.extracting(Team::getName).containsExactly("Bang! Team");
+		assertThat(repository.searchByName(TeamSearchQuery.of("Li ").escapedLikeValue()))
+				.extracting(Team::getName).containsExactly("Li Wei");
+	}
+
+	@Test
+	void returnsNoNameMatches() {
+		repository.saveAndFlush(Team.create("Platform", "#ffffff"));
+
+		assertThat(repository.searchByName(TeamSearchQuery.of("Nobody").escapedLikeValue())).isEmpty();
+	}
+
+	@Test
 	void databaseRejectsCaseInsensitiveDuplicateName() {
 		repository.saveAndFlush(Team.create("Engineering", "#ffffff"));
 

@@ -193,6 +193,24 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void teamSearchRequiresKnownUserButNotAdmin() throws Exception {
+		User user = saveUser("team-search-reader@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("team-search-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/api/teams/search").queryParam("query", "Local").with(localLogin(user)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/teams/search").queryParam("query", "Local").with(localLogin(admin)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/teams/search").queryParam("query", "Local"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(get("/api/teams/search").queryParam("query", "Local")
+				.with(localLogin(UUID.randomUUID())))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
 	void focusedOrgChartRequiresKnownUserButNotAdmin() throws Exception {
 		User user = saveUser("focused-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("focused-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));

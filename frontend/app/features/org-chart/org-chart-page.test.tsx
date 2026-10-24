@@ -426,9 +426,7 @@ describe("OrgChartPage", () => {
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
 
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Team name" }), { target: { value: "Pla" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Platform.*#123456/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await choosePlatform();
 
     await waitFor(() => expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent("/org-chart?view=compact&teamId=team-platform"));
@@ -442,7 +440,7 @@ describe("OrgChartPage", () => {
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Ma" } });
     expect(screen.getByRole("combobox")).toHaveValue("Ma");
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
   });
 
   it("resolves an uppercase UUID direct link against lowercase response identifiers", async () => {
@@ -456,7 +454,7 @@ describe("OrgChartPage", () => {
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
 
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
-    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
     expect(graphBoundary.focusedUserIds).toEqual([userId]);
     expect(chartPaths(fetchMock)).toEqual([`/api/org-chart/focused-user/${userId}`]);
     expect(screen.getByLabelText("Current URL")).toHaveTextContent(`/org-chart?userId=${userId.toUpperCase()}`);
@@ -474,16 +472,15 @@ describe("OrgChartPage", () => {
     },
   );
 
-  it("pushes Search into history while preserving other parameters and reloads Back and Forward views", async () => {
+  it("pushes autocomplete selection into history while preserving other parameters and reloads Back and Forward views", async () => {
     const fetchMock = renderOrgChart((path) => {
       if (path === "/api/users/search") return jsonResponse([searchOption]);
       return jsonResponse(path === "/api/org-chart/default" ? orgChart : orgChart[0]);
     }, "/org-chart?view=compact");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
-    await chooseMargaret();
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact");
     expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/default"]);
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await chooseMargaret();
     await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("child-1"));
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=child-1");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -521,17 +518,16 @@ describe("OrgChartPage", () => {
     }, "/org-chart?view=compact");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     if (failure === "render") {
       fireEvent.click(await screen.findByRole("button", { name: "Simulate graph error" }));
     }
     await screen.findByRole("alert");
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
 
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await chooseMargaret();
 
     expect(await screen.findByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
     await act(async () => retry.resolve(jsonResponse(orgChart[0])));
@@ -553,14 +549,13 @@ describe("OrgChartPage", () => {
     }, "/org-chart?view=compact");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
     fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
     expect(await screen.findByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact");
     expect(screen.getByRole("combobox")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
     expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/default", "/api/org-chart/focused-user/child-1", "/api/org-chart/default"]);
     await act(async () => freshFull.resolve(jsonResponse([orgChart[1]])));
@@ -600,9 +595,8 @@ describe("OrgChartPage", () => {
     });
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await screen.findByRole("progressbar", { name: "Loading org chart" });
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.getByRole("combobox")).toBeDisabled();
     fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
     await waitFor(() => expect(fullRequests).toBe(2));
     expect(screen.getByRole("progressbar", { name: "Loading org chart" })).toBeInTheDocument();
@@ -625,7 +619,6 @@ describe("OrgChartPage", () => {
     }, "/org-chart?view=compact");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await screen.findByRole("progressbar", { name: "Loading org chart" });
 
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
@@ -650,13 +643,10 @@ describe("OrgChartPage", () => {
     });
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("userId=child-1"));
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart"));
-    fireEvent.change(screen.getByRole("combobox", { name: "Team name" }), { target: { value: "Pla" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Platform.*#123456/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await choosePlatform();
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("teamId=team-platform"));
 
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -688,6 +678,7 @@ describe("OrgChartPage", () => {
   it("retries the same selected team after a focused request failure", async () => {
     let focusedRequests = 0;
     renderOrgChart((path) => {
+      if (path === "/api/teams/search") return jsonResponse([teamSearchOption]);
       if (path === "/api/teams/team-platform") return jsonResponse(teamSearchOption);
       if (path === "/api/org-chart/focused-team/team-platform") {
         focusedRequests += 1;
@@ -696,9 +687,8 @@ describe("OrgChartPage", () => {
       return jsonResponse(orgChart);
     }, "/org-chart?teamId=team-platform");
     await screen.findByRole("alert");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Search" })).toBeEnabled());
 
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await choosePlatform();
 
     expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Carol Example");
     expect(focusedRequests).toBe(2);
@@ -717,13 +707,10 @@ describe("OrgChartPage", () => {
     });
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Team name" }), { target: { value: "Pla" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Platform.*#123456/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await choosePlatform();
     await screen.findByRole("alert");
-    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await choosePlatform();
 
     expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Carol Example");
     expect(teamRequests).toBe(2);
@@ -751,6 +738,11 @@ const teamForest: UserTreeNode[] = [
 async function chooseMargaret() {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
   fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
+}
+
+async function choosePlatform() {
+  fireEvent.change(screen.getByRole("combobox", { name: "Team name" }), { target: { value: "Pla" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Platform.*#123456/i }));
 }
 
 function chartPaths(fetchMock: ReturnType<typeof vi.fn>): string[] {

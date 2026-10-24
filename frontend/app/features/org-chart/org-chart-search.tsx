@@ -1,6 +1,5 @@
 import {
   Box,
-  Button,
   FormControl,
   FormControlLabel,
   FormLabel,
@@ -70,23 +69,8 @@ export function OrgChartSearch({
       </FormControl>
 
       <Stack
-        component="form"
         direction={{ xs: "column", sm: "row" }}
         spacing={2}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!disabled && selectedValue !== null) onSearch(selectedValue);
-        }}
-        onKeyDown={(event) => {
-          // Autocomplete consumes Enter for selection. A later Enter on the
-          // closed, selected input explicitly submits through the same form.
-          if (event.key === "Enter" && event.target instanceof HTMLInputElement
-            && event.target.getAttribute("aria-expanded") !== "true"
-            && !event.nativeEvent.isComposing && !disabled && selectedValue !== null) {
-            event.preventDefault();
-            event.currentTarget.requestSubmit();
-          }
-        }}
       >
         <Box sx={{ flex: 1 }}>
           {mode === "user" ? (
@@ -94,7 +78,11 @@ export function OrgChartSearch({
               key="user"
               disabled={disabled}
               initialInputValue={inputValue}
-              onChange={(option) => onValueChange(option === null ? null : { kind: "user", option })}
+              onChange={(option) => {
+                const selection = option === null ? null : { kind: "user" as const, option };
+                onValueChange(selection);
+                if (selection !== null) onSearch(selection);
+              }}
               onInputValueChange={setInputValue}
               request={request}
               value={selectedValue?.kind === "user" ? selectedValue.option : null}
@@ -104,16 +92,17 @@ export function OrgChartSearch({
               key="team"
               disabled={disabled}
               initialInputValue={inputValue}
-              onChange={(option) => onValueChange(option === null ? null : { kind: "team", option })}
+              onChange={(option) => {
+                const selection = option === null ? null : { kind: "team" as const, option };
+                onValueChange(selection);
+                if (selection !== null) onSearch(selection);
+              }}
               onInputValueChange={setInputValue}
               request={request}
               value={selectedValue?.kind === "team" ? selectedValue.option : null}
             />
           )}
         </Box>
-        <Button disabled={disabled || selectedValue === null} type="submit" variant="contained" sx={{ alignSelf: "flex-start" }}>
-          Search
-        </Button>
       </Stack>
     </Stack>
   );

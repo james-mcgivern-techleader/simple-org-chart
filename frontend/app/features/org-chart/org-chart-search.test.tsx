@@ -57,22 +57,17 @@ async function selectOption() {
 }
 
 describe("OrgChartSearch", () => {
-  it("requires a real selected suggestion and submits it exactly once on Search", async () => {
+  it("commits a real selected user exactly once without a Search button", async () => {
     const { onSearch } = renderSearch();
-    const search = screen.getByRole("button", { name: "Search" });
-    expect(search).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
-    expect(search).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(onSearch).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
-    expect(search).toBeEnabled();
-    expect(onSearch).not.toHaveBeenCalled();
-    fireEvent.click(search);
     expect(onSearch).toHaveBeenCalledExactlyOnceWith({ kind: "user", option });
   });
 
-  it("uses Enter to select first and only submits on a subsequent explicit Enter", async () => {
+  it("commits a keyboard-selected user exactly once", async () => {
     const { onSearch } = renderSearch();
     const input = screen.getByRole("combobox");
     fireEvent.change(input, { target: { value: "Marg" } });
@@ -80,31 +75,28 @@ describe("OrgChartSearch", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(input).toHaveValue("Margaret Hamilton");
-    expect(onSearch).not.toHaveBeenCalled();
-    fireEvent.keyDown(input, { key: "Enter" });
     expect(onSearch).toHaveBeenCalledExactlyOnceWith({ kind: "user", option });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["editing", "clearing"])("disables submission after %s a selection", async (action) => {
+  it.each(["editing", "clearing"])("does not commit after %s a selection", async (action) => {
     const { onSearch } = renderSearch();
     await selectOption();
+    onSearch.mockClear();
     if (action === "editing") {
       fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marga" } });
     } else {
       fireEvent.focus(screen.getByRole("combobox"));
       fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     }
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(onSearch).not.toHaveBeenCalled();
   });
 
-  it("disables the selected control and all submission paths while navigating", () => {
+  it("disables the selected control while navigating", () => {
     const { onSearch } = renderSearch(true, { kind: "user", option });
     expect(screen.getByRole("combobox")).toBeDisabled();
-    const search = screen.getByRole("button", { name: "Search" });
-    expect(search).toBeDisabled();
-    fireEvent.click(search);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(onSearch).not.toHaveBeenCalled();
   });
@@ -118,7 +110,7 @@ describe("OrgChartSearch", () => {
   });
 
   it("preserves free text, clears selection, and immediately searches the new domain when mode changes", async () => {
-    const { onModeChange, request } = renderSearch();
+    const { onModeChange, onSearch, request } = renderSearch();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mar" } });
     await screen.findByRole("option", { name: /margaret@example.com/i });
     request.mockClear();
@@ -130,14 +122,13 @@ describe("OrgChartSearch", () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith("/api/teams/search?query=Mar", expect.anything()));
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("option", { name: /Marketing.*#123456/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(onSearch).not.toHaveBeenCalled();
   });
 
-  it("submits a selected team as a discriminated selection", async () => {
+  it("commits a selected team as a discriminated selection", async () => {
     const { onSearch } = renderSearch(false, null, "team");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mar" } });
     fireEvent.click(await screen.findByRole("option", { name: /Marketing.*#123456/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(onSearch).toHaveBeenCalledExactlyOnceWith({ kind: "team", option: teamOption });
   });
 });

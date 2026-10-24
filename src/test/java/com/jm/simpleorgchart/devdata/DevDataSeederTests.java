@@ -68,18 +68,28 @@ class DevDataSeederTests {
 
 	@Test
 	void seedsOnlyWhenAllDomainTablesAreEmpty() throws Exception {
+		JobRole ceo = JobRole.create("CEO");
 		JobRole cto = JobRole.create("CTO");
+		JobRole cpo = JobRole.create("CPO");
 		JobRole engineeringManager = JobRole.create("Engineering Manager");
 		JobRole techTeamLead = JobRole.create("Tech Team Lead");
 		JobRole engineer = JobRole.create("Engineer");
+		JobRole principalProductManager = JobRole.create("Principal Product Manager");
+		JobRole seniorProductManager = JobRole.create("Senior Product Manager");
+		JobRole productManager = JobRole.create("Product Manager");
 		Team teamA = Team.create("Team A", "#2563eb");
 		Team teamB = Team.create("Team B", "#16a34a");
 		Team teamC = Team.create("Team C", "#d97706");
 
+		when(jobRoleService.create("CEO")).thenReturn(ceo);
 		when(jobRoleService.create("CTO")).thenReturn(cto);
+		when(jobRoleService.create("CPO")).thenReturn(cpo);
 		when(jobRoleService.create("Engineering Manager")).thenReturn(engineeringManager);
 		when(jobRoleService.create("Tech Team Lead")).thenReturn(techTeamLead);
 		when(jobRoleService.create("Engineer")).thenReturn(engineer);
+		when(jobRoleService.create("Principal Product Manager")).thenReturn(principalProductManager);
+		when(jobRoleService.create("Senior Product Manager")).thenReturn(seniorProductManager);
+		when(jobRoleService.create("Product Manager")).thenReturn(productManager);
 		when(teamService.create("Team A", "#2563eb")).thenReturn(teamA);
 		when(teamService.create("Team B", "#16a34a")).thenReturn(teamB);
 		when(teamService.create("Team C", "#d97706")).thenReturn(teamC);
@@ -99,18 +109,25 @@ class DevDataSeederTests {
 
 		seeder.run(null);
 
+		verify(jobRoleService).create("CEO");
 		verify(jobRoleService).create("CTO");
+		verify(jobRoleService).create("CPO");
 		verify(jobRoleService).create("Engineering Manager");
 		verify(jobRoleService).create("Tech Team Lead");
 		verify(jobRoleService).create("Engineer");
+		verify(jobRoleService).create("Principal Product Manager");
+		verify(jobRoleService).create("Senior Product Manager");
+		verify(jobRoleService).create("Product Manager");
 		verify(teamService).create("Team A", "#2563eb");
 		verify(teamService).create("Team B", "#16a34a");
 		verify(teamService).create("Team C", "#d97706");
 
 		ArgumentCaptor<UserCommand> commands = ArgumentCaptor.forClass(UserCommand.class);
-		verify(userService, times(19)).create(commands.capture());
+		verify(userService, times(39)).create(commands.capture());
 		assertThat(commands.getAllValues()).containsExactly(
-				command("Alex Morgan", "alex.morgan@example.test", null, null, cto),
+				command("Jamie Rivera", "jamie.rivera@example.test", null, null, ceo),
+				command("Alex Morgan", "alex.morgan@example.test", createdUsers.get("jamie.rivera@example.test"), null, cto),
+				command("Robin Bennett", "robin.bennett@example.test", createdUsers.get("jamie.rivera@example.test"), null, cpo),
 				command("Sam Taylor", "sam.taylor@example.test", createdUsers.get("alex.morgan@example.test"), teamA,
 						engineeringManager),
 				command("Jordan Lee", "jordan.lee@example.test", createdUsers.get("alex.morgan@example.test"), teamB,
@@ -139,7 +156,43 @@ class DevDataSeederTests {
 				command("Jack Robinson", "jack.robinson@example.test", createdUsers.get("noah.williams@example.test"), teamB,
 						engineer),
 				command("Kira Ahmed", "kira.ahmed@example.test", createdUsers.get("noah.williams@example.test"), teamB, engineer),
-				command("Liam Davis", "liam.davis@example.test", createdUsers.get("noah.williams@example.test"), teamB, engineer));
+				command("Liam Davis", "liam.davis@example.test", createdUsers.get("noah.williams@example.test"), teamB, engineer),
+				command("Taylor Brooks", "taylor.brooks@example.test", createdUsers.get("robin.bennett@example.test"), teamB,
+						principalProductManager),
+				command("Morgan Reed", "morgan.reed@example.test", createdUsers.get("robin.bennett@example.test"), teamC,
+						principalProductManager),
+				command("Casey Nguyen", "casey.nguyen@example.test", createdUsers.get("taylor.brooks@example.test"), teamC,
+						seniorProductManager),
+				command("Riley Cooper", "riley.cooper@example.test", createdUsers.get("taylor.brooks@example.test"), teamA,
+						seniorProductManager),
+				command("Avery Singh", "avery.singh@example.test", createdUsers.get("morgan.reed@example.test"), teamB,
+						seniorProductManager),
+				command("Cameron Price", "cameron.price@example.test", createdUsers.get("morgan.reed@example.test"), teamA,
+						seniorProductManager),
+				command("Maya Lewis", "maya.lewis@example.test", createdUsers.get("casey.nguyen@example.test"), teamC,
+						productManager),
+				command("Leo Walker", "leo.walker@example.test", createdUsers.get("casey.nguyen@example.test"), teamC,
+						productManager),
+				command("Nina Scott", "nina.scott@example.test", createdUsers.get("casey.nguyen@example.test"), teamB,
+						productManager),
+				command("Owen Hall", "owen.hall@example.test", createdUsers.get("riley.cooper@example.test"), teamB,
+						productManager),
+				command("Sofia Young", "sofia.young@example.test", createdUsers.get("riley.cooper@example.test"), teamA,
+						productManager),
+				command("Ethan King", "ethan.king@example.test", createdUsers.get("riley.cooper@example.test"), teamA,
+						productManager),
+				command("Zoe Baker", "zoe.baker@example.test", createdUsers.get("avery.singh@example.test"), teamB,
+						productManager),
+				command("Lucas Green", "lucas.green@example.test", createdUsers.get("avery.singh@example.test"), teamC,
+						productManager),
+				command("Amara Nelson", "amara.nelson@example.test", createdUsers.get("avery.singh@example.test"), teamA,
+						productManager),
+				command("Milo Adams", "milo.adams@example.test", createdUsers.get("cameron.price@example.test"), teamB,
+						productManager),
+				command("Layla Evans", "layla.evans@example.test", createdUsers.get("cameron.price@example.test"), teamC,
+						productManager),
+				command("Theo Turner", "theo.turner@example.test", createdUsers.get("cameron.price@example.test"), teamA,
+						productManager));
 	}
 
 	private UserCommand command(String fullName, String email, User manager, Team team, JobRole jobRole) {
@@ -182,7 +235,7 @@ class DevDataSeederTests {
 	@Test
 	void propagatesSeedFailure() {
 		IllegalStateException failure = new IllegalStateException("seed failed");
-		when(jobRoleService.create("CTO")).thenThrow(failure);
+		when(jobRoleService.create("CEO")).thenThrow(failure);
 
 		assertThatThrownBy(() -> seeder.run(null)).isSameAs(failure);
 

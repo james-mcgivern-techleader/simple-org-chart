@@ -51,40 +51,45 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 				new TeamSnapshot(team("Team B").getId(), "Team B", "#16a34a"),
 				new TeamSnapshot(team("Team C").getId(), "Team C", "#d97706"));
 		assertThat(jobRoleSnapshots()).extracting(JobRoleSnapshot::name)
-				.containsExactly("CTO", "Engineer", "Engineering Manager", "Tech Team Lead");
-		assertThat(userSnapshots()).extracting(UserSnapshot::email)
 				.containsExactly(
-						"aisha.patel@example.test",
-						"alex.morgan@example.test",
-						"ben.carter@example.test",
-						"chloe.martin@example.test",
-						"daniel.kim@example.test",
-						"elena.garcia@example.test",
-						"eva.brown@example.test",
-						"felix.johnson@example.test",
-						"grace.wilson@example.test",
-						"hugo.silva@example.test",
-						"isla.thompson@example.test",
-						"jack.robinson@example.test",
-						"jordan.lee@example.test",
-						"kira.ahmed@example.test",
-						"liam.davis@example.test",
-						"marcus.chen@example.test",
-						"noah.williams@example.test",
-						"priya.shah@example.test",
-						"sam.taylor@example.test");
+						"CEO",
+						"CPO",
+						"CTO",
+						"Engineer",
+						"Engineering Manager",
+						"Principal Product Manager",
+						"Product Manager",
+						"Senior Product Manager",
+						"Tech Team Lead");
+		assertThat(userSnapshots()).hasSize(39);
 
+		User jamie = user("jamie.rivera@example.test");
 		User alex = user("alex.morgan@example.test");
+		User robin = user("robin.bennett@example.test");
 		User sam = user("sam.taylor@example.test");
 		User jordan = user("jordan.lee@example.test");
 		Team teamA = team("Team A");
 		Team teamB = team("Team B");
 
+		assertThat(jamie.getFullName()).isEqualTo("Jamie Rivera");
+		assertThat(jamie.getManagerId()).isNull();
+		assertThat(jamie.getTeamId()).isNull();
+		assertThat(jamie.getJobRole().getName()).isEqualTo("CEO");
+
 		assertThat(alex.getFullName()).isEqualTo("Alex Morgan");
-		assertThat(alex.getManagerId()).isNull();
+		assertThat(alex.getManagerId()).isEqualTo(jamie.getId());
 		assertThat(alex.getTeamId()).isNull();
 		assertThat(alex.getJobRole().getName()).isEqualTo("CTO");
 		assertThat(alex.getRoles()).containsExactly(UserRole.USER);
+
+		assertThat(robin.getFullName()).isEqualTo("Robin Bennett");
+		assertThat(robin.getManagerId()).isEqualTo(jamie.getId());
+		assertThat(robin.getTeamId()).isNull();
+		assertThat(robin.getJobRole().getName()).isEqualTo("CPO");
+
+		assertReports("jamie.rivera@example.test", List.of(
+				new Report("Alex Morgan", "alex.morgan@example.test", "CTO"),
+				new Report("Robin Bennett", "robin.bennett@example.test", "CPO")));
 
 		assertThat(sam.getFullName()).isEqualTo("Sam Taylor");
 		assertThat(sam.getManagerId()).isEqualTo(alex.getId());
@@ -122,8 +127,41 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 				new Report("Kira Ahmed", "kira.ahmed@example.test", "Engineer"),
 				new Report("Liam Davis", "liam.davis@example.test", "Engineer")));
 
-		UUID teamCId = team("Team C").getId();
-		assertThat(userRepository.findAll()).noneMatch(user -> teamCId.equals(user.getTeamId()));
+		assertReports("robin.bennett@example.test", List.of(
+				new Report("Taylor Brooks", "taylor.brooks@example.test", "Principal Product Manager"),
+				new Report("Morgan Reed", "morgan.reed@example.test", "Principal Product Manager")));
+		assertReports("taylor.brooks@example.test", List.of(
+				new Report("Casey Nguyen", "casey.nguyen@example.test", "Senior Product Manager"),
+				new Report("Riley Cooper", "riley.cooper@example.test", "Senior Product Manager")));
+		assertReports("morgan.reed@example.test", List.of(
+				new Report("Avery Singh", "avery.singh@example.test", "Senior Product Manager"),
+				new Report("Cameron Price", "cameron.price@example.test", "Senior Product Manager")));
+		assertReports("casey.nguyen@example.test", List.of(
+				new Report("Maya Lewis", "maya.lewis@example.test", "Product Manager"),
+				new Report("Leo Walker", "leo.walker@example.test", "Product Manager"),
+				new Report("Nina Scott", "nina.scott@example.test", "Product Manager")));
+		assertReports("riley.cooper@example.test", List.of(
+				new Report("Owen Hall", "owen.hall@example.test", "Product Manager"),
+				new Report("Sofia Young", "sofia.young@example.test", "Product Manager"),
+				new Report("Ethan King", "ethan.king@example.test", "Product Manager")));
+		assertReports("avery.singh@example.test", List.of(
+				new Report("Zoe Baker", "zoe.baker@example.test", "Product Manager"),
+				new Report("Lucas Green", "lucas.green@example.test", "Product Manager"),
+				new Report("Amara Nelson", "amara.nelson@example.test", "Product Manager")));
+		assertReports("cameron.price@example.test", List.of(
+				new Report("Milo Adams", "milo.adams@example.test", "Product Manager"),
+				new Report("Layla Evans", "layla.evans@example.test", "Product Manager"),
+				new Report("Theo Turner", "theo.turner@example.test", "Product Manager")));
+
+		assertProductTeam("Team A", Set.of(
+				"riley.cooper@example.test", "cameron.price@example.test", "ethan.king@example.test",
+				"amara.nelson@example.test", "sofia.young@example.test", "theo.turner@example.test"));
+		assertProductTeam("Team B", Set.of(
+				"taylor.brooks@example.test", "avery.singh@example.test", "nina.scott@example.test",
+				"owen.hall@example.test", "zoe.baker@example.test", "milo.adams@example.test"));
+		assertProductTeam("Team C", Set.of(
+				"morgan.reed@example.test", "casey.nguyen@example.test", "maya.lewis@example.test",
+				"leo.walker@example.test", "lucas.green@example.test", "layla.evans@example.test"));
 		assertThat(userIdentityRepository.count()).isZero();
 	}
 
@@ -180,8 +218,14 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 	}
 
 	private void assertBranch(String managerEmail, String teamName, List<Report> expectedReports) {
-		User manager = user(managerEmail);
 		UUID teamId = team(teamName).getId();
+		assertReports(managerEmail, expectedReports);
+		assertThat(expectedReports)
+				.allSatisfy(expected -> assertThat(user(expected.email()).getTeamId()).isEqualTo(teamId));
+	}
+
+	private void assertReports(String managerEmail, List<Report> expectedReports) {
+		User manager = user(managerEmail);
 
 		assertThat(userRepository.findAll().stream()
 				.filter(candidate -> manager.getId().equals(candidate.getManagerId()))
@@ -194,8 +238,18 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 				.containsExactlyElementsOf(expectedReports.stream()
 						.sorted(Comparator.comparing(Report::email))
 						.toList());
-		assertThat(expectedReports)
-				.allSatisfy(expected -> assertThat(user(expected.email()).getTeamId()).isEqualTo(teamId));
+	}
+
+	private void assertProductTeam(String teamName, Set<String> expectedEmails) {
+		UUID teamId = team(teamName).getId();
+		Set<String> productRoles = Set.of(
+				"Principal Product Manager", "Senior Product Manager", "Product Manager");
+		assertThat(userRepository.findAll().stream()
+				.filter(candidate -> teamId.equals(candidate.getTeamId()))
+				.filter(candidate -> productRoles.contains(candidate.getJobRole().getName()))
+				.map(candidate -> candidate.getEmail().value())
+				.toList())
+				.containsExactlyInAnyOrderElementsOf(expectedEmails);
 	}
 
 	private static UUID jobRoleId(User user) {

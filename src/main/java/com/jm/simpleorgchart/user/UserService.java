@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -45,6 +48,26 @@ public class UserService {
 
 	public List<User> list() {
 		return repository.findAllByOrderByIdAsc();
+	}
+
+	public List<User> findUsersWithoutManager() {
+		return repository.findAllByManagerIdIsNullOrderByIdAsc();
+	}
+
+	public List<User> findUsersByManagerId(UUID managerId) {
+		get(managerId);
+		return repository.findAllByManagerIdOrderByIdAsc(managerId);
+	}
+
+	public Map<UUID, Long> countReportsByManagerIds(Set<UUID> managerIds) {
+		if (managerIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, Long> counts = new LinkedHashMap<>();
+		for (UserRepository.ReportCount count : repository.countReportsByManagerIds(managerIds)) {
+			counts.put(count.getManagerId(), count.getReportCount());
+		}
+		return Map.copyOf(counts);
 	}
 
 	public List<User> search(UserSearchQuery query) {

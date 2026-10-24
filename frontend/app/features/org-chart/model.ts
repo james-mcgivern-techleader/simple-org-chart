@@ -9,6 +9,7 @@ export type UserTreeNode = {
   team: { id: string; name: string; colour: string } | null;
   jobRole: { id: string; name: string } | null;
   roles: LocalRole[];
+  reportCount: number;
   reports: UserTreeNode[];
 };
 
@@ -16,6 +17,8 @@ export type OrgChartFocus =
   | { kind: "user"; id: string }
   | { kind: "team"; id: string }
   | null;
+
+export type OrgChartInitialExpansion = "progressive" | "all";
 
 export const ORG_CHART_SYNTHETIC_ROOT_ID = "__simple_org_chart_forest_root__";
 export const ORG_CHART_NODE_WIDTH = 260;
@@ -74,6 +77,30 @@ export type OrgChartGraphModel = {
   edges: OrgChartGraphEdge[];
 };
 
+function employeeGraphNode(
+  user: UserTreeNode,
+  depth: number,
+  collapsed: boolean,
+): OrgChartGraphNode {
+  const cardColour = user.team?.colour ?? DEFAULT_CARD_COLOUR;
+  return {
+    id: user.id,
+    children: user.reports.map((report) => report.id),
+    data: {
+      kind: "employee",
+      fullName: user.fullName,
+      email: user.email,
+      supplierName: user.supplierName,
+      jobRoleName: user.jobRole?.name ?? null,
+      cardColour,
+      textColour: readableCardTextColour(cardColour),
+      reportCount: user.reportCount,
+      depth,
+    },
+    style: { collapsed },
+  };
+}
+
 export function readableCardTextColour(backgroundColour: string): string {
   const channels = [1, 3, 5].map(
     (offset) => Number.parseInt(backgroundColour.slice(offset, offset + 2), 16) / 255,
@@ -88,6 +115,7 @@ export function readableCardTextColour(backgroundColour: string): string {
 export function flattenOrgChart(
   roots: UserTreeNode[],
   focusedUserId?: string | null,
+  initialExpansion: OrgChartInitialExpansion = "progressive",
 ): OrgChartGraphModel {
   const nodes: OrgChartGraphNode[] = [{
     id: ORG_CHART_SYNTHETIC_ROOT_ID,
@@ -107,23 +135,11 @@ export function flattenOrgChart(
     }
     employeeIds.add(user.id);
 
-    const cardColour = user.team?.colour ?? DEFAULT_CARD_COLOUR;
-    nodes.push({
-      id: user.id,
-      children: user.reports.map((report) => report.id),
-      data: {
-        kind: "employee",
-        fullName: user.fullName,
-        email: user.email,
-        supplierName: user.supplierName,
-        jobRoleName: user.jobRole?.name ?? null,
-        cardColour,
-        textColour: readableCardTextColour(cardColour),
-        reportCount: user.reports.length,
-        depth,
-      },
-      style: { collapsed: depth >= 1 && user.reports.length > 0 },
-    });
+    nodes.push(employeeGraphNode(
+      user,
+      depth,
+      initialExpansion === "progressive" && depth >= 1 && user.reportCount > 0,
+    ));
 
     if (parentId === null) {
       edges.push({
@@ -168,4 +184,58 @@ export function flattenOrgChart(
   }
 
   return { nodes, edges };
+}
+
+export function mergeDirectReports(
+  model: OrgChartGraphModel,
+  managerId: string,
+  reports: UserTreeNode[],
+): OrgChartGraphModel {
+  const manager = model.nodes.find((node) => node.id === managerId);
+  if (!manager || manager.data.kind !== "employee") {
+    throw new Error(`Org chart manager is missing: ${managerId}`);
+  }
+  if (manager.children.length > 0) {
+    throw new Error(`Org chart manager reports are already loaded: ${managerId}`);
+  }
+
+  const existingIds = new Set(model.nodes.map((node) => node.id));
+  const reportIds = new Set<string>();
+  for (const report of reports) {
+    if (report.managerId !== managerId) {
+      throw new Error(`Org chart report has mismatched managerId: ${report.id}`);
+    }
+    if (report.reports.length > 0) {
+      throw new Error(`Org chart direct report contains embedded reports: ${report.id}`);
+    }
+    if (existingIds.has(report.id) || reportIds.has(report.id)) {
+      throw new Error(`Org chart contains duplicate employee id: ${report.id}`);
+    }
+    reportIds.add(report.id);
+  }
+
+  const childIds = reports.map((report) => report.id);
+  const nodes = model.nodes.map((node) => node.id === managerId
+    ? {
+        ...node,
+        children: childIds,
+        data: { ...manager.data, reportCount: reports.length },
+        style: { ...node.style, collapsed: reports.length > 0 && node.style?.collapsed === true },
+      }
+    : node);
+  const depth = manager.data.depth + 1;
+  nodes.push(...reports.map((report) => employeeGraphNode(report, depth, report.reportCount > 0)));
+
+  return {
+    nodes,
+    edges: [
+      ...model.edges,
+      ...reports.map((report): OrgChartGraphEdge => ({
+        id: `org-chart-edge:${managerId}:${report.id}`,
+        source: managerId,
+        target: report.id,
+        data: { synthetic: false },
+      })),
+    ],
+  };
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamService;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.user.UserService;
 
@@ -87,6 +89,85 @@ class OrgChartServiceTests {
 		verify(userService, times(1)).list();
 		verify(teamService, times(1)).list();
 		verify(jobRoleService, times(1)).list();
+	}
+
+	@Test
+	void buildsDefaultForestWithOnlyRootsAndTheirDirectReports() {
+		Team engineering = Team.create("Engineering", "#123abc");
+		JobRole director = JobRole.create("Director");
+		User root = user("Root", "root@example.com", null, engineering.getId(), director, Set.of(UserRole.USER));
+		User directReport = user("Direct", "direct@example.com", root.getId(), null, null, Set.of(UserRole.USER));
+		User grandchild = user("Grandchild", "grandchild@example.com", directReport.getId(), null, null,
+				Set.of(UserRole.USER));
+		when(userService.findUsersWithoutManager()).thenReturn(List.of(root));
+		when(userService.findUsersByManagerId(root.getId())).thenReturn(List.of(directReport));
+		when(userService.countReportsByManagerIds(Set.of(root.getId(), directReport.getId())))
+				.thenReturn(Map.of(root.getId(), 1L, directReport.getId(), 1L));
+		when(teamService.list()).thenReturn(List.of(engineering));
+		when(jobRoleService.list()).thenReturn(List.of(director));
+
+		List<OrgChartNode> forest = service.getDefaultOrgChart();
+
+		assertThat(forest).hasSize(1);
+		assertThat(forest.getFirst().user()).isSameAs(root);
+		assertThat(forest.getFirst().reportCount()).isEqualTo(1);
+		assertThat(forest.getFirst().reports()).hasSize(1);
+		OrgChartNode child = forest.getFirst().reports().getFirst();
+		assertThat(child.user()).isSameAs(directReport);
+		assertThat(child.reportCount()).isEqualTo(1);
+		assertThat(child.reports()).isEmpty();
+		assertThat(child.user()).isNotSameAs(grandchild);
+	}
+
+	@Test
+	void findsEnrichedDirectReportsWithCountsButWithoutEmbeddedChildren() {
+		Team engineering = Team.create("Engineering", "#123abc");
+		JobRole engineer = JobRole.create("Engineer");
+		User manager = user("Manager", "manager@example.com", null, null, null, Set.of(UserRole.USER));
+		User report = user("Report", "report@example.com", manager.getId(), engineering.getId(), engineer,
+				Set.of(UserRole.USER));
+		when(userService.findUsersByManagerId(manager.getId())).thenReturn(List.of(report));
+		when(userService.countReportsByManagerIds(Set.of(report.getId()))).thenReturn(Map.of(report.getId(), 2L));
+		when(teamService.list()).thenReturn(List.of(engineering));
+		when(jobRoleService.list()).thenReturn(List.of(engineer));
+
+		List<OrgChartNode> reports = service.findUsersByManagerId(manager.getId());
+
+		assertThat(reports).hasSize(1);
+		assertThat(reports.getFirst().user()).isSameAs(report);
+		assertThat(reports.getFirst().team()).isSameAs(engineering);
+		assertThat(reports.getFirst().jobRole()).isSameAs(engineer);
+		assertThat(reports.getFirst().reportCount()).isEqualTo(2);
+		assertThat(reports.getFirst().reports()).isEmpty();
+	}
+
+	@Test
+	void returnsNoDirectReportsForAKnownLeafManager() {
+		User manager = user("Manager", "manager@example.com", null, null, null, Set.of(UserRole.USER));
+		when(userService.findUsersByManagerId(manager.getId())).thenReturn(List.of());
+
+		assertThat(service.findUsersByManagerId(manager.getId())).isEmpty();
+	}
+
+	@Test
+	void propagatesUnknownManagerFailure() {
+		UUID managerId = UUID.randomUUID();
+		when(userService.findUsersByManagerId(managerId)).thenThrow(new UserNotFoundException(managerId));
+
+		assertThatThrownBy(() -> service.findUsersByManagerId(managerId))
+				.isInstanceOf(UserNotFoundException.class);
+	}
+
+	@Test
+	void recursiveTreesDeriveReportCountFromEmbeddedDirectReports() {
+		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
+		User report = user("Report", "report@example.com", root.getId(), null, null, Set.of(UserRole.USER));
+		stubCatalogues(root, report);
+
+		OrgChartNode tree = service.getOrgChart().getFirst();
+
+		assertThat(tree.reportCount()).isEqualTo(1);
+		assertThat(tree.reports().getFirst().reportCount()).isZero();
 	}
 
 	@Test

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   flattenOrgChart,
+  mergeDirectReports,
   type UserTreeNode,
 } from "./model";
 
@@ -18,6 +19,7 @@ function employee(
     team: overrides.team ?? null,
     jobRole: overrides.jobRole ?? null,
     roles: overrides.roles ?? ["USER"],
+    reportCount: overrides.reportCount ?? overrides.reports?.length ?? 0,
     reports: overrides.reports ?? [],
   };
 }
@@ -148,6 +150,43 @@ describe("flattenOrgChart", () => {
     });
   });
 
+  it("keeps an unloaded report count and collapses that manager", () => {
+    const manager = employee({
+      id: "manager",
+      fullName: "Manager",
+      managerId: "root",
+      reportCount: 2,
+      reports: [],
+    });
+    const root = employee({ id: "root", fullName: "Root", reports: [manager] });
+
+    const graph = flattenOrgChart([root]);
+    const managerNode = graph.nodes.find((node) => node.id === "manager");
+
+    expect(managerNode).toMatchObject({
+      children: [],
+      data: { kind: "employee", reportCount: 2 },
+      style: { collapsed: true },
+    });
+  });
+
+  it("keeps every reporting manager expanded when all levels are requested", () => {
+    const leaf = employee({ id: "leaf", fullName: "Leaf" });
+    const manager = employee({ id: "manager", fullName: "Manager", reports: [leaf] });
+    const root = employee({ id: "root", fullName: "Root", reports: [manager] });
+
+    const graph = flattenOrgChart([root], null, "all");
+
+    expect(Object.fromEntries(graph.nodes.map((node) => [
+      node.id, node.style?.collapsed ?? false,
+    ]))).toEqual({
+      [ORG_CHART_SYNTHETIC_ROOT_ID]: false,
+      root: false,
+      manager: false,
+      leaf: false,
+    });
+  });
+
   it("returns only the synthetic root for an empty forest", () => {
     const graph = flattenOrgChart([]);
 
@@ -223,5 +262,84 @@ describe("flattenOrgChart", () => {
     expect(() => flattenOrgChart([root])).toThrowError(
       `Org chart employee id is reserved: ${ORG_CHART_SYNTHETIC_ROOT_ID}`,
     );
+  });
+});
+
+describe("mergeDirectReports", () => {
+  const shallowModel = () => flattenOrgChart([
+    employee({
+      id: "root",
+      fullName: "Root",
+      reportCount: 1,
+      reports: [employee({
+        id: "manager",
+        fullName: "Manager",
+        managerId: "root",
+        reportCount: 2,
+      })],
+    }),
+  ]);
+
+  const directReports = [
+    employee({ id: "report-1", fullName: "Report One", managerId: "manager", reportCount: 1 }),
+    employee({ id: "report-2", fullName: "Report Two", managerId: "manager" }),
+  ];
+
+  it("immutably inserts direct reports at the inherited depth with reporting edges", () => {
+    const original = shallowModel();
+    const merged = mergeDirectReports(original, "manager", directReports);
+
+    expect(merged).not.toBe(original);
+    expect(original.nodes.map((node) => node.id)).not.toContain("report-1");
+    expect(merged.nodes.find((node) => node.id === "manager")).toMatchObject({
+      children: ["report-1", "report-2"],
+      data: { kind: "employee", reportCount: 2, depth: 1 },
+    });
+    expect(merged.nodes.find((node) => node.id === "report-1")).toMatchObject({
+      children: [],
+      data: { kind: "employee", reportCount: 1, depth: 2 },
+      style: { collapsed: true },
+    });
+    expect(merged.edges.slice(-2)).toEqual([
+      {
+        id: "org-chart-edge:manager:report-1",
+        source: "manager",
+        target: "report-1",
+        data: { synthetic: false },
+      },
+      {
+        id: "org-chart-edge:manager:report-2",
+        source: "manager",
+        target: "report-2",
+        data: { synthetic: false },
+      },
+    ]);
+  });
+
+  it("clears a stale positive count when the server returns no reports", () => {
+    const merged = mergeDirectReports(shallowModel(), "manager", []);
+
+    expect(merged.nodes.find((node) => node.id === "manager")).toMatchObject({
+      children: [],
+      data: { kind: "employee", reportCount: 0 },
+      style: { collapsed: false },
+    });
+  });
+
+  it("rejects invalid or repeated merges without changing the input", () => {
+    const original = shallowModel();
+    expect(() => mergeDirectReports(original, "missing", directReports)).toThrow("missing");
+    expect(() => mergeDirectReports(original, "manager", [
+      { ...directReports[0]!, managerId: "elsewhere" },
+    ])).toThrow("managerId");
+    expect(() => mergeDirectReports(original, "manager", [directReports[0]!, directReports[0]!]))
+      .toThrow("duplicate");
+    expect(() => mergeDirectReports(original, "manager", [
+      { ...directReports[0]!, id: "root" },
+    ])).toThrow("duplicate");
+
+    const merged = mergeDirectReports(original, "manager", directReports);
+    expect(() => mergeDirectReports(merged, "manager", directReports)).toThrow("already loaded");
+    expect(original.nodes.map((node) => node.id)).not.toContain("report-1");
   });
 });

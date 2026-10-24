@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -94,6 +95,59 @@ class UserServiceTests {
 		when(repository.findAllByOrderByIdAsc()).thenReturn(users);
 
 		assertThat(service.list()).containsExactlyElementsOf(users);
+	}
+
+	@Test
+	void findsRootsInRepositoryOrder() {
+		List<User> roots = List.of(user("first@example.com"), user("second@example.com"));
+		when(repository.findAllByManagerIdIsNullOrderByIdAsc()).thenReturn(roots);
+
+		assertThat(service.findUsersWithoutManager()).containsExactlyElementsOf(roots);
+	}
+
+	@Test
+	void validatesManagerBeforeFindingDirectReports() {
+		User manager = user("manager@example.com");
+		List<User> reports = List.of(user("first@example.com", manager.getId()));
+		when(repository.findById(manager.getId())).thenReturn(Optional.of(manager));
+		when(repository.findAllByManagerIdOrderByIdAsc(manager.getId())).thenReturn(reports);
+
+		assertThat(service.findUsersByManagerId(manager.getId())).containsExactlyElementsOf(reports);
+	}
+
+	@Test
+	void rejectsUnknownManagerBeforeQueryingDirectReports() {
+		UUID managerId = UUID.randomUUID();
+		when(repository.findById(managerId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.findUsersByManagerId(managerId))
+				.isInstanceOf(UserNotFoundException.class);
+
+		verify(repository, never()).findAllByManagerIdOrderByIdAsc(managerId);
+	}
+
+	@Test
+	void exposesGroupedDirectReportCountsAndSkipsEmptyQueries() {
+		UUID managerId = UUID.randomUUID();
+		UserRepository.ReportCount reportCount = new UserRepository.ReportCount() {
+			@Override
+			public UUID getManagerId() {
+				return managerId;
+			}
+
+			@Override
+			public long getReportCount() {
+				return 3L;
+			}
+		};
+		when(repository.countReportsByManagerIds(Set.of(managerId))).thenReturn(List.of(
+				reportCount));
+
+		assertThat(service.countReportsByManagerIds(Set.of(managerId)))
+				.containsExactlyEntriesOf(Map.of(managerId, 3L));
+		assertThat(service.countReportsByManagerIds(Set.of())).isEmpty();
+
+		verify(repository, never()).countReportsByManagerIds(Set.of());
 	}
 
 	@Test

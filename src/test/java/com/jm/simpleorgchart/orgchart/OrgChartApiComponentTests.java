@@ -91,6 +91,44 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void defaultAndDirectReportEndpointsExposeOnlyTheRequestedLevels() throws Exception {
+		User directReport = userRepository.findAllByManagerIdOrderByIdAsc(reader.getId()).getFirst();
+		User grandchild = userRepository.saveAndFlush(User.create(
+				"Grandchild", EmailAddress.of("grandchild@example.com"), directReport.getId(), null, null,
+				Set.of(UserRole.USER)));
+
+		mockMvc.perform(get("/api/org-chart/default").with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].id").value(reader.getId().toString()))
+				.andExpect(jsonPath("$[0].reportCount").value(1))
+				.andExpect(jsonPath("$[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$[0].reports[0].id").value(directReport.getId().toString()))
+				.andExpect(jsonPath("$[0].reports[0].reportCount").value(1))
+				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty());
+
+		mockMvc.perform(get("/api/org-chart/managers/{managerId}/reports", directReport.getId())
+				.with(oidcLogin().oidcUser(principal(reader))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].id").value(grandchild.getId().toString()))
+				.andExpect(jsonPath("$[0].managerId").value(directReport.getId().toString()))
+				.andExpect(jsonPath("$[0].reportCount").value(0))
+				.andExpect(jsonPath("$[0].reports").isEmpty());
+	}
+
+	@Test
+	void newEndpointsRequireAuthentication() throws Exception {
+		mockMvc.perform(get("/api/org-chart/default"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		mockMvc.perform(get("/api/org-chart/managers/{managerId}/reports", reader.getId()))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
 	void focusedChartRetainsTheAncestorPathAndSelectedDescendantsWithoutAncestorSiblings() throws Exception {
 		User chiefExecutive = userRepository.saveAndFlush(User.create(
 				"Chief Executive", EmailAddress.of("chief@example.com"), null, null, null, Set.of(UserRole.USER)));

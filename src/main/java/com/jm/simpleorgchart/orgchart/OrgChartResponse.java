@@ -18,6 +18,7 @@ public record OrgChartResponse(
 		List<UserRole> roles,
 		TeamSummary team,
 		JobRoleSummary jobRole,
+		long reportCount,
 		List<OrgChartResponse> reports) {
 
 	static OrgChartResponse from(OrgChartNode node) {
@@ -31,6 +32,7 @@ public record OrgChartResponse(
 				user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList(),
 				TeamSummary.from(node.team()),
 				JobRoleSummary.from(node.jobRole()),
+				node.reportCount(),
 				node.reports().stream().map(OrgChartResponse::from).toList());
 	}
 

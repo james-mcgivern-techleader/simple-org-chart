@@ -76,6 +76,10 @@ const g6 = vi.hoisted(() => {
     readonly showElement = vi.fn(() => Promise.resolve());
     readonly hideElement = vi.fn(() => nextHide ?? Promise.resolve());
     readonly layout = vi.fn(() => Promise.resolve());
+    readonly setData = vi.fn((data: unknown) => {
+      this.options.data = data;
+    });
+    readonly draw = vi.fn(() => Promise.resolve());
     readonly on = vi.fn((event: string, handler: GraphHandler) => {
       const handlers = this.handlers.get(event) ?? new Set<GraphHandler>();
       handlers.add(handler);
@@ -177,6 +181,7 @@ const roots: UserTreeNode[] = [
     team: { id: "team-1", name: "Platform", colour: "#123456" },
     jobRole: { id: "role-1", name: "Director" },
     roles: ["USER"],
+    reportCount: 1,
     reports: [
       {
         id: "depth-1",
@@ -187,6 +192,7 @@ const roots: UserTreeNode[] = [
         team: null,
         jobRole: { id: "role-2", name: "Lead" },
         roles: ["USER"],
+        reportCount: 1,
         reports: [
           {
             id: "depth-2",
@@ -197,6 +203,7 @@ const roots: UserTreeNode[] = [
             team: null,
             jobRole: null,
             roles: ["USER"],
+            reportCount: 1,
             reports: [
               {
                 id: "depth-3",
@@ -207,6 +214,7 @@ const roots: UserTreeNode[] = [
                 team: null,
                 jobRole: null,
                 roles: ["USER"],
+                reportCount: 0,
                 reports: [],
               },
             ],
@@ -224,6 +232,7 @@ const roots: UserTreeNode[] = [
     team: null,
     jobRole: null,
     roles: ["USER"],
+    reportCount: 0,
     reports: [],
   },
 ];
@@ -307,10 +316,26 @@ function deepChain(depth: number): UserTreeNode[] {
     reports = [{
       id: `employee-${index}`, fullName: `Employee ${index}`, email: `employee-${index}@example.com`,
       supplierName: null, managerId: index === 0 ? null : `employee-${index - 1}`,
-      team: null, jobRole: null, roles: ["USER"], reports,
+      team: null, jobRole: null, roles: ["USER"], reportCount: reports.length, reports,
     }];
   }
   return reports;
+}
+
+const shallowRoots: UserTreeNode[] = [{
+  ...roots[0]!,
+  reports: [{ ...roots[0]!.reports[0]!, reports: [], reportCount: 1 }],
+}];
+
+function toggleReports(graph: InstanceType<typeof g6.FakeGraph>, id: string): void {
+  const nodeOptions = graph.options.node as {
+    style: (datum: Record<string, unknown>) => {
+      onToggleReports?: (employeeId: string, event: { stopPropagation: () => void }) => void;
+    };
+  };
+  const node = graphData(graph).nodes.find((candidate) => candidate.id === id);
+  if (!node) throw new Error(`Missing test node: ${id}`);
+  nodeOptions.style(node).onToggleReports?.(id, { stopPropagation: vi.fn() });
 }
 
 describe("OrgChartGraph", () => {
@@ -731,6 +756,127 @@ describe("OrgChartGraph", () => {
     await act(async () => resolveExpand?.());
 
     await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith("root-1", { animation: false }));
+  });
+
+  it("loads and merges missing direct reports before revealing them, then caches the result", async () => {
+    const loadedReport: UserTreeNode = {
+      ...roots[0]!.reports[0]!.reports[0]!,
+      managerId: "depth-1",
+      reportCount: 0,
+      reports: [],
+    };
+    const loadReports = vi.fn().mockResolvedValue({ status: "success", roots: [loadedReport] });
+    render(<OrgChartGraph loadReports={loadReports} onRenderError={vi.fn()} roots={shallowRoots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "depth-1");
+
+    await waitFor(() => expect(loadReports).toHaveBeenCalledWith("depth-1", expect.any(AbortSignal)));
+    await waitFor(() => expect(graph.setData).toHaveBeenCalledTimes(1));
+    expect(graphData(graph).nodes.map((node) => node.id)).toContain("depth-2");
+    expect(graphData(graph).nodes.find((node) => node.id === "depth-2")?.style)
+      .toMatchObject({ collapsed: false });
+    expect(graph.draw.mock.invocationCallOrder[0]).toBeLessThan(graph.expandElement.mock.invocationCallOrder.at(-1)!);
+
+    toggleReports(graph, "depth-1");
+    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith("depth-1", { animation: false }));
+    toggleReports(graph, "depth-1");
+    await waitFor(() => expect(graph.expandElement).toHaveBeenCalledTimes(2));
+    expect(loadReports).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a newly loaded manager as collapsed until its own reports are fetched", async () => {
+    const loadedManager: UserTreeNode = {
+      ...roots[0]!.reports[0]!.reports[0]!,
+      managerId: "depth-1",
+      reportCount: 2,
+      reports: [],
+    };
+    const loadReports = vi.fn().mockResolvedValue({ status: "success", roots: [loadedManager] });
+    render(<OrgChartGraph loadReports={loadReports} onRenderError={vi.fn()} roots={shallowRoots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "depth-1");
+
+    await waitFor(() => expect(graph.setData).toHaveBeenCalledTimes(1));
+    expect(graphData(graph).nodes.find((node) => node.id === "depth-2")?.style)
+      .toMatchObject({ collapsed: true });
+  });
+
+  it("removes a stale report affordance after a successful empty response", async () => {
+    const loadReports = vi.fn().mockResolvedValue({ status: "success", roots: [] });
+    render(<OrgChartGraph loadReports={loadReports} onRenderError={vi.fn()} roots={shallowRoots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "depth-1");
+
+    await waitFor(() => expect(graph.setData).toHaveBeenCalledTimes(1));
+    expect(graphData(graph).nodes.find((node) => node.id === "depth-1")?.data)
+      .toMatchObject({ reportCount: 0 });
+    expect(graph.expandElement).not.toHaveBeenCalledWith("depth-1", expect.anything());
+  });
+
+  it("reports a dynamic load failure without expanding the manager", async () => {
+    const onRenderError = vi.fn();
+    const loadReports = vi.fn().mockResolvedValue({ status: "failure" });
+    render(<OrgChartGraph loadReports={loadReports} onRenderError={onRenderError} roots={shallowRoots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "depth-1");
+
+    await waitFor(() => expect(onRenderError).toHaveBeenCalledTimes(1));
+    expect(graph.expandElement).not.toHaveBeenCalledWith("depth-1", expect.anything());
+  });
+
+  it("serializes dynamic loads for different managers", async () => {
+    let resolveFirst!: (value: { status: "success"; roots: UserTreeNode[] }) => void;
+    const first = new Promise<{ status: "success"; roots: UserTreeNode[] }>((resolve) => { resolveFirst = resolve; });
+    const twoManagers: UserTreeNode[] = [{
+      ...roots[0]!,
+      reportCount: 2,
+      reports: [
+        { ...roots[0]!.reports[0]!, id: "manager-1", managerId: "root-1", reports: [], reportCount: 1 },
+        { ...roots[0]!.reports[0]!, id: "manager-2", managerId: "root-1", reports: [], reportCount: 1 },
+      ],
+    }];
+    const loadReports = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ status: "success", roots: [] });
+    render(<OrgChartGraph loadReports={loadReports} onRenderError={vi.fn()} roots={twoManagers} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+
+    toggleReports(graph, "manager-1");
+    toggleReports(graph, "manager-2");
+    await waitFor(() => expect(loadReports).toHaveBeenCalledTimes(1));
+
+    await act(async () => resolveFirst({ status: "success", roots: [] }));
+    await waitFor(() => expect(loadReports).toHaveBeenCalledTimes(2));
+    expect(loadReports.mock.calls.map(([id]) => id)).toEqual(["manager-1", "manager-2"]);
+  });
+
+  it("aborts and ignores an in-flight dynamic load after unmount", async () => {
+    let resolveLoad!: (value: { status: "success"; roots: UserTreeNode[] }) => void;
+    const pending = new Promise<{ status: "success"; roots: UserTreeNode[] }>((resolve) => { resolveLoad = resolve; });
+    const loadReports = vi.fn().mockReturnValue(pending);
+    const onRenderError = vi.fn();
+    const view = render(<OrgChartGraph loadReports={loadReports} onRenderError={onRenderError} roots={shallowRoots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+    toggleReports(graph, "depth-1");
+    await waitFor(() => expect(loadReports).toHaveBeenCalledTimes(1));
+    const signal = loadReports.mock.calls[0]?.[1] as AbortSignal;
+
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+    await act(async () => resolveLoad({ status: "success", roots: [] }));
+
+    expect(graph.setData).not.toHaveBeenCalled();
+    expect(onRenderError).not.toHaveBeenCalled();
   });
 
   it("keeps the viewport hidden while report visibility is synchronized", async () => {

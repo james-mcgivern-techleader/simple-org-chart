@@ -21,6 +21,7 @@ const root = {
   team: { id: "team-platform", name: "Platform", colour: "#123456" },
   jobRole: { id: "role-director", name: "Director" },
   roles: ["USER"],
+  reportCount: 0,
   reports: [],
 };
 
@@ -92,7 +93,7 @@ describe("useOrgChart", () => {
 
     const { result } = renderHook(() => useOrgChart(null));
 
-    expect(request).toHaveBeenCalledWith("/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).toHaveBeenCalledWith("/api/org-chart/default", expect.objectContaining({ method: "GET" }));
     expect(request).not.toHaveBeenCalledWith(expect.stringContaining("/focused-"), expect.anything());
     await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
   });
@@ -106,7 +107,7 @@ describe("useOrgChart", () => {
       "/api/org-chart/focused-user/user%2Fid%20%3F",
       expect.objectContaining({ method: "GET" }),
     );
-    expect(request).not.toHaveBeenCalledWith("/api/org-chart", expect.anything());
+    expect(request).not.toHaveBeenCalledWith("/api/org-chart/default", expect.anything());
     await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));
   });
 
@@ -157,10 +158,10 @@ describe("useOrgChart", () => {
     expect(fullSignal?.aborted).toBe(true);
     expect(focusedSignal?.aborted).toBe(true);
     expect(teamSignal?.aborted).toBe(true);
-    expect(request).toHaveBeenNthCalledWith(1, "/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).toHaveBeenNthCalledWith(1, "/api/org-chart/default", expect.objectContaining({ method: "GET" }));
     expect(request).toHaveBeenNthCalledWith(2, "/api/org-chart/focused-user/root-1", expect.objectContaining({ method: "GET" }));
     expect(request).toHaveBeenNthCalledWith(3, "/api/org-chart/focused-team/team-1", expect.objectContaining({ method: "GET" }));
-    expect(request).toHaveBeenNthCalledWith(4, "/api/org-chart", expect.objectContaining({ method: "GET" }));
+    expect(request).toHaveBeenNthCalledWith(4, "/api/org-chart/default", expect.objectContaining({ method: "GET" }));
 
     resetLoad.resolve(jsonResult([root]));
     await waitFor(() => expect(result.current).toEqual({ status: "loaded", roots: [root] }));

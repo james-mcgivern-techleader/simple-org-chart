@@ -50,6 +50,59 @@ public class OrgChartService {
 				.toList();
 	}
 
+	public List<OrgChartNode> getDefaultOrgChart() {
+		List<User> roots = userService.findUsersWithoutManager();
+		Map<UUID, List<User>> reportsByManagerId = new LinkedHashMap<>();
+		Set<UUID> visibleUserIds = new HashSet<>();
+		for (User root : roots) {
+			visibleUserIds.add(root.getId());
+			List<User> reports = userService.findUsersByManagerId(root.getId());
+			reportsByManagerId.put(root.getId(), reports);
+			reports.forEach(report -> visibleUserIds.add(report.getId()));
+		}
+		Map<UUID, Long> reportCounts = userService.countReportsByManagerIds(visibleUserIds);
+		Map<UUID, Team> teamsById = teamsById();
+		Map<UUID, JobRole> jobRolesById = jobRolesById();
+
+		return roots.stream()
+				.map(root -> {
+					List<OrgChartNode> reports = reportsByManagerId.getOrDefault(root.getId(), List.of()).stream()
+							.map(report -> enrichNode(
+									report,
+									teamsById,
+									jobRolesById,
+									reportCounts.getOrDefault(report.getId(), 0L),
+									List.of()))
+							.toList();
+					return enrichNode(
+							root,
+							teamsById,
+							jobRolesById,
+							reportCounts.getOrDefault(root.getId(), 0L),
+							reports);
+				})
+				.toList();
+	}
+
+	public List<OrgChartNode> findUsersByManagerId(UUID managerId) {
+		List<User> reports = userService.findUsersByManagerId(managerId);
+		if (reports.isEmpty()) {
+			return List.of();
+		}
+		Set<UUID> reportIds = reports.stream().map(User::getId).collect(Collectors.toSet());
+		Map<UUID, Long> reportCounts = userService.countReportsByManagerIds(reportIds);
+		Map<UUID, Team> teamsById = teamsById();
+		Map<UUID, JobRole> jobRolesById = jobRolesById();
+		return reports.stream()
+				.map(report -> enrichNode(
+						report,
+						teamsById,
+						jobRolesById,
+						reportCounts.getOrDefault(report.getId(), 0L),
+						List.of()))
+				.toList();
+	}
+
 	public OrgChartNode getFocusedOrgChart(UUID userId) {
 		List<User> users = userService.list();
 		Map<UUID, User> usersById = usersById(users);
@@ -229,6 +282,17 @@ public class OrgChartService {
 		Team team = user.getTeamId() == null ? null : teamsById.get(user.getTeamId());
 		JobRole jobRole = user.getJobRole() == null ? null : jobRolesById.get(user.getJobRole().getId());
 		return new OrgChartNode(user, team, jobRole, reports);
+	}
+
+	private OrgChartNode enrichNode(
+			User user,
+			Map<UUID, Team> teamsById,
+			Map<UUID, JobRole> jobRolesById,
+			long reportCount,
+			List<OrgChartNode> reports) {
+		Team team = user.getTeamId() == null ? null : teamsById.get(user.getTeamId());
+		JobRole jobRole = user.getJobRole() == null ? null : jobRolesById.get(user.getJobRole().getId());
+		return new OrgChartNode(user, team, jobRole, reportCount, reports);
 	}
 
 	private enum VisitState {

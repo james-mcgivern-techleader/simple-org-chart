@@ -14,6 +14,7 @@ import { useSession } from "../../auth/session-context";
 import { getTeam } from "../teams/api";
 import type { Team } from "../teams/model";
 import type { UserSearchOption } from "../users/model";
+import { loadReportsByManagerId } from "./api";
 import { OrgChartGraph } from "./graph";
 import type { OrgChartFocus, UserTreeNode } from "./model";
 import {
@@ -227,6 +228,10 @@ export function OrgChartPage(): ReactElement {
   const handleGraphRenderError = useCallback((): void => {
     setFailedRoots(loadedRoots);
   }, [loadedRoots]);
+  const handleLoadReports = useCallback(
+    (managerId: string, signal: AbortSignal) => loadReportsByManagerId(request, managerId, signal),
+    [request],
+  );
   const focusedError = focus !== null && (
     loadState.status === "error"
     || graphRenderFailed
@@ -335,6 +340,8 @@ export function OrgChartPage(): ReactElement {
               <OrgChartGraph
                 roots={loadState.roots}
                 focusedUserId={focus?.kind === "user" ? focus.id : undefined}
+                initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
+                loadReports={focus === null ? handleLoadReports : undefined}
                 onRenderError={handleGraphRenderError}
               />
               <TeamColourKey teams={teams} />

@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,4 +31,23 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 	List<User> searchByFullName(String escapedQuery);
 
 	List<User> findAllByOrderByIdAsc();
+
+	List<User> findAllByManagerIdIsNullOrderByIdAsc();
+
+	List<User> findAllByManagerIdOrderByIdAsc(UUID managerId);
+
+	@Query("""
+			SELECT u.managerId AS managerId, COUNT(u) AS reportCount
+			FROM User u
+			WHERE u.managerId IN :managerIds
+			GROUP BY u.managerId
+			""")
+	List<ReportCount> countReportsByManagerIds(Collection<UUID> managerIds);
+
+	interface ReportCount {
+
+		UUID getManagerId();
+
+		long getReportCount();
+	}
 }

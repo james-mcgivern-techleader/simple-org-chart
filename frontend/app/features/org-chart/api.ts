@@ -58,10 +58,16 @@ function decodeUserTreeNode(
     || !Array.isArray(value.roles)
     || value.roles.length === 0
     || !value.roles.every((role) => role === "USER" || role === "ADMIN")
+    || !Number.isInteger(value.reportCount)
+    || (value.reportCount as number) < 0
     || !Array.isArray(value.reports)
     || (expectedManagerId !== undefined && value.managerId !== expectedManagerId)
     || seenIds.has(value.id)
   ) {
+    return null;
+  }
+
+  if ((value.reportCount as number) < value.reports.length) {
     return null;
   }
   seenIds.add(value.id);
@@ -84,6 +90,7 @@ function decodeUserTreeNode(
     team,
     jobRole,
     roles: value.roles,
+    reportCount: value.reportCount as number,
     reports,
   };
 }
@@ -124,13 +131,50 @@ export function decodeFocusedTeamForest(value: unknown): UserTreeNode[] | null {
   return roots;
 }
 
+export function decodeReportsByManagerId(value: unknown, managerId: string): UserTreeNode[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const seenIds = new Set<string>();
+  const reports: UserTreeNode[] = [];
+  for (const reportValue of value) {
+    const report = decodeUserTreeNode(reportValue, seenIds, managerId);
+    if (!report || report.reports.length > 0) {
+      return null;
+    }
+    reports.push(report);
+  }
+  return reports;
+}
+
 export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
   try {
-    const result = await request("/api/org-chart", { method: "GET" });
+    const result = await request("/api/org-chart/default", { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
     const roots = decodeUserTree(await result.response.json());
+    return roots ? { status: "success", roots } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function loadReportsByManagerId(
+  request: ApiRequest,
+  managerId: string,
+  signal?: AbortSignal,
+): Promise<LoadOrgChartResult> {
+  try {
+    const init: RequestInit = signal ? { method: "GET", signal } : { method: "GET" };
+    const result = await request(
+      `/api/org-chart/managers/${encodeURIComponent(managerId)}/reports`,
+      init,
+    );
+    if (result.kind !== "success" || !result.response.ok) {
+      return { status: "failure" };
+    }
+    const roots = decodeReportsByManagerId(await result.response.json(), managerId);
     return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };

@@ -23,6 +23,7 @@ describe("G6 org-chart data contract", () => {
       team: null,
       jobRole: null,
       roles: ["USER"],
+      reportCount: 0,
       reports: [],
     };
     const report: UserTreeNode = {
@@ -34,6 +35,7 @@ describe("G6 org-chart data contract", () => {
       team: null,
       jobRole: null,
       roles: ["USER"],
+      reportCount: 1,
       reports: [nestedReport],
     };
     const manager: UserTreeNode = {
@@ -45,6 +47,7 @@ describe("G6 org-chart data contract", () => {
       team: null,
       jobRole: null,
       roles: ["USER"],
+      reportCount: 1,
       reports: [report],
     };
     const graph = new Graph({

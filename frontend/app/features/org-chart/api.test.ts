@@ -4,10 +4,12 @@ import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import {
   decodeFocusedTeamForest,
   decodeFocusedUserTree,
+  decodeReportsByManagerId,
   decodeUserTree,
   loadFocusedTeamOrgChart,
   loadFocusedUserOrgChart,
   loadOrgChart,
+  loadReportsByManagerId,
 } from "./api";
 
 const orgChart = [{
@@ -19,6 +21,7 @@ const orgChart = [{
   team: { id: "team-platform", name: "Platform", colour: "#123456" },
   jobRole: { id: "role-director", name: "Director" },
   roles: ["USER"],
+  reportCount: 1,
   reports: [{
     id: "child-1",
     fullName: "Margaret Hamilton",
@@ -28,6 +31,7 @@ const orgChart = [{
     team: null,
     jobRole: { id: "role-lead", name: "Engineering Lead" },
     roles: ["USER", "ADMIN"],
+    reportCount: 0,
     reports: [],
   }],
 }] as const;
@@ -60,6 +64,10 @@ describe("org chart decoder", () => {
     ["empty roles", [{ ...orgChart[0], reports: [{ ...orgChart[0].reports[0], roles: [] }] }]],
     ["unknown role", [{ ...orgChart[0], reports: [{ ...orgChart[0].reports[0], roles: ["OWNER"] }] }]],
     ["non-array reports", [{ ...orgChart[0], reports: {} }]],
+    ["missing report count", [{ ...orgChart[0], reportCount: undefined }]],
+    ["negative report count", [{ ...orgChart[0], reportCount: -1 }]],
+    ["fractional report count", [{ ...orgChart[0], reportCount: 1.5 }]],
+    ["count smaller than loaded reports", [{ ...orgChart[0], reportCount: 0 }]],
   ])("rejects the complete forest for a %s", (_label, value) => {
     expect(decodeUserTree(value)).toBeNull();
   });
@@ -122,6 +130,34 @@ describe("org chart decoder", () => {
     expect(decodeFocusedTeamForest(forest)).toEqual(forest);
   });
 
+  it("decodes shallow direct reports with unloaded descendants", () => {
+    const reports = [{
+      ...orgChart[0].reports[0],
+      managerId: "manager-1",
+      reportCount: 2,
+      reports: [],
+    }];
+
+    expect(decodeReportsByManagerId(reports, "manager-1")).toEqual(reports);
+    expect(decodeReportsByManagerId([], "manager-1")).toEqual([]);
+  });
+
+  it.each([
+    ["wrong manager", [{ ...orgChart[0].reports[0], managerId: "elsewhere" }]],
+    ["embedded child", [{
+      ...orgChart[0].reports[0],
+      managerId: "manager-1",
+      reportCount: 1,
+      reports: [{ ...orgChart[0].reports[0], id: "nested", managerId: orgChart[0].reports[0].id }],
+    }]],
+    ["duplicate user", [
+      { ...orgChart[0].reports[0], managerId: "manager-1" },
+      { ...orgChart[0].reports[0], managerId: "manager-1" },
+    ]],
+  ])("rejects direct reports with a %s", (_label, value) => {
+    expect(decodeReportsByManagerId(value, "manager-1")).toBeNull();
+  });
+
   it.each([
     ["object instead of array", orgChart[0]],
     ["malformed nested relationship", [{
@@ -148,7 +184,7 @@ describe("org chart API", () => {
       roots: orgChart,
     });
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith("/api/org-chart", { method: "GET" });
+    expect(request).toHaveBeenCalledWith("/api/org-chart/default", { method: "GET" });
   });
 
   it.each([
@@ -167,6 +203,47 @@ describe("org chart API", () => {
     const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("private detail"));
 
     await expect(loadOrgChart(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("loads direct reports for an encoded manager ID with an abort signal", async () => {
+    const reports = [{ ...orgChart[0].reports[0], managerId: "manager/id ?", reportCount: 2 }];
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(reports));
+    const controller = new AbortController();
+
+    await expect(loadReportsByManagerId(request, "manager/id ?", controller.signal)).resolves.toEqual({
+      status: "success",
+      roots: reports,
+    });
+    expect(request).toHaveBeenCalledWith(
+      "/api/org-chart/managers/manager%2Fid%20%3F/reports",
+      { method: "GET", signal: controller.signal },
+    );
+  });
+
+  it("accepts an empty direct-report response for a known leaf manager", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([]));
+
+    await expect(loadReportsByManagerId(request, "leaf")).resolves.toEqual({
+      status: "success",
+      roots: [],
+    });
+  });
+
+  it.each([
+    ["request result", { kind: "access-denied" } as ApiRequestResult],
+    ["HTTP response", jsonResult({}, 404)],
+    ["JSON response", { kind: "success", response: new Response("invalid") } as ApiRequestResult],
+    ["shape", jsonResult([{ ...orgChart[0].reports[0], managerId: "elsewhere" }])],
+  ])("fails safely for an invalid direct-report %s", async (_label, response) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+
+    await expect(loadReportsByManagerId(request, "manager-1")).resolves.toEqual({ status: "failure" });
+  });
+
+  it("fails safely when the direct-report request rejects", async () => {
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("private detail"));
+
+    await expect(loadReportsByManagerId(request, "manager-1")).resolves.toEqual({ status: "failure" });
   });
 
   it("loads a focused tree as a one-root forest and encodes the user ID", async () => {

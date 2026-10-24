@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
 
@@ -101,6 +103,47 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		List<UUID> ids = repository.findAllByOrderByIdAsc().stream().map(User::getId).toList();
 
 		assertThat(ids).isSortedAccordingTo(Comparator.naturalOrder());
+	}
+
+	@Test
+	void findsRootsAndDirectReportsInIdentifierOrder() {
+		User firstRoot = user("first-root@example.com");
+		User secondRoot = user("second-root@example.com");
+		User firstReport = user("First Report", "first-report@example.com", firstRoot.getId());
+		User secondReport = user("Second Report", "second-report@example.com", firstRoot.getId());
+		repository.saveAllAndFlush(List.of(secondReport, secondRoot, firstReport, firstRoot));
+
+		assertThat(repository.findAllByManagerIdIsNullOrderByIdAsc())
+				.extracting(User::getId)
+				.containsExactlyInAnyOrder(firstRoot.getId(), secondRoot.getId())
+				.isSortedAccordingTo(Comparator.naturalOrder());
+		assertThat(repository.findAllByManagerIdOrderByIdAsc(firstRoot.getId()))
+				.extracting(User::getId)
+				.containsExactlyInAnyOrder(firstReport.getId(), secondReport.getId())
+				.isSortedAccordingTo(Comparator.naturalOrder());
+	}
+
+	@Test
+	void countsDirectReportsOnlyForRequestedManagers() {
+		User manager = user("manager@example.com");
+		User secondManager = user("second-manager@example.com");
+		User outsideManager = user("outside-manager@example.com");
+		User report = user("Report", "report@example.com", manager.getId());
+		User secondReport = user("Second Report", "second-report@example.com", manager.getId());
+		User nestedReport = user("Nested", "nested@example.com", report.getId());
+		User outsideReport = user("Outside", "outside@example.com", outsideManager.getId());
+		repository.saveAllAndFlush(List.of(
+				manager, secondManager, outsideManager, report, secondReport, nestedReport, outsideReport));
+
+		Map<UUID, Long> counts = repository.countReportsByManagerIds(Set.of(
+				manager.getId(), secondManager.getId(), report.getId())).stream()
+				.collect(Collectors.toMap(
+						UserRepository.ReportCount::getManagerId,
+						UserRepository.ReportCount::getReportCount));
+
+		assertThat(counts).containsExactlyInAnyOrderEntriesOf(Map.of(
+				manager.getId(), 2L,
+				report.getId(), 1L));
 	}
 
 	@Test
@@ -237,6 +280,10 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	private static User user(String fullName, String email) {
-		return User.create(fullName, EmailAddress.of(email), null, null, null, Set.of(UserRole.USER));
+		return user(fullName, email, null);
+	}
+
+	private static User user(String fullName, String email, UUID managerId) {
+		return User.create(fullName, EmailAddress.of(email), managerId, null, null, Set.of(UserRole.USER));
 	}
 }

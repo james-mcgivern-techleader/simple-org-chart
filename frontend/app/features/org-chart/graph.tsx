@@ -9,6 +9,7 @@ import {
 } from "@antv/g6";
 import { useEffect, useRef, type ReactElement } from "react";
 
+import type { LoadOrgChartResult } from "./api";
 import {
   ORG_CHART_DETAIL_ZOOM,
   ORG_CHART_FIT_PADDING,
@@ -20,8 +21,10 @@ import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   ORG_CHART_ZOOM_RANGE,
   flattenOrgChart,
+  mergeDirectReports,
   type OrgChartEmployeeNodeData,
   type OrgChartGraphNode,
+  type OrgChartInitialExpansion,
   type UserTreeNode,
 } from "./model";
 import {
@@ -33,6 +36,8 @@ import {
 type OrgChartGraphProps = {
   roots: UserTreeNode[];
   focusedUserId?: string | null;
+  initialExpansion?: OrgChartInitialExpansion;
+  loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
   onRenderError: () => void;
 };
 
@@ -42,7 +47,13 @@ function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | null 
   return node.data.kind === "employee" ? node.data : null;
 }
 
-export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartGraphProps): ReactElement {
+export function OrgChartGraph({
+  roots,
+  focusedUserId,
+  initialExpansion = "progressive",
+  loadReports,
+  onRenderError,
+}: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,6 +72,7 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
     let selectedId: string | null = focusedUserId ?? null;
     let generation = 0;
     let reportOperation = Promise.resolve();
+    let reportAbortController: AbortController | null = null;
     const listeners: Array<[string, GraphEventHandler]> = [];
 
     viewport.style.visibility = "hidden";
@@ -78,9 +90,9 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
     };
 
     try {
-      const model = flattenOrgChart(roots, focusedUserId);
+      const model = flattenOrgChart(roots, focusedUserId, initialExpansion);
       const employeeNodes = model.nodes.filter((node) => node.data.kind === "employee");
-      const employeeIds = employeeNodes.map((node) => node.id);
+      const employeeIds = new Set(employeeNodes.map((node) => node.id));
       const initiallyCollapsedNodes = [...employeeNodes
         .filter((node) => node.style?.collapsed)]
         .sort((left, right) => {
@@ -89,7 +101,7 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
           return (rightData?.depth ?? 0) - (leftData?.depth ?? 0);
         });
       const collapsedIds = new Set(initiallyCollapsedNodes.map((node) => node.id));
-      const graphData = {
+      let graphData = {
         ...model,
         nodes: model.nodes.map((node) => node.data.kind === "employee"
           ? { ...node, style: { ...node.style, collapsed: false } }
@@ -153,7 +165,7 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
         const currentGeneration = generation;
         const showAllDetails = graph.getZoom() >= ORG_CHART_DETAIL_ZOOM;
         const visible = visibleElementIds();
-        const states = Object.fromEntries(employeeIds.filter((id) => visible.has(id)).map((id) => {
+        const states = Object.fromEntries([...employeeIds].filter((id) => visible.has(id)).map((id) => {
           const selected = id === selectedId;
           return [id, [
             ...(selected ? ["selected"] : []),
@@ -176,6 +188,54 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
             try {
               const collapsed = collapsedIds.has(id);
               if (collapsed) {
+                const manager = graphData.nodes.find((node) => node.id === id);
+                const data = manager ? employeeData(manager) : null;
+                if (!manager || !data) {
+                  throw new Error(`Org chart manager is missing: ${id}`);
+                }
+                if (manager.children.length < data.reportCount && loadReports) {
+                  const controller = new AbortController();
+                  reportAbortController = controller;
+                  let result: LoadOrgChartResult;
+                  try {
+                    result = await loadReports(id, controller.signal);
+                  } finally {
+                    if (reportAbortController === controller) {
+                      reportAbortController = null;
+                    }
+                  }
+                  if (!active || currentGeneration !== generation) {
+                    return;
+                  }
+                  if (result.status !== "success") {
+                    throw new Error(`Unable to load reports for manager: ${id}`);
+                  }
+
+                  const merged = mergeDirectReports(graphData, id, result.roots);
+                  for (const report of result.roots) {
+                    employeeIds.add(report.id);
+                    if (report.reportCount > 0) {
+                      collapsedIds.add(report.id);
+                    }
+                  }
+                  graphData = {
+                    ...merged,
+                    nodes: merged.nodes.map((node) => node.data.kind === "employee"
+                      ? { ...node, style: { ...node.style, collapsed: collapsedIds.has(node.id) } }
+                      : node),
+                  };
+                  currentGraph.setData(graphData as unknown as GraphData);
+                  await currentGraph.draw();
+                  if (!active || currentGeneration !== generation) {
+                    return;
+                  }
+                  if (result.roots.length === 0) {
+                    collapsedIds.delete(id);
+                    await syncVisibility(currentGeneration);
+                    applyDetailStates();
+                    return;
+                  }
+                }
                 await currentGraph.expandElement(id, { animation: false });
               } else {
                 await currentGraph.collapseElement(id, { animation: false });
@@ -382,6 +442,7 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
       return () => {
         active = false;
         generation += 1;
+        reportAbortController?.abort();
         observer?.disconnect();
         window.removeEventListener("resize", scheduleResize);
         for (const [event, handler] of listeners) {
@@ -393,7 +454,7 @@ export function OrgChartGraph({ roots, focusedUserId, onRenderError }: OrgChartG
       onRenderError();
       return;
     }
-  }, [focusedUserId, onRenderError, roots]);
+  }, [focusedUserId, initialExpansion, loadReports, onRenderError, roots]);
 
   return (
     <Paper

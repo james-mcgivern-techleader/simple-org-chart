@@ -29,6 +29,7 @@ import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserRole;
 
 @WebMvcTest(OrgChartController.class)
@@ -55,7 +56,7 @@ class OrgChartControllerTests {
 		mockMvc.perform(get("/api/org-chart").with(oidcLogin().oidcUser(principal(manager.getId()))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(1)))
-				.andExpect(jsonPath("$[0].*", hasSize(9)))
+				.andExpect(jsonPath("$[0].*", hasSize(10)))
 				.andExpect(jsonPath("$[0].id").value(manager.getId().toString()))
 				.andExpect(jsonPath("$[0].fullName").value("Manager"))
 				.andExpect(jsonPath("$[0].email").value("manager@example.com"))
@@ -68,11 +69,13 @@ class OrgChartControllerTests {
 				.andExpect(jsonPath("$[0].team.colour").value("#123abc"))
 				.andExpect(jsonPath("$[0].jobRole.id").value(role.getId().toString()))
 				.andExpect(jsonPath("$[0].jobRole.name").value("Director"))
+				.andExpect(jsonPath("$[0].reportCount").value(1))
 				.andExpect(jsonPath("$[0].reports", hasSize(1)))
 				.andExpect(jsonPath("$[0].reports[0].managerId").value(manager.getId().toString()))
 				.andExpect(jsonPath("$[0].reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].team").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].jobRole").isEmpty())
+				.andExpect(jsonPath("$[0].reports[0].reportCount").value(0))
 				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty())
 				.andExpect(jsonPath("$[0].teamId").doesNotExist())
 				.andExpect(jsonPath("$[0].jobRoleId").doesNotExist());
@@ -92,7 +95,7 @@ class OrgChartControllerTests {
 		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", selected.getId())
 				.with(oidcLogin().oidcUser(principal(manager.getId()))))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.*", hasSize(9)))
+				.andExpect(jsonPath("$.*", hasSize(10)))
 				.andExpect(jsonPath("$.id").value(manager.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("Manager"))
 				.andExpect(jsonPath("$.email").value("manager@example.com"))
@@ -102,8 +105,9 @@ class OrgChartControllerTests {
 				.andExpect(jsonPath("$.roles[1]").value("USER"))
 				.andExpect(jsonPath("$.team.name").value("Platform"))
 				.andExpect(jsonPath("$.jobRole.name").value("Director"))
+				.andExpect(jsonPath("$.reportCount").value(1))
 				.andExpect(jsonPath("$.reports", hasSize(1)))
-				.andExpect(jsonPath("$.reports[0].*", hasSize(9)))
+				.andExpect(jsonPath("$.reports[0].*", hasSize(10)))
 				.andExpect(jsonPath("$.reports[0].id").value(selected.getId().toString()))
 				.andExpect(jsonPath("$.reports[0].fullName").value("Selected"))
 				.andExpect(jsonPath("$.reports[0].email").value("selected@example.com"))
@@ -134,7 +138,7 @@ class OrgChartControllerTests {
 				.with(oidcLogin().oidcUser(principal(first.getId()))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
-				.andExpect(jsonPath("$[0].*", hasSize(9)))
+				.andExpect(jsonPath("$[0].*", hasSize(10)))
 				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
 				.andExpect(jsonPath("$[0].team.id").value(team.getId().toString()))
 				.andExpect(jsonPath("$[0].reports").isEmpty())
@@ -143,6 +147,67 @@ class OrgChartControllerTests {
 				.andExpect(jsonPath("$[1].reports").isEmpty());
 
 		verify(service).getFocusedTeamOrgChart(team.getId());
+	}
+
+	@Test
+	void returnsDefaultForestWithDirectReportsAndIndependentCounts() throws Exception {
+		User manager = user("Manager", "manager@example.com", null, null, null, null, Set.of(UserRole.USER));
+		User report = user("Report", "report@example.com", manager.getId(), null, null, null, Set.of(UserRole.USER));
+		when(service.getDefaultOrgChart()).thenReturn(List.of(
+				new OrgChartNode(manager, null, null, 1, List.of(
+						new OrgChartNode(report, null, null, 2, List.of())))));
+
+		mockMvc.perform(get("/api/org-chart/default")
+				.with(oidcLogin().oidcUser(principal(manager.getId()))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].*", hasSize(10)))
+				.andExpect(jsonPath("$[0].id").value(manager.getId().toString()))
+				.andExpect(jsonPath("$[0].reportCount").value(1))
+				.andExpect(jsonPath("$[0].reports", hasSize(1)))
+				.andExpect(jsonPath("$[0].reports[0].id").value(report.getId().toString()))
+				.andExpect(jsonPath("$[0].reports[0].reportCount").value(2))
+				.andExpect(jsonPath("$[0].reports[0].reports").isEmpty());
+
+		verify(service).getDefaultOrgChart();
+	}
+
+	@Test
+	void returnsDirectReportsForManagerAndEmptyArrayForLeaf() throws Exception {
+		User manager = user("Manager", "manager@example.com", null, null, null, null, Set.of(UserRole.USER));
+		User report = user("Report", "report@example.com", manager.getId(), null, null, null, Set.of(UserRole.USER));
+		when(service.findUsersByManagerId(manager.getId())).thenReturn(List.of(
+				new OrgChartNode(report, null, null, 3, List.of())));
+		when(service.findUsersByManagerId(report.getId())).thenReturn(List.of());
+
+		mockMvc.perform(get("/api/org-chart/managers/{managerId}/reports", manager.getId())
+				.with(oidcLogin().oidcUser(principal(manager.getId()))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].managerId").value(manager.getId().toString()))
+				.andExpect(jsonPath("$[0].reportCount").value(3))
+				.andExpect(jsonPath("$[0].reports").isEmpty());
+
+		mockMvc.perform(get("/api/org-chart/managers/{managerId}/reports", report.getId())
+				.with(oidcLogin().oidcUser(principal(manager.getId()))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void mapsUnknownAndMalformedManagerIdsToEstablishedErrors() throws Exception {
+		UUID managerId = UUID.randomUUID();
+		when(service.findUsersByManagerId(managerId)).thenThrow(new UserNotFoundException(managerId));
+
+		mockMvc.perform(get("/api/org-chart/managers/{managerId}/reports", managerId)
+				.with(oidcLogin().oidcUser(principal(UUID.randomUUID()))))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+
+		mockMvc.perform(get("/api/org-chart/managers/not-a-uuid/reports")
+				.with(oidcLogin().oidcUser(principal(UUID.randomUUID()))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test

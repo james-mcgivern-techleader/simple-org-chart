@@ -9,12 +9,13 @@ export type Profile = {
   managerId: string | null;
   teamId: TeamOption["id"] | null;
   jobRoleId: JobRoleOption["id"] | null;
+  supplierName: string | null;
   roles: LocalRole[];
 };
 
 export type ProfileInput = Pick<
   Profile,
-  "fullName" | "managerId" | "teamId" | "jobRoleId"
+  "fullName" | "managerId" | "teamId" | "jobRoleId" | "supplierName"
 >;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -33,7 +34,7 @@ export function decodeProfile(value: unknown): Profile | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { id, fullName, email, managerId, teamId, jobRoleId, roles } = value;
+  const { id, fullName, email, managerId, teamId, jobRoleId, supplierName, roles } = value;
   if (
     typeof id !== "string"
     || typeof fullName !== "string"
@@ -41,10 +42,12 @@ export function decodeProfile(value: unknown): Profile | null {
     || !isNullableString(managerId)
     || !isNullableString(teamId)
     || !isNullableString(jobRoleId)
+    || !isNullableString(supplierName)
+    || (supplierName !== null && supplierName.length > 200)
     || !Array.isArray(roles)
     || !roles.every(isLocalRole)
   ) {
     return null;
   }
-  return { id, fullName, email, managerId, teamId, jobRoleId, roles };
+  return { id, fullName, email, managerId, teamId, jobRoleId, supplierName, roles };
 }

@@ -1,4 +1,5 @@
 import type { ApiRequest } from "../../auth/session";
+import { normalizeSupplierName } from "../users/model";
 import { decodeProfile, type Profile, type ProfileInput } from "./model";
 
 export type ProfileResult =
@@ -26,11 +27,17 @@ export async function saveProfile(
   input: ProfileInput,
 ): Promise<ProfileResult> {
   try {
-    const { fullName, managerId, teamId, jobRoleId } = input;
+    const { fullName, managerId, teamId, jobRoleId, supplierName } = input;
     return await profileResult(await request("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, managerId, teamId, jobRoleId }),
+      body: JSON.stringify({
+        fullName,
+        managerId,
+        teamId,
+        jobRoleId,
+        supplierName: normalizeSupplierName(supplierName),
+      }),
     }));
   } catch {
     return { status: "failure" };

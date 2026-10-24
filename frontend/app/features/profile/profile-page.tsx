@@ -32,8 +32,8 @@ type ProfileFormProps = {
 };
 
 function toInput(profile: Profile): ProfileInput {
-  const { fullName, managerId, teamId, jobRoleId } = profile;
-  return { fullName, managerId, teamId, jobRoleId };
+  const { fullName, managerId, teamId, jobRoleId, supplierName } = profile;
+  return { fullName, managerId, teamId, jobRoleId, supplierName };
 }
 
 function ProfileForm({
@@ -107,6 +107,14 @@ function ProfileForm({
           label="Email"
           slotProps={{ htmlInput: { readOnly: true } }}
           value={profile.email}
+        />
+        <TextField
+          disabled={saving}
+          fullWidth
+          label="Supplier name"
+          onChange={(event) => updateProfile("supplierName", event.target.value)}
+          slotProps={{ htmlInput: { maxLength: 200 } }}
+          value={draft.supplierName ?? ""}
         />
         <ManagerPicker
           disabled={saving}

@@ -11,6 +11,7 @@ const profile = {
   managerId: null,
   teamId: "team-1",
   jobRoleId: null,
+  supplierName: "External Partners Ltd",
   roles: ["USER"],
 };
 
@@ -32,20 +33,42 @@ describe("profile API", () => {
     expect(request).toHaveBeenCalledWith("/api/profile");
   });
 
-  it("saves exactly the editable fields and decodes the response", async () => {
+  it("saves all editable fields with a trimmed supplier name and decodes the response", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(profile));
     const input: ProfileInput = {
       fullName: profile.fullName,
       managerId: profile.managerId,
       teamId: profile.teamId,
       jobRoleId: profile.jobRoleId,
+      supplierName: "  External Partners Ltd  ",
     };
 
     await expect(saveProfile(request, input)).resolves.toEqual({ status: "success", profile });
     expect(request).toHaveBeenCalledWith("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, supplierName: "External Partners Ltd" }),
+    });
+  });
+
+  it("saves a blank supplier name as null", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...profile, supplierName: null }));
+    const input: ProfileInput = {
+      fullName: profile.fullName,
+      managerId: profile.managerId,
+      teamId: profile.teamId,
+      jobRoleId: profile.jobRoleId,
+      supplierName: "   ",
+    };
+
+    await expect(saveProfile(request, input)).resolves.toEqual({
+      status: "success",
+      profile: { ...profile, supplierName: null },
+    });
+    expect(request).toHaveBeenCalledWith("/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, supplierName: null }),
     });
   });
 

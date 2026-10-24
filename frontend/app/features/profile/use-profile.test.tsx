@@ -25,6 +25,7 @@ const profile: Profile = {
   managerId: null,
   teamId: "team-1",
   jobRoleId: null,
+  supplierName: "External Partners Ltd",
   roles: ["USER"],
 };
 
@@ -52,6 +53,7 @@ function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
     managerId: profile.managerId,
     teamId: profile.teamId,
     jobRoleId: profile.jobRoleId,
+    supplierName: profile.supplierName,
     ...overrides,
   };
 }

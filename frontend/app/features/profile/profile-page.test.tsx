@@ -24,6 +24,7 @@ const profile = {
   managerId: null,
   teamId: null,
   jobRoleId: null,
+  supplierName: "External Partners Ltd",
   roles: ["USER"],
 };
 
@@ -78,6 +79,8 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Before Name");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("person@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute("readonly");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("External Partners Ltd");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveAttribute("maxlength", "200");
     expect(screen.getByRole("combobox", { name: "Manager name" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Team" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Job role" })).toBeInTheDocument();
@@ -171,6 +174,7 @@ describe("ProfilePage", () => {
       managerId: "missing-manager",
       teamId: "missing-team",
       jobRoleId: "missing-role",
+      supplierName: "External Partners Ltd",
     };
     const savedProfile = { ...unresolvedProfile, fullName: "After Name" };
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -272,8 +276,50 @@ describe("ProfilePage", () => {
       managerId: null,
       teamId: null,
       jobRoleId: null,
+      supplierName: "External Partners Ltd",
     });
     expect((update as Request).headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+  });
+
+  it("clears a whitespace-only supplier name and shows the normalized response", async () => {
+    const clearedProfile = { ...profile, supplierName: null };
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const request = input instanceof Request
+        ? input
+        : new Request(new URL(input.toString(), window.location.href));
+      const path = new URL(request.url, window.location.href).pathname;
+      if (path === "/api/session") return Promise.resolve(jsonResponse(initialSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(jsonResponse(clearedProfile));
+      if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
+      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderProfile();
+
+    const supplier = await screen.findByRole("textbox", { name: "Supplier name" });
+    fireEvent.change(supplier, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled());
+    const update = fetchMock.mock.calls
+      .map(([input]) => input)
+      .find((input) => input instanceof Request && requestPath(input) === "/api/profile" && input.method === "PUT");
+    await expect((update as Request).clone().json()).resolves.toEqual({
+      fullName: "Before Name",
+      managerId: null,
+      teamId: null,
+      jobRoleId: null,
+      supplierName: null,
+    });
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("");
   });
 
   it("keeps the form available and shows a safe error when saving fails", async () => {

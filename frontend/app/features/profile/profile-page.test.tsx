@@ -223,6 +223,7 @@ describe("ProfilePage", () => {
       managerId: "missing-manager",
       teamId: "missing-team",
       jobRoleId: "missing-role",
+      supplierName: "External Partners Ltd",
     });
     expect(fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/missing-manager"))
       .toHaveLength(2);

@@ -22,6 +22,7 @@ import {
   type OrgChartSearchMode,
   type OrgChartSearchSelection,
 } from "./org-chart-search";
+import { TeamColourKey } from "./team-colour-key";
 import { useOrgChart } from "./use-org-chart";
 
 const screenReaderOnlyStyle: CSSProperties = {
@@ -85,51 +86,6 @@ function mergeTeamKeyItems(...teamLists: TeamKeyItem[][]): TeamKeyItem[] {
   return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-function TeamColourKey({ teams }: { teams: TeamKeyItem[] }): ReactElement | null {
-  if (teams.length === 0) return null;
-
-  return (
-    <Box aria-label="Team colour key" component="section">
-      <Typography component="h2" sx={{ fontSize: "0.9rem", fontWeight: 700, mb: 1 }}>
-        Teams
-      </Typography>
-      <Box
-        component="ul"
-        sx={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: { xs: 1.5, sm: 3 },
-          listStyle: "none",
-          m: 0,
-          p: 0,
-        }}
-      >
-        {teams.map((team) => (
-          <Box
-            component="li"
-            key={team.id}
-            sx={{ alignItems: "center", display: "flex", gap: 1, minWidth: "max-content" }}
-          >
-            <Box
-              aria-label={`${team.name} colour: ${team.colour}`}
-              role="img"
-              sx={{
-                bgcolor: team.colour,
-                border: "1px solid",
-                borderColor: "rgba(16, 24, 40, 0.22)",
-                borderRadius: "2px",
-                height: 14,
-                width: 14,
-              }}
-            />
-            <Typography component="span" sx={{ fontSize: "0.9rem" }}>{team.name}</Typography>
-          </Box>
-        ))}
-      </Box>
-    </Box>
-  );
-}
-
 function focusedOption(roots: UserTreeNode[] | null, userId: string | null): UserSearchOption | null {
   if (roots === null || userId === null) return null;
   const matches: UserTreeNode[] = [];
@@ -169,11 +125,10 @@ export function OrgChartPage(): ReactElement {
       : teamId !== null
         ? { kind: "team", id: teamId }
         : null;
-  const fullOrg = !ambiguousFocus && focus === null && searchParams.get("full") === "true";
   const focusKey = ambiguousFocus ? "ambiguous" : focus === null ? "full" : `${focus.kind}:${focus.id}`;
   const { request } = useSession();
   const [reloadGeneration, setReloadGeneration] = useState(0);
-  const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus, fullOrg);
+  const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
   const [dynamicallyLoadedTeams, setDynamicallyLoadedTeams] = useState<{
     roots: UserTreeNode[] | null;
@@ -268,8 +223,6 @@ export function OrgChartPage(): ReactElement {
   const resetParams = new URLSearchParams(searchParams);
   resetParams.delete("userId");
   resetParams.delete("teamId");
-  const fullOrgParams = new URLSearchParams(resetParams);
-  fullOrgParams.set("full", "true");
   const resetLink = (
     <MuiLink
       component={RouterLink}
@@ -318,7 +271,6 @@ export function OrgChartPage(): ReactElement {
           const nextParams = new URLSearchParams(searchParams);
           nextParams.delete("userId");
           nextParams.delete("teamId");
-          nextParams.delete("full");
           nextParams.set(nextSelection.kind === "user" ? "userId" : "teamId", nextSelection.option.id);
           setSearchParams(nextParams, { state: { orgChartSearchMode: nextSelection.kind } });
         }}
@@ -367,8 +319,8 @@ export function OrgChartPage(): ReactElement {
               <OrgChartGraph
                 roots={loadState.roots}
                 focusedUserId={focus?.kind === "user" ? focus.id : undefined}
-                initialExpansion={fullOrg || focus?.kind === "team" ? "all" : "progressive"}
-                loadReports={focus === null && !fullOrg ? handleLoadReports : undefined}
+                initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
+                loadReports={focus === null ? handleLoadReports : undefined}
                 onRenderError={handleGraphRenderError}
                 onReportsLoaded={handleReportsLoaded}
               />
@@ -378,18 +330,11 @@ export function OrgChartPage(): ReactElement {
                 sx={{ alignItems: "flex-start", display: "flex", flexWrap: "wrap", gap: 2 }}
               >
                 <TeamColourKey teams={teams} />
-                {!fullOrg && (
-                  <Box sx={{ ml: "auto" }}>
-                    <MuiLink
-                      component={RouterLink}
-                      state={{ orgChartSearchMode: mode }}
-                      to={{ search: `?${fullOrgParams}` }}
-                      onClick={() => setSelection({ focusKey: "full", value: null })}
-                    >
-                      Show full org
-                    </MuiLink>
-                  </Box>
-                )}
+                <Box sx={{ ml: "auto" }}>
+                  <MuiLink component={RouterLink} to="/full-org-chart">
+                    Show full org
+                  </MuiLink>
+                </Box>
               </Box>
             </>
           )}

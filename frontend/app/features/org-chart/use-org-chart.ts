@@ -5,7 +5,6 @@ import { useSession } from "../../auth/session-context";
 import {
   loadFocusedTeamOrgChart,
   loadFocusedUserOrgChart,
-  loadFullOrgChart,
   loadOrgChart,
 } from "./api";
 import type { OrgChartFocus, UserTreeNode } from "./model";
@@ -20,7 +19,6 @@ export function useOrgChart(
   focus: OrgChartFocus = null,
   reloadGeneration = 0,
   enabled = true,
-  fullOrg = false,
 ): OrgChartLoadState {
   const { request } = useSession();
   const focusKind = focus?.kind ?? null;
@@ -30,21 +28,18 @@ export function useOrgChart(
     focusKind: "user" | "team" | null;
     focusId: string | null;
     reloadGeneration: number;
-    fullOrg: boolean;
     state: OrgChartLoadState;
   }>({
     enabled,
     focusKind,
     focusId,
     reloadGeneration,
-    fullOrg,
     state: enabled ? { status: "loading" } : { status: "idle" },
   });
   const isCurrentRequest = requestState.enabled === enabled
     && requestState.focusKind === focusKind
     && requestState.focusId === focusId
-    && requestState.reloadGeneration === reloadGeneration
-    && requestState.fullOrg === fullOrg;
+    && requestState.reloadGeneration === reloadGeneration;
   const state = isCurrentRequest
     ? requestState.state
     : (enabled ? ({ status: "loading" } as const) : ({ status: "idle" } as const));
@@ -56,7 +51,6 @@ export function useOrgChart(
       focusKind,
       focusId,
       reloadGeneration,
-      fullOrg,
       state: enabled ? { status: "loading" } : { status: "idle" },
     });
   }
@@ -70,10 +64,8 @@ export function useOrgChart(
       ...init,
       signal: controller.signal,
     });
-    const load = fullOrg
-      ? loadFullOrgChart(abortableRequest)
-      : focusKind === null
-        ? loadOrgChart(abortableRequest)
+    const load = focusKind === null
+      ? loadOrgChart(abortableRequest)
       : focusKind === "user"
         ? loadFocusedUserOrgChart(abortableRequest, focusId ?? "")
         : loadFocusedTeamOrgChart(abortableRequest, focusId ?? "");
@@ -87,7 +79,6 @@ export function useOrgChart(
         focusKind,
         focusId,
         reloadGeneration,
-        fullOrg,
         state: result.status === "success"
           ? { status: "loaded", roots: result.roots }
           : { status: "error" },
@@ -97,7 +88,7 @@ export function useOrgChart(
     return () => {
       controller.abort();
     };
-  }, [enabled, focusId, focusKind, fullOrg, reloadGeneration, request]);
+  }, [enabled, focusId, focusKind, reloadGeneration, request]);
 
   return state;
 }

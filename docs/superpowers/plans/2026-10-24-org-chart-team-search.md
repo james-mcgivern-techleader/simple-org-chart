@@ -142,7 +142,7 @@ Use `Alice(A) → Bob(B) → Carol(A)` plus an adjacent `Alice(A) → Dana(A)` b
 
 - [ ] **Step 2: Write failing invalid-graph tests**
 
-Add exact failure tests for duplicate user IDs, missing manager IDs, same-team cycles, and cycles passing through another team. Include malformed relationships outside the selected team to prove the loaded reporting graph is validated atomically. Each must throw `InvalidOrgChartException` rather than return a plausible partial forest.
+Add exact failure tests for duplicate user IDs, missing manager IDs, a self-cycle, a multi-user same-team cycle, a cross-team cycle, and a disconnected cycle outside the selected team. Add a valid fixture where siblings share one manager to prove a previously validated manager is not mistaken for a cycle. Each malformed graph must throw `InvalidOrgChartException` rather than return a plausible partial forest.
 
 - [ ] **Step 3: Run service tests to verify RED**
 
@@ -152,7 +152,7 @@ Expected: FAIL because `getFocusedTeamOrgChart(UUID)` does not exist.
 
 - [ ] **Step 4: Implement indexed team-forest construction**
 
-Build duplicate-rejecting user/team/job-role indexes once. Resolve the team from the team index, validate every loaded user's manager reference and the complete loaded reporting graph for cycles, build selected-only children by immediate manager ID, and recursively enrich roots in catalogue order. Do not rewrite entity fields or reconnect across omitted users.
+Build duplicate-rejecting user/team/job-role indexes once and resolve the team from the team index. Validate the complete loaded reporting graph with an iterative `Map<UUID, VisitState>` whose states are `VISITING` and `VALIDATED` (absence means unseen): for each unseen user, follow `managerId` values while marking and recording the current path; reject a missing manager; reject encountering `VISITING`; stop at null or `VALIDATED`; then mark the recorded path `VALIDATED`. This is `O(users)` time and memory and is stack-safe. Only after validation, build selected-only children by immediate manager ID and recursively enrich roots in catalogue order. Do not rewrite entity fields or reconnect across omitted users.
 
 - [ ] **Step 5: Run service tests and refactor while GREEN**
 

@@ -96,6 +96,10 @@ The frontend queries using the first three raw characters and narrows the return
 
 Every selected user appears exactly once. Traversal and validation use visited states and are bounded by the number of loaded users. Result and child order follow the deterministic existing user catalogue order; no additional product-significant ranking is introduced.
 
+Reporting-graph validation uses an iterative three-colour traversal over the complete loaded user catalogue before team filtering. Each user ID is `UNSEEN`, `VISITING`, or `VALIDATED`. For every unvalidated user, follow its single `managerId` chain while marking encountered users `VISITING` and recording the current path. A missing manager ID raises `InvalidOrgChartException`; encountering a `VISITING` user raises the same exception for a cycle; reaching a null manager or a `VALIDATED` user proves termination, after which every ID on the current path becomes `VALIDATED`.
+
+The traversal is iterative rather than recursive so organisation depth cannot exhaust the Java call stack. Every user changes state at most twice, giving `O(users)` time and `O(users)` auxiliary memory. Because validation precedes filtering and covers every loaded user, it rejects self-cycles, same-team cycles, cross-team cycles, and disconnected cycles even when the malformed component is unrelated to the selected team. This is intentional: a focused-team endpoint never presents a plausible partial view of a globally invalid reporting graph.
+
 For:
 
 ```text
@@ -218,7 +222,8 @@ Backend tests cover:
 - every selected user returned exactly once;
 - known team with no users returning `200 []`;
 - unknown and malformed team IDs returning stable `404` and `400` errors;
-- duplicate IDs, missing managers, and cycles returning `409 ORG_CHART_INVALID`; and
+- duplicate IDs, missing managers, and cycles returning `409 ORG_CHART_INVALID`;
+- self-cycles, multi-user same-team cycles, cross-team cycles, disconnected cycles, and valid users sharing one manager; and
 - one bounded catalogue load per focused-team request.
 
 Frontend tests cover:

@@ -70,10 +70,10 @@ afterEach(() => {
 });
 
 describe("FullOrgChartPage", () => {
-  it("shows navigation and scrolling guidance and waits for image load before enabling download", async () => {
+  it("shows navigation and pan-and-zoom guidance and waits for image load before enabling download", async () => {
     const { requests } = renderPage();
     expect(await screen.findByRole("heading", { name: "Full Org Chart", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/scroll horizontally and vertically/i)).toBeInTheDocument();
+    expect(screen.getByText(/drag to move and use the mouse wheel or controls to zoom/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /back to org chart/i })).toHaveAttribute("href", "/org-chart");
     const image = await screen.findByRole("img", { name: "Full organisation chart" });
     expect(image).toHaveAttribute("src", "blob:chart-1");
@@ -86,17 +86,42 @@ describe("FullOrgChartPage", () => {
     expect(screen.getByRole("button", { name: "Download SVG" })).toBeEnabled();
   });
 
-  it("keeps the image at intrinsic size inside a bounded two-axis scrolling region", async () => {
+  it("provides controls for zooming and resetting the chart view", async () => {
+    renderPage();
+    fireEvent.load(await screen.findByRole("img", { name: "Full organisation chart" }));
+
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reset view" })).toBeEnabled();
+  });
+
+  it("keeps the image at intrinsic size inside a bounded pan-and-zoom region", async () => {
     renderPage();
     const image = await screen.findByRole("img", { name: "Full organisation chart" });
     const region = screen.getByRole("region", { name: "Full organisation chart" });
-    expect(region).toHaveStyle({ overflow: "auto", "max-width": "100%" });
-    const boundedHeight = Number.parseFloat(getComputedStyle(region).maxHeight);
+    expect(region).toHaveStyle({ overflow: "hidden", "max-width": "100%" });
+    const boundedHeight = Number.parseFloat(getComputedStyle(region).height);
     expect(boundedHeight).toBeGreaterThan(0);
     expect(boundedHeight).toBeLessThanOrEqual(window.innerHeight);
     expect(image).toHaveStyle({ display: "block", width: "auto", height: "auto", "max-width": "none" });
     expect(image).not.toHaveAttribute("width");
     expect(image).not.toHaveAttribute("height");
+  });
+
+  it("starts the loaded chart horizontally centred and vertically at the top", async () => {
+    renderPage();
+    const image = await screen.findByRole("img", { name: "Full organisation chart" });
+    const region = screen.getByRole("region", { name: "Full organisation chart" });
+    Object.defineProperties(region, {
+      clientWidth: { configurable: true, value: 1000 },
+    });
+    Object.defineProperty(image, "naturalWidth", { configurable: true, value: 3000 });
+
+    fireEvent.load(image);
+
+    expect(document.querySelector("#full-org-chart-transform")).toHaveStyle({
+      transform: "translate(-1000px, 0px) scale(1)",
+    });
   });
 
   it("loads the team catalogue independently while the image request is pending", async () => {

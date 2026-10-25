@@ -1,6 +1,7 @@
 import { Alert, Box, Button, CircularProgress, Link as MuiLink, Stack, Typography } from "@mui/material";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
+import { TransformComponent, TransformWrapper, type ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
 
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
@@ -13,9 +14,20 @@ type ImageState =
   | { status: "loading" | "error" }
   | { status: "decoding" | "loaded"; resource: ImageResource };
 
+function showChartFromTopCentre(
+  setTransform: ReactZoomPanPinchContentRef["setTransform"],
+  viewport: HTMLElement | null,
+  chart: HTMLImageElement | null,
+): void {
+  if (viewport === null || chart === null || chart.naturalWidth === 0) return;
+  void setTransform((viewport.clientWidth - chart.naturalWidth) / 2, 0, 1, 0);
+}
+
 function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry: () => void }): ReactElement {
   const [image, setImage] = useState<ImageState>({ status: "loading" });
   const [teams, setTeams] = useState<TeamListResult | null>(null);
+  const chartViewport = useRef<HTMLElement>(null);
+  const chartImage = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,27 +89,62 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
       )}
       {image.status === "error" && <Alert severity="error">We couldn’t load the full org chart. Please try again.</Alert>}
       {resource !== null && (
-        <Box
-          component="section"
-          aria-label="Full organisation chart"
-          tabIndex={0}
-          sx={{ overflow: "auto", maxHeight: "70vh", maxWidth: "100%", minWidth: 0, border: "1px solid", borderColor: "divider" }}
+        <TransformWrapper
+          initialScale={1}
+          minScale={0.1}
+          maxScale={4}
+          keyboard={{ disabled: false, panStep: 40, zoomStep: 0.2 }}
         >
-          <Box
-            component="img"
-            src={resource.url}
-            alt="Full organisation chart"
-            sx={{ display: "block", width: "auto", height: "auto", maxWidth: "none" }}
-            onLoad={() => {
-              if (!resource.signal.aborted) setImage({ status: "loaded", resource });
-            }}
-            onError={() => {
-              if (resource.signal.aborted) return;
-              resource.release();
-              setImage({ status: "error" });
-            }}
-          />
-        </Box>
+          {({ setTransform, zoomIn, zoomOut }) => (
+            <Stack spacing={1.25}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                <Button onClick={() => void zoomIn()} disabled={image.status !== "loaded"} size="small" variant="outlined">
+                  Zoom in
+                </Button>
+                <Button onClick={() => void zoomOut()} disabled={image.status !== "loaded"} size="small" variant="outlined">
+                  Zoom out
+                </Button>
+                <Button
+                  onClick={() => showChartFromTopCentre(setTransform, chartViewport.current, chartImage.current)}
+                  disabled={image.status !== "loaded"}
+                  size="small"
+                  variant="outlined"
+                >
+                  Reset view
+                </Button>
+              </Stack>
+              <Box
+                ref={chartViewport}
+                component="section"
+                aria-label="Full organisation chart"
+                sx={{ overflow: "hidden", height: "70vh", maxWidth: "100%", minWidth: 0, border: "1px solid", borderColor: "divider" }}
+              >
+                <TransformComponent
+                  wrapperStyle={{ width: "100%", height: "100%" }}
+                  contentProps={{ id: "full-org-chart-transform" }}
+                >
+                  <Box
+                    ref={chartImage}
+                    component="img"
+                    src={resource.url}
+                    alt="Full organisation chart"
+                    sx={{ display: "block", width: "auto", height: "auto", maxWidth: "none" }}
+                    onLoad={(event) => {
+                      if (resource.signal.aborted) return;
+                      showChartFromTopCentre(setTransform, chartViewport.current, event.currentTarget);
+                      setImage({ status: "loaded", resource });
+                    }}
+                    onError={() => {
+                      if (resource.signal.aborted) return;
+                      resource.release();
+                      setImage({ status: "error" });
+                    }}
+                  />
+                </TransformComponent>
+              </Box>
+            </Stack>
+          )}
+        </TransformWrapper>
       )}
       {teams?.status === "success" && <TeamColourKey teams={teams.teams} />}
       {teams?.status === "failure" && <Alert severity="warning">We couldn’t load the team colour key.</Alert>}
@@ -120,7 +167,7 @@ export function FullOrgChartPage(): ReactElement {
           Full Org Chart
         </Typography>
         <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          View the whole organisation. Scroll horizontally and vertically to explore the full chart, or download the SVG.
+          View the whole organisation. Drag to move and use the mouse wheel or controls to zoom, or download the SVG.
         </Typography>
       </Stack>
       {/* Remounting gives each retry sole ownership of its requests and object URL. */}

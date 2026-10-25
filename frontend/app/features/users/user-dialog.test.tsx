@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTheme } from "../../test/render";
 import type { ApiRequest } from "../../auth/session";
@@ -57,6 +58,26 @@ describe("UserDialog", () => {
       supplierName: "New Supplier",
       roles: ["USER", "ADMIN"],
     });
+  });
+
+  it("closes after a successful save in Strict Mode", async () => {
+    const onClose = vi.fn();
+    renderWithTheme(
+      <StrictMode>
+        <UserDialog
+          mode="edit"
+          initialUser={ada}
+          {...catalogues}
+          request={request}
+          onSubmit={vi.fn().mockResolvedValue(true)}
+          onClose={onClose}
+        />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it("creates a fresh draft with editable email and required USER role", async () => {

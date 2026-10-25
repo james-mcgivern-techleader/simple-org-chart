@@ -85,8 +85,11 @@ export function UserDialog({
     (draft.teamId === null || teamNames.has(draft.teamId)) &&
     (draft.jobRoleId === null || jobRoleNames.has(draft.jobRoleId));
 
-  useEffect(() => () => {
-    mounted.current = false;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   function close(): void {

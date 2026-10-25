@@ -208,13 +208,22 @@ describe("OrgChartEmployeeNode", () => {
     };
 
     new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
-    expect(g6.shapes.name?.text).toBe("Christopher Montgomery…");
+    expect(g6.shapes.name).toMatchObject({
+      text: "Christopher Montgomery Jr",
+      wordWrap: true,
+      wordWrapWidth: 188,
+      maxLines: 1,
+      textOverflow: "ellipsis",
+    });
 
     new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
       ...attributes,
       contractor: true,
     });
-    expect(g6.shapes.name?.text).toBe("◆ Christopher Montgo… ◆");
+    expect(g6.shapes.name).toMatchObject({
+      text: "◆ Christopher Montgomery Jr ◆",
+      wordWrapWidth: 188,
+    });
   });
 
   it("removes the pencil listener when its hit area is destroyed", () => {

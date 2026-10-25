@@ -13,7 +13,7 @@ import {
 } from "./model";
 
 export const ORG_CHART_EMPLOYEE_NODE_TYPE = "simple-org-chart-employee";
-const EDITABLE_NAME_MAX_LENGTH = 23;
+const EDITABLE_NAME_MAX_WIDTH = 188;
 
 export type ReportAffordanceEvent = {
   stopPropagation: () => void;
@@ -52,15 +52,12 @@ function truncate(value: string, maximumLength = ORG_CHART_TEXT_MAX_LENGTH): str
   return `${value.slice(0, maximumLength - 1)}…`;
 }
 
-function displayName(
-  employee: EmployeeNodeAttributes,
-  maximumLength = ORG_CHART_TEXT_MAX_LENGTH,
-): string {
+function displayName(employee: EmployeeNodeAttributes): string {
   if (!employee.contractor) {
-    return truncate(employee.fullName, maximumLength);
+    return truncate(employee.fullName);
   }
   const markerLength = "◆  ◆".length;
-  return `◆ ${truncate(employee.fullName, maximumLength - markerLength)} ◆`;
+  return `◆ ${truncate(employee.fullName, ORG_CHART_TEXT_MAX_LENGTH - markerLength)} ◆`;
 }
 
 const reportClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
@@ -89,16 +86,17 @@ export class OrgChartEmployeeNode extends Rect {
     this.upsert("name", Text, {
       x: -ORG_CHART_NODE_WIDTH / 2 + 16,
       y: employee.detailed ? -56 : 0,
-      text: displayName(
-        employee,
-        editable && employee.detailed ? EDITABLE_NAME_MAX_LENGTH : ORG_CHART_TEXT_MAX_LENGTH,
-      ),
+      text: displayName(employee),
       fill: employee.textColour,
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
       fontSize: 16,
       fontWeight: 700,
       textAlign: "left",
       textBaseline: "middle",
+      wordWrap: editable && employee.detailed,
+      wordWrapWidth: editable && employee.detailed ? EDITABLE_NAME_MAX_WIDTH : undefined,
+      maxLines: editable && employee.detailed ? 1 : undefined,
+      textOverflow: editable && employee.detailed ? "ellipsis" : undefined,
       pointerEvents: "none",
     }, container);
 

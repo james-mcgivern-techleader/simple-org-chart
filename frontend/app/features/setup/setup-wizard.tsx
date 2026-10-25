@@ -12,6 +12,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState, type KeyboardEvent, type ReactElement } from "react";
+import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
 import { ProfileForm } from "../profile/profile-form";
 import type { ProfileInput } from "../profile/model";
@@ -23,6 +24,43 @@ import type { SetupOwnerState } from "./model";
 
 const labels = ["Create a job role", "Add a team", "Complete your profile"];
 
+type SetupProfileStepProps = {
+  setup: SetupOwnerState;
+  request: ApiRequest;
+  save: (input: ProfileInput) => Promise<boolean>;
+  saveFailed: boolean;
+};
+
+function SetupProfileStep({ setup, request, save, saveFailed }: SetupProfileStepProps): ReactElement {
+  const profile = useProfile();
+  const { state: teamsState } = useTeams("api");
+  const { state: jobRolesState } = useJobRoles("api");
+
+  if (profile.state.status === "loading") {
+    return (
+      <Box sx={{ display: "grid", minHeight: 240, placeItems: "center" }}>
+        <CircularProgress aria-label="Loading profile" />
+      </Box>
+    );
+  }
+  if (profile.state.status === "error") {
+    return <Alert severity="error">We couldn’t load your profile. Please try again.</Alert>;
+  }
+  return (
+    <ProfileForm
+      initialInput={{ jobRoleId: setup.jobRoleId ?? null, teamId: setup.teamId ?? null }}
+      jobRolesState={jobRolesState}
+      profile={profile.state.profile}
+      request={request}
+      save={save}
+      saveStatus={saveFailed ? "error" : "idle"}
+      submitLabel="Complete setup"
+      successMessage="Setup complete."
+      teamsState={teamsState}
+    />
+  );
+}
+
 export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState }): ReactElement {
   const { request, refresh } = useSession();
   const [setup, setSetup] = useState(initialSetup);
@@ -30,9 +68,6 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   const [colour, setColour] = useState("#1976d2");
   const [error, setError] = useState<"generic" | "duplicate-job-role" | null>(null);
   const [saving, setSaving] = useState(false);
-  const profile = useProfile();
-  const { state: teamsState } = useTeams("api");
-  const { state: jobRolesState } = useJobRoles("api");
   const active = setup.step === "JOB_ROLE" ? 0 : setup.step === "TEAM" ? 1 : 2;
 
   async function submitCatalogue(team: boolean): Promise<void> {
@@ -142,25 +177,12 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
           </Stack>
         </Paper>
       )}
-      {active === 2 && profile.state.status === "loading" && (
-        <Box sx={{ display: "grid", minHeight: 240, placeItems: "center" }}>
-          <CircularProgress aria-label="Loading profile" />
-        </Box>
-      )}
-      {active === 2 && profile.state.status === "error" && (
-        <Alert severity="error">We couldn’t load your profile. Please try again.</Alert>
-      )}
-      {active === 2 && profile.state.status === "loaded" && (
-        <ProfileForm
-          initialInput={{ jobRoleId: setup.jobRoleId ?? null, teamId: setup.teamId ?? null }}
-          jobRolesState={jobRolesState}
-          profile={profile.state.profile}
+      {active === 2 && (
+        <SetupProfileStep
           request={request}
           save={complete}
-          saveStatus={error ? "error" : "idle"}
-          submitLabel="Complete setup"
-          successMessage="Setup complete."
-          teamsState={teamsState}
+          saveFailed={error === "generic"}
+          setup={setup}
         />
       )}
     </Stack>

@@ -12,33 +12,40 @@ const createJobRole = vi.fn();
 const createTeam = vi.fn();
 const skipTeam = vi.fn();
 const completeProfile = vi.fn();
+const useProfileHook = vi.fn(() => ({
+  state: {
+    status: "loaded" as const,
+    saveStatus: "idle" as const,
+    profile: {
+      id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+      fullName: "Setup Admin",
+      email: "admin@example.com",
+      managerId: null,
+      teamId: null,
+      jobRoleId: null,
+      supplierName: null,
+      roles: ["USER", "ADMIN"] as const,
+    },
+  },
+}));
+const useTeamsHook = vi.fn(() => ({
+  state: { status: "loaded" as const, teams: [{ id: teamId, name: "Platform", colour: "#123456" }] },
+}));
+const useJobRolesHook = vi.fn(() => ({
+  state: { status: "loaded" as const, jobRoles: [{ id: jobRoleId, name: "Engineer" }] },
+}));
 
 vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request, refresh }),
 }));
 vi.mock("../profile/use-profile", () => ({
-  useProfile: () => ({
-    state: {
-      status: "loaded",
-      saveStatus: "idle",
-      profile: {
-        id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
-        fullName: "Setup Admin",
-        email: "admin@example.com",
-        managerId: null,
-        teamId: null,
-        jobRoleId: null,
-        supplierName: null,
-        roles: ["USER", "ADMIN"],
-      },
-    },
-  }),
+  useProfile: () => useProfileHook(),
 }));
 vi.mock("../teams/use-teams", () => ({
-  useTeams: () => ({ state: { status: "loaded", teams: [{ id: teamId, name: "Platform", colour: "#123456" }] } }),
+  useTeams: () => useTeamsHook(),
 }));
 vi.mock("../job-roles/use-job-roles", () => ({
-  useJobRoles: () => ({ state: { status: "loaded", jobRoles: [{ id: jobRoleId, name: "Engineer" }] } }),
+  useJobRoles: () => useJobRolesHook(),
 }));
 vi.mock("./api", () => ({
   createSetupJobRole: (...args: unknown[]) => createJobRole(...args),
@@ -63,6 +70,9 @@ describe("SetupWizard", () => {
     const continueButton = screen.getByRole("button", { name: "Continue" });
     expect(continueButton).toHaveAttribute("type", "button");
     expect(continueButton.closest("form")).toBeNull();
+    expect(useProfileHook).not.toHaveBeenCalled();
+    expect(useTeamsHook).not.toHaveBeenCalled();
+    expect(useJobRolesHook).not.toHaveBeenCalled();
   });
 
   it("only advances after the server accepts the job role", async () => {
@@ -110,11 +120,23 @@ describe("SetupWizard", () => {
   });
 
   it("can skip the optional team and opens the full profile with the created role selected", async () => {
-    skipTeam.mockResolvedValue({
+    skipTeam
+      .mockResolvedValueOnce({ status: "failure" })
+      .mockResolvedValueOnce({
       status: "success",
       setup: { access: "OWNER", step: "PROFILE", jobRoleId },
     });
     renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "TEAM", jobRoleId }} />);
+
+    expect(useProfileHook).not.toHaveBeenCalled();
+    expect(useTeamsHook).not.toHaveBeenCalled();
+    expect(useJobRolesHook).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this step");
+    expect(useProfileHook).not.toHaveBeenCalled();
+    expect(useTeamsHook).not.toHaveBeenCalled();
+    expect(useJobRolesHook).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
 
@@ -125,6 +147,9 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("combobox", { name: "Manager name" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
+    expect(useProfileHook).toHaveBeenCalled();
+    expect(useTeamsHook).toHaveBeenCalled();
+    expect(useJobRolesHook).toHaveBeenCalled();
   });
 
   it("creates an optional team, preserves both created selections, and refreshes after completion", async () => {
@@ -144,6 +169,10 @@ describe("SetupWizard", () => {
 
     expect(await screen.findByRole("combobox", { name: "Team" })).toHaveValue("Platform");
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
+    expect(screen.queryByText(/couldn’t resolve this (team|job role)/i)).toBeNull();
+    expect(useProfileHook).toHaveBeenCalled();
+    expect(useTeamsHook).toHaveBeenCalled();
+    expect(useJobRolesHook).toHaveBeenCalled();
     fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), { target: { value: "Configured Admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
 

@@ -32,6 +32,15 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 	private final Set<Execution> active = ConcurrentHashMap.newKeySet();
 	private final AtomicBoolean shuttingDown = new AtomicBoolean();
 	private final ProcessTerminator terminator = new ProcessTerminator();
+	private final Runnable afterRegistration;
+
+	public CommonsExecGraphvizCommandExecutor() {
+		this(() -> { });
+	}
+
+	CommonsExecGraphvizCommandExecutor(Runnable afterRegistration) {
+		this.afterRegistration = afterRegistration;
+	}
 
 	@Override
 	public Result execute(Request request) {
@@ -41,8 +50,10 @@ public final class CommonsExecGraphvizCommandExecutor implements GraphvizCommand
 		if (shuttingDown.get()) throw new GraphvizCommandException(Reason.IO_FAILED);
 		var execution = new Execution(request);
 		active.add(execution);
+		afterRegistration.run();
 		if (shuttingDown.get()) {
-			active.remove(execution);
+			execution.fail(Reason.IO_FAILED);
+			execution.finish();
 			throw new GraphvizCommandException(Reason.IO_FAILED);
 		}
 		boolean interrupted = false;

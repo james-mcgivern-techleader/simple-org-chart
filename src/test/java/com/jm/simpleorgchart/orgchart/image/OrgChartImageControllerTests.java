@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.auth.LocalUserAuthorization;
+import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.user.UserRole;
 
 @WebMvcTest(OrgChartImageController.class)
@@ -65,6 +66,23 @@ class OrgChartImageControllerTests {
 				.andExpect(header().string("X-Content-Type-Options", "nosniff"))
 				.andExpect(header().string("Content-Security-Policy",
 						"default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+	}
+
+	@Test
+	void mapsInvalidHierarchyToStableJsonWhenTheClientOnlyAcceptsSvg() throws Exception {
+		when(service.renderSvg()).thenThrow(new InvalidOrgChartException("Disconnected private cycle details"));
+
+		mockMvc.perform(get("/api/org-chart/image.svg")
+				.accept("image/svg+xml")
+				.with(oidcLogin().oidcUser(principal())))
+				.andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("ORG_CHART_INVALID"))
+				.andExpect(jsonPath("$.message").value("Organisation chart is invalid"))
+				.andExpect(jsonPath("$.path").value("/api/org-chart/image.svg"))
+				.andExpect(content().string(not(containsString("Disconnected private cycle details"))));
 	}
 
 	@Test

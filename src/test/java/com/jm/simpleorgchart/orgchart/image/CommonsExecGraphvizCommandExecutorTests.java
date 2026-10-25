@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -170,6 +171,33 @@ class CommonsExecGraphvizCommandExecutorTests {
 	}
 
 	@Test
+	void shutdownCompletesWhenItSnapshotsAnExecutionBetweenRegistrationAndStart() throws Exception {
+		var registered = new CountDownLatch(1);
+		var allowStart = new CountDownLatch(1);
+		var racingExecutor = new CommonsExecGraphvizCommandExecutor(() -> {
+			registered.countDown();
+			try { allowStart.await(); }
+			catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
+		});
+		var failure = new AtomicReference<GraphvizCommandException.Reason>();
+		Thread work = Thread.ofPlatform().daemon(true).start(() -> {
+			try { racingExecutor.execute(request("echo", new byte[0], 1024, 1024, Duration.ofSeconds(5))); }
+			catch (GraphvizCommandException exception) { failure.set(exception.reason()); }
+		});
+		assertThat(registered.await(2, TimeUnit.SECONDS)).isTrue();
+		Thread shutdown = Thread.ofPlatform().daemon(true).start(racingExecutor::shutdown);
+		awaitThreadState(shutdown, Thread.State.WAITING);
+
+		allowStart.countDown();
+		work.join(2000);
+		shutdown.join(2000);
+
+		assertThat(work.isAlive()).isFalse();
+		assertThat(shutdown.isAlive()).isFalse();
+		assertThat(failure.get()).isEqualTo(GraphvizCommandException.Reason.IO_FAILED);
+	}
+
+	@Test
 	void shutdownTerminatesActiveChildrenAndRejectsNewWork() throws Exception {
 		Path ready = temporaryDirectory.resolve("shutdown");
 		var request = request("stubborn", new byte[2 * 1024 * 1024], 1024, 1024,
@@ -226,5 +254,11 @@ class CommonsExecGraphvizCommandExecutorTests {
 			process.get().onExit().get(2, TimeUnit.SECONDS);
 			assertThat(process.get().isAlive()).isFalse();
 		}
+	}
+
+	private static void awaitThreadState(Thread thread, Thread.State state) throws InterruptedException {
+		long end = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+		while (thread.getState() != state && System.nanoTime() < end) Thread.sleep(5);
+		assertThat(thread.getState()).isEqualTo(state);
 	}
 }

@@ -115,6 +115,9 @@ public class GraphvizFixtures {
             leaders.add(card(leader + 2, managers.subList(start, end)));
         }
         write("broad-999", List.of(card(1, leaders)));
+        var directReports = new ArrayList<OrgChartNode>();
+        for (int report = 2; report <= 999; report++) directReports.add(leaf(report));
+        write("star-999", List.of(card(1, directReports)));
         OrgChartNode deep = leaf(10);
         for (int level = 9; level > 0; level--) deep = card(level, List.of(deep));
         write("deep-10", List.of(deep));
@@ -204,6 +207,7 @@ def validate(name, expected_nodes, expected_edges):
     width, height = float(root.attrib['width'][:-2]), float(root.attrib['height'][:-2])
     assert abs(width-viewbox[2]) < 1 and abs(height-viewbox[3]) < 1, 'Unexpected scaling'
     if name == 'broad-999': assert width*4/3 > 1280 and height*4/3 > 720, 'Broad fixture must exceed both viewport axes'
+    if name == 'star-999': assert width*4/3 > 1280, 'Star fixture must exceed the viewport width'
     if name == 'deep-10': assert height*4/3 > 720
 
     geometry = json.loads((output / (name + '.json')).read_text())
@@ -264,6 +268,7 @@ def validate(name, expected_nodes, expected_edges):
                 routing_issues.append('edge crosses card ' + objects[card_id]['name'])
     ranks = len({round((box[1]+box[3])/2, 1) for box in boxes.values()})
     if name == 'broad-999': assert ranks == 4
+    if name == 'star-999': assert ranks == 2
     if name == 'deep-10': assert ranks == 10
     if name.startswith('multi-root'):
         roots = [key for key in boxes if key not in {e['head'] for e in visible}]
@@ -272,7 +277,8 @@ def validate(name, expected_nodes, expected_edges):
             'widthPt': width, 'heightPt': height, 'routingIssues': sorted(set(routing_issues))}
 
 fixtures = [('minimal',1,0), ('multi-root',14,11), ('wide-glyph',4,0),
-            ('broad-999',999,998), ('deep-10',10,9), ('multi-root-ortho',14,11), ('multi-root-polyline',14,11)]
+            ('broad-999',999,998), ('star-999',999,998), ('deep-10',10,9),
+            ('multi-root-ortho',14,11), ('multi-root-polyline',14,11)]
 results = {}
 for name, nodes, edges in fixtures:
     elapsed = render(name, 'svg')

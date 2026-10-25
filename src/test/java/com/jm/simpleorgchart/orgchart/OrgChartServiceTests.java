@@ -171,6 +171,19 @@ class OrgChartServiceTests {
 	}
 
 	@Test
+	void rejectsADisconnectedCycleInsteadOfReturningOnlyTheValidRootTree() {
+		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
+		User first = user("First", "first@example.com", null, null, null, Set.of(UserRole.USER));
+		User second = user("Second", "second@example.com", first.getId(), null, null, Set.of(UserRole.USER));
+		first.replaceProfile("First", second.getId(), null, null);
+		stubCatalogues(root, first, second);
+
+		assertThatThrownBy(service::getOrgChart)
+				.isInstanceOf(InvalidOrgChartException.class)
+				.hasMessageContaining("cycle");
+	}
+
+	@Test
 	void buildsRootSelectionWithItsCompleteDescendantSubtree() {
 		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
 		User firstReport = user("First Report", "first-report@example.com", root.getId(), null, null,

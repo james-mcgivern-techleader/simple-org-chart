@@ -47,7 +47,7 @@ class OrgChartDotBuilderTests {
 	void keepsSvgPointUnitsUnscaledFor260By172CssPixelCardsInANaturalTopDownLayout() {
 		String dot = new OrgChartDotBuilder().build(List.of(node(1)));
 		// SVG lengths are in points: keep Graphviz's scale at 72, then the browser maps 195 pt to 260 CSS px.
-		assertThat(dot).contains("rankdir=TB", "dpi=72", "outputorder=edgesfirst", "splines=ortho", "ordering=out",
+		assertThat(dot).contains("rankdir=TB", "dpi=72", "outputorder=edgesfirst", "splines=polyline", "ordering=out",
 				"nodesep=0.520833", "ranksep=0.729167", "fontname=\"DejaVu Sans\"", "arrowhead=none",
 				"WIDTH=\"195\" HEIGHT=\"129\" FIXEDSIZE=\"TRUE\"", "STYLE=\"ROUNDED\"", "BORDER=\"1\"");
 		assertThat(dot).doesNotContain("ratio=", "size=\"", "tooltip=", "href=");
@@ -92,6 +92,15 @@ class OrgChartDotBuilderTests {
 	void preservesExactly34NarrowCharactersWithoutEllipsis() {
 		String dot = new OrgChartDotBuilder().build(List.of(node(1, "i".repeat(34), null, null, List.of())));
 		assertThat(dot).contains("<B>" + "i".repeat(34) + "</B>").doesNotContain("…");
+	}
+
+	@Test
+	void countsSupplementaryCharactersAsSingleCodePointsAtThe34CharacterLimit() {
+		String supplementary = "😀";
+		assertThat(OrgChartDotBuilder.truncateToCodePoints(supplementary.repeat(34), 34))
+				.isEqualTo(supplementary.repeat(34));
+		assertThat(OrgChartDotBuilder.truncateToCodePoints(supplementary.repeat(35), 34))
+				.isEqualTo(supplementary.repeat(33) + "…");
 	}
 
 	@Test

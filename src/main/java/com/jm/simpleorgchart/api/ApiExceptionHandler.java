@@ -74,7 +74,7 @@ public class ApiExceptionHandler {
 	ResponseEntity<ApiError> handleInvalidOrgChart(
 			InvalidOrgChartException exception,
 			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "ORG_CHART_INVALID", "Organisation chart is invalid", request);
+		return jsonError(HttpStatus.CONFLICT, "ORG_CHART_INVALID", "Organisation chart is invalid", request);
 	}
 
 	@ExceptionHandler(OrgChartRenderException.class)
@@ -82,12 +82,12 @@ public class ApiExceptionHandler {
 			OrgChartRenderException exception,
 			HttpServletRequest request) {
 		return switch (exception.reason()) {
-			case UNAVAILABLE -> rendererError(
+			case UNAVAILABLE -> jsonError(
 					HttpStatus.SERVICE_UNAVAILABLE,
 					"ORG_CHART_RENDER_UNAVAILABLE",
 					"Organisation chart rendering is unavailable",
 					request);
-			case TIMEOUT -> rendererError(
+			case TIMEOUT -> jsonError(
 					HttpStatus.GATEWAY_TIMEOUT,
 					"ORG_CHART_RENDER_TIMEOUT",
 					"Organisation chart rendering timed out",
@@ -95,7 +95,7 @@ public class ApiExceptionHandler {
 		};
 	}
 
-	private static ResponseEntity<ApiError> rendererError(
+	private static ResponseEntity<ApiError> jsonError(
 			HttpStatus status,
 			String code,
 			String message,

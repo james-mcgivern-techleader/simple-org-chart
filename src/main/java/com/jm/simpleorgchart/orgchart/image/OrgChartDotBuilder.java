@@ -22,7 +22,7 @@ public final class OrgChartDotBuilder {
 		// SVG dimensions use points. Avoid a second DPI scale: 195 pt is 260 CSS px in the browser.
 		var dot = new StringBuilder("""
 				digraph org_chart {
-				  graph [rankdir=TB, dpi=72, outputorder=edgesfirst, splines=ortho, ordering=out, nodesep=0.520833, ranksep=0.729167, pad=0.25];
+				  graph [rankdir=TB, dpi=72, outputorder=edgesfirst, splines=polyline, ordering=out, nodesep=0.520833, ranksep=0.729167, pad=0.25];
 				  node [shape=plain, fontname="DejaVu Sans"];
 				  edge [arrowhead=none, color="#98a2b8", penwidth=1.125];
 				  org_root [shape=point, width=0, height=0, label="", style=invis];
@@ -94,19 +94,29 @@ public final class OrgChartDotBuilder {
 	private static String fit(String text, int maximumLength, int fontSizeQuarterPoints, int reservedEmUnits) {
 		// Integer thousandths of an em keep layout decisions deterministic without host font measurement.
 		int available = TEXT_WIDTH_POINTS * 4000 / fontSizeQuarterPoints - reservedEmUnits;
-		if (text.length() <= maximumLength && text.codePoints().map(OrgChartDotBuilder::advanceEmUnits).sum() <= available) {
-			return text;
+		String lengthLimited = truncateToCodePoints(text, maximumLength);
+		if (lengthLimited.codePoints().map(OrgChartDotBuilder::advanceEmUnits).sum() <= available) {
+			return lengthLimited;
 		}
+		String widthCandidate = lengthLimited.endsWith("…")
+				? lengthLimited.substring(0, lengthLimited.length() - 1)
+				: lengthLimited;
 		int used = advanceEmUnits('…');
 		int end = 0;
-		while (end < text.length()) {
-			int codePoint = text.codePointAt(end);
+		while (end < widthCandidate.length()) {
+			int codePoint = widthCandidate.codePointAt(end);
 			int next = end + Character.charCount(codePoint);
 			int advance = advanceEmUnits(codePoint);
-			if (next > maximumLength - 1 || used + advance > available) break;
+			if (used + advance > available) break;
 			used += advance;
 			end = next;
 		}
+		return widthCandidate.substring(0, end) + "…";
+	}
+
+	static String truncateToCodePoints(String text, int maximumLength) {
+		if (text.codePointCount(0, text.length()) <= maximumLength) return text;
+		int end = text.offsetByCodePoints(0, maximumLength - 1);
 		return text.substring(0, end) + "…";
 	}
 

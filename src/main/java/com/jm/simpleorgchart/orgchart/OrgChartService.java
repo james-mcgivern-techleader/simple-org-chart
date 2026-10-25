@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -38,10 +37,10 @@ public class OrgChartService {
 
 	public List<OrgChartNode> getOrgChart() {
 		List<User> users = userService.list();
-		Map<UUID, Team> teamsById = teamService.list().stream()
-				.collect(Collectors.toMap(Team::getId, Function.identity()));
-		Map<UUID, JobRole> jobRolesById = jobRoleService.list().stream()
-				.collect(Collectors.toMap(JobRole::getId, Function.identity()));
+		Map<UUID, User> usersById = usersById(users);
+		Map<UUID, Team> teamsById = teamsById();
+		Map<UUID, JobRole> jobRolesById = jobRolesById();
+		validateReportingGraph(users, usersById);
 		Map<UUID, List<User>> reportsByManagerId = reportsByManagerId(users);
 
 		return users.stream()

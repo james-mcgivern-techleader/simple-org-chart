@@ -85,7 +85,7 @@ class OrgChartImageServiceTests {
 		// This literal is hand-derived, independent of the builder and its formatting helpers.
 		String expected = """
 				digraph org_chart {
-				  graph [rankdir=TB, dpi=72, outputorder=edgesfirst, splines=ortho, ordering=out, nodesep=0.520833, ranksep=0.729167, pad=0.25];
+				  graph [rankdir=TB, dpi=72, outputorder=edgesfirst, splines=polyline, ordering=out, nodesep=0.520833, ranksep=0.729167, pad=0.25];
 				  node [shape=plain, fontname="DejaVu Sans"];
 				  edge [arrowhead=none, color="#98a2b8", penwidth=1.125];
 				  org_root [shape=point, width=0, height=0, label="", style=invis];

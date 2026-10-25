@@ -11,16 +11,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.team.TeamService;
 
 @Service
 @Transactional(readOnly = true)
 public class UserService {
 
 	private final UserRepository repository;
+	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 
-	public UserService(UserRepository repository, JobRoleService jobRoleService) {
+	public UserService(UserRepository repository, TeamService teamService, JobRoleService jobRoleService) {
 		this.repository = repository;
+		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 	}
 
@@ -30,6 +33,8 @@ public class UserService {
 		if (repository.existsByEmail(email)) {
 			throw new DuplicateEmailException(email);
 		}
+		validateManager(command.managerId());
+		validateTeam(command.teamId());
 
 		User user = User.create(
 				command.fullName(),
@@ -84,6 +89,8 @@ public class UserService {
 		if (repository.existsByEmailAndIdNot(email, id)) {
 			throw new DuplicateEmailException(email);
 		}
+		validateManager(command.managerId());
+		validateTeam(command.teamId());
 
 		user.replaceDetails(
 				command.fullName(),
@@ -103,5 +110,17 @@ public class UserService {
 
 	private JobRole resolveJobRole(UUID jobRoleId) {
 		return jobRoleId == null ? null : jobRoleService.get(jobRoleId);
+	}
+
+	private void validateManager(UUID managerId) {
+		if (managerId != null && repository.findById(managerId).isEmpty()) {
+			throw new UserNotFoundException(managerId);
+		}
+	}
+
+	private void validateTeam(UUID teamId) {
+		if (teamId != null) {
+			teamService.get(teamId);
+		}
 	}
 }

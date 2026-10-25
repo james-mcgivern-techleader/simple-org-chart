@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.user;
 
-import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -34,27 +33,24 @@ public class UserProfileService {
 	@Transactional
 	public User update(UUID userId, UserProfileCommand command) {
 		User user = get(userId);
-		validateManager(userId, user.getManagerId(), command.managerId());
-		validateTeam(user.getTeamId(), command.teamId());
+		validateManager(userId, command.managerId());
+		validateTeam(command.teamId());
 		JobRole jobRole = resolveJobRole(command.jobRoleId());
 		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole, command.supplierName());
 		return user;
 	}
 
-	private void validateManager(UUID userId, UUID currentManagerId, UUID managerId) {
+	private void validateManager(UUID userId, UUID managerId) {
 		if (userId.equals(managerId)) {
 			throw new IllegalArgumentException("A user cannot be their own manager");
-		}
-		if (Objects.equals(currentManagerId, managerId)) {
-			return;
 		}
 		if (managerId != null && userRepository.findById(managerId).isEmpty()) {
 			throw new UserNotFoundException(managerId);
 		}
 	}
 
-	private void validateTeam(UUID currentTeamId, UUID teamId) {
-		if (!Objects.equals(currentTeamId, teamId) && teamId != null) {
+	private void validateTeam(UUID teamId) {
+		if (teamId != null) {
 			teamService.get(teamId);
 		}
 	}

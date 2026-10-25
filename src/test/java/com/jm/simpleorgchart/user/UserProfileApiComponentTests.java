@@ -115,6 +115,32 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void rejectsUnknownManagerAndTeamWithoutChangingTheProfile() throws Exception {
+		User user = saveUser("Profile User", "profile@example.com", Set.of(UserRole.USER));
+
+		mockMvc.perform(put("/api/profile")
+				.with(localLogin(user.getId()))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Changed Name", UUID.randomUUID(), null, null)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+
+		mockMvc.perform(put("/api/profile")
+				.with(localLogin(user.getId()))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Changed Name", null, UUID.randomUUID(), null)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+
+		User persisted = userRepository.findById(user.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Profile User");
+		assertThat(persisted.getManagerId()).isNull();
+		assertThat(persisted.getTeamId()).isNull();
+	}
+
+	@Test
 	void protectsProfileReadsAndWritesWithAuthenticationAndCsrf() throws Exception {
 		User user = saveUser("Profile User", "profile@example.com", Set.of(UserRole.USER));
 

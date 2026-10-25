@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
@@ -131,19 +134,35 @@ class UserProfileServiceTests {
 	}
 
 	@Test
-	void preservesExistingUnresolvedManagerAndTeamWhenTheyAreUnchanged() {
+	void rejectsUnchangedUnresolvedManager() {
 		UUID managerId = UUID.randomUUID();
+		User user = User.create(
+				"Person", EmailAddress.of("person@example.com"), managerId, null, null, Set.of(UserRole.USER));
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(userRepository.findById(managerId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.update(
+				user.getId(), new UserProfileCommand("Updated Name", managerId, null, null)))
+				.isInstanceOf(UserNotFoundException.class);
+
+		assertThat(user.getFullName()).isEqualTo("Person");
+		assertThat(user.getManagerId()).isEqualTo(managerId);
+	}
+
+	@Test
+	void rejectsUnchangedUnresolvedTeam() {
 		UUID teamId = UUID.randomUUID();
 		User user = User.create(
-				"Person", EmailAddress.of("person@example.com"), managerId, teamId, null, Set.of(UserRole.USER));
+				"Person", EmailAddress.of("person@example.com"), null, teamId, null, Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(teamService.get(teamId)).thenThrow(new TeamNotFoundException(teamId));
 
-		service.update(user.getId(), new UserProfileCommand("Updated Name", managerId, teamId, null));
+		assertThatThrownBy(() -> service.update(
+				user.getId(), new UserProfileCommand("Updated Name", null, teamId, null)))
+				.isInstanceOf(TeamNotFoundException.class);
 
-		assertThat(user.getFullName()).isEqualTo("Updated Name");
-		assertThat(user.getManagerId()).isEqualTo(managerId);
+		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getTeamId()).isEqualTo(teamId);
-		verify(teamService, never()).get(teamId);
 	}
 
 	@Test
@@ -174,6 +193,20 @@ class UserProfileServiceTests {
 
 		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getJobRole()).isNull();
+	}
+
+	@Test
+	void declaresReadOnlyQueriesAndTransactionalUpdate() throws Exception {
+		Transactional classTransaction = AnnotatedElementUtils.findMergedAnnotation(
+				UserProfileService.class,
+				Transactional.class);
+		assertThat(classTransaction).isNotNull();
+		assertThat(classTransaction.readOnly()).isTrue();
+
+		Method method = UserProfileService.class.getMethod("update", UUID.class, UserProfileCommand.class);
+		Transactional transaction = AnnotatedElementUtils.findMergedAnnotation(method, Transactional.class);
+		assertThat(transaction).isNotNull();
+		assertThat(transaction.readOnly()).isFalse();
 	}
 
 	private static User user() {

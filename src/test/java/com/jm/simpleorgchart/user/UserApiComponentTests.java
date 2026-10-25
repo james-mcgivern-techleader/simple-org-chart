@@ -38,6 +38,8 @@ import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.team.Team;
+import com.jm.simpleorgchart.team.TeamRepository;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,7 +47,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
-@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM team" },
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class UserApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
@@ -59,6 +62,9 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+
+	@Autowired
+	private TeamRepository teamRepository;
 
 	private User administrator;
 
@@ -85,8 +91,9 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.supplierName").value("External Partners Ltd"))
 				.andReturn();
 		UUID id = responseId(createResult);
-		UUID managerId = UUID.randomUUID();
-		UUID teamId = UUID.randomUUID();
+		User manager = userRepository.saveAndFlush(User.create(
+				"Manager", EmailAddress.of("manager@example.com"), null, null, null, Set.of(UserRole.USER)));
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
 
 		assertThat(id.version()).isEqualTo(7);
 		perform(get("/api/users/{id}", id))
@@ -100,8 +107,8 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.content(requestJson(
 						"Ada Byron",
 						" ADA.LOVELACE@EXAMPLE.COM ",
-						managerId,
-						teamId,
+						manager.getId(),
+						team.getId(),
 						jobRole.getId(),
 						"   ",
 						"[\"USER\", \"ADMIN\"]")))
@@ -109,8 +116,8 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.id").value(id.toString()))
 				.andExpect(jsonPath("$.fullName").value("Ada Byron"))
 				.andExpect(jsonPath("$.email").value("ada.lovelace@example.com"))
-				.andExpect(jsonPath("$.managerId").value(managerId.toString()))
-				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
+				.andExpect(jsonPath("$.managerId").value(manager.getId().toString()))
+				.andExpect(jsonPath("$.teamId").value(team.getId().toString()))
 				.andExpect(jsonPath("$.jobRoleId").value(jobRole.getId().toString()))
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.roles[1]").value("USER"))
@@ -292,6 +299,74 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.fullName").value("Example User"))
 				.andExpect(jsonPath("$.email").value("existing@example.com"))
 				.andExpect(jsonPath("$.jobRoleId").isEmpty());
+	}
+
+	@Test
+	void rejectsUnknownManagerAndTeamWithoutCreatingUsers() throws Exception {
+		UUID missingManagerId = UUID.randomUUID();
+		UUID missingTeamId = UUID.randomUUID();
+
+		perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Unknown Manager",
+						"unknown-manager@example.com",
+						missingManagerId,
+						null,
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+
+		perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Unknown Team",
+						"unknown-team@example.com",
+						null,
+						missingTeamId,
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+
+		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
+	}
+
+	@Test
+	void rejectsUnknownManagerAndTeamWithoutChangingExistingUser() throws Exception {
+		UUID userId = create("existing@example.com");
+
+		perform(put("/api/users/{id}", userId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Changed Name",
+						"changed@example.com",
+						UUID.randomUUID(),
+						null,
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+
+		perform(put("/api/users/{id}", userId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Changed Name",
+						"changed@example.com",
+						null,
+						UUID.randomUUID(),
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+
+		perform(get("/api/users/{id}", userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.fullName").value("Example User"))
+				.andExpect(jsonPath("$.email").value("existing@example.com"))
+				.andExpect(jsonPath("$.managerId").isEmpty())
+				.andExpect(jsonPath("$.teamId").isEmpty());
 	}
 
 	private UUID create(String email) throws Exception {

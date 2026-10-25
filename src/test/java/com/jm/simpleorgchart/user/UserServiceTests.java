@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.team.Team;
+import com.jm.simpleorgchart.team.TeamNotFoundException;
+import com.jm.simpleorgchart.team.TeamService;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceTests {
@@ -36,11 +39,14 @@ class UserServiceTests {
 	@Mock
 	private JobRoleService jobRoleService;
 
+	@Mock
+	private TeamService teamService;
+
 	private UserService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new UserService(repository, jobRoleService);
+		service = new UserService(repository, teamService, jobRoleService);
 	}
 
 	@Test
@@ -58,6 +64,51 @@ class UserServiceTests {
 		assertThat(created.getRoles()).containsExactly(UserRole.USER);
 		assertThat(created.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(repository).save(created);
+	}
+
+	@Test
+	void resolvesManagerAndTeamWhenCreatingUser() {
+		User manager = user("manager@example.com");
+		Team team = Team.create("Platform", "#123456");
+		UserCommand command = new UserCommand(
+				"Example User",
+				"person@example.com",
+				manager.getId(),
+				team.getId(),
+				null,
+				Set.of(UserRole.USER));
+		when(repository.findById(manager.getId())).thenReturn(Optional.of(manager));
+		when(teamService.get(team.getId())).thenReturn(team);
+		when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		User created = service.create(command);
+
+		assertThat(created.getManagerId()).isEqualTo(manager.getId());
+		assertThat(created.getTeamId()).isEqualTo(team.getId());
+	}
+
+	@Test
+	void rejectsUnknownManagerWithoutCreatingUser() {
+		UUID managerId = UUID.randomUUID();
+		UserCommand command = new UserCommand(
+				"Example User", "person@example.com", managerId, null, null, Set.of(UserRole.USER));
+		when(repository.findById(managerId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.create(command)).isInstanceOf(UserNotFoundException.class);
+
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void rejectsUnknownTeamWithoutCreatingUser() {
+		UUID teamId = UUID.randomUUID();
+		UserCommand command = new UserCommand(
+				"Example User", "person@example.com", null, teamId, null, Set.of(UserRole.USER));
+		when(teamService.get(teamId)).thenThrow(new TeamNotFoundException(teamId));
+
+		assertThatThrownBy(() -> service.create(command)).isInstanceOf(TeamNotFoundException.class);
+
+		verify(repository, never()).save(any());
 	}
 
 	@Test
@@ -163,18 +214,20 @@ class UserServiceTests {
 	void replacesDetailsAndPreservesIdentifier() {
 		User user = user("before@example.com");
 		UUID id = user.getId();
-		UUID managerId = UUID.randomUUID();
-		UUID teamId = UUID.randomUUID();
+		User manager = user("manager@example.com");
+		Team team = Team.create("Platform", "#123456");
 		JobRole jobRole = JobRole.create("Manager");
 		UserCommand command = new UserCommand(
 				"After Name",
 				" BEFORE@EXAMPLE.COM ",
-				managerId,
-				teamId,
+				manager.getId(),
+				team.getId(),
 				jobRole.getId(),
 				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
+		when(repository.findById(manager.getId())).thenReturn(Optional.of(manager));
+		when(teamService.get(team.getId())).thenReturn(team);
 		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
 
 		User replaced = service.replace(id, command);
@@ -182,8 +235,8 @@ class UserServiceTests {
 		assertThat(replaced.getId()).isEqualTo(id);
 		assertThat(replaced.getFullName()).isEqualTo("After Name");
 		assertThat(replaced.getEmail().value()).isEqualTo("before@example.com");
-		assertThat(replaced.getManagerId()).isEqualTo(managerId);
-		assertThat(replaced.getTeamId()).isEqualTo(teamId);
+		assertThat(replaced.getManagerId()).isEqualTo(manager.getId());
+		assertThat(replaced.getTeamId()).isEqualTo(team.getId());
 		assertThat(replaced.getJobRole()).isSameAs(jobRole);
 		assertThat(replaced.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(replaced.getSupplierName()).isEqualTo("External Partners Ltd");
@@ -253,6 +306,76 @@ class UserServiceTests {
 				.hasMessage("A user cannot be their own manager");
 
 		assertThat(user.getManagerId()).isNull();
+	}
+
+	@Test
+	void replaceRevalidatesUnchangedManagerAndTeam() {
+		User manager = user("manager@example.com");
+		Team team = Team.create("Platform", "#123456");
+		User user = User.create(
+				"Example User",
+				EmailAddress.of("person@example.com"),
+				manager.getId(),
+				team.getId(),
+				null,
+				Set.of(UserRole.USER));
+		UserCommand command = new UserCommand(
+				"Updated User",
+				"person@example.com",
+				manager.getId(),
+				team.getId(),
+				null,
+				Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.findById(manager.getId())).thenReturn(Optional.of(manager));
+		when(teamService.get(team.getId())).thenReturn(team);
+
+		service.replace(user.getId(), command);
+
+		verify(repository).findById(manager.getId());
+		verify(teamService).get(team.getId());
+	}
+
+	@Test
+	void replaceRejectsUnknownManagerWithoutChangingUser() {
+		User user = user("before@example.com");
+		UUID missingManagerId = UUID.randomUUID();
+		UserCommand command = new UserCommand(
+				"Changed Name",
+				"changed@example.com",
+				missingManagerId,
+				null,
+				null,
+				Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.findById(missingManagerId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.replace(user.getId(), command))
+				.isInstanceOf(UserNotFoundException.class);
+
+		assertThat(user.getFullName()).isEqualTo("Example User");
+		assertThat(user.getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
+	}
+
+	@Test
+	void replaceRejectsUnknownTeamWithoutChangingUser() {
+		User user = user("before@example.com");
+		UUID missingTeamId = UUID.randomUUID();
+		UserCommand command = new UserCommand(
+				"Changed Name",
+				"changed@example.com",
+				null,
+				missingTeamId,
+				null,
+				Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(teamService.get(missingTeamId)).thenThrow(new TeamNotFoundException(missingTeamId));
+
+		assertThatThrownBy(() -> service.replace(user.getId(), command))
+				.isInstanceOf(TeamNotFoundException.class);
+
+		assertThat(user.getFullName()).isEqualTo("Example User");
+		assertThat(user.getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
 	}
 
 	@Test

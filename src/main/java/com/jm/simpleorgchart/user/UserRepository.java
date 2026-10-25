@@ -17,6 +17,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
 	boolean existsByEmailAndIdNot(EmailAddress email, UUID id);
 
+	boolean existsByManagerId(UUID managerId);
+
+	boolean existsByTeamId(UUID teamId);
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update User u set u.email = :email where u.id = :id")
 	int synchronizeEmail(UUID id, EmailAddress email);

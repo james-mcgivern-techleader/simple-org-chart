@@ -24,6 +24,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.team.Team;
+import com.jm.simpleorgchart.team.TeamRepository;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -37,6 +39,9 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
 	private EntityManager entityManager;
 
 	@Autowired
@@ -44,14 +49,14 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void persistsAndRestoresUserDomainValues() {
-		UUID managerId = UUID.randomUUID();
-		UUID teamId = UUID.randomUUID();
+		User manager = repository.saveAndFlush(user("manager@example.com"));
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Principal Engineer"));
 		User user = User.create(
 				"Ada Lovelace",
 				EmailAddress.of(" Ada.Lovelace@Example.COM "),
-				managerId,
-				teamId,
+				manager.getId(),
+				team.getId(),
 				jobRole,
 				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
@@ -64,8 +69,8 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getFullName()).isEqualTo("Ada Lovelace");
 		assertThat(restored.getEmail()).isEqualTo(EmailAddress.of("ada.lovelace@example.com"));
 		assertThat(restored.getEmail().value()).isEqualTo("ada.lovelace@example.com");
-		assertThat(restored.getManagerId()).isEqualTo(managerId);
-		assertThat(restored.getTeamId()).isEqualTo(teamId);
+		assertThat(restored.getManagerId()).isEqualTo(manager.getId());
+		assertThat(restored.getTeamId()).isEqualTo(team.getId());
 		assertThat(restored.getJobRole().getId()).isEqualTo(jobRole.getId());
 		assertThat(restored.getJobRole().getName()).isEqualTo("Principal Engineer");
 		assertThat(restored.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
@@ -111,7 +116,7 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		User secondRoot = user("second-root@example.com");
 		User firstReport = user("First Report", "first-report@example.com", firstRoot.getId());
 		User secondReport = user("Second Report", "second-report@example.com", firstRoot.getId());
-		repository.saveAllAndFlush(List.of(secondReport, secondRoot, firstReport, firstRoot));
+		repository.saveAllAndFlush(List.of(firstRoot, secondRoot, firstReport, secondReport));
 
 		assertThat(repository.findAllByManagerIdIsNullOrderByIdAsc())
 				.extracting(User::getId)
@@ -208,16 +213,16 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	@Test
 	void replacesMutableDetailsWithoutChangingIdentifier() {
 		User user = repository.saveAndFlush(user("before@example.com"));
+		User manager = repository.saveAndFlush(user("manager@example.com"));
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Manager"));
 		UUID id = user.getId();
-		UUID managerId = UUID.randomUUID();
-		UUID teamId = UUID.randomUUID();
 
 		user.replaceDetails(
 				"Updated Name",
 				EmailAddress.of("after@example.com"),
-				managerId,
-				teamId,
+				manager.getId(),
+				team.getId(),
 				jobRole,
 				"  External Partners Ltd  ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
@@ -228,8 +233,8 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getId()).isEqualTo(id);
 		assertThat(restored.getFullName()).isEqualTo("Updated Name");
 		assertThat(restored.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
-		assertThat(restored.getManagerId()).isEqualTo(managerId);
-		assertThat(restored.getTeamId()).isEqualTo(teamId);
+		assertThat(restored.getManagerId()).isEqualTo(manager.getId());
+		assertThat(restored.getTeamId()).isEqualTo(team.getId());
 		assertThat(restored.getJobRole().getId()).isEqualTo(jobRole.getId());
 		assertThat(restored.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(restored.getSupplierName()).isEqualTo("External Partners Ltd");
@@ -238,8 +243,8 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		restored.replaceDetails(
 				"Updated Name",
 				EmailAddress.of("after@example.com"),
-				managerId,
-				teamId,
+				manager.getId(),
+				team.getId(),
 				jobRole,
 				"   ",
 				Set.of(UserRole.USER, UserRole.ADMIN));
@@ -264,6 +269,84 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void databaseRejectsUnknownManagerReference() {
+		User user = User.create(
+				"Missing Manager",
+				EmailAddress.of("missing-manager@example.com"),
+				UUID.randomUUID(),
+				null,
+				null,
+				Set.of(UserRole.USER));
+
+		assertThatThrownBy(() -> repository.saveAndFlush(user))
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.satisfies(exception -> assertThat(causeContains(exception, "fk_app_user_manager")).isTrue());
+	}
+
+	@Test
+	void databaseRejectsUnknownTeamReference() {
+		User user = User.create(
+				"Missing Team",
+				EmailAddress.of("missing-team@example.com"),
+				null,
+				UUID.randomUUID(),
+				null,
+				Set.of(UserRole.USER));
+
+		assertThatThrownBy(() -> repository.saveAndFlush(user))
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.satisfies(exception -> assertThat(causeContains(exception, "fk_app_user_team")).isTrue());
+	}
+
+	@Test
+	void reportsManagerAndTeamUsage() {
+		User manager = repository.saveAndFlush(user("manager@example.com"));
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		repository.saveAndFlush(User.create(
+				"Report",
+				EmailAddress.of("report@example.com"),
+				manager.getId(),
+				team.getId(),
+				null,
+				Set.of(UserRole.USER)));
+
+		assertThat(repository.existsByManagerId(manager.getId())).isTrue();
+		assertThat(repository.existsByManagerId(UUID.randomUUID())).isFalse();
+		assertThat(repository.existsByTeamId(team.getId())).isTrue();
+		assertThat(repository.existsByTeamId(UUID.randomUUID())).isFalse();
+	}
+
+	@Test
+	void databaseRejectsDeletingReferencedManager() {
+		User manager = repository.saveAndFlush(user("manager@example.com"));
+		repository.saveAndFlush(user("Report", "report@example.com", manager.getId()));
+
+		repository.delete(manager);
+
+		assertThatThrownBy(repository::flush)
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.satisfies(exception -> assertThat(causeContains(exception, "fk_app_user_manager")).isTrue());
+	}
+
+	@Test
+	void databaseRejectsDeletingAssignedTeam() {
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		repository.saveAndFlush(User.create(
+				"Team Member",
+				EmailAddress.of("member@example.com"),
+				null,
+				team.getId(),
+				null,
+				Set.of(UserRole.USER)));
+
+		teamRepository.delete(team);
+
+		assertThatThrownBy(teamRepository::flush)
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.satisfies(exception -> assertThat(causeContains(exception, "fk_app_user_team")).isTrue());
+	}
+
+	@Test
 	void cascadesRoleDeletion() {
 		User user = repository.saveAndFlush(user("delete@example.com"));
 
@@ -285,5 +368,16 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 
 	private static User user(String fullName, String email, UUID managerId) {
 		return User.create(fullName, EmailAddress.of(email), managerId, null, null, Set.of(UserRole.USER));
+	}
+
+	private static boolean causeContains(Throwable throwable, String value) {
+		Throwable current = throwable;
+		while (current != null) {
+			if (current.getMessage() != null && current.getMessage().contains(value)) {
+				return true;
+			}
+			current = current.getCause();
+		}
+		return false;
 	}
 }

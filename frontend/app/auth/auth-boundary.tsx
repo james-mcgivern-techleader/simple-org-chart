@@ -2,6 +2,8 @@ import { Box, CircularProgress } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
 
 import { AppShell } from "../components/app-shell";
+import { SetupHoldingPage } from "../features/setup/setup-holding-page";
+import { SetupWizard } from "../features/setup/setup-wizard";
 import { AccessDenied } from "./access-denied";
 import { LoginPage } from "./login-page";
 import { useSession } from "./session-context";
@@ -23,10 +25,15 @@ export function AuthBoundary({ children }: { children: ReactNode }): ReactElemen
   if (!session.authenticated) {
     return <LoginPage loginError={loginFailed()} unavailable={status === "error"} />;
   }
+  const setupContent = session.setup?.access === "WAITING"
+    ? <SetupHoldingPage />
+    : session.setup?.access === "OWNER" && session.setup.step !== "COMPLETE"
+      ? <SetupWizard setup={session.setup} />
+      : null;
   return (
     <AppShell csrf={csrf} user={session.user}>
       {status === "access-denied" && <AccessDenied onDismiss={dismissAccessDenied} />}
-      {children}
+      {setupContent ?? children}
     </AppShell>
   );
 }

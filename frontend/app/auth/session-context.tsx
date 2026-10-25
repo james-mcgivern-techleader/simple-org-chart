@@ -40,9 +40,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCsrf(nextCsrf);
       setStatus("ready");
     } catch {
-      setSession(anonymousSession);
-      requestCsrf.current = null;
-      setCsrf(null);
+      setSession((current) => current.authenticated ? current : anonymousSession);
       setStatus("error");
     }
   }, []);

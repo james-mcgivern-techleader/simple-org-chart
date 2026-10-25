@@ -16,6 +16,8 @@ const authenticatedPayload = {
   },
 };
 
+const jobRoleId = "018f09e0-7c21-7a12-9c4e-1f41d80e147b";
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -129,6 +131,125 @@ describe("AuthBoundary", () => {
     expect(form).toHaveAttribute("action", "/logout");
     expect(form).toHaveAttribute("method", "post");
     expect(form?.querySelector('input[name="_csrf"]')).toHaveAttribute("value", "csrf-value");
+  });
+
+  it("holds waiting users inside the authenticated shell and suppresses route content", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => Promise.resolve(
+        path === "/api/session"
+          ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
+          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+      )),
+    );
+
+    renderAuthBoundary();
+
+    expect(await screen.findByText(
+      "This application is being configured. Please speak to your administrator.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText("Authenticated content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
+  it("routes the setup owner to the resumable wizard and suppresses route content", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
+        if (path === "/api/session") {
+          return Promise.resolve(jsonResponse({
+            ...authenticatedPayload,
+            setup: { access: "OWNER", step: "JOB_ROLE" },
+          }));
+        }
+        if (path === "/api/csrf") {
+          return Promise.resolve(jsonResponse({
+            parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+          }));
+        }
+        if (path === "/api/profile") {
+          return Promise.resolve(jsonResponse({ ...authenticatedPayload.user, managerId: null, teamId: null,
+            jobRoleId: null, supplierName: null }));
+        }
+        if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+
+    renderAuthBoundary();
+
+    expect(await screen.findByRole("heading", { name: "Set up your organisation" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Job role name" })).toBeInTheDocument();
+    expect(screen.queryByText("Authenticated content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
+  it("renders normal route content when setup is complete", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => Promise.resolve(
+        path === "/api/session"
+          ? jsonResponse({
+              ...authenticatedPayload,
+              setup: { access: "OWNER", step: "COMPLETE", jobRoleId },
+            })
+          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+      )),
+    );
+
+    renderAuthBoundary();
+
+    expect(await screen.findByText("Authenticated content")).toBeInTheDocument();
+    expect(screen.queryByText("Setup in progress")).toBeNull();
+  });
+
+  it("releases a waiting user when Check again observes completed setup", async () => {
+    let sessionLoads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path === "/api/session") {
+          sessionLoads += 1;
+          return Promise.resolve(jsonResponse(sessionLoads === 1
+            ? { ...authenticatedPayload, setup: { access: "WAITING" } }
+            : authenticatedPayload));
+        }
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: `csrf-${sessionLoads}`,
+        }));
+      }),
+    );
+
+    renderAuthBoundary();
+    fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+
+    expect(await screen.findByText("Authenticated content")).toBeInTheDocument();
+    expect(screen.queryByText("Setup in progress")).toBeNull();
+  });
+
+  it("keeps an authenticated waiting session and logout after a transient refresh failure", async () => {
+    let failRefresh = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (failRefresh) return Promise.reject(new Error("offline"));
+        return Promise.resolve(path === "/api/session"
+          ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
+          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      }),
+    );
+
+    renderAuthBoundary();
+    const checkAgain = await screen.findByRole("button", { name: "Check again" });
+    failRefresh = true;
+    fireEvent.click(checkAgain);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t check the setup status");
+    expect(screen.getByText(
+      "This application is being configured. Please speak to your administrator.",
+    )).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
   it("keeps permitted authenticated content available when a request is denied", async () => {

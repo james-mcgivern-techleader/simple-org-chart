@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
@@ -24,6 +23,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -39,20 +39,20 @@ class AuthenticatedUserServiceTests {
 	private UserIdentityRepository identityRepository;
 
 	@Mock
-	private BootstrapAdminPolicy bootstrapAdminPolicy;
+	private ApplicationSetupService applicationSetupService;
 
 	private AuthenticatedUserService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new AuthenticatedUserService(userRepository, identityRepository, bootstrapAdminPolicy);
+		service = new AuthenticatedUserService(userRepository, identityRepository, applicationSetupService);
 	}
 
 	@Test
 	void createsUserWithUserRoleAndIdentityForVerifiedIdentity() {
 		when(userRepository.findByEmail(EmailAddress.of("ada@example.com"))).thenReturn(Optional.empty());
 		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("ada@example.com"))).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		User provisioned = service.provision(identity("Ada Lovelace", "Ada", "Lovelace", " Ada@Example.COM "));
 
@@ -70,23 +70,27 @@ class AuthenticatedUserServiceTests {
 	}
 
 	@Test
-	void createsBootstrapUserWithAdminOnlyWhenIdentityIsFirstLinked() {
+	void delegatesFirstLoginClaimForNewUser() {
 		EmailAddress email = EmailAddress.of("admin@example.com");
 		when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
 		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(bootstrapAdminPolicy.isBootstrapAdmin(email)).thenReturn(true);
+		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> {
+			User user = invocation.getArgument(0);
+			user.grantRole(UserRole.ADMIN);
+			return user;
+		});
 
 		User provisioned = service.provision(identity("Administrator", "Admin", "User", "admin@example.com"));
 
 		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
-		verify(bootstrapAdminPolicy).isBootstrapAdmin(email);
+		verify(applicationSetupService).claimFirstLogin(provisioned);
 	}
 
 	@Test
 	void prefersUsableNameAndFallsBackToGivenAndFamilyNames() {
 		when(userRepository.findByEmail(EmailAddress.of("named@example.com"))).thenReturn(Optional.empty());
 		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(bootstrapAdminPolicy.isBootstrapAdmin(any())).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		User named = service.provision(identity("  Preferred Name  ", "Given", "Family", "named@example.com"));
 
@@ -105,24 +109,25 @@ class AuthenticatedUserServiceTests {
 		User existing = user("Existing User", "existing@example.com", Set.of(UserRole.USER));
 		when(userRepository.findByEmail(EmailAddress.of("existing@example.com"))).thenReturn(Optional.of(existing));
 		when(identityRepository.existsByUserId(existing.getId())).thenReturn(false);
-		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("existing@example.com"))).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(existing)).thenReturn(existing);
 
 		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", " EXISTING@EXAMPLE.COM "));
 
 		assertThat(provisioned).isSameAs(existing);
 		assertThat(provisioned.getFullName()).isEqualTo("Existing User");
 		verify(identityRepository).save(any(UserIdentity.class));
-		verify(bootstrapAdminPolicy).isBootstrapAdmin(EmailAddress.of("existing@example.com"));
+		verify(applicationSetupService).claimFirstLogin(existing);
 	}
 
 	@Test
-	void loadsLinkedUserByIssuerAndSubjectBeforeMatchingEmailAndDoesNotReapplyBootstrapPolicy() {
+	void loadsLinkedUserByIssuerAndSubjectBeforeMatchingEmailAndChecksSetupClaim() {
 		User linked = user("Local Name", "before@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 		UserIdentity identity = UserIdentity.link(linked, "https://issuer.example.com", "subject-123");
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(identity));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
 		stubEmailSynchronization(linked, "after@example.com");
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
 
 		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
 
@@ -130,7 +135,7 @@ class AuthenticatedUserServiceTests {
 		assertThat(provisioned.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
 		assertThat(provisioned.getFullName()).isEqualTo("Local Name");
 		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
-		verifyNoInteractions(bootstrapAdminPolicy);
+		verify(applicationSetupService).claimFirstLogin(linked);
 		verify(userRepository, never()).findByEmail(any());
 	}
 
@@ -148,7 +153,7 @@ class AuthenticatedUserServiceTests {
 								: Optional.empty());
 		when(userRepository.findByEmail(EmailAddress.of("padded@example.com"))).thenReturn(Optional.empty());
 		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		when(bootstrapAdminPolicy.isBootstrapAdmin(EmailAddress.of("padded@example.com"))).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		User provisioned = service.provision(new OidcIdentity(
 				paddedIssuer, paddedSubject, "padded@example.com", true, "Padded Identity", null, null));
@@ -173,6 +178,7 @@ class AuthenticatedUserServiceTests {
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
 		stubEmailSynchronization(linked, "after@example.com");
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
 
 		service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
 
@@ -191,6 +197,7 @@ class AuthenticatedUserServiceTests {
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
 		stubEmailSynchronization(linked, "after@example.com");
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
 
 		User provisioned = service.provision(new OidcIdentity(
 				"https://issuer.example.com", "subject-123", "after@example.com", true, " ", null, null));

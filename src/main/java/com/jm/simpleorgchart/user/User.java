@@ -189,6 +189,11 @@ public class User {
 		return roles.contains(role);
 	}
 
+	public void grantRole(UserRole role) {
+		roles.add(java.util.Objects.requireNonNull(role, "User role is required"));
+		roles.add(UserRole.USER);
+	}
+
 	private static Set<UserRole> validatedRoles(Set<UserRole> roles) {
 		if (roles == null) {
 			throw new IllegalArgumentException("User roles must include USER and contain no null values");

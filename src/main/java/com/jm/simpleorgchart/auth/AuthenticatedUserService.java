@@ -1,11 +1,11 @@
 package com.jm.simpleorgchart.auth;
 
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -16,15 +16,15 @@ public class AuthenticatedUserService {
 
 	private final UserRepository userRepository;
 	private final UserIdentityRepository identityRepository;
-	private final BootstrapAdminPolicy bootstrapAdminPolicy;
+	private final ApplicationSetupService applicationSetupService;
 
 	public AuthenticatedUserService(
 			UserRepository userRepository,
 			UserIdentityRepository identityRepository,
-			BootstrapAdminPolicy bootstrapAdminPolicy) {
+			ApplicationSetupService applicationSetupService) {
 		this.userRepository = userRepository;
 		this.identityRepository = identityRepository;
-		this.bootstrapAdminPolicy = bootstrapAdminPolicy;
+		this.applicationSetupService = applicationSetupService;
 	}
 
 	@Transactional
@@ -32,7 +32,8 @@ public class AuthenticatedUserService {
 		IdentityClaims claims = validateIdentity(oidcIdentity);
 		Optional<UserIdentity> linkedIdentity = identityRepository.findByIssuerAndSubject(claims.issuer(), claims.subject());
 		if (linkedIdentity.isPresent()) {
-			return synchronizeEmail(linkedIdentity.get().getUser(), claims.email());
+			return applicationSetupService.claimFirstLogin(
+					synchronizeEmail(linkedIdentity.get().getUser(), claims.email()));
 		}
 
 		Optional<User> existingUser = userRepository.findByEmail(claims.email());
@@ -42,13 +43,13 @@ public class AuthenticatedUserService {
 			if (identityRepository.existsByUserId(user.getId())) {
 				throw new IdentityLinkConflictException("the email is already linked to another OIDC identity");
 			}
-			applyBootstrapRoles(user, claims.email());
 		}
 		else {
 			user = userRepository.save(User.create(
-					fullName(oidcIdentity), claims.email(), null, null, null, initialRoles(claims.email())));
+					fullName(oidcIdentity), claims.email(), null, null, null, java.util.Set.of(UserRole.USER)));
 		}
 
+		user = applicationSetupService.claimFirstLogin(user);
 		identityRepository.save(UserIdentity.link(user, claims.issuer(), claims.subject()));
 		return user;
 	}
@@ -64,21 +65,6 @@ public class AuthenticatedUserService {
 		}
 		return userRepository.findById(user.getId())
 				.orElseThrow(() -> new IdentityLinkConflictException("the linked local user no longer exists"));
-	}
-
-	private Set<UserRole> initialRoles(EmailAddress email) {
-		return bootstrapAdminPolicy.isBootstrapAdmin(email)
-				? Set.of(UserRole.USER, UserRole.ADMIN)
-				: Set.of(UserRole.USER);
-	}
-
-	private void applyBootstrapRoles(User user, EmailAddress email) {
-		if (bootstrapAdminPolicy.isBootstrapAdmin(email) && !user.hasRole(UserRole.ADMIN)) {
-			Set<UserRole> roles = new java.util.HashSet<>(user.getRoles());
-			roles.add(UserRole.ADMIN);
-			user.replaceDetails(
-					user.getFullName(), user.getEmail(), user.getManagerId(), user.getTeamId(), user.getJobRole(), roles);
-		}
 	}
 
 	private static IdentityClaims validateIdentity(OidcIdentity identity) {

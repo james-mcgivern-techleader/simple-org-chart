@@ -28,13 +28,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.setup.ApplicationSetup;
+import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
+import com.jm.simpleorgchart.setup.SetupStep;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.user.EmailAddress;
 
 @SpringBootTest
-@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = {
+		"UPDATE application_setup SET owner_user_id = NULL, step = 'UNCLAIMED', job_role_id = NULL, team_id = NULL WHERE id = 1",
+		"DELETE FROM app_user"
+}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
@@ -49,6 +55,9 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+
+	@Autowired
+	private ApplicationSetupRepository applicationSetupRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -147,12 +156,49 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 		assertThat(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "concurrent-subject")).isPresent();
 	}
 
+	@Test
+	void concurrentDistinctFirstLoginsChooseExactlyOneSetupAdministrator() throws Exception {
+		CyclicBarrier start = new CyclicBarrier(2);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<User> first = executor.submit(provisionAfter(
+					start, "first-subject", "first@example.com", "First User"));
+			Future<User> second = executor.submit(provisionAfter(
+					start, "second-subject", "second@example.com", "Second User"));
+
+			assertThat(first.get(15, TimeUnit.SECONDS)).isNotNull();
+			assertThat(second.get(15, TimeUnit.SECONDS)).isNotNull();
+		}
+		finally {
+			executor.shutdown();
+			assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+		}
+
+		List<User> users = userRepository.findAll();
+		assertThat(users).hasSize(2);
+		assertThat(identityRepository.count()).isEqualTo(2);
+		assertThat(users).filteredOn(user -> user.hasRole(UserRole.ADMIN)).hasSize(1);
+		ApplicationSetup setup = applicationSetupRepository.findSingleton().orElseThrow();
+		assertThat(setup.getStep()).isEqualTo(SetupStep.JOB_ROLE);
+		assertThat(users).filteredOn(user -> user.hasRole(UserRole.ADMIN))
+				.extracting(User::getId)
+				.containsExactly(setup.getOwnerUserId());
+	}
+
 	private Callable<?> provisionAfter(CyclicBarrier start) {
 		return () -> {
 			start.await(10, TimeUnit.SECONDS);
 			return authenticatedUserService.provision(new OidcIdentity(
 					"https://issuer.example.com", "concurrent-subject", "concurrent@example.com", true,
 					"Concurrent User", "Concurrent", "User"));
+		};
+	}
+
+	private Callable<User> provisionAfter(CyclicBarrier start, String subject, String email, String name) {
+		return () -> {
+			start.await(10, TimeUnit.SECONDS);
+			return authenticatedUserService.provision(new OidcIdentity(
+					"https://issuer.example.com", subject, email, true, name, null, null));
 		};
 	}
 

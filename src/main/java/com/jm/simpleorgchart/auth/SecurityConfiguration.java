@@ -40,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
-@EnableConfigurationProperties({BootstrapAdminProperties.class, OidcClientProperties.class})
+@EnableConfigurationProperties(OidcClientProperties.class)
 public class SecurityConfiguration {
 
 	static final String REGISTRATION_ID = "simple-org-chart";

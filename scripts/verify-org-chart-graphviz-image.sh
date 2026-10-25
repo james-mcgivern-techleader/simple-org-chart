@@ -157,11 +157,24 @@ def render(name, format):
     assert not re.search(rb'(?i)warning:|error:', result.stderr), name + ': Graphviz/fontconfig warning/error'
     return elapsed
 
-def boundary(point, box):
-    x, y = point
-    left, bottom, right, top = box
-    return (left - 1 <= x <= right + 1 and bottom - 1 <= y <= top + 1
-            and min(abs(x-left), abs(x-right), abs(y-bottom), abs(y-top)) <= 1)
+def sample_path(points):
+    samples = [points[0]]
+    for offset in range(1, len(points), 3):
+        p0, p1, p2, p3 = points[offset-1:offset+3]
+        for step in range(1, 21):
+            t = step/20
+            samples.append(tuple((1-t)**3*p0[k]+3*(1-t)**2*t*p1[k]+3*(1-t)*t*t*p2[k]+t**3*p3[k] for k in (0,1)))
+    return samples
+
+def boundary(point, outline):
+    # Compare with the actual rounded card outline, not its rectangular bounds.
+    for start, end in zip(outline, outline[1:]):
+        dx, dy = end[0]-start[0], end[1]-start[1]
+        length_squared = dx*dx+dy*dy
+        t = 0 if length_squared == 0 else max(0,min(1,((point[0]-start[0])*dx+(point[1]-start[1])*dy)/length_squared))
+        if math.hypot(point[0]-start[0]-t*dx,point[1]-start[1]-t*dy) <= 1:
+            return True
+    return False
 
 def intersects_interior(start, end, box):
     # Liang–Barsky slab clipping against a slightly inset card; grazing its border is valid.
@@ -196,6 +209,7 @@ def validate(name, expected_nodes, expected_edges):
     geometry = json.loads((output / (name + '.json')).read_text())
     objects = {o['_gvid']: o for o in geometry['objects'] if o['name'].startswith('employee_')}
     boxes = {}
+    outlines = {}
     transform = root.find('s:g', ns).attrib['transform']
     tx_graph, ty_graph = map(float, re.search(r'translate\(([-\d.]+)[ ,]+([-\d.]+)\)', transform).groups())
     for key, obj in objects.items():
@@ -204,6 +218,7 @@ def validate(name, expected_nodes, expected_edges):
         # Graphviz rounds the string `pos` to six significant digits, losing points
         # on very wide graphs. Draw coordinates retain the actual SVG precision.
         outline = next(d['points'] for d in obj['_ldraw_'] if d['op'] == 'B')
+        outlines[key] = sample_path(outline)
         box = (min(p[0] for p in outline), min(p[1] for p in outline),
                max(p[0] for p in outline), max(p[1] for p in outline))
         assert abs(box[2]-box[0]-195) < 0.1 and abs(box[3]-box[1]-129) < 0.1
@@ -236,16 +251,11 @@ def validate(name, expected_nodes, expected_edges):
         paths = [d['points'] for d in edge.get('_draw_', []) if d['op'] == 'b']
         assert len(paths) == 1, name + ': disconnected/orphan path segments'
         points = paths[0]
-        if not boundary(points[0], boxes[tail]) or not boundary(points[-1], boxes[head]):
+        if not boundary(points[0], outlines[tail]) or not boundary(points[-1], outlines[head]):
             routing_issues.append('unattached edge ' + objects[tail]['name'] + ' -> ' + objects[head]['name'])
         # Graphviz uses cubic paths even for straight/orthogonal lines: sample the curve,
         # then test every segment exactly against card interiors (including endpoint cards).
-        samples = [points[0]]
-        for offset in range(1, len(points), 3):
-            p0, p1, p2, p3 = points[offset-1:offset+3]
-            for step in range(1, 21):
-                t = step/20
-                samples.append(tuple((1-t)**3*p0[k]+3*(1-t)**2*t*p1[k]+3*(1-t)*t*t*p2[k]+t**3*p3[k] for k in (0,1)))
+        samples = sample_path(points)
         for card_id, box in boxes.items():
             if (max(p[0] for p in points) < box[0] or min(p[0] for p in points) > box[2]
                     or max(p[1] for p in points) < box[1] or min(p[1] for p in points) > box[3]):

@@ -319,6 +319,31 @@ Committed views use either `/org-chart?userId=<uuid>` or `/org-chart?teamId=<uui
 
 The former `/api/org-chart/focused/{userId}` route has been removed outright. Backend and frontend must therefore be deployed together when adopting `/focused-user/{userId}` and `/focused-team/{teamId}`.
 
+## Full org chart image
+
+**Show full org** on `/org-chart` opens `/full-org-chart`, a separate full-organisation image view. It renders on demand when opened or retried; it does not render in the background or cache images. The image preserves its natural dimensions, scrolls horizontally and vertically, and can be downloaded as SVG. Cards show employee details without interactive report counts or expand/collapse controls. The existing `/org-chart` view remains interactive.
+
+`GET /api/org-chart/image.svg` requires the local `USER` role and returns the complete forest as `image/svg+xml`, with `Cache-Control: no-store`. Renderer failures return a structured API error and can be retried from the image page; they do not disable the interactive chart or JSON APIs.
+
+The packaged image includes Graphviz and DejaVu Sans in its Apt launch layer and needs no host Graphviz or fonts. For `./mvnw spring-boot:run` or a standalone JAR, install Graphviz and DejaVu Sans locally; `dot -V` must succeed in the application's environment. A missing renderer is reported at startup without preventing the application from starting.
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `GRAPHVIZ_DOT_EXECUTABLE` | Graphviz executable name or absolute path | `dot` |
+| `APP_ORGCHART_IMAGE_TIMEOUT` | Maximum duration of one render | `10s` |
+| `APP_ORGCHART_IMAGE_MAXSVGBYTES` | Maximum SVG size, including presentation styles | `16777216` (16 MiB) |
+| `APP_ORGCHART_IMAGE_MAXSTDERRBYTES` | Maximum captured renderer diagnostics | `65536` |
+| `APP_ORGCHART_IMAGE_MAXCONCURRENTRENDERS` | Maximum renders per application instance | `2` |
+| `APP_ORGCHART_IMAGE_TERMINATIONGRACE` | Grace period before forced process termination | `250ms` |
+
+After packaging, verify the actual image:
+
+```shell
+scripts/verify-org-chart-graphviz-image.sh simple-org-chart:latest
+```
+
+The script requires Docker, JDK 25 and Python 3.9+, uses the packaged Java card builder, and runs Graphviz inside the image. It checks the packaged version and font, a minimal card, multiple roots, wide glyphs and contractor markers, 999 people across four ranks, and a ten-level hierarchy. Each render must complete within ten seconds and produce at most 16 MiB. Structural and geometry checks cover card/text bounds, ranks, edge attachment, and natural oversized dimensions; both orthogonal and polyline routing are rendered for comparison. DOT, SVG, layout JSON, diagnostics and timing summaries are written only beneath `target/graphviz-verification/`. Inspect those SVGs visually after changing Graphviz, fonts or card layout.
+
 ## Package
 
 ```shell
@@ -331,7 +356,9 @@ This runs the frontend and backend build, creates `target/simple-org-chart-0.0.1
 ./mvnw package -Dspring-boot.build-image.skip=true
 ```
 
-The JAR needs Java and PostgreSQL, but no Node runtime:
+Packaging pins the Noble builder to `paketobuildpacks/ubuntu-noble-builder:0.0.205`, with `paketobuildpacks/apt:0.3.0` before `paketobuildpacks/java:22.5.0`. Apt installs `graphviz fonts-dejavu-core` into the launch image. The local `buildpacks/graphviz-runtime` step between them prepares Graphviz's plugin cache and fontconfig in its own launch layer: Apt extracts packages without running their installation scripts, and their relocated plugin/font paths require explicit configuration. This preparation happens at build time; no Dockerfile or runtime installation is required.
+
+The JAR needs Java and PostgreSQL, plus local Graphviz and DejaVu Sans for image rendering, but no Node runtime:
 
 ```shell
 java -jar target/simple-org-chart-0.0.1-SNAPSHOT.jar

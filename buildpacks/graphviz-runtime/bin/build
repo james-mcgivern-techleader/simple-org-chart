@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+apt_layer="$(dirname "$CNB_LAYERS_DIR")/paketo-buildpacks_apt/apt"
+runtime="$CNB_LAYERS_DIR/runtime"
+plugins=$(find "$apt_layer/usr/lib" -type d -name graphviz -print -quit)
+test -n "$plugins"
+test -f "$apt_layer/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+mkdir -p "$runtime/graphviz" "$runtime/font-cache" "$runtime/env.launch"
+
+# Apt extracts .deb files without executing postinst. Register the relocated plugins
+# in our own launch layer; do not modify the Apt-owned layer or assume a CPU architecture.
+for plugin in "$plugins"/*.so*; do
+  ln -s "$plugin" "$runtime/graphviz/$(basename "$plugin")"
+done
+export GVBINDIR="$runtime/graphviz"
+dot -c
+test -s "$GVBINDIR/config6a"
+
+export FONTCONFIG_FILE="$runtime/fonts.conf"
+cat > "$FONTCONFIG_FILE" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>$apt_layer/usr/share/fonts</dir>
+  <cachedir>$runtime/font-cache</cachedir>
+</fontconfig>
+EOF
+# CNB exports layer entries at 1980-01-01T00:00:01Z. Match that timestamp in
+# fontconfig's directory checksums so the non-root launch user can reuse this cache.
+SOURCE_DATE_EPOCH=315532801 fc-cache --force
+test "$(SOURCE_DATE_EPOCH=315532801 fc-match 'DejaVu Sans' -f '%{file}')" = "$apt_layer/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+printf '%s' "$GVBINDIR" > "$runtime/env.launch/GVBINDIR.override"
+printf '%s' "$FONTCONFIG_FILE" > "$runtime/env.launch/FONTCONFIG_FILE.override"
+printf '[types]\nbuild = false\nlaunch = true\ncache = false\n' > "$CNB_LAYERS_DIR/runtime.toml"

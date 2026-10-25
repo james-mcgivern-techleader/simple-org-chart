@@ -1,0 +1,9 @@
+api = "0.10"
+
+[buildpack]
+id = "simple-org-chart/graphviz-runtime"
+version = "0.1.0"
+name = "Simple Org Chart Graphviz runtime configuration"
+
+[[stacks]]
+id = "*"

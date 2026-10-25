@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# This buildpack is explicitly ordered after the Apt buildpack in pom.xml.
+exit 0

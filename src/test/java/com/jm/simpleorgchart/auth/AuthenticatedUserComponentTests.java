@@ -31,6 +31,8 @@ import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetup;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.SetupStep;
+import com.jm.simpleorgchart.team.Team;
+import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
@@ -57,6 +59,9 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
+	private TeamRepository teamRepository;
+
+	@Autowired
 	private ApplicationSetupRepository applicationSetupRepository;
 
 	@Autowired
@@ -66,8 +71,10 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Edited Role"));
-		UUID manager = UUID.randomUUID();
-		UUID team = UUID.randomUUID();
+		UUID manager = userRepository.saveAndFlush(User.create(
+				"Manager", EmailAddress.of("manager@example.com"), null, null, null, Set.of(UserRole.USER)))
+				.getId();
+		UUID team = teamRepository.saveAndFlush(Team.create("Edited Team", "#123456")).getId();
 		TransactionTemplate loginTransaction = new TransactionTemplate(transactionManager);
 		TransactionTemplate profileTransaction = new TransactionTemplate(transactionManager);
 		profileTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

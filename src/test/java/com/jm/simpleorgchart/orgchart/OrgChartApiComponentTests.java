@@ -18,6 +18,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
@@ -34,6 +36,8 @@ import com.jm.simpleorgchart.user.UserRole;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM team", "DELETE FROM job_role" },
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class OrgChartApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
@@ -48,13 +52,13 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
 
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
 	private User reader;
 
 	@BeforeEach
 	void setUp() {
-		userRepository.deleteAll();
-		teamRepository.deleteAll();
-		jobRoleRepository.deleteAll();
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123abc"));
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
 		reader = userRepository.saveAndFlush(User.create(
@@ -178,8 +182,8 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void focusedTeamReturnsExactInducedForestAndPreservesOmittedManagerId() throws Exception {
-		userRepository.deleteAll();
-		teamRepository.deleteAll();
+		jdbcTemplate.update("DELETE FROM app_user");
+		jdbcTemplate.update("DELETE FROM team");
 		Team teamA = teamRepository.saveAndFlush(Team.create("Team A", "#111111"));
 		Team teamB = teamRepository.saveAndFlush(Team.create("Team B", "#222222"));
 		User alice = userRepository.saveAndFlush(User.create(

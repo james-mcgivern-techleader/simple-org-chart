@@ -22,7 +22,6 @@ services:
       OIDC_CLIENT_SECRET: local-development-only-secret
       OIDC_SCOPES: openid,profile,email
       OIDC_REDIRECT_URI: "{baseUrl}/login/oauth2/code/{registrationId}"
-      APP_BOOTSTRAP_ADMIN_EMAILS: admin@simple-org-chart.test
       SESSION_COOKIE_SECURE: "false"
     ports:
       - "8080:8080"

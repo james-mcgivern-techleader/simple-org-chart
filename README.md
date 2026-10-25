@@ -26,24 +26,28 @@ Local development uses [dev-oidc-toolkit](https://github.com/BusinessSimulations
 
 The local client registration ID is `simple-org-chart`. Compose declares these accounts:
 
-| Account | Initial local roles | Purpose |
+| Account | Base local roles | Purpose |
 | --- | --- | --- |
-| `admin@simple-org-chart.test` (Ada Admin) | `USER`, `ADMIN` | Bootstrap administrator |
-| `user@simple-org-chart.test` (Uma User) | `USER` | Read-only user |
+| `admin@simple-org-chart.test` (Ada Admin) | `USER` | Convenient identity for completing first-run setup |
+| `user@simple-org-chart.test` (Uma User) | `USER` | Additional user for testing the setup holding page and normal access |
 
-Every authenticated identity is provisioned as a local application user. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles. Roles belong to this application: OIDC roles are ignored, and the bootstrap email grants `ADMIN` only when the identity is first linked. Later changes to `APP_BOOTSTRAP_ADMIN_EMAILS` do not grant or revoke roles.
+Every authenticated identity is provisioned as a local application user. On a fresh installation, the first identity to complete a successful login also receives `ADMIN` and becomes the setup owner. This is determined by login order, not by email address or OIDC roles. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles.
+
+The setup owner must complete a resumable three-step wizard before the application opens normally: create a job role, optionally create a team, then complete their profile. Progress is stored in PostgreSQL, so logging out or restarting the application resumes at the last completed step. Other users who log in before setup finishes see a holding page asking them to speak to their administrator; they can log out or use **Check again** after the owner completes setup.
 
 The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boot completes the confidential authorization-code flow, keeps all tokens server-side, and establishes the application session. Logout is a CSRF-protected `POST /logout`; it ends the application and toolkit sessions, returns to the public landing page, and allows another toolkit identity to be selected.
 
-## Required clean installation
+## Database migration
 
-This version rewrites the initial Flyway `V1` migration and has no data upgrade path. `V1` now creates the `job_role` catalogue and the nullable `app_user.job_role_id` foreign key as part of initialisation. Before first starting it against an older checkout, destroy the old database. For Compose, the following command permanently deletes the project database volume and all of its data:
+Flyway creates setup state through `V2`. Fresh databases start unclaimed and enter the first-login setup flow. An existing database that already has an administrator is marked complete during migration, preserving its current roles and access. An existing database without an administrator remains unclaimed, so its next successful login becomes the setup owner.
+
+To intentionally exercise setup again in local Compose development, remove the project database volume and all of its data:
 
 ```shell
 docker compose down --volumes
 ```
 
-For an external PostgreSQL instance, drop and recreate the application database instead. Do not add or expect a `V2` migration for this change.
+For an external PostgreSQL instance, drop and recreate the application database only when a destructive fresh start is intentional.
 
 ## Packaged Compose workflow
 
@@ -108,7 +112,6 @@ export OIDC_CLIENT_ID=simple-org-chart
 export OIDC_CLIENT_SECRET=local-development-only-secret
 export OIDC_SCOPES=openid,profile,email
 export OIDC_REDIRECT_URI='{baseUrl}/login/oauth2/code/{registrationId}'
-export APP_BOOTSTRAP_ADMIN_EMAILS=admin@simple-org-chart.test
 export SESSION_COOKIE_SECURE=false
 ./mvnw spring-boot:run
 ```
@@ -139,7 +142,6 @@ Production configuration remains provider-neutral. Set every required value for 
 | `OIDC_CLIENT_SECRET` | Confidential client secret | Local-only value in Compose; supply a secret externally in production |
 | `OIDC_SCOPES` | Requested scopes | `openid,profile,email` |
 | `OIDC_REDIRECT_URI` | Spring callback template | `{baseUrl}/login/oauth2/code/{registrationId}` |
-| `APP_BOOTSTRAP_ADMIN_EMAILS` | Comma-separated emails eligible for one-time bootstrap administration | `admin@simple-org-chart.test` |
 | `SESSION_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` locally; must be `true` in production |
 
 The toolkit client allows these exact browser URLs:

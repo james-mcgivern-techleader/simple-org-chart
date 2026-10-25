@@ -35,6 +35,23 @@ describe("setup API", () => {
     }));
   });
 
+  it("distinguishes a duplicate job-role conflict", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409));
+
+    await expect(createSetupJobRole(request, { name: "CTO" }))
+      .resolves.toEqual({ status: "duplicate-job-role" });
+  });
+
+  it.each([
+    ["wrong code", result({ code: "OTHER_CONFLICT" }, 409)],
+    ["wrong status", result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 500)],
+    ["malformed body", { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult],
+  ])("keeps %s as a generic job-role failure", async (_name, response) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+
+    await expect(createSetupJobRole(request, { name: "CTO" })).resolves.toEqual({ status: "failure" });
+  });
+
   it.each([
     async () => ({ kind: "anonymous" }) as ApiRequestResult,
     async () => result({}, 500),

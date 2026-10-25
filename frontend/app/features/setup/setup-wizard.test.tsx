@@ -81,6 +81,19 @@ describe("SetupWizard", () => {
     expect(createJobRole).toHaveBeenLastCalledWith(request, { name: "Engineer" });
   });
 
+  it("explains a duplicate job role and keeps the entered name", async () => {
+    createJobRole.mockResolvedValue({ status: "duplicate-job-role" });
+    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "JOB_ROLE" }} />);
+
+    const input = screen.getByRole("textbox", { name: "Job role name" });
+    fireEvent.change(input, { target: { value: "CTO" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A job role with that name already exists.");
+    expect(input).toHaveValue("CTO");
+    expect(screen.queryByRole("textbox", { name: "Team name" })).toBeNull();
+  });
+
   it("submits the job role with Enter without native form navigation", async () => {
     createJobRole.mockResolvedValue({
       status: "success",

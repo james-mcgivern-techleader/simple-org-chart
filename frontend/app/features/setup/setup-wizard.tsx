@@ -28,7 +28,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   const [setup, setSetup] = useState(initialSetup);
   const [name, setName] = useState("");
   const [colour, setColour] = useState("#1976d2");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"generic" | "duplicate-job-role" | null>(null);
   const [saving, setSaving] = useState(false);
   const profile = useProfile();
   const { state: teamsState } = useTeams("api");
@@ -38,7 +38,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   async function submitCatalogue(team: boolean): Promise<void> {
     if (!name.trim() || saving) return;
     setSaving(true);
-    setError(false);
+    setError(null);
     const result = team
       ? await createSetupTeam(request, { name, colour })
       : await createSetupJobRole(request, { name });
@@ -47,7 +47,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
       setSetup(result.setup);
       setName("");
     } else {
-      setError(true);
+      setError(result.status === "duplicate-job-role" ? "duplicate-job-role" : "generic");
     }
   }
 
@@ -60,21 +60,21 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   async function skip(): Promise<void> {
     if (saving) return;
     setSaving(true);
-    setError(false);
+    setError(null);
     const result = await skipSetupTeam(request);
     setSaving(false);
     if (result.status === "success") {
       setSetup(result.setup);
     } else {
-      setError(true);
+      setError("generic");
     }
   }
 
   async function complete(input: ProfileInput): Promise<boolean> {
-    setError(false);
+    setError(null);
     const result = await completeSetupProfile(request, input);
     if (result.status !== "success") {
-      setError(true);
+      setError("generic");
       return false;
     }
     setSetup(result.setup);
@@ -93,7 +93,13 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
       <Stepper activeStep={active}>
         {labels.map((label) => <Step key={label}><StepLabel>{label}</StepLabel></Step>)}
       </Stepper>
-      {error && <Alert severity="error">We couldn’t save this step. Please try again.</Alert>}
+      {error && (
+        <Alert severity="error">
+          {error === "duplicate-job-role"
+            ? "A job role with that name already exists."
+            : "We couldn’t save this step. Please try again."}
+        </Alert>
+      )}
       {active < 2 && (
         <Paper
           elevation={0}

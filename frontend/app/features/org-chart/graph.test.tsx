@@ -601,6 +601,35 @@ describe("OrgChartGraph", () => {
     ));
   });
 
+  it("forwards edit requests for the current employee only when editing is enabled", async () => {
+    const onEditUser = vi.fn();
+    render(<OrgChartGraph onEditUser={onEditUser} onRenderError={vi.fn()} roots={roots} />);
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+    act(() => graph.emit("node:click", { target: { id: "depth-1" } }));
+    const nodeOptions = graph.options.node as {
+      style: (datum: Record<string, unknown>) => {
+        onEditUser?: (id: string, event: { stopPropagation: () => void }) => void;
+      };
+    };
+    const event = { stopPropagation: vi.fn() };
+
+    nodeOptions.style(graphData(graph).nodes[2]!).onEditUser?.("depth-1", event);
+
+    expect(onEditUser).toHaveBeenCalledOnce();
+    expect(onEditUser).toHaveBeenCalledWith("depth-1");
+    expect(event.stopPropagation).not.toHaveBeenCalled();
+
+    const view = render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
+    const graphWithoutEditing = latestGraph();
+    await waitFor(() => expect(graphWithoutEditing.render).toHaveBeenCalledTimes(1));
+    const optionsWithoutEditing = graphWithoutEditing.options.node as {
+      style: (datum: Record<string, unknown>) => { onEditUser?: unknown };
+    };
+    expect(optionsWithoutEditing.style(graphData(graphWithoutEditing).nodes[1]!).onEditUser).toBeUndefined();
+    view.unmount();
+  });
+
   it("clears selection when blank canvas is clicked", async () => {
     render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();

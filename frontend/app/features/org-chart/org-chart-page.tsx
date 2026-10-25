@@ -8,7 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
-import { Link as RouterLink, useLocation, useSearchParams } from "react-router";
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useSession } from "../../auth/session-context";
 import { getTeam } from "../teams/api";
@@ -109,6 +109,7 @@ function focusedOption(roots: UserTreeNode[] | null, userId: string | null): Use
 export function OrgChartPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const requestedUserId = searchParams.get("userId");
   const requestedTeamId = searchParams.get("teamId");
   const userId = requestedUserId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)
@@ -126,7 +127,8 @@ export function OrgChartPage(): ReactElement {
         ? { kind: "team", id: teamId }
         : null;
   const focusKey = ambiguousFocus ? "ambiguous" : focus === null ? "full" : `${focus.kind}:${focus.id}`;
-  const { request } = useSession();
+  const { request, session } = useSession();
+  const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const loadState = useOrgChart(focus, reloadGeneration, !ambiguousFocus);
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
@@ -211,6 +213,9 @@ export function OrgChartPage(): ReactElement {
       teams: mergeTeamKeyItems(current.roots === loadedRoots ? current.teams : [], reportTeams),
     }));
   }, [loadedRoots]);
+  const handleEditUser = useCallback((editedUserId: string): void => {
+    navigate(`/users?editUserId=${encodeURIComponent(editedUserId)}`);
+  }, [navigate]);
   const focusedError = focus !== null && (
     loadState.status === "error"
     || graphRenderFailed
@@ -321,6 +326,7 @@ export function OrgChartPage(): ReactElement {
                 focusedUserId={focus?.kind === "user" ? focus.id : undefined}
                 initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
                 loadReports={focus === null ? handleLoadReports : undefined}
+                onEditUser={isAdmin ? handleEditUser : undefined}
                 onRenderError={handleGraphRenderError}
                 onReportsLoaded={handleReportsLoaded}
               />

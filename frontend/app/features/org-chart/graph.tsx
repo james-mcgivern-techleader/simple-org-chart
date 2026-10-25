@@ -30,6 +30,7 @@ import {
 import {
   ORG_CHART_EMPLOYEE_NODE_STYLE,
   ORG_CHART_EMPLOYEE_NODE_TYPE,
+  type EditUser,
   type ToggleReports,
 } from "./graph-node";
 
@@ -38,6 +39,7 @@ type OrgChartGraphProps = {
   focusedUserId?: string | null;
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
+  onEditUser?: (userId: string) => void;
   onRenderError: () => void;
   onReportsLoaded?: (reports: UserTreeNode[]) => void;
 };
@@ -53,6 +55,7 @@ export function OrgChartGraph({
   focusedUserId,
   initialExpansion = "progressive",
   loadReports,
+  onEditUser,
   onRenderError,
   onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
@@ -259,6 +262,9 @@ export function OrgChartGraph({
           })
           .catch(() => failIfCurrent(currentGeneration));
       };
+      const editUser: EditUser | undefined = onEditUser
+        ? (id): void => onEditUser(id)
+        : undefined;
 
       graph = new Graph({
         container: viewport,
@@ -319,6 +325,7 @@ export function OrgChartGraph({
               collapsed: node.style?.collapsed ?? false,
               detailed: false,
               selected: false,
+              onEditUser: editUser,
               onToggleReports: toggleReports,
             };
           },
@@ -457,7 +464,7 @@ export function OrgChartGraph({
       onRenderError();
       return;
     }
-  }, [focusedUserId, initialExpansion, loadReports, onRenderError, onReportsLoaded, roots]);
+  }, [focusedUserId, initialExpansion, loadReports, onEditUser, onRenderError, onReportsLoaded, roots]);
 
   return (
     <Paper

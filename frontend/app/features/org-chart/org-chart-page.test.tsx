@@ -13,6 +13,7 @@ const graphBoundary = vi.hoisted(() => ({
   focusedUserIds: [] as (string | undefined)[],
   initialExpansion: [] as ("progressive" | "all" | undefined)[],
   loadReports: [] as (((managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>) | undefined)[],
+  onEditUsers: [] as (((userId: string) => void) | undefined)[],
   onReportsLoaded: [] as (((reports: UserTreeNode[]) => void) | undefined)[],
 }));
 
@@ -23,6 +24,7 @@ vi.mock("./graph", () => ({
     focusedUserId,
     initialExpansion,
     loadReports,
+    onEditUser,
     onReportsLoaded,
   }: {
     roots: UserTreeNode[];
@@ -30,12 +32,14 @@ vi.mock("./graph", () => ({
     focusedUserId?: string;
     initialExpansion?: "progressive" | "all";
     loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
+    onEditUser?: (userId: string) => void;
     onReportsLoaded?: (reports: UserTreeNode[]) => void;
   }) => {
     graphBoundary.roots.push(roots);
     graphBoundary.focusedUserIds.push(focusedUserId);
     graphBoundary.initialExpansion.push(initialExpansion);
     graphBoundary.loadReports.push(loadReports);
+    graphBoundary.onEditUsers.push(onEditUser);
     graphBoundary.onReportsLoaded.push(onReportsLoaded);
     return (
       <section aria-label="Organisation reporting forest" role="region">
@@ -137,11 +141,12 @@ function LocationObserver() {
 function renderOrgChart(
   chartResponse: Response | Promise<Response> | ((path: string) => Response | Promise<Response>),
   initialEntry = "/org-chart",
+  session = authenticatedSession,
 ): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input);
     if (path === "/api/session") {
-      return Promise.resolve(jsonResponse(authenticatedSession));
+      return Promise.resolve(jsonResponse(session));
     }
     if (path === "/api/csrf") {
       return Promise.resolve(jsonResponse({
@@ -173,6 +178,7 @@ describe("OrgChartPage", () => {
     graphBoundary.focusedUserIds.length = 0;
     graphBoundary.initialExpansion.length = 0;
     graphBoundary.loadReports.length = 0;
+    graphBoundary.onEditUsers.length = 0;
     graphBoundary.onReportsLoaded.length = 0;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -192,6 +198,26 @@ describe("OrgChartPage", () => {
     expect(chartRequests).toHaveLength(1);
     expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/users/tree")).toBe(false);
     expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/teams")).toBe(false);
+  });
+
+  it("omits user editing for non-admin sessions", async () => {
+    renderOrgChart(jsonResponse(orgChart));
+
+    await screen.findByRole("region", { name: "Organisation reporting forest" });
+    expect(graphBoundary.onEditUsers.at(-1)).toBeUndefined();
+  });
+
+  it("lets admins navigate from an employee to the encoded edit-user deep link", async () => {
+    renderOrgChart(jsonResponse(orgChart), "/org-chart", {
+      ...authenticatedSession,
+      user: { ...authenticatedSession.user, roles: ["USER", "ADMIN"] },
+    });
+    await screen.findByRole("region", { name: "Organisation reporting forest" });
+
+    act(() => graphBoundary.onEditUsers.at(-1)?.("employee/id ?"));
+
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent("/users?editUserId=employee%2Fid%20%3F");
   });
 
   it("wires the authenticated direct-report loader only for the default chart", async () => {

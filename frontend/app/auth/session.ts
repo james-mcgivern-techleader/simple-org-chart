@@ -49,15 +49,15 @@ function isLocalRole(value: unknown): value is LocalRole {
   return value === "USER" || value === "ADMIN";
 }
 
-function decodeSession(value: unknown): SessionState {
+function decodeSession(value: unknown): SessionState | null {
   if (!isRecord(value)) {
-    return anonymousSession;
+    return null;
   }
   if (value.authenticated === false) {
     return anonymousSession;
   }
   if (!isRecord(value.user)) {
-    return anonymousSession;
+    return null;
   }
   const { id, fullName, email, roles } = value.user;
   if (
@@ -69,11 +69,11 @@ function decodeSession(value: unknown): SessionState {
     roles.length === 0 ||
     !roles.every(isLocalRole)
   ) {
-    return anonymousSession;
+    return null;
   }
   const setup = value.setup === undefined ? undefined : decodeSetupState(value.setup);
   if (value.setup !== undefined && setup === null) {
-    return anonymousSession;
+    return null;
   }
   return { authenticated: true, user: { id, fullName, email, roles }, ...(setup ? { setup } : {}) };
 }
@@ -105,12 +105,12 @@ async function getJson(path: string): Promise<{ status: number; value: unknown }
 }
 
 export async function loadSession(): Promise<SessionState> {
-  try {
-    const { status, value } = await getJson("/api/session");
-    return status === 200 ? decodeSession(value) : anonymousSession;
-  } catch {
-    return anonymousSession;
-  }
+  const { status, value } = await getJson("/api/session");
+  if (status === 401) return anonymousSession;
+  if (status !== 200) throw new Error("Unable to load session");
+  const session = decodeSession(value);
+  if (session === null) throw new Error("Invalid session response");
+  return session;
 }
 
 export async function loadCsrf(): Promise<CsrfState> {
@@ -154,4 +154,3 @@ export async function apiRequest(
   }
   return { kind: "success", response };
 }
-

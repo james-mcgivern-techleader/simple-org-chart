@@ -74,7 +74,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		User waiting = userRepository.saveAndFlush(User.create(
 				"Waiting", EmailAddress.of("waiting@example.com"), null, null, null, Set.of(UserRole.USER)));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(waiting.getId())).with(csrf()))
-				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())))
 				.andExpect(status().isForbidden());
 

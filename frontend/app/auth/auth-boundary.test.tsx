@@ -229,11 +229,13 @@ describe("AuthBoundary", () => {
   });
 
   it("keeps an authenticated waiting session and logout after a transient refresh failure", async () => {
-    let failRefresh = false;
+    let failSessionRefresh = false;
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => {
-        if (failRefresh) return Promise.reject(new Error("offline"));
+        if (failSessionRefresh && path === "/api/session") {
+          return Promise.resolve(new Response(null, { status: 503 }));
+        }
         return Promise.resolve(path === "/api/session"
           ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
           : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
@@ -242,7 +244,7 @@ describe("AuthBoundary", () => {
 
     renderAuthBoundary();
     const checkAgain = await screen.findByRole("button", { name: "Check again" });
-    failRefresh = true;
+    failSessionRefresh = true;
     fireEvent.click(checkAgain);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t check the setup status");

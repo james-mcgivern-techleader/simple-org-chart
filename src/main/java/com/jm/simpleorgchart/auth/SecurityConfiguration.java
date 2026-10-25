@@ -136,7 +136,7 @@ public class SecurityConfiguration {
 						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
 				.requestMatchers("/api/setup/**")
 				.access((authentication, context) -> new AuthorizationDecision(
-						applicationSetupAuthorization.canRunSetup(authentication.get())))
+						localUserAuthorization.isKnown(authentication.get())))
 				.requestMatchers(HttpMethod.GET, "/api/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						applicationSetupAuthorization.canRead(authentication.get())))

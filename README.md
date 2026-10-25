@@ -86,7 +86,7 @@ For the local Spring workflow, opt in explicitly:
 SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 ```
 
-To seed again from scratch, recreate the database as described in [Required clean installation](#required-clean-installation). The documented `docker compose down --volumes` command permanently deletes the existing Compose database.
+To seed again from scratch, recreate the database as described in [Database migration](#database-migration). The documented `docker compose down --volumes` command permanently deletes the existing Compose database.
 
 ## Local Spring and Vite workflow
 
@@ -389,5 +389,5 @@ During Maven's resource lifecycle, React Router writes generated client files to
 - **Issuer validation fails:** compare `OIDC_ISSUER` byte-for-byte with the discovery document at `http://localhost:8081/.well-known/openid-configuration`. The toolkit advertises `http://localhost:8081/` with a trailing slash. Do not use `http://oidc` as the issuer.
 - **The provider rejects the callback:** use the same browser origin throughout the flow. Only the two callback URLs listed above are registered; mixing ports 8080 and 5173 causes a redirect URI mismatch.
 - **An unsafe API request returns `403`:** load `/api/csrf`, keep the session cookies, and return the token in `X-XSRF-TOKEN` (or submit the logout form's CSRF field). A valid login does not disable CSRF protection.
-- **Flyway reports a checksum mismatch or the old `role` column still exists:** the database predates the rewritten `V1`. Follow **Required clean installation** and recreate it; repairing Flyway metadata does not update the incompatible schema.
+- **Flyway reports a checksum mismatch or the old `role` column still exists:** the database predates the rewritten `V1`. Follow [Database migration](#database-migration) and recreate it; repairing Flyway metadata does not update the incompatible schema.
 - **Login or logout cannot reach the provider:** check that the toolkit is healthy with `curl --fail http://localhost:8081/healthz/ready` and that browser-facing URLs use `localhost:8081` while Compose backchannel URLs use `oidc:80`.

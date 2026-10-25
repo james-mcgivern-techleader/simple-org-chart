@@ -53,13 +53,13 @@ describe("session request boundary", () => {
     await expect(loadSession()).resolves.toEqual({ authenticated: false });
   });
 
-  it("fails closed to an anonymous session for malformed session JSON", async () => {
+  it("rejects malformed session JSON so an existing session can be preserved", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(jsonResponse({ authenticated: true, user: { fullName: "Ada" } })),
     );
 
-    await expect(loadSession()).resolves.toEqual({ authenticated: false });
+    await expect(loadSession()).rejects.toThrow("Invalid session response");
   });
 
   it("decodes owner and waiting setup state and fails closed for leaks", async () => {
@@ -74,7 +74,15 @@ describe("session request boundary", () => {
       ...authenticatedPayload,
       setup: { access: "WAITING", step: "TEAM" },
     })));
-    await expect(loadSession()).resolves.toEqual({ authenticated: false });
+    await expect(loadSession()).rejects.toThrow("Invalid session response");
+  });
+
+  it("rejects transient server and transport failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    await expect(loadSession()).rejects.toThrow("Unable to load session");
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await expect(loadSession()).rejects.toThrow("offline");
   });
 
   it("converts a session 401 to anonymous", async () => {

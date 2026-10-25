@@ -7,18 +7,16 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useSearchParams } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { useTeams } from "../teams/use-teams";
 import { useJobRoles } from "../job-roles/use-job-roles";
-import type { User } from "./model";
 import { useUsers } from "./use-users";
 import { UserDialog } from "./user-dialog";
 import { UsersTable, type SearchField, type SortDirection, type SortField } from "./users-table";
-
-type DialogState = { mode: "create" } | { mode: "edit"; user: User };
 
 export function UsersPage(): ReactElement {
   return (
@@ -29,6 +27,7 @@ export function UsersPage(): ReactElement {
 }
 
 function UsersContent(): ReactElement {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { request } = useSession();
   const { state, create, update } = useUsers();
   const { state: teamsState } = useTeams("api");
@@ -37,7 +36,15 @@ function UsersContent(): ReactElement {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [searchField, setSearchField] = useState<SearchField>("fullName");
   const [searchQuery, setSearchQuery] = useState("");
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [unavailableUser, setUnavailableUser] = useState(false);
+  const editUserId = searchParams.get("editUserId");
+  const editedUser = useMemo(
+    () => state.status === "loaded" && editUserId !== null
+      ? state.users.find((user) => user.id === editUserId) ?? null
+      : null,
+    [editUserId, state],
+  );
   const teamNames = useMemo(
     () =>
       new Map(
@@ -54,6 +61,31 @@ function UsersContent(): ReactElement {
       ),
     [jobRolesState],
   );
+
+  useEffect(() => {
+    if (editUserId === null || state.status !== "loaded") return;
+    if (editedUser !== null) {
+      setUnavailableUser(false);
+      return;
+    }
+    setUnavailableUser(true);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("editUserId");
+    setSearchParams(nextParams, { replace: true });
+  }, [editUserId, editedUser, searchParams, setSearchParams, state.status]);
+
+  function closeEditDialog(): void {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("editUserId");
+    setSearchParams(nextParams, { replace: true });
+  }
+
+  function openEditDialog(userId: string): void {
+    setUnavailableUser(false);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("editUserId", userId);
+    setSearchParams(nextParams, { replace: true });
+  }
 
   function changeSort(field: SortField): void {
     if (field === sortField) {
@@ -76,7 +108,7 @@ function UsersContent(): ReactElement {
               teamsState.status !== "loaded" ||
               jobRolesState.status !== "loaded"
             }
-            onClick={() => setDialog({ mode: "create" })}
+            onClick={() => setCreateDialogOpen(true)}
             variant="contained"
           >
             Create user
@@ -97,6 +129,9 @@ function UsersContent(): ReactElement {
       {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
+      {unavailableUser && (
+        <Alert severity="error">User could not be found.</Alert>
+      )}
       {state.status === "loaded" &&
         (state.users.length === 0 ? (
           <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
@@ -114,22 +149,30 @@ function UsersContent(): ReactElement {
             onSortChange={changeSort}
             onSearchFieldChange={setSearchField}
             onSearchQueryChange={setSearchQuery}
-            onEdit={(user) => setDialog({ mode: "edit", user })}
+            onEdit={(user) => openEditDialog(user.id)}
           />
         ))}
-      {dialog && (
+      {createDialogOpen && (
         <UserDialog
-          key={dialog.mode === "edit" ? dialog.user.id : "create"}
-          {...(dialog.mode === "edit"
-            ? { mode: "edit", initialUser: dialog.user }
-            : { mode: "create" })}
+          key="create"
+          mode="create"
           teamsState={teamsState}
           jobRolesState={jobRolesState}
           request={request}
-          onSubmit={(input) =>
-            dialog.mode === "create" ? create(input) : update(dialog.user.id, input)
-          }
-          onClose={() => setDialog(null)}
+          onSubmit={create}
+          onClose={() => setCreateDialogOpen(false)}
+        />
+      )}
+      {editedUser !== null && teamsState.status !== "loading" && jobRolesState.status !== "loading" && (
+        <UserDialog
+          key={editedUser.id}
+          mode="edit"
+          initialUser={editedUser}
+          teamsState={teamsState}
+          jobRolesState={jobRolesState}
+          request={request}
+          onSubmit={(input) => update(editedUser.id, input)}
+          onClose={closeEditDialog}
         />
       )}
     </Stack>

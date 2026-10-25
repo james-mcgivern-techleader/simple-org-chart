@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "../../auth/auth-boundary";
@@ -83,7 +83,12 @@ function requestPath(input: RequestInfo | URL): string {
   return new URL(input.toString(), window.location.href).pathname;
 }
 
-function renderUsers(userResponse: Response | Promise<Response>): void {
+function LocationObserver() {
+  const location = useLocation();
+  return <output aria-label="Current URL">{location.pathname}{location.search}</output>;
+}
+
+function renderUsers(userResponse: Response | Promise<Response>, initialEntry = "/users"): void {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -111,8 +116,9 @@ function renderUsers(userResponse: Response | Promise<Response>): void {
   renderWithTheme(
     <SessionProvider>
       <AuthBoundary>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <UsersPage />
+          <LocationObserver />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -123,6 +129,7 @@ function renderUsersWithFetch(
   fetchMock: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
   jobRoleResponse: Response | Promise<Response> = jsonResponse(jobRoles),
   teamResponse: Response | Promise<Response> = jsonResponse(teams),
+  initialEntry = "/users",
 ): void {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const path = requestPath(input);
@@ -134,8 +141,9 @@ function renderUsersWithFetch(
   renderWithTheme(
     <SessionProvider>
       <AuthBoundary>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <UsersPage />
+          <LocationObserver />
         </MemoryRouter>
       </AuthBoundary>
     </SessionProvider>,
@@ -489,6 +497,141 @@ describe("UsersPage", () => {
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("checkbox", { name: "USER" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "ADMIN" })).not.toBeChecked();
+  });
+
+  it("waits for every dependency before opening a deep-linked edit dialog", async () => {
+    const usersResponse = deferred<Response>();
+    const teamsResponse = deferred<Response>();
+    const jobRolesResponse = deferred<Response>();
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      return usersResponse.promise;
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jobRolesResponse.promise,
+      teamsResponse.promise,
+      `/users?view=compact&editUserId=${users[1].id}`,
+    );
+
+    expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
+    usersResponse.resolve(jsonResponse(users));
+    await screen.findByText("Ada Lovelace");
+    expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
+    teamsResponse.resolve(jsonResponse(teams));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+    jobRolesResponse.resolve(jsonResponse(jobRoles));
+
+    expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Lovelace");
+    expect(screen.getAllByRole("dialog", { name: "Edit user" })).toHaveLength(1);
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it("closes a deep-linked edit dialog without leaving Manage Users", async () => {
+    renderUsers(jsonResponse(users), `/users?view=compact&editUserId=${users[1].id}`);
+    expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users?view=compact");
+    expect(screen.getByRole("heading", { name: "Manage users" })).toBeInTheDocument();
+  });
+
+  it("saves a deep-linked user and stays on Manage Users without the edit parameter", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === `/api/users/${users[1].id}`) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        expect(request.method).toBe("PUT");
+        return Promise.resolve(jsonResponse({ ...users[1], fullName: "Ada Byron" }));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?view=compact&editUserId=${users[1].id}`,
+    );
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Ada Byron" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Ada Byron")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users?view=compact");
+  });
+
+  it("keeps a failed deep-linked save open and preserves its URL", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path.startsWith("/api/users/")) return Promise.resolve(jsonResponse({}, 500));
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?view=compact&editUserId=${users[1].id}`,
+    );
+    expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("We couldn’t save this user. Please try again.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it.each(["not-a-user", "018f09e0-7c21-7a12-9c4e-1f41d80e1499"])(
+    "clears an unavailable deep-linked user %s without dropping other parameters",
+    async (editUserId) => {
+      renderUsers(jsonResponse(users), `/users?view=compact&editUserId=${editUserId}`);
+
+      expect(await screen.findByText("User could not be found.")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
+      expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users?view=compact");
+    },
+  );
+
+  it("uses the edit-user URL contract for table edit actions", async () => {
+    renderUsers(jsonResponse(users), "/users?view=compact");
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+
+    expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
   });
 
   it.each([

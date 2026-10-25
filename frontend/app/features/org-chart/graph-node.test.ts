@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const g6 = vi.hoisted(() => {
-  let clickListener: ((event: { stopPropagation: () => void }) => void) | undefined;
-  let clickTarget: object | undefined;
   const shapes: Record<string, Record<string, unknown>> = {};
+  const listeners = new Map<string, (event: { stopPropagation: () => void }) => void>();
+  const destroyHooks = new Map<string, (shape: object) => void>();
+  const shapeObjects = new Map<string, object>();
 
   class FakeRect {
     parsedAttributes: unknown;
@@ -21,48 +22,59 @@ const g6 = vi.hoisted(() => {
       _shape: unknown,
       attributes: Record<string, unknown> | false,
       _container: unknown,
-      hooks?: { afterCreate?: (shape: { addEventListener: (type: string, listener: unknown) => void }) => void },
+      hooks?: {
+        afterCreate?: (shape: { addEventListener: (type: string, listener: unknown) => void }) => void;
+        beforeDestroy?: (shape: { removeEventListener: (type: string, listener: unknown) => void }) => void;
+      },
     ): void {
       if (attributes === false) {
         delete shapes[key];
         return;
       }
       shapes[key] = attributes;
-      if (key !== "report-affordance") {
-        return;
-      }
-      hooks?.afterCreate?.({
+      const shape = {
         addEventListener(_type, listener) {
           if (typeof listener === "function") {
-            clickListener = listener as (event: { stopPropagation: () => void }) => void;
+            listeners.set(key, listener as (event: { stopPropagation: () => void }) => void);
           } else if (typeof listener === "object" && listener !== null && "handleEvent" in listener) {
-            clickListener = (listener as {
+            listeners.set(key, (listener as {
               handleEvent: (event: { stopPropagation: () => void }) => void;
-            }).handleEvent;
+            }).handleEvent);
           } else {
             throw new TypeError("listener must be a function or event-listener object");
           }
-          clickTarget = {};
         },
-      });
+        removeEventListener(_type, listener) {
+          if (listeners.get(key) === listener) listeners.delete(key);
+        },
+      };
+      shapeObjects.set(key, shape);
+      hooks?.afterCreate?.(shape);
+      if (hooks?.beforeDestroy) destroyHooks.set(key, hooks.beforeDestroy);
     }
   }
 
   return {
     FakeRect,
-    click: (event: { stopPropagation: () => void }) => {
-      clickListener?.call(clickTarget, event);
+    click: (key: string, event: { stopPropagation: () => void }) => {
+      listeners.get(key)?.call(shapeObjects.get(key), event);
     },
+    destroy: (key: string) => {
+      const shape = shapeObjects.get(key);
+      if (shape) destroyHooks.get(key)?.(shape);
+    },
+    hasListener: (key: string) => listeners.has(key),
     shapes,
     reset: () => {
-      clickListener = undefined;
-      clickTarget = undefined;
+      listeners.clear();
+      destroyHooks.clear();
+      shapeObjects.clear();
       Object.keys(shapes).forEach((key) => delete shapes[key]);
     },
   };
 });
 
-vi.mock("@antv/g", () => ({ Text: class {} }));
+vi.mock("@antv/g", () => ({ Rect: class {}, Text: class {} }));
 vi.mock("@antv/g6", () => ({
   ExtensionCategory: { NODE: "node" },
   Rect: g6.FakeRect,
@@ -96,8 +108,102 @@ describe("OrgChartEmployeeNode", () => {
 
     expect(createNode).not.toThrow();
     const event = { stopPropagation: vi.fn() };
-    g6.click(event);
+    g6.click("report-affordance", event);
     expect(onToggleReports).toHaveBeenCalledWith("manager", event);
+  });
+
+  it("renders the pencil only for a selected editable employee", () => {
+    const attributes = {
+      employeeId: "employee-1",
+      fullName: "Ada Lovelace",
+      email: "ada@example.com",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: false,
+      onEditUser: vi.fn(),
+    };
+    const renderNode = (overrides: Partial<typeof attributes> = {}): void => {
+      new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
+        ...attributes,
+        ...overrides,
+      });
+    };
+
+    renderNode();
+    expect(g6.shapes["edit-hit-area"]).toBeUndefined();
+    expect(g6.shapes["edit-icon"]).toBeUndefined();
+
+    renderNode({ selected: true });
+    expect(g6.shapes["edit-hit-area"]).toMatchObject({
+      cursor: "pointer",
+      height: 36,
+      width: 36,
+    });
+    expect(g6.shapes["edit-hit-area"]?.x).toBeGreaterThan(0);
+    expect(g6.shapes["edit-hit-area"]?.y).toBeLessThan(0);
+    expect(g6.shapes["edit-icon"]).toMatchObject({ text: "✎", pointerEvents: "none" });
+
+    renderNode({ onEditUser: undefined, selected: true });
+    expect(g6.shapes["edit-hit-area"]).toBeUndefined();
+    expect(g6.shapes["edit-icon"]).toBeUndefined();
+  });
+
+  it("invokes edit once for the clicked employee and stops propagation", () => {
+    const onEditUser = vi.fn();
+    const attributes = {
+      employeeId: "employee-1",
+      fullName: "Ada Lovelace",
+      email: "ada@example.com",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: true,
+      onEditUser,
+    };
+    const node = new (
+      OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
+    )(attributes);
+    const event = { stopPropagation: vi.fn() };
+
+    g6.click("edit-hit-area", event);
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onEditUser).toHaveBeenCalledWith("employee-1", event);
+
+    node.parsedAttributes = { ...attributes, employeeId: "employee-2" };
+    g6.click("edit-hit-area", event);
+    expect(onEditUser).toHaveBeenLastCalledWith("employee-2", event);
+    expect(onEditUser).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the pencil listener when its hit area is destroyed", () => {
+    const attributes = {
+      employeeId: "employee-1",
+      fullName: "Ada Lovelace",
+      email: "ada@example.com",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: true,
+      onEditUser: vi.fn(),
+    };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+
+    expect(g6.hasListener("edit-hit-area")).toBe(true);
+    g6.destroy("edit-hit-area");
+    expect(g6.hasListener("edit-hit-area")).toBe(false);
   });
 
   it("renders decorated contractor names in compact and detailed cards while reserving supplier and report lines", () => {

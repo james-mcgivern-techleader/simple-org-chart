@@ -1,4 +1,4 @@
-import { Text, type FederatedPointerEvent, type Group } from "@antv/g";
+import { Rect as CanvasRect, Text, type FederatedPointerEvent, type Group } from "@antv/g";
 import {
   ExtensionCategory,
   Rect,
@@ -23,6 +23,11 @@ export type ToggleReports = (
   event: ReportAffordanceEvent,
 ) => void;
 
+export type EditUser = (
+  id: string,
+  event: ReportAffordanceEvent,
+) => void;
+
 type EmployeeNodeAttributes = Required<RectStyleProps> & {
   employeeId: string;
   fullName: string;
@@ -35,6 +40,7 @@ type EmployeeNodeAttributes = Required<RectStyleProps> & {
   collapsed: boolean;
   detailed?: boolean;
   selected?: boolean;
+  onEditUser?: EditUser;
   onToggleReports?: ToggleReports;
 };
 
@@ -54,8 +60,15 @@ function displayName(employee: EmployeeNodeAttributes): string {
 }
 
 const reportClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
+const editClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
 
 export class OrgChartEmployeeNode extends Rect {
+  private handleEditClick(event: FederatedPointerEvent): void {
+    event.stopPropagation();
+    const attributes = this.parsedAttributes as EmployeeNodeAttributes;
+    attributes.onEditUser?.(attributes.employeeId, event);
+  }
+
   private handleReportClick(event: FederatedPointerEvent): void {
     const attributes = this.parsedAttributes as EmployeeNodeAttributes;
     attributes.onToggleReports?.(
@@ -114,6 +127,44 @@ export class OrgChartEmployeeNode extends Rect {
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
       fontSize: 12,
       textAlign: "right",
+      textBaseline: "middle",
+      pointerEvents: "none",
+    } : false, container);
+
+    const editable = employee.selected && employee.onEditUser;
+    this.upsert("edit-hit-area", CanvasRect, editable ? {
+      x: ORG_CHART_NODE_WIDTH / 2 - 48,
+      y: -ORG_CHART_NODE_HEIGHT / 2 + 8,
+      width: 36,
+      height: 36,
+      radius: 8,
+      fill: "rgba(255, 255, 255, 0.001)",
+      cursor: "pointer",
+      pointerEvents: "all",
+    } : false, container, {
+      afterCreate: (shape) => {
+        const listener = (event: FederatedPointerEvent): void => this.handleEditClick(event);
+        editClickListeners.set(shape, listener);
+        shape.addEventListener("click", listener);
+      },
+      beforeDestroy: (shape) => {
+        const listener = editClickListeners.get(shape);
+        if (listener) {
+          shape.removeEventListener("click", listener);
+          editClickListeners.delete(shape);
+        }
+      },
+    });
+
+    this.upsert("edit-icon", Text, editable ? {
+      x: ORG_CHART_NODE_WIDTH / 2 - 30,
+      y: -ORG_CHART_NODE_HEIGHT / 2 + 26,
+      text: "✎",
+      fill: employee.textColour,
+      fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+      fontSize: 20,
+      fontWeight: 700,
+      textAlign: "center",
       textBaseline: "middle",
       pointerEvents: "none",
     } : false, container);

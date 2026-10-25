@@ -8,7 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
@@ -28,6 +28,7 @@ export function UsersPage(): ReactElement {
 
 function UsersContent(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const { request } = useSession();
   const { state, create, update } = useUsers();
   const { state: teamsState } = useTeams("api");
@@ -37,7 +38,6 @@ function UsersContent(): ReactElement {
   const [searchField, setSearchField] = useState<SearchField>("fullName");
   const [searchQuery, setSearchQuery] = useState("");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [unavailableUser, setUnavailableUser] = useState(false);
   const editUserId = searchParams.get("editUserId");
   const editedUser = useMemo(
     () => state.status === "loaded" && editUserId !== null
@@ -64,27 +64,22 @@ function UsersContent(): ReactElement {
 
   useEffect(() => {
     if (editUserId === null || state.status !== "loaded") return;
-    if (editedUser !== null) {
-      setUnavailableUser(false);
-      return;
-    }
-    setUnavailableUser(true);
+    if (editedUser !== null) return;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("editUserId");
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, { replace: true, state: { unavailableUser: true } });
   }, [editUserId, editedUser, searchParams, setSearchParams, state.status]);
 
   function closeEditDialog(): void {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("editUserId");
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, { replace: true, state: null });
   }
 
   function openEditDialog(userId: string): void {
-    setUnavailableUser(false);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("editUserId", userId);
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, { replace: true, state: null });
   }
 
   function changeSort(field: SortField): void {
@@ -129,7 +124,7 @@ function UsersContent(): ReactElement {
       {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
-      {unavailableUser && (
+      {location.state?.unavailableUser === true && (
         <Alert severity="error">User could not be found.</Alert>
       )}
       {state.status === "loaded" &&

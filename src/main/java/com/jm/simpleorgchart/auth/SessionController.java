@@ -5,14 +5,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.setup.ApplicationSetupService;
 
 @RestController
 public class SessionController {
 
 	private final UserRepository userRepository;
+	private final ApplicationSetupService setupService;
 
-	public SessionController(UserRepository userRepository) {
+	public SessionController(UserRepository userRepository, ApplicationSetupService setupService) {
 		this.userRepository = userRepository;
+		this.setupService = setupService;
 	}
 
 	@GetMapping("/api/session")
@@ -22,7 +25,7 @@ public class SessionController {
 			return SessionResponse.anonymous();
 		}
 		return userRepository.findById(principal.localUserId())
-				.map(SessionResponse::authenticated)
+				.map(user -> SessionResponse.authenticated(user, setupService.statusFor(user.getId())))
 				.orElseGet(SessionResponse::anonymous);
 	}
 }

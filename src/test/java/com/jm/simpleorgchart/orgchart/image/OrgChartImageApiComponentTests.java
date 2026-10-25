@@ -26,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -34,6 +35,7 @@ import com.jm.simpleorgchart.user.UserRole;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ConfiguredApplicationTest
 class OrgChartImageApiComponentTests extends PostgresIntegrationTest {
 
 	private static final byte[] SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>Authenticated</text></svg>"

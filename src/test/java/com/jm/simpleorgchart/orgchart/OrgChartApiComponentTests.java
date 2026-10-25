@@ -20,6 +20,7 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
@@ -32,6 +33,7 @@ import com.jm.simpleorgchart.user.UserRole;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ConfiguredApplicationTest
 class OrgChartApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired

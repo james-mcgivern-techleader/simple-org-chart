@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -35,6 +36,7 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.Cookie;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -46,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@ConfiguredApplicationTest
 @Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class SecurityComponentTests extends PostgresIntegrationTest {
 
@@ -60,6 +63,45 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private JsonMapper jsonMapper;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	void gatesOwnerAndWaitingUsersUntilSetupCompletes() throws Exception {
+		User owner = saveUser("setup-owner@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		User waiting = saveUser("setup-waiting@example.com", Set.of(UserRole.USER));
+		jdbcTemplate.update("""
+				UPDATE application_setup
+				SET owner_user_id = ?, step = 'JOB_ROLE', job_role_id = NULL, team_id = NULL
+				WHERE id = 1
+				""", owner.getId());
+		CsrfExchange csrf = csrfExchange();
+
+		mockMvc.perform(get("/api/teams").with(localLogin(owner))).andExpect(status().isOk());
+		mockMvc.perform(post("/api/users").with(localLogin(owner))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
+				.contentType(MediaType.APPLICATION_JSON).content(userJson("blocked-owner@example.com")))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Initial role\"}"))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/api/users").with(localLogin(waiting))).andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/session").with(localLogin(waiting))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.setup.access").value("WAITING"));
+		mockMvc.perform(get("/api/csrf").with(localLogin(waiting))).andExpect(status().isOk());
+		mockMvc.perform(get("/org-chart").with(localLogin(waiting)).accept(MediaType.TEXT_HTML))
+				.andExpect(status().isOk());
+
+		jdbcTemplate.update("""
+				UPDATE application_setup
+				SET step = 'COMPLETE'
+				WHERE id = 1
+				""");
+		mockMvc.perform(get("/api/users").with(localLogin(waiting))).andExpect(status().isOk());
+	}
 
 	@Test
 	void keepsLandingAndStaticAssetsPublicWhileApiRequiresJsonAuthentication() throws Exception {

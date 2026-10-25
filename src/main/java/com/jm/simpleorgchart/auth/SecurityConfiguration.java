@@ -34,6 +34,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
 import com.jm.simpleorgchart.api.ApiError;
+import com.jm.simpleorgchart.setup.ApplicationSetupAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -83,6 +84,7 @@ public class SecurityConfiguration {
 			HttpSecurity http,
 			LocalOidcUserService localOidcUserService,
 			LocalUserAuthorization localUserAuthorization,
+			ApplicationSetupAuthorization applicationSetupAuthorization,
 			ClientRegistrationRepository clientRegistrationRepository,
 			CookieCsrfTokenRepository csrfTokenRepository,
 			JsonMapper jsonMapper) throws Exception {
@@ -132,15 +134,21 @@ public class SecurityConfiguration {
 						"/job-roles", "/job-roles/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
-				.requestMatchers(HttpMethod.POST, "/api/users/**")
+				.requestMatchers("/api/setup/**")
 				.access((authentication, context) -> new AuthorizationDecision(
-						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
-				.requestMatchers(HttpMethod.PUT, "/api/users/**")
+						applicationSetupAuthorization.canRunSetup(authentication.get())))
+				.requestMatchers(HttpMethod.GET, "/api/**")
 				.access((authentication, context) -> new AuthorizationDecision(
-						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
-				.requestMatchers(HttpMethod.DELETE, "/api/users/**")
+						applicationSetupAuthorization.canRead(authentication.get())))
+				.requestMatchers(HttpMethod.HEAD, "/api/**")
 				.access((authentication, context) -> new AuthorizationDecision(
-						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
+						applicationSetupAuthorization.canRead(authentication.get())))
+				.requestMatchers(HttpMethod.OPTIONS, "/api/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						applicationSetupAuthorization.canRead(authentication.get())))
+				.requestMatchers("/api/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						applicationSetupAuthorization.canMutateNormally(authentication.get())))
 				.anyRequest().access((authentication, context) ->
 						new AuthorizationDecision(localUserAuthorization.isKnown(authentication.get()))))
 				.exceptionHandling(exceptions -> exceptions

@@ -20,7 +20,7 @@ public record UserProfileRequest(
 		supplierName = SupplierNames.normalize(supplierName);
 	}
 
-	UserProfileCommand toCommand() {
+	public UserProfileCommand toCommand() {
 		return new UserProfileCommand(fullName, managerId, teamId, jobRoleId, supplierName);
 	}
 

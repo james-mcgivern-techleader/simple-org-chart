@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +60,33 @@ class ApplicationSetupServiceTests {
 		assertThat(user.getEmail()).isEqualTo(EmailAddress.of("ada@example.com"));
 		assertThat(user.getSupplierName()).isEqualTo("Supplier Ltd");
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void reportsOwnerWaitingAndCompletedAccessWithoutLeakingProgress() {
+		UUID owner = UUID.randomUUID();
+		ApplicationSetup setup = ApplicationSetup.unclaimed();
+		setup.claim(owner);
+		setup.recordJobRole(UUID.randomUUID());
+		when(repository.findSingleton()).thenReturn(Optional.of(setup));
+		ApplicationSetupService service = new ApplicationSetupService(repository);
+
+		SetupStatus ownerStatus = service.statusFor(owner).orElseThrow();
+		assertThat(ownerStatus.access()).isEqualTo(SetupAccess.OWNER);
+		assertThat(ownerStatus.step()).isEqualTo(SetupStep.TEAM);
+		assertThat(ownerStatus.jobRoleId()).isEqualTo(setup.getJobRoleId());
+
+		SetupStatus waiting = service.statusFor(UUID.randomUUID()).orElseThrow();
+		assertThat(waiting.access()).isEqualTo(SetupAccess.WAITING);
+		assertThat(waiting.step()).isNull();
+		assertThat(waiting.jobRoleId()).isNull();
+		assertThat(waiting.teamId()).isNull();
+		assertThat(service.isComplete()).isFalse();
+
+		setup.skipTeam();
+		setup.complete();
+		assertThat(service.statusFor(owner)).isEmpty();
+		assertThat(service.isComplete()).isTrue();
 	}
 
 	private static User user(Set<UserRole> roles) {

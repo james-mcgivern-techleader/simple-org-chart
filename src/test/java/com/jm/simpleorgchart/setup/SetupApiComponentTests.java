@@ -1,0 +1,125 @@
+package com.jm.simpleorgchart.setup;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Sql(statements = {
+		"UPDATE application_setup SET owner_user_id = NULL, step = 'UNCLAIMED', job_role_id = NULL, team_id = NULL WHERE id = 1",
+		"DELETE FROM app_user",
+		"DELETE FROM job_role",
+		"DELETE FROM team"
+}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class SetupApiComponentTests extends PostgresIntegrationTest {
+
+	@Autowired MockMvc mockMvc;
+	@Autowired UserRepository userRepository;
+	@Autowired JobRoleRepository jobRoleRepository;
+	@Autowired ApplicationSetupRepository setupRepository;
+	private User owner;
+
+	@BeforeEach
+	void claimSetup() {
+		owner = userRepository.saveAndFlush(User.create(
+				"Setup Owner", EmailAddress.of("owner@example.com"), null, null, null,
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+		ApplicationSetup setup = setupRepository.findSingleton().orElseThrow();
+		setup.claim(owner.getId());
+		setupRepository.saveAndFlush(setup);
+	}
+
+	@Test
+	void runsOrderedWorkflowAndRejectsRetriesNonOwnersAndMissingCsrf() throws Exception {
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("TEAM"));
+		assertThat(jobRoleRepository.count()).isEqualTo(1);
+
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer 2\"}"))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_STEP_CONFLICT"));
+		assertThat(jobRoleRepository.count()).isEqualTo(1);
+
+		User waiting = userRepository.saveAndFlush(User.create(
+				"Waiting", EmailAddress.of("waiting@example.com"), null, null, null, Set.of(UserRole.USER)));
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(waiting.getId())).with(csrf()))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"));
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("PROFILE"));
+		UUID roleId = jobRoleRepository.findAll().getFirst().getId();
+		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Configured Admin", null, null, roleId)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("COMPLETE"));
+		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
+		assertThat(userRepository.findById(owner.getId()).orElseThrow().getFullName()).isEqualTo("Configured Admin");
+	}
+
+	@Test
+	void failedProfileUpdateRollsBackWithoutCompletingSetup() throws Exception {
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Changed", owner.getId(), null, jobRoleRepository.findAll().getFirst().getId())))
+				.andExpect(status().isBadRequest());
+
+		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
+		assertThat(userRepository.findById(owner.getId()).orElseThrow().getFullName()).isEqualTo("Setup Owner");
+	}
+
+	private static RequestPostProcessor localLogin(UUID userId) {
+		Instant now = Instant.parse("2026-10-25T10:00:00Z");
+		OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", userId.toString()));
+		return oidcLogin().oidcUser(new LocalOidcUser(userId, new DefaultOidcUser(Set.of(), token)));
+	}
+
+	private static String profileJson(String name, UUID managerId, UUID teamId, UUID jobRoleId) {
+		return """
+				{"fullName":"%s","managerId":%s,"teamId":%s,"jobRoleId":"%s","supplierName":null}
+				""".formatted(name, json(managerId), json(teamId), jobRoleId);
+	}
+
+	private static String json(UUID value) {
+		return value == null ? "null" : "\"" + value + "\"";
+	}
+}

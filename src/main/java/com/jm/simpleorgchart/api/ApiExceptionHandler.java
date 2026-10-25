@@ -22,6 +22,8 @@ import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
+import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
+import com.jm.simpleorgchart.setup.SetupStepConflictException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -68,6 +70,20 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(JobRoleInUseException.class)
 	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(SetupOwnerRequiredException.class)
+	ResponseEntity<ApiError> handleSetupOwnerRequired(
+			SetupOwnerRequiredException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.FORBIDDEN, "SETUP_OWNER_REQUIRED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(SetupStepConflictException.class)
+	ResponseEntity<ApiError> handleSetupStepConflict(
+			SetupStepConflictException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "SETUP_STEP_CONFLICT", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(InvalidOrgChartException.class)

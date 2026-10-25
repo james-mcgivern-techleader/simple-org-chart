@@ -62,6 +62,21 @@ describe("session request boundary", () => {
     await expect(loadSession()).resolves.toEqual({ authenticated: false });
   });
 
+  it("decodes owner and waiting setup state and fails closed for leaks", async () => {
+    const role = "0199aabb-1234-7abc-8def-0123456789ab";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ...authenticatedPayload,
+      setup: { access: "OWNER", step: "TEAM", jobRoleId: role },
+    })));
+    await expect(loadSession()).resolves.toMatchObject({ setup: { access: "OWNER", step: "TEAM" } });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ...authenticatedPayload,
+      setup: { access: "WAITING", step: "TEAM" },
+    })));
+    await expect(loadSession()).resolves.toEqual({ authenticated: false });
+  });
+
   it("converts a session 401 to anonymous", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 

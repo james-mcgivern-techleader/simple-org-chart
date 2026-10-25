@@ -1,3 +1,5 @@
+import { decodeSetupState, type SetupState } from "../features/setup/model";
+
 export type LocalRole = "USER" | "ADMIN";
 
 export type AnonymousSession = {
@@ -12,6 +14,7 @@ export type AuthenticatedSession = {
     email: string;
     roles: LocalRole[];
   };
+  setup?: SetupState;
 };
 
 export type SessionState = AnonymousSession | AuthenticatedSession;
@@ -68,7 +71,11 @@ function decodeSession(value: unknown): SessionState {
   ) {
     return anonymousSession;
   }
-  return { authenticated: true, user: { id, fullName, email, roles } };
+  const setup = value.setup === undefined ? undefined : decodeSetupState(value.setup);
+  if (value.setup !== undefined && setup === null) {
+    return anonymousSession;
+  }
+  return { authenticated: true, user: { id, fullName, email, roles }, ...(setup ? { setup } : {}) };
 }
 
 function decodeCsrf(value: unknown): CsrfState {
@@ -147,3 +154,4 @@ export async function apiRequest(
   }
   return { kind: "success", response };
 }
+

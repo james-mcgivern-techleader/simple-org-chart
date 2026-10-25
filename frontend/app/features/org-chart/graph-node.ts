@@ -13,6 +13,7 @@ import {
 } from "./model";
 
 export const ORG_CHART_EMPLOYEE_NODE_TYPE = "simple-org-chart-employee";
+const EDITABLE_NAME_MAX_LENGTH = 23;
 
 export type ReportAffordanceEvent = {
   stopPropagation: () => void;
@@ -51,12 +52,15 @@ function truncate(value: string, maximumLength = ORG_CHART_TEXT_MAX_LENGTH): str
   return `${value.slice(0, maximumLength - 1)}…`;
 }
 
-function displayName(employee: EmployeeNodeAttributes): string {
+function displayName(
+  employee: EmployeeNodeAttributes,
+  maximumLength = ORG_CHART_TEXT_MAX_LENGTH,
+): string {
   if (!employee.contractor) {
-    return truncate(employee.fullName);
+    return truncate(employee.fullName, maximumLength);
   }
   const markerLength = "◆  ◆".length;
-  return `◆ ${truncate(employee.fullName, ORG_CHART_TEXT_MAX_LENGTH - markerLength)} ◆`;
+  return `◆ ${truncate(employee.fullName, maximumLength - markerLength)} ◆`;
 }
 
 const reportClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
@@ -79,12 +83,16 @@ export class OrgChartEmployeeNode extends Rect {
 
   override render(attributes: Required<RectStyleProps>, container: Group): void {
     const employee = attributes as EmployeeNodeAttributes;
+    const editable = Boolean(employee.selected && employee.onEditUser);
     super.render(attributes, container);
 
     this.upsert("name", Text, {
       x: -ORG_CHART_NODE_WIDTH / 2 + 16,
       y: employee.detailed ? -56 : 0,
-      text: displayName(employee),
+      text: displayName(
+        employee,
+        editable && employee.detailed ? EDITABLE_NAME_MAX_LENGTH : ORG_CHART_TEXT_MAX_LENGTH,
+      ),
       fill: employee.textColour,
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
       fontSize: 16,
@@ -131,7 +139,6 @@ export class OrgChartEmployeeNode extends Rect {
       pointerEvents: "none",
     } : false, container);
 
-    const editable = employee.selected && employee.onEditUser;
     this.upsert("edit-hit-area", CanvasRect, editable ? {
       x: ORG_CHART_NODE_WIDTH / 2 - 48,
       y: -ORG_CHART_NODE_HEIGHT / 2 + 8,

@@ -124,6 +124,34 @@ describe("UserDialog", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
+  it("does not close a different page when a pending save resolves after unmount", async () => {
+    let resolve!: (saved: boolean) => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<boolean>((next) => {
+          resolve = next;
+        }),
+    );
+    const onClose = vi.fn();
+    const { unmount } = renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        {...catalogues}
+        request={request}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+    unmount();
+    await act(async () => resolve(true));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("preserves unresolved references until explicitly cleared", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     renderWithTheme(

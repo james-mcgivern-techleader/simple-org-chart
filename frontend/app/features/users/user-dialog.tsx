@@ -14,7 +14,7 @@ import {
   Stack,
   TextField,
 } from "@mui/material";
-import { useMemo, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { JobRolePicker, type JobRoleOptionsState } from "../job-roles/job-role-picker";
 import { TeamPicker, type TeamOptionsState } from "../teams/team-picker";
@@ -38,6 +38,7 @@ export function UserDialog({
   onSubmit,
   onClose,
 }: UserDialogProps): ReactElement {
+  const mounted = useRef(true);
   const [draft, setDraft] = useState<UserDraft>(() =>
     initialUser
       ? {
@@ -84,6 +85,10 @@ export function UserDialog({
     (draft.teamId === null || teamNames.has(draft.teamId)) &&
     (draft.jobRoleId === null || jobRoleNames.has(draft.jobRoleId));
 
+  useEffect(() => () => {
+    mounted.current = false;
+  }, []);
+
   function close(): void {
     if (!saving) onClose();
   }
@@ -94,12 +99,14 @@ export function UserDialog({
     setSaving(true);
     setSaveError(false);
     try {
-      if (await onSubmit(draft)) onClose();
+      const saved = await onSubmit(draft);
+      if (!mounted.current) return;
+      if (saved) onClose();
       else setSaveError(true);
     } catch {
-      setSaveError(true);
+      if (mounted.current) setSaveError(true);
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   }
 

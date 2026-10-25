@@ -191,6 +191,32 @@ describe("OrgChartEmployeeNode", () => {
     expect(onEditUser).toHaveBeenCalledTimes(2);
   });
 
+  it("reserves name space for the selected edit control", () => {
+    const attributes = {
+      employeeId: "employee-1",
+      fullName: "Christopher Montgomery Jr",
+      email: "christopher@example.com",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: true,
+      onEditUser: vi.fn(),
+    };
+
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    expect(g6.shapes.name?.text).toBe("Christopher Montgomery…");
+
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
+      ...attributes,
+      contractor: true,
+    });
+    expect(g6.shapes.name?.text).toBe("◆ Christopher Montgo… ◆");
+  });
+
   it("removes the pencil listener when its hit area is destroyed", () => {
     const attributes = {
       employeeId: "employee-1",

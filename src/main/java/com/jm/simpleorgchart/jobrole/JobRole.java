@@ -25,7 +25,7 @@ public class JobRole {
 
 	private JobRole(UUID id, String name) {
 		this.id = id;
-		this.name = name;
+		this.name = name.strip();
 	}
 
 	public static JobRole create(String name) {
@@ -33,7 +33,7 @@ public class JobRole {
 	}
 
 	public void updateDetails(String name) {
-		this.name = name;
+		this.name = name.strip();
 	}
 
 	public UUID getId() {

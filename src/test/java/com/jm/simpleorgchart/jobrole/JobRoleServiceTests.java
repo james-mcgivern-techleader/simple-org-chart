@@ -42,10 +42,30 @@ class JobRoleServiceTests {
 	}
 
 	@Test
+	void trimsNameBeforeCreating() {
+		when(repository.save(any(JobRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		JobRole created = service.create(" CTO ");
+
+		assertThat(created.getName()).isEqualTo("CTO");
+		verify(repository).existsByNameIgnoreCase("CTO");
+		verify(repository).save(created);
+	}
+
+	@Test
 	void rejectsDuplicateNameOnCreate() {
 		when(repository.existsByNameIgnoreCase("engineer")).thenReturn(true);
 
 		assertThatThrownBy(() -> service.create("engineer"))
+				.isInstanceOf(DuplicateJobRoleNameException.class);
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void rejectsWhitespacePaddedDuplicateName() {
+		when(repository.existsByNameIgnoreCase("cto")).thenReturn(true);
+
+		assertThatThrownBy(() -> service.create(" cto "))
 				.isInstanceOf(DuplicateJobRoleNameException.class);
 		verify(repository, never()).save(any());
 	}
@@ -56,7 +76,7 @@ class JobRoleServiceTests {
 		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
 		when(repository.existsByNameIgnoreCaseAndIdNot("ENGINEER", role.getId())).thenReturn(false);
 
-		JobRole renamed = service.replace(role.getId(), "ENGINEER");
+		JobRole renamed = service.replace(role.getId(), " ENGINEER ");
 
 		assertThat(renamed).isSameAs(role);
 		assertThat(renamed.getName()).isEqualTo("ENGINEER");

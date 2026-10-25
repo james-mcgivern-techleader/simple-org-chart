@@ -19,10 +19,11 @@ public class JobRoleService {
 
 	@Transactional
 	public JobRole create(String name) {
-		if (repository.existsByNameIgnoreCase(name)) {
-			throw new DuplicateJobRoleNameException(name);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCase(normalizedName)) {
+			throw new DuplicateJobRoleNameException(normalizedName);
 		}
-		return repository.save(JobRole.create(name));
+		return repository.save(JobRole.create(normalizedName));
 	}
 
 	public JobRole get(UUID id) {
@@ -36,10 +37,11 @@ public class JobRoleService {
 	@Transactional
 	public JobRole replace(UUID id, String name) {
 		JobRole role = get(id);
-		if (repository.existsByNameIgnoreCaseAndIdNot(name, id)) {
-			throw new DuplicateJobRoleNameException(name);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
+			throw new DuplicateJobRoleNameException(normalizedName);
 		}
-		role.updateDetails(name);
+		role.updateDetails(normalizedName);
 		return role;
 	}
 

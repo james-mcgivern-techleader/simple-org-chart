@@ -128,6 +128,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	void rejectsDuplicatesButAllowsCaseOnlySelfRename() throws Exception {
 		UUID engineerId = create("Engineer");
 		UUID designerId = create("Designer");
+		create("CTO");
 
 		perform(post("/api/job-roles").contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("engineer")))
@@ -138,9 +139,13 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"));
 		perform(put("/api/job-roles/{id}", engineerId).contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("ENGINEER")))
+				.content(requestJson(" ENGINEER ")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("ENGINEER"));
+		perform(post("/api/job-roles").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(" CTO ")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"));
 	}
 
 	@Test

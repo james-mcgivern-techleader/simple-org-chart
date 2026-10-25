@@ -9,6 +9,7 @@ Make a new installation self-bootstrapping: the first person who successfully lo
 - Atomically grant `ADMIN` to exactly one first-login user, including when multiple people log in concurrently.
 - Entirely replace the configured bootstrap-admin email allowlist.
 - Present that user with a mandatory three-step setup wizard immediately after authentication.
+- Hold every other authenticated user outside the application until the setup owner finishes configuration.
 - Create one job role in step one.
 - Create an optional team, or explicitly skip it, in step two.
 - Edit every field supported by the existing self-service profile form in step three, while showing email as read-only.
@@ -44,11 +45,15 @@ Setup mutations use dedicated endpoints rather than composing ordinary catalogue
 
 Duplicate-name and validation failures use the established API error behavior and leave the setup step unchanged. A request for a completed or out-of-order step is rejected as a conflict rather than creating duplicate data. A non-owner is forbidden from setup mutations.
 
-The session response for an authenticated setup owner includes an optional setup object containing the current step and any created job-role/team IDs. Other users and completed setup sessions omit it. After each successful step the endpoint returns the new setup state. After the final step the client refreshes the session so the ordinary application replaces the wizard.
+While setup is incomplete, safe read-only application endpoints are available only to the setup owner. This allows the owner to load their profile and use the manager, team, and job-role pickers. The owner may mutate state only through the dedicated setup endpoints; every ordinary state-changing endpoint is blocked until setup reaches `COMPLETE`. This prevents direct API calls from removing the owner's admin role, deleting the owner, changing the owner outside the completion transaction, or altering/deleting wizard-created catalogue data while the setup record depends on it. Another authenticated `USER` cannot bypass the holding page with a direct API request. Session and CSRF endpoints plus logout remain available to everyone.
+
+The session response includes optional setup access state while setup is incomplete. For the owner it contains `OWNER`, the current step, and any created job-role/team IDs. For another authenticated user it contains `WAITING` without exposing the owner's identity or progress details. Completed setup sessions omit setup state. After each successful owner step the endpoint returns the new setup state. After the final step the client refreshes the session so the ordinary application replaces the wizard.
 
 ## Frontend flow
 
-`AuthBoundary` retains the existing loading, anonymous, and access-denied behavior. When the authenticated session contains incomplete setup state, it renders `SetupWizard` inside the normal application shell so the owner can still log out, but it does not render the requested route. This also prevents direct navigation around the wizard.
+`AuthBoundary` retains the existing loading, anonymous, and access-denied behavior. When the authenticated session contains `OWNER` setup state, it renders `SetupWizard` inside the normal application shell so the owner can still log out, but it does not render the requested route. This also prevents direct navigation around the wizard.
+
+When the authenticated session contains `WAITING` setup state, `AuthBoundary` renders a holding page instead of the requested route. It says: `This application is being configured. Please speak to your administrator.` The page keeps the normal logout action and provides a `Check again` action that refreshes the session. Once setup is complete, that refresh admits the user to the normal application without requiring a new account or role change.
 
 The wizard uses a three-step Material UI stepper and a single focused form at a time:
 
@@ -80,6 +85,8 @@ This avoids explicit setup state but cannot distinguish wizard-created data from
 - Role assignment and setup ownership are committed in the same provisioning transaction.
 - Wizard-created catalogue data and step advancement commit atomically.
 - Existing server-side role checks remain authoritative; frontend gating is only navigation and presentation.
+- An application-setup authorization check blocks normal API use by non-owners while setup is incomplete; the holding page is not the security boundary.
+- The same authorization check blocks ordinary unsafe methods for the setup owner until completion; only dedicated setup mutations may change state.
 - Setup endpoints do not accept an owner/user ID from the client; they derive it from `LocalOidcUser`.
 - The setup owner cannot use the wizard endpoints to edit another user's profile.
 - Existing administrators remain administrators during an upgrade even though the email allowlist is removed.
@@ -91,10 +98,12 @@ This avoids explicit setup state but cannot distinguish wizard-created data from
 - Authentication service tests cover first-user admin assignment, later-user roles, existing-user linking, linked-user upgrade claiming, and removal of allowlist behavior.
 - A concurrent component test proves two different first-login attempts produce exactly one administrator/setup owner.
 - Setup service/controller/API tests cover ownership, ordering, job-role creation, team creation, team skip, profile completion, rollback on failure, and completed-state rejection.
-- Session tests cover setup state for the incomplete owner and omission for other/completed users.
+- Session tests cover `OWNER` state for the incomplete owner, `WAITING` state for other users, and omission after completion.
+- Security tests cover blocked normal API access for non-owners, blocked ordinary mutations for the owner during setup, owner access to required reads/setup mutations, and normal access after completion.
 - Frontend model/API tests cover setup response decoding and all step mutations.
 - Wizard tests cover step rendering, validation, failures, skip behavior, created-value preselection, logout availability, and completion refresh.
-- Authentication-boundary tests cover forced wizard rendering and prevention of route-content rendering until completion.
+- Holding-page tests cover its configuration message, logout availability, retry behavior, and transition into the application after completion.
+- Authentication-boundary tests cover forced wizard/holding-page rendering and prevention of route-content rendering until completion.
 - Existing job-role, team, profile, authorization, and session regression tests continue to pass.
 - Final verification runs Maven tests plus frontend lint, typecheck, unit tests, and production build.
 

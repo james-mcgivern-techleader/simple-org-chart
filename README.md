@@ -185,6 +185,8 @@ Authenticated users may read the API; mutations require the local `ADMIN` role a
 }
 ```
 
+Every non-null `managerId` must identify an existing user, and every non-null `teamId` must identify an existing team. An invalid manager is rejected with HTTP `404` and error code `USER_NOT_FOUND`; an invalid team is rejected with HTTP `404` and error code `TEAM_NOT_FOUND`. Deleting a user who still manages one or more direct reports is rejected with HTTP `409` and error code `USER_IN_USE`. Clear or reassign those reports before retrying the delete.
+
 User search requires the local `USER` role; it does not require `ADMIN`. The query is a case-insensitive, literal substring match against `fullName`, so characters such as `%` and `_` are not treated as wildcards. The raw query must contain 3–200 characters and must not begin with whitespace. Trailing whitespace is valid and significant: `Li ` is valid, while ` li` is rejected. URL-encode the query when constructing the request.
 
 The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this five-field projection and do not include roles, team, or manager data. `jobRoleId` and `jobRoleName` are both `null` when the user has no job role:
@@ -263,6 +265,8 @@ The read operations require the local `USER` role. Mutations require `ADMIN` and
   }
 ]
 ```
+
+Deleting a team that is still assigned to one or more users is rejected with HTTP `409` and error code `TEAM_IN_USE`. Clear those team assignments or reassign the users to another team before retrying the delete.
 
 ## Org Chart API
 

@@ -11,7 +11,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useState, type KeyboardEvent, type ReactElement } from "react";
 import { useSession } from "../../auth/session-context";
 import { ProfileForm } from "../profile/profile-form";
 import type { ProfileInput } from "../profile/model";
@@ -35,8 +35,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   const { state: jobRolesState } = useJobRoles("api");
   const active = setup.step === "JOB_ROLE" ? 0 : setup.step === "TEAM" ? 1 : 2;
 
-  async function submitCatalogue(event: FormEvent, team: boolean): Promise<void> {
-    event.preventDefault();
+  async function submitCatalogue(team: boolean): Promise<void> {
     if (!name.trim() || saving) return;
     setSaving(true);
     setError(false);
@@ -50,6 +49,12 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
     } else {
       setError(true);
     }
+  }
+
+  function submitCatalogueOnEnter(event: KeyboardEvent<HTMLElement>, team: boolean): void {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void submitCatalogue(team);
   }
 
   async function skip(): Promise<void> {
@@ -91,9 +96,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
       {error && <Alert severity="error">We couldn’t save this step. Please try again.</Alert>}
       {active < 2 && (
         <Paper
-          component="form"
           elevation={0}
-          onSubmit={(event) => void submitCatalogue(event, active === 1)}
           sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}
         >
           <Stack spacing={2}>
@@ -101,6 +104,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
               disabled={saving}
               label={active === 0 ? "Job role name" : "Team name"}
               onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => submitCatalogueOnEnter(event, active === 1)}
               required
               slotProps={{ htmlInput: { maxLength: 200 } }}
               value={name}
@@ -115,7 +119,12 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
               />
             )}
             <Stack direction="row" spacing={2}>
-              <Button disabled={!name.trim() || saving} type="submit" variant="contained">
+              <Button
+                disabled={!name.trim() || saving}
+                onClick={() => void submitCatalogue(active === 1)}
+                type="button"
+                variant="contained"
+              >
                 {saving ? "Saving…" : "Continue"}
               </Button>
               {active === 1 && (

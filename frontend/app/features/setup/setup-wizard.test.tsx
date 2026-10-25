@@ -60,6 +60,9 @@ describe("SetupWizard", () => {
     expect(screen.getByText("Add a team")).toBeInTheDocument();
     expect(screen.getByText("Complete your profile")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /back|close|cancel/i })).toBeNull();
+    const continueButton = screen.getByRole("button", { name: "Continue" });
+    expect(continueButton).toHaveAttribute("type", "button");
+    expect(continueButton.closest("form")).toBeNull();
   });
 
   it("only advances after the server accepts the job role", async () => {
@@ -76,6 +79,21 @@ describe("SetupWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("textbox", { name: "Team name" })).toBeInTheDocument();
     expect(createJobRole).toHaveBeenLastCalledWith(request, { name: "Engineer" });
+  });
+
+  it("submits the job role with Enter without native form navigation", async () => {
+    createJobRole.mockResolvedValue({
+      status: "success",
+      setup: { access: "OWNER", step: "TEAM", jobRoleId },
+    });
+    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "JOB_ROLE" }} />);
+
+    const input = screen.getByRole("textbox", { name: "Job role name" });
+    fireEvent.change(input, { target: { value: "Engineer" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByRole("textbox", { name: "Team name" })).toBeInTheDocument();
+    expect(createJobRole).toHaveBeenCalledOnce();
   });
 
   it("can skip the optional team and opens the full profile with the created role selected", async () => {

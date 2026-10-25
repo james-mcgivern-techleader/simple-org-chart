@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const g6 = vi.hoisted(() => {
+  type FakeShape = {
+    addEventListener: (type: string, listener: unknown) => void;
+    removeEventListener: (type: string, listener: unknown) => void;
+  };
   const shapes: Record<string, Record<string, unknown>> = {};
   const listeners = new Map<string, (event: { stopPropagation: () => void }) => void>();
-  const destroyHooks = new Map<string, (shape: object) => void>();
-  const shapeObjects = new Map<string, object>();
+  const destroyHooks = new Map<string, (shape: FakeShape) => void>();
+  const shapeObjects = new Map<string, FakeShape>();
 
   class FakeRect {
     parsedAttributes: unknown;
@@ -23,8 +27,8 @@ const g6 = vi.hoisted(() => {
       attributes: Record<string, unknown> | false,
       _container: unknown,
       hooks?: {
-        afterCreate?: (shape: { addEventListener: (type: string, listener: unknown) => void }) => void;
-        beforeDestroy?: (shape: { removeEventListener: (type: string, listener: unknown) => void }) => void;
+        afterCreate?: (shape: FakeShape) => void;
+        beforeDestroy?: (shape: FakeShape) => void;
       },
     ): void {
       if (attributes === false) {
@@ -33,7 +37,7 @@ const g6 = vi.hoisted(() => {
       }
       shapes[key] = attributes;
       const shape = {
-        addEventListener(_type, listener) {
+        addEventListener(_type: string, listener: unknown) {
           if (typeof listener === "function") {
             listeners.set(key, listener as (event: { stopPropagation: () => void }) => void);
           } else if (typeof listener === "object" && listener !== null && "handleEvent" in listener) {
@@ -44,7 +48,7 @@ const g6 = vi.hoisted(() => {
             throw new TypeError("listener must be a function or event-listener object");
           }
         },
-        removeEventListener(_type, listener) {
+        removeEventListener(_type: string, listener: unknown) {
           if (listeners.get(key) === listener) listeners.delete(key);
         },
       };
@@ -178,7 +182,10 @@ describe("OrgChartEmployeeNode", () => {
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
     expect(onEditUser).toHaveBeenCalledWith("employee-1", event);
 
-    node.parsedAttributes = { ...attributes, employeeId: "employee-2" };
+    (node as unknown as { parsedAttributes: typeof attributes }).parsedAttributes = {
+      ...attributes,
+      employeeId: "employee-2",
+    };
     g6.click("edit-hit-area", event);
     expect(onEditUser).toHaveBeenLastCalledWith("employee-2", event);
     expect(onEditUser).toHaveBeenCalledTimes(2);

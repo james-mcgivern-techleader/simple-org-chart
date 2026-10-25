@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
@@ -105,7 +106,31 @@ public class UserService {
 
 	@Transactional
 	public void delete(UUID id) {
-		repository.delete(get(id));
+		User user = get(id);
+		if (repository.existsByManagerId(id)) {
+			throw new UserInUseException(id);
+		}
+		try {
+			repository.delete(user);
+			repository.flush();
+		}
+		catch (DataIntegrityViolationException exception) {
+			if (causeContains(exception, "fk_app_user_manager")) {
+				throw new UserInUseException(id);
+			}
+			throw exception;
+		}
+	}
+
+	private static boolean causeContains(Throwable throwable, String value) {
+		Throwable current = throwable;
+		while (current != null) {
+			if (current.getMessage() != null && current.getMessage().contains(value)) {
+				return true;
+			}
+			current = current.getCause();
+		}
+		return false;
 	}
 
 	private JobRole resolveJobRole(UUID jobRoleId) {

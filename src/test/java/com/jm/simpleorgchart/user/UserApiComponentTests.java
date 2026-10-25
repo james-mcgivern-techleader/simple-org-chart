@@ -132,6 +132,32 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void blocksManagerDeletionUntilDirectReportsAreCleared() throws Exception {
+		UUID managerId = create("manager-delete@example.com");
+		MvcResult reportResult = perform(post("/api/users")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Direct Report", "report@example.com", managerId, null, null, "[\"USER\"]")))
+				.andExpect(status().isCreated())
+				.andReturn();
+		UUID reportId = responseId(reportResult);
+
+		perform(delete("/api/users/{id}", managerId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("USER_IN_USE"));
+		assertThat(userRepository.existsById(managerId)).isTrue();
+		assertThat(userRepository.existsById(reportId)).isTrue();
+
+		perform(put("/api/users/{id}", reportId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Direct Report", "report@example.com", null, null, null, "[\"USER\"]")))
+				.andExpect(status().isOk());
+		perform(delete("/api/users/{id}", managerId)).andExpect(status().isNoContent());
+		assertThat(userRepository.existsById(managerId)).isFalse();
+	}
+
+	@Test
 	void listsUsersInIdentifierOrder() throws Exception {
 		List<UUID> createdIds = new ArrayList<>();
 		createdIds.add(create("first@example.com"));

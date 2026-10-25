@@ -15,6 +15,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
+import com.jm.simpleorgchart.user.UserInUseException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
@@ -22,6 +23,7 @@ import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
+import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
 
@@ -32,6 +34,8 @@ public class ApiExceptionHandler {
 	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
 	private static final String JOB_ROLE_USER_CONSTRAINT = "fk_app_user_job_role";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
+	private static final String USER_MANAGER_CONSTRAINT = "fk_app_user_manager";
+	private static final String USER_TEAM_CONSTRAINT = "fk_app_user_team";
 
 	@ExceptionHandler(UserNotFoundException.class)
 	ResponseEntity<ApiError> handleNotFound(UserNotFoundException exception, HttpServletRequest request) {
@@ -70,6 +74,16 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(JobRoleInUseException.class)
 	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserInUseException.class)
+	ResponseEntity<ApiError> handleUserInUse(UserInUseException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "USER_IN_USE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(TeamInUseException.class)
+	ResponseEntity<ApiError> handleTeamInUse(TeamInUseException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "TEAM_IN_USE", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(SetupOwnerRequiredException.class)
@@ -152,6 +166,12 @@ public class ApiExceptionHandler {
 					"JOB_ROLE_IN_USE",
 					"Job role is assigned to one or more users",
 					request);
+		}
+		if (causeContains(exception, USER_MANAGER_CONSTRAINT)) {
+			return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Manager does not exist", request);
+		}
+		if (causeContains(exception, USER_TEAM_CONSTRAINT)) {
+			return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", "Team does not exist", request);
 		}
 		throw exception;
 	}

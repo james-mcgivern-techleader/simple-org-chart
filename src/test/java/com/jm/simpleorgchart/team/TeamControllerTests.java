@@ -6,10 +6,12 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -97,6 +99,34 @@ class TeamControllerTests {
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
 				.andExpect(jsonPath("$.path").value("/api/teams"));
+	}
+
+	@Test
+	void returnsConflictWhenDeletingAssignedTeam() throws Exception {
+		UUID id = UUID.randomUUID();
+		doThrow(new TeamInUseException(id)).when(service).delete(id);
+
+		mockMvc.perform(delete("/api/teams/{id}", id)
+				.with(oidcLogin().oidcUser(principal())).with(csrf()))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.path").value("/api/teams/" + id));
+	}
+
+	@Test
+	void translatesDatabaseTeamConstraintRaceWithoutSqlDetails() throws Exception {
+		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
+				"write failed", new RuntimeException("constraint fk_app_user_team SQL details")));
+
+		mockMvc.perform(post("/api/teams").with(oidcLogin().oidcUser(principal())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Engineering\",\"colour\":\"#ffffff\"}"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"))
+				.andExpect(jsonPath("$.message").value("Team does not exist"))
+				.andExpect(jsonPath("$.message").value(not(org.hamcrest.Matchers.containsString("SQL"))));
 	}
 
 	private static LocalOidcUser principal() {

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
@@ -387,6 +388,32 @@ class UserServiceTests {
 		service.delete(id);
 
 		verify(repository).delete(user);
+		verify(repository).flush();
+	}
+
+	@Test
+	void deleteRejectsManagerWithDirectReports() {
+		UUID id = UUID.randomUUID();
+		User user = user("manager@example.com");
+		when(repository.findById(id)).thenReturn(Optional.of(user));
+		when(repository.existsByManagerId(id)).thenReturn(true);
+
+		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(UserInUseException.class);
+
+		verify(repository, never()).delete(any());
+		verify(repository, never()).flush();
+	}
+
+	@Test
+	void deleteTranslatesManagerConstraintRace() {
+		UUID id = UUID.randomUUID();
+		User user = user("manager@example.com");
+		when(repository.findById(id)).thenReturn(Optional.of(user));
+		org.mockito.Mockito.doThrow(new DataIntegrityViolationException(
+				"write failed", new RuntimeException("constraint fk_app_user_manager")))
+				.when(repository).flush();
+
+		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(UserInUseException.class);
 	}
 
 	@Test

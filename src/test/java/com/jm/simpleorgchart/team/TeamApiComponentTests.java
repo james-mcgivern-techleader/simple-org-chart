@@ -31,6 +31,7 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.context.jdbc.Sql;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
@@ -46,6 +47,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM team" },
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class TeamApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
@@ -64,8 +67,6 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		teamRepository.deleteAll();
-		userRepository.deleteAll();
 		administrator = userRepository.save(User.create(
 				"Team Administrator",
 				EmailAddress.of("team-admin@example.com"),
@@ -73,6 +74,30 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				null,
 				null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
+	}
+
+	@Test
+	void blocksTeamDeletionUntilUserAssignmentIsCleared() throws Exception {
+		UUID teamId = create("Assigned Team");
+		User assigned = userRepository.saveAndFlush(User.create(
+				"Assigned User",
+				EmailAddress.of("assigned@example.com"),
+				null,
+				teamId,
+				null,
+				Set.of(UserRole.USER)));
+
+		perform(delete("/api/teams/{id}", teamId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"));
+		assertThat(teamRepository.existsById(teamId)).isTrue();
+		assertThat(userRepository.existsById(assigned.getId())).isTrue();
+
+		assigned.replaceDetails(
+				assigned.getFullName(), assigned.getEmail(), null, null, null, assigned.getRoles());
+		userRepository.saveAndFlush(assigned);
+		perform(delete("/api/teams/{id}", teamId)).andExpect(status().isNoContent());
+		assertThat(teamRepository.existsById(teamId)).isFalse();
 	}
 
 	@Test

@@ -308,6 +308,32 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 	}
 
+	@Test
+	void returnsConflictWhenDeletingManagerWithReports() throws Exception {
+		UUID id = UUID.randomUUID();
+		doThrow(new UserInUseException(id)).when(service).delete(id);
+
+		perform(delete("/api/users/{id}", id))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("USER_IN_USE"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
+	void translatesDatabaseManagerConstraintRaceWithoutSqlDetails() throws Exception {
+		when(service.create(any(UserCommand.class))).thenThrow(new DataIntegrityViolationException(
+				"write failed", new RuntimeException("constraint fk_app_user_manager SQL details")));
+
+		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Unknown", "unknown@example.com", null, null, null, "[\"USER\"]")))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
+				.andExpect(jsonPath("$.message").value("Manager does not exist"))
+				.andExpect(jsonPath("$.message").value(not(org.hamcrest.Matchers.containsString("SQL"))));
+	}
+
 	private void assertInvalidRequest(
 			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
 			String path) throws Exception {

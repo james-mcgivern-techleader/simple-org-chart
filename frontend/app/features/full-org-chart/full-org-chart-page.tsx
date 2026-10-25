@@ -23,6 +23,18 @@ function showChartFromTopCentre(
   void setTransform((viewport.clientWidth - chart.naturalWidth) / 2, 0, 1, 0);
 }
 
+function downloadObjectUrl(url: string, filename: string): void {
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+  }
+}
+
 function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry: () => void }): ReactElement {
   const [image, setImage] = useState<ImageState>({ status: "loading" });
   const [teams, setTeams] = useState<TeamListResult | null>(null);
@@ -64,24 +76,39 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
   const resource = image.status === "decoding" || image.status === "loaded" ? image.resource : null;
   const failed = image.status === "error" || teams?.status === "failure";
 
-  function download(): void {
+  function downloadSvg(): void {
     if (image.status !== "loaded" || image.resource.signal.aborted) return;
-    const anchor = document.createElement("a");
-    anchor.href = image.resource.url;
-    anchor.download = "full-org-chart.svg";
-    document.body.appendChild(anchor);
-    try {
-      anchor.click();
-    } finally {
-      anchor.remove();
-    }
+    downloadObjectUrl(image.resource.url, "full-org-chart.svg");
+  }
+
+  function downloadPng(): void {
+    const chart = chartImage.current;
+    if (image.status !== "loaded" || image.resource.signal.aborted || chart === null) return;
+    const { naturalWidth: width, naturalHeight: height } = chart;
+    if (width === 0 || height === 0) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (context === null) return;
+    context.drawImage(chart, 0, 0, width, height);
+    canvas.toBlob((blob) => {
+      if (blob === null || image.resource.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        downloadObjectUrl(url, "full-org-chart.png");
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }, "image/png");
   }
 
   return (
     <Stack spacing={2.5}>
-      <Box>
-        <Button onClick={download} disabled={image.status !== "loaded"} variant="outlined">Download SVG</Button>
-      </Box>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+        <Button onClick={downloadSvg} disabled={image.status !== "loaded"} variant="outlined">Download SVG</Button>
+        <Button onClick={downloadPng} disabled={image.status !== "loaded"} variant="outlined">Download PNG</Button>
+      </Stack>
       {(image.status === "loading" || image.status === "decoding") && (
         <Box sx={{ display: "grid", minHeight: 100, placeItems: "center" }}>
           <CircularProgress aria-label="Loading full org chart" />
@@ -167,7 +194,7 @@ export function FullOrgChartPage(): ReactElement {
           Full Org Chart
         </Typography>
         <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          View the whole organisation. Drag to move and use the mouse wheel or controls to zoom, or download the SVG.
+          View the whole organisation. Drag to move and use the mouse wheel or controls to zoom, or download the SVG or PNG.
         </Typography>
       </Stack>
       {/* Remounting gives each retry sole ownership of its requests and object URL. */}

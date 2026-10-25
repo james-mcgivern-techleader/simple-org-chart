@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe("FullOrgChartPage", () => {
-  it("shows navigation and pan-and-zoom guidance and waits for image load before enabling download", async () => {
+  it("shows navigation and pan-and-zoom guidance and waits for image load before enabling downloads", async () => {
     const { requests } = renderPage();
     expect(await screen.findByRole("heading", { name: "Full Org Chart", level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/drag to move and use the mouse wheel or controls to zoom/i)).toBeInTheDocument();
@@ -79,11 +79,13 @@ describe("FullOrgChartPage", () => {
     expect(image).toHaveAttribute("src", "blob:chart-1");
     expect(screen.getByRole("progressbar", { name: "Loading full org chart" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download SVG" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeDisabled();
     expect(document.querySelector("svg text")).toBeNull();
     expect(requests.map((request) => new URL(request.url).pathname).sort()).toEqual(["/api/org-chart/image.svg", "/api/teams"]);
     fireEvent.load(image);
     expect(screen.queryByRole("progressbar", { name: "Loading full org chart" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download SVG" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeEnabled();
   });
 
   it("provides controls for zooming and resetting the chart view", async () => {
@@ -242,6 +244,38 @@ describe("FullOrgChartPage", () => {
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(await createObjectURL.mock.calls[0][0].text()).toBe(svg);
     expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("downloads a PNG at the chart's intrinsic dimensions and revokes its temporary URL", async () => {
+    renderPage();
+    const image = await screen.findByRole("img", { name: "Full organisation chart" });
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 3000 },
+      naturalHeight: { configurable: true, value: 2000 },
+    });
+    fireEvent.load(image);
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    let exportedCanvasSize: { width: number; height: number } | null = null;
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, callback, type) {
+      exportedCanvasSize = { width: this.width, height: this.height };
+      expect(type).toBe("image/png");
+      callback(new Blob(["png pixels"], { type: "image/png" }));
+    });
+    const downloads: { href: string; filename: string; attached: boolean }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push({ href: this.href, filename: this.download, attached: this.isConnected });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
+
+    await waitFor(() => expect(downloads).toEqual([
+      { href: "blob:chart-2", filename: "full-org-chart.png", attached: true },
+    ]));
+    expect(exportedCanvasSize).toEqual({ width: 3000, height: 2000 });
+    expect(drawImage).toHaveBeenCalledWith(image, 0, 0, 3000, 2000);
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(revokeObjectURL.mock.calls).toEqual([["blob:chart-2"]]);
   });
 
   it("cleans up the active URL under Strict Mode effect replay", async () => {

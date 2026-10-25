@@ -321,7 +321,7 @@ The former `/api/org-chart/focused/{userId}` route has been removed outright. Ba
 
 ## Full org chart image
 
-**Show full org** on `/org-chart` opens `/full-org-chart`, a separate full-organisation image view. It renders on demand when opened or retried; it does not render in the background or cache images. The image preserves its natural dimensions, scrolls horizontally and vertically, and can be downloaded as SVG. Cards show employee details without interactive report counts or expand/collapse controls. The existing `/org-chart` view remains interactive.
+**Show full org** on `/org-chart` opens `/full-org-chart`, a separate full-organisation image view. It renders on demand when opened or retried; it does not render in the background or cache images. The image preserves its natural dimensions, scrolls horizontally and vertically, and can be downloaded as SVG or PNG. Cards show employee details without interactive report counts or expand/collapse controls. The existing `/org-chart` view remains interactive.
 
 `GET /api/org-chart/image.svg` requires the local `USER` role and returns the complete forest as `image/svg+xml`, with `Cache-Control: no-store`. Renderer failures return a structured API error and can be retried from the image page; they do not disable the interactive chart or JSON APIs.
 

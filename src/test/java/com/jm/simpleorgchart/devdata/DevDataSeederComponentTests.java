@@ -24,7 +24,7 @@ import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.dev-data.enabled=true")
 @ActiveProfiles("dev")
 @Transactional
 class DevDataSeederComponentTests extends PostgresIntegrationTest {

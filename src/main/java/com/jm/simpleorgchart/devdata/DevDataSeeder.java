@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.util.Set;
 
 @Component
 @Profile("dev")
+@ConditionalOnProperty(name = "app.dev-data.enabled", havingValue = "true")
 public class DevDataSeeder implements ApplicationRunner {
 
     private static final long PRODUCT_TEAM_SHUFFLE_SEED = 20261024L;

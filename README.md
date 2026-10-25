@@ -64,7 +64,13 @@ Subsequent backend or packaged-frontend changes require another `./mvnw package`
 
 ## Development seed data
 
-The Compose application activates the Spring `dev` profile automatically. On startup, that profile creates this small development organisation:
+Development seed data is disabled by default so a fresh instance exercises the first-login setup workflow. The Compose application activates the Spring `dev` profile automatically, but seeding must also be enabled explicitly:
+
+```shell
+APP_DEV_DATA_ENABLED=true docker compose up
+```
+
+When enabled, startup creates this small development organisation:
 
 | User | Team | Manager | Job role |
 | --- | --- | --- | --- |
@@ -78,12 +84,12 @@ The Compose application activates the Spring `dev` profile automatically. On sta
 
 Each Tech Team Lead manages three seeded Engineers in the same team, for 19 users in total. Priya manages Aisha Patel, Ben Carter, and Chloe Martin; Marcus manages Daniel Kim, Eva Brown, and Felix Johnson; Elena manages Grace Wilson, Hugo Silva, and Isla Thompson; and Noah manages Jack Robinson, Kira Ahmed, and Liam Davis. The seed also creates the initially unused Team C. Team A, Team B, and Team C use the colours `#2563eb`, `#16a34a`, and `#d97706`, respectively. All seeded users receive only the application `USER` role; they are not OIDC login identities.
 
-Seeding runs only when the user, team, and job-role tables are all empty. If any of those tables already contains data, the entire seed is skipped, so later manual additions are preserved. Seed writes run in one transaction; an error rolls everything back and fails application startup.
+Seeding requires both the `dev` profile and `app.dev-data.enabled=true`. It runs only when the user, team, and job-role tables are all empty. If any of those tables already contains data, the entire seed is skipped, so later manual additions are preserved. Seed writes run in one transaction; an error rolls everything back and fails application startup.
 
 For the local Spring workflow, opt in explicitly:
 
 ```shell
-SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+APP_DEV_DATA_ENABLED=true SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 ```
 
 To seed again from scratch, recreate the database as described in [Database migration](#database-migration). The documented `docker compose down --volumes` command permanently deletes the existing Compose database.

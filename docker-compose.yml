@@ -12,6 +12,7 @@ services:
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
       SPRING_PROFILES_ACTIVE: dev
+      APP_DEV_DATA_ENABLED: "${APP_DEV_DATA_ENABLED:-false}"
       OIDC_ISSUER: http://localhost:8081/
       OIDC_AUTHORIZATION_URI: http://localhost:8081/connect/authorize
       OIDC_TOKEN_URI: http://oidc:80/connect/token

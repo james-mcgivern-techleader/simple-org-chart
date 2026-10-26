@@ -25,10 +25,12 @@ const profile = {
   email: initialSession.user.email,
   managerId: null,
   teamId: null,
-  jobRoleId: null,
+  jobRoleId: "role-1",
   supplierName: "External Partners Ltd",
   roles: ["USER"],
 };
+
+const jobRoles = [{ id: "role-1", name: "Engineer" }];
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -71,7 +73,7 @@ describe("ProfilePage", () => {
       }
       if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
       if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       return Promise.resolve(jsonResponse({}, 404));
     }));
 
@@ -117,7 +119,7 @@ describe("ProfilePage", () => {
       expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/job-roles")).toBe(true);
     });
 
-    profileLoad.resolve(jsonResponse(profile));
+    profileLoad.resolve(jsonResponse({ ...profile, jobRoleId: "role-z" }));
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Before Name");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
 
@@ -170,7 +172,7 @@ describe("ProfilePage", () => {
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
   });
 
-  it("preserves unresolved profile references in the save payload until explicitly cleared", async () => {
+  it("blocks an unresolved profile role until a valid replacement is selected", async () => {
     const unresolvedProfile = {
       ...profile,
       managerId: "missing-manager",
@@ -178,7 +180,7 @@ describe("ProfilePage", () => {
       jobRoleId: "missing-role",
       supplierName: "External Partners Ltd",
     };
-    const savedProfile = { ...unresolvedProfile, fullName: "After Name" };
+    const savedProfile = { ...unresolvedProfile, fullName: "After Name", jobRoleId: "role-1" };
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const request = input instanceof Request
         ? input
@@ -196,9 +198,8 @@ describe("ProfilePage", () => {
         return Promise.resolve(jsonResponse(savedProfile));
       }
       if (path === "/api/profile") return Promise.resolve(jsonResponse(unresolvedProfile));
-      if (path === "/api/teams" || path === "/api/job-roles") {
-        return Promise.resolve(jsonResponse([]));
-      }
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       if (path === "/api/users/missing-manager") {
         return Promise.resolve(jsonResponse({ message: "private detail" }, 404));
       }
@@ -209,7 +210,12 @@ describe("ProfilePage", () => {
 
     expect(await screen.findByText(/existing manager will be kept/i)).toBeInTheDocument();
     expect(screen.getByText(/existing team will be kept/i)).toBeInTheDocument();
-    expect(screen.getByText(/existing job role will be kept/i)).toBeInTheDocument();
+    expect(screen.getByText(/reload the page or contact an administrator/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), {
       target: { value: "After Name" },
     });
@@ -224,7 +230,7 @@ describe("ProfilePage", () => {
       fullName: "After Name",
       managerId: "missing-manager",
       teamId: "missing-team",
-      jobRoleId: "missing-role",
+      jobRoleId: "role-1",
       supplierName: "External Partners Ltd",
     });
     expect(fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/missing-manager"))
@@ -257,7 +263,7 @@ describe("ProfilePage", () => {
       }
       if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
       if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       return Promise.resolve(jsonResponse({}, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -278,7 +284,7 @@ describe("ProfilePage", () => {
       fullName: "After Name",
       managerId: null,
       teamId: null,
-      jobRoleId: null,
+      jobRoleId: "role-1",
       supplierName: "External Partners Ltd",
     });
     expect((update as Request).headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
@@ -301,7 +307,8 @@ describe("ProfilePage", () => {
       }
       if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(jsonResponse(clearedProfile));
       if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       return Promise.resolve(jsonResponse({}, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -319,7 +326,7 @@ describe("ProfilePage", () => {
       fullName: "Before Name",
       managerId: null,
       teamId: null,
-      jobRoleId: null,
+      jobRoleId: "role-1",
       supplierName: null,
     });
     expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("");
@@ -344,7 +351,7 @@ describe("ProfilePage", () => {
       }
       if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
       if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       return Promise.resolve(jsonResponse({}, 404));
     }));
     renderProfile();
@@ -379,7 +386,8 @@ describe("ProfilePage", () => {
         return Promise.resolve(jsonResponse({ code: "REPORTING_CYCLE" }, 409));
       }
       if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") return Promise.resolve(jsonResponse(jobRoles));
       return Promise.resolve(jsonResponse({}, 404));
     }));
     renderProfile();

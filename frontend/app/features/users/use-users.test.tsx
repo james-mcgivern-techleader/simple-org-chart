@@ -23,6 +23,7 @@ const ada = {
   supplierName: null,
   roles: ["USER"],
 } as User;
+const userInput = { ...ada, jobRoleId: "role-1" };
 function json(payload: unknown, status = 200): ApiRequestResult {
   return { kind: "success", response: new Response(JSON.stringify(payload), { status }) };
 }
@@ -73,7 +74,7 @@ describe("useUsers", () => {
     const original = result.current.state;
     let creation!: Promise<SaveStatus>;
     act(() => {
-      creation = result.current.create(grace);
+      creation = result.current.create({ ...grace, jobRoleId: "role-1" });
     });
     expect(result.current.state).toBe(original);
     await act(async () => {
@@ -81,7 +82,7 @@ describe("useUsers", () => {
       expect(await creation).toBe("success");
     });
     await act(async () => {
-      expect(await result.current.update("ada", { ...ada, fullName: "Ada Byron" })).toBe("success");
+      expect(await result.current.update("ada", { ...userInput, fullName: "Ada Byron" })).toBe("success");
     });
     expect(result.current.state).toEqual({
       status: "loaded",
@@ -102,8 +103,8 @@ describe("useUsers", () => {
     let olderUpdate!: Promise<SaveStatus>;
     let newerUpdate!: Promise<SaveStatus>;
     act(() => {
-      olderUpdate = result.current.update("ada", { ...ada, fullName: "Older name" });
-      newerUpdate = result.current.update("ada", { ...ada, fullName: "Newest name" });
+      olderUpdate = result.current.update("ada", { ...userInput, fullName: "Older name" });
+      newerUpdate = result.current.update("ada", { ...userInput, fullName: "Newest name" });
     });
     await act(async () => {
       newer.resolve(json({ ...ada, fullName: "Newest name" }));
@@ -135,8 +136,8 @@ describe("useUsers", () => {
       await act(async () => {
         const saved =
           operation === "create"
-            ? await result.current.create(ada)
-            : await result.current.update("ada", ada);
+            ? await result.current.create(userInput)
+            : await result.current.update("ada", userInput);
         expect(saved).toBe(expectedStatus);
       });
       expect(result.current.state).toBe(original);

@@ -59,7 +59,10 @@ describe("FirstLoginProfile", () => {
         return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
       }
       if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(json([]));
+      if (path === "/api/teams") return Promise.resolve(json([]));
+      if (path === "/api/job-roles") {
+        return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));
+      }
       return Promise.resolve(json({}, 404));
     }));
 
@@ -68,7 +71,7 @@ describe("FirstLoginProfile", () => {
     expect(await screen.findByText("First sign-in")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Complete your profile" })).toBeInTheDocument();
     expect(screen.getByText(
-      "Review your details before entering the application. Only your full name is required.",
+      "Review your details before entering the application. Your full name and job role are required.",
     )).toBeInTheDocument();
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Ada Lovelace");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("ada@example.com");
@@ -77,7 +80,7 @@ describe("FirstLoginProfile", () => {
     expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Complete profile" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Complete profile" })).toBeDisabled();
     expect(screen.queryByRole("link", { name: "Back to home" })).toBeNull();
   });
 
@@ -144,10 +147,17 @@ describe("FirstLoginProfile", () => {
       }
       if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(json({}, 500));
       if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(json([]));
+      if (path === "/api/teams") return Promise.resolve(json([]));
+      if (path === "/api/job-roles") {
+        return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));
+      }
       return Promise.resolve(json({}, 404));
     }));
     const second = renderWithTheme(<SessionProvider><FirstLoginProfile /></SessionProvider>);
+    const role = await screen.findByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(await screen.findByRole("button", { name: "Complete profile" }));
     expect(await screen.findByText("We couldn’t save your profile. Please try again.")).toBeInTheDocument();
     second.unmount();

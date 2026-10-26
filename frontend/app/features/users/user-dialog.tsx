@@ -92,7 +92,8 @@ export function UserDialog({
     teamsState.status === "loaded" &&
     jobRolesState.status === "loaded" &&
     (draft.teamId === null || teamNames.has(draft.teamId)) &&
-    (draft.jobRoleId === null || jobRoleNames.has(draft.jobRoleId));
+    draft.jobRoleId !== null &&
+    jobRoleNames.has(draft.jobRoleId);
   const preventsSelfDemotion =
     mode === "edit" &&
     initialUser.id === currentUserId &&

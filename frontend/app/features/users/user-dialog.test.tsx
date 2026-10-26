@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTheme } from "../../test/render";
@@ -26,7 +26,7 @@ const ada = {
   email: "ada@example.com",
   managerId: null,
   teamId: null,
-  jobRoleId: null,
+  jobRoleId: "role",
   supplierName: "External Partners Ltd",
   roles: ["USER"],
 } as User;
@@ -34,7 +34,7 @@ const administrator = { ...ada, roles: ["USER", "ADMIN"] } as User;
 const request = vi.fn<ApiRequest>().mockResolvedValue({ kind: "access-denied" });
 const catalogues: { teamsState: TeamOptionsState; jobRolesState: JobRoleOptionsState } = {
   teamsState: { status: "loaded", teams: [] },
-  jobRolesState: { status: "loaded", jobRoles: [] },
+  jobRolesState: { status: "loaded", jobRoles: [{ id: "role", name: "Engineer" }] },
 };
 
 describe("UserDialog", () => {
@@ -67,7 +67,7 @@ describe("UserDialog", () => {
       email: "ada@example.com",
       managerId: null,
       teamId: null,
-      jobRoleId: null,
+      jobRoleId: "role",
       supplierName: "New Supplier",
       roles: ["USER", "ADMIN"],
     });
@@ -156,6 +156,10 @@ describe("UserDialog", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
       target: { value: "ada@example.com" },
     });
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith({
@@ -163,7 +167,7 @@ describe("UserDialog", () => {
         email: "ada@example.com",
         managerId: null,
         teamId: null,
-        jobRoleId: null,
+        jobRoleId: "role",
         supplierName: null,
         roles: ["USER"],
       }),
@@ -231,12 +235,12 @@ describe("UserDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("preserves unresolved references until explicitly cleared", async () => {
+  it("blocks an unresolved role until a valid replacement is selected", async () => {
     const onSubmit = vi.fn().mockResolvedValue("success");
     renderWithTheme(
       <UserDialog
         mode="edit"
-        initialUser={{ ...ada, managerId: "manager", teamId: "team", jobRoleId: "role" }}
+        initialUser={{ ...ada, managerId: "manager", teamId: "team", jobRoleId: "missing-role" }}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -246,13 +250,40 @@ describe("UserDialog", () => {
     await screen.findByText(/couldn’t resolve this manager/i);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Clear team" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear job role" }));
+    const roleAlert = (await screen.findByText(/reload the page or contact an administrator/i))
+      .closest("[role='alert']");
+    expect(within(roleAlert as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ managerId: "manager", teamId: null, jobRoleId: null }),
+        expect.objectContaining({ managerId: "manager", teamId: null, jobRoleId: "role" }),
       ),
     );
+  });
+
+  it("requires a loaded role before saving a provisioned user", async () => {
+    const onSubmit = vi.fn().mockResolvedValue("success");
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={{ ...ada, jobRoleId: null }}
+        {...catalogues}
+        request={request}
+        onSubmit={onSubmit}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
   it("blocks saving until both catalogues have loaded", () => {

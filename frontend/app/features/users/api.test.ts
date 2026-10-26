@@ -129,7 +129,12 @@ describe("users manager API", () => {
 });
 
 describe("users collection API", () => {
-  const input = { ...user, supplierName: "  External Partners Ltd  ", roles: ["USER", "ADMIN"] } as UserInput;
+  const input = {
+    ...user,
+    jobRoleId: "role-1",
+    supplierName: "  External Partners Ltd  ",
+    roles: ["USER", "ADMIN"],
+  } as UserInput;
 
   it("lists and atomically decodes users using GET", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([user]));
@@ -155,7 +160,7 @@ describe("users collection API", () => {
           email: "li@example.com",
           managerId: null,
           teamId: "team-1",
-          jobRoleId: null,
+          jobRoleId: "role-1",
           supplierName: "External Partners Ltd",
           roles: ["USER", "ADMIN"],
         }),

@@ -226,7 +226,10 @@ describe("AuthBoundary", () => {
           supplierName: null,
         }));
       }
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") {
+        return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
+      }
       return Promise.resolve(jsonResponse({}, 404));
     }));
 
@@ -265,11 +268,18 @@ describe("AuthBoundary", () => {
           supplierName: null,
         }));
       }
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/job-roles") {
+        return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
+      }
       return Promise.resolve(jsonResponse({}, 404));
     }));
 
     renderAuthBoundary();
+    const role = await screen.findByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(await screen.findByRole("button", { name: "Complete profile" }));
 
     expect(await screen.findByText("Authenticated content")).toBeInTheDocument();

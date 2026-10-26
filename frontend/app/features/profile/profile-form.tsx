@@ -55,6 +55,7 @@ export function ProfileForm({
       ? jobRolesState.jobRoles.map((jobRole) => [jobRole.id, jobRole.name])
       : [],
   ), [jobRolesState]);
+  const roleReady = draft.jobRoleId !== null && jobRoleNames.has(draft.jobRoleId);
 
   function updateProfile(field: keyof ProfileInput, value: string | null): void {
     setDraftState((current) => ({
@@ -66,7 +67,7 @@ export function ProfileForm({
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!cataloguesReady || draft.fullName.trim().length === 0 || saving) return;
+    if (!cataloguesReady || !roleReady || draft.fullName.trim().length === 0 || saving) return;
     setEditedSinceResult(false);
     await save(draft);
   }
@@ -103,7 +104,7 @@ export function ProfileForm({
           teamId={draft.teamId} teamsState={teamsState} />
         <JobRolePicker disabled={saving} jobRoleId={draft.jobRoleId} jobRolesState={jobRolesState}
           onJobRoleIdChange={(value) => updateProfile("jobRoleId", value)} />
-        <Button disabled={saving || !cataloguesReady || draft.fullName.trim().length === 0}
+        <Button disabled={saving || !cataloguesReady || !roleReady || draft.fullName.trim().length === 0}
           sx={{ alignSelf: "flex-start" }} type="submit" variant="contained">
           {saving ? "Saving…" : submitLabel}
         </Button>

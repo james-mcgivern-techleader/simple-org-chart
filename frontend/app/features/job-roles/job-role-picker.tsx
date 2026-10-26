@@ -26,7 +26,7 @@ export function JobRolePicker({
   const jobRoles = jobRolesState.status === "loaded" ? jobRolesState.jobRoles : [];
   const selectedJobRole = jobRoles.find((jobRole) => jobRole.id === jobRoleId) ?? null;
   const unresolvedJobRole = jobRoleId !== null
-    && jobRolesState.status !== "loading"
+    && jobRolesState.status === "loaded"
     && selectedJobRole === null;
 
   return (
@@ -57,7 +57,7 @@ export function JobRolePicker({
         </Alert>
       )}
 
-      {jobRoleId === null && jobRolesState.status === "error" && (
+      {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
     </Stack>

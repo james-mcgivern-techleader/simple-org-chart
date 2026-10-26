@@ -35,7 +35,7 @@ describe("profile API", () => {
     ] as const) {
       const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...profile, supplierName: expected }));
       const input: ProfileInput = {
-        fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: null, supplierName,
+        fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: "role-1", supplierName,
       };
       await expect(saveProfile(request, input)).resolves.toEqual({
         status: "success", profile: { ...profile, supplierName: expected },
@@ -51,7 +51,7 @@ describe("profile API", () => {
   it("fails safely without submitting a normalized supplier longer than 200 characters", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(profile));
     await expect(saveProfile(request, {
-      fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: null,
+      fullName: profile.fullName, managerId: null, teamId: "team-1", jobRoleId: "role-1",
       supplierName: "\u00a0" + "x".repeat(201) + "\ufeff",
     })).resolves.toEqual({ status: "failure" });
     expect(request).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("profile API", () => {
       fullName: profile.fullName,
       managerId: profile.managerId,
       teamId: profile.teamId,
-      jobRoleId: profile.jobRoleId,
+      jobRoleId: "role-1",
       supplierName: "  External Partners Ltd  ",
     };
 
@@ -88,7 +88,7 @@ describe("profile API", () => {
       fullName: profile.fullName,
       managerId: profile.managerId,
       teamId: profile.teamId,
-      jobRoleId: profile.jobRoleId,
+      jobRoleId: "role-1",
       supplierName: "   ",
     };
 
@@ -113,7 +113,7 @@ describe("profile API", () => {
       fullName: profile.fullName,
       managerId: "manager-1",
       teamId: profile.teamId,
-      jobRoleId: profile.jobRoleId,
+      jobRoleId: "role-1",
       supplierName: profile.supplierName,
     })).resolves.toEqual({ status: "reporting-cycle" });
   });
@@ -123,7 +123,7 @@ describe("profile API", () => {
       fullName: profile.fullName,
       managerId: "manager-1",
       teamId: profile.teamId,
-      jobRoleId: profile.jobRoleId,
+      jobRoleId: "role-1",
       supplierName: profile.supplierName,
     };
     for (const response of [

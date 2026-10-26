@@ -31,6 +31,48 @@ const catalogueProps = {
 };
 
 describe("ProfileForm", () => {
+  it("requires a resolved role before submitting a provisioned profile", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    renderWithTheme(
+      <ProfileForm
+        {...catalogueProps}
+        profile={profile}
+        request={request}
+        save={save}
+        saveStatus="idle"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ jobRoleId: "role-1" }));
+  });
+
+  it("blocks an unresolved role until it is replaced", async () => {
+    renderWithTheme(
+      <ProfileForm
+        {...catalogueProps}
+        profile={{ ...profile, jobRoleId: "missing-role" }}
+        request={request}
+        save={vi.fn().mockResolvedValue(true)}
+        saveStatus="idle"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /clear job role/i })).not.toBeInTheDocument();
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
+  });
+
   it("supports wizard copy and initial catalogue selections without making email editable", async () => {
     const save = vi.fn().mockResolvedValue(true);
     renderWithTheme(
@@ -99,6 +141,10 @@ describe("ProfileForm", () => {
 
     renderWithTheme(<Harness />);
     const name = screen.getByRole("textbox", { name: "Full name" });
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.change(name, { target: { value: "Draft administrator" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 

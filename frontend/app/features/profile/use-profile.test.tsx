@@ -52,7 +52,7 @@ function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
     fullName: profile.fullName,
     managerId: profile.managerId,
     teamId: profile.teamId,
-    jobRoleId: profile.jobRoleId,
+    jobRoleId: "role-1",
     supplierName: profile.supplierName,
     ...overrides,
   };

@@ -682,6 +682,10 @@ describe("UsersPage", () => {
     fireEvent.click(createButton);
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Barbara" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "barbara@example.com" } });
+    const createRole = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(createRole);
+    fireEvent.change(createRole, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
     expect(screen.getByRole("dialog", { name: "Create user" })).toBeInTheDocument();
@@ -855,7 +859,7 @@ describe("UsersPage", () => {
       email: "barbara@example.com",
       managerId: null,
       teamId: teams[0].id,
-      jobRoleId: null,
+      jobRoleId: "role-principal",
       supplierName: null,
       roles: ["USER"],
     };
@@ -879,7 +883,7 @@ describe("UsersPage", () => {
             email: "barbara@example.com",
             managerId: null,
             teamId: teams[0].id,
-            jobRoleId: null,
+            jobRoleId: "role-principal",
             supplierName: null,
             roles: ["USER"],
           });
@@ -914,6 +918,10 @@ describe("UsersPage", () => {
     fireEvent.focus(teamInput);
     fireEvent.change(teamInput, { target: { value: "Plat" } });
     fireEvent.click(await screen.findByRole("option", { name: "Platform" }));
+    const jobRoleInput = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(jobRoleInput);
+    fireEvent.change(jobRoleInput, { target: { value: "Principal" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Principal Engineer" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

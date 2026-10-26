@@ -21,7 +21,7 @@ export function FirstLoginProfile(): ReactElement {
         </Typography>
         <Typography component="h1" variant="h2">Complete your profile</Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
-          Review your details before entering the application. Only your full name is required.
+          Review your details before entering the application. Your full name and job role are required.
         </Typography>
       </Box>
 

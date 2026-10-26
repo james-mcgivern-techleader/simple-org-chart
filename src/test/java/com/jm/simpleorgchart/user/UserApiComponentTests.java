@@ -158,6 +158,88 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void allowsAdministratorToEditOwnNonSecurityFieldsWhileRetainingAdmin() throws Exception {
+		perform(put("/api/users/{id}", administrator.getId())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Updated Administrator",
+						"updated-admin@example.com",
+						null,
+						null,
+						null,
+						"[\"USER\", \"ADMIN\"]")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.fullName").value("Updated Administrator"))
+				.andExpect(jsonPath("$.email").value("updated-admin@example.com"))
+				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
+				.andExpect(jsonPath("$.roles[1]").value("USER"));
+
+		User persisted = userRepository.findById(administrator.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Updated Administrator");
+		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("updated-admin@example.com"));
+		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void rejectsSelfDemotionAndPreservesAdministrator() throws Exception {
+		perform(put("/api/users/{id}", administrator.getId())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Demoted Administrator",
+						"demoted-admin@example.com",
+						null,
+						null,
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("SELF_ADMIN_CHANGE_NOT_ALLOWED"));
+
+		User persisted = userRepository.findById(administrator.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Test Administrator");
+		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("test-admin@example.com"));
+		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void rejectsSelfDeletionAndPreservesAdministrator() throws Exception {
+		perform(delete("/api/users/{id}", administrator.getId()))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("SELF_ADMIN_CHANGE_NOT_ALLOWED"));
+
+		User persisted = userRepository.findById(administrator.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Test Administrator");
+		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void allowsDemotingAnotherAdministratorWhenActingAdministratorRemains() throws Exception {
+		User otherAdministrator = userRepository.saveAndFlush(User.create(
+				"Other Administrator",
+				EmailAddress.of("other-admin@example.com"),
+				null,
+				null,
+				null,
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+
+		perform(put("/api/users/{id}", otherAdministrator.getId())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Former Administrator",
+						"other-admin@example.com",
+						null,
+						null,
+						null,
+						"[\"USER\"]")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.roles[0]").value("USER"));
+
+		assertThat(userRepository.findById(administrator.getId()).orElseThrow().getRoles())
+				.containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(userRepository.findById(otherAdministrator.getId()).orElseThrow().getRoles())
+				.containsExactly(UserRole.USER);
+	}
+
+	@Test
 	void listsUsersInIdentifierOrder() throws Exception {
 		List<UUID> createdIds = new ArrayList<>();
 		createdIds.add(create("first@example.com"));

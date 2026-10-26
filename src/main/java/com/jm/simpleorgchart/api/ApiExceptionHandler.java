@@ -15,6 +15,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.ReportingCycleException;
+import com.jm.simpleorgchart.user.AdministratorRequiredException;
+import com.jm.simpleorgchart.user.SelfAdminChangeNotAllowedException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserInUseException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
@@ -67,6 +69,20 @@ public class ApiExceptionHandler {
 				"REPORTING_CYCLE",
 				"Reporting line would create a cycle",
 				request);
+	}
+
+	@ExceptionHandler(SelfAdminChangeNotAllowedException.class)
+	ResponseEntity<ApiError> handleSelfAdminChangeNotAllowed(
+			SelfAdminChangeNotAllowedException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "SELF_ADMIN_CHANGE_NOT_ALLOWED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(AdministratorRequiredException.class)
+	ResponseEntity<ApiError> handleAdministratorRequired(
+			AdministratorRequiredException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "ADMINISTRATOR_REQUIRED", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(DuplicateTeamNameException.class)

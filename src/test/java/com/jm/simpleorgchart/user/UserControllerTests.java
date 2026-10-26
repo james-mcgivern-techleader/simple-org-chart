@@ -307,6 +307,42 @@ class UserControllerTests {
 	}
 
 	@Test
+	void returnsSelfAdminChangeConflictWhenReplacingUser() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(service.replace(any(UUID.class), eq(id), any(UserCommand.class)))
+				.thenThrow(new SelfAdminChangeNotAllowedException());
+
+		perform(put("/api/users/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Administrator", "administrator@example.com", null, null, null, "[\"USER\"]")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("SELF_ADMIN_CHANGE_NOT_ALLOWED"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.message", not(org.hamcrest.Matchers.containsString("SQL"))))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
+	void returnsAdministratorRequiredConflictWhenReplacingUser() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(service.replace(any(UUID.class), eq(id), any(UserCommand.class)))
+				.thenThrow(new AdministratorRequiredException());
+
+		perform(put("/api/users/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson("Administrator", "administrator@example.com", null, null, null, "[\"USER\"]")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("ADMINISTRATOR_REQUIRED"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.message", not(org.hamcrest.Matchers.containsString("SQL"))))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
 	void translatesDatabaseEmailConstraintRace() throws Exception {
 		when(service.create(any(UserCommand.class))).thenThrow(new DataIntegrityViolationException(
 				"write failed",
@@ -342,6 +378,36 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("USER_IN_USE"))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
+	void returnsSelfAdminChangeConflictWhenDeletingUser() throws Exception {
+		UUID id = UUID.randomUUID();
+		doThrow(new SelfAdminChangeNotAllowedException()).when(service).delete(any(UUID.class), eq(id));
+
+		perform(delete("/api/users/{id}", id))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("SELF_ADMIN_CHANGE_NOT_ALLOWED"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.message", not(org.hamcrest.Matchers.containsString("SQL"))))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
+	void returnsAdministratorRequiredConflictWhenDeletingUser() throws Exception {
+		UUID id = UUID.randomUUID();
+		doThrow(new AdministratorRequiredException()).when(service).delete(any(UUID.class), eq(id));
+
+		perform(delete("/api/users/{id}", id))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("ADMINISTRATOR_REQUIRED"))
+				.andExpect(jsonPath("$.message", not(blankOrNullString())))
+				.andExpect(jsonPath("$.message", not(org.hamcrest.Matchers.containsString("SQL"))))
 				.andExpect(jsonPath("$.path").value("/api/users/" + id));
 	}
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { createUser, getUser, listUsers, searchUsers, updateUser } from "./api";
+import { createUser, deleteUser, getUser, listUsers, searchUsers, updateUser } from "./api";
 import type { UserInput } from "./model";
 import {
   decodeManagerOption,
@@ -142,6 +142,47 @@ describe("users collection API", () => {
     expect(request).toHaveBeenCalledWith("/api/users", { method: "GET" });
     request.mockResolvedValue(jsonResult([user, { ...user, roles: [] }]));
     await expect(listUsers(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("deletes a user with the exact encoded resource path", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue({
+      kind: "success",
+      response: new Response(null, { status: 204 }),
+    });
+
+    await expect(deleteUser(request, user.id)).resolves.toBe("deleted");
+    expect(request.mock.calls).toEqual([[
+      "/api/users/user%2Fwith%20spaces",
+      { method: "DELETE" },
+    ]]);
+  });
+
+  it.each([
+    ["USER_IN_USE", "in-use"],
+    ["ADMINISTRATOR_REQUIRED", "administrator-required"],
+    ["SELF_ADMIN_CHANGE_NOT_ALLOWED", "self-delete"],
+  ] as const)("decodes the exact %s delete conflict code", async (code, expected) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({
+      code,
+      message: "untrusted server copy",
+    }, 409));
+
+    await expect(deleteUser(request, user.id)).resolves.toBe(expected);
+  });
+
+  it("keeps malformed, unknown, non-conflict, access-denied, and rejected deletes generic", async () => {
+    for (const response of [
+      jsonResult({ code: "UNKNOWN", message: "USER_IN_USE" }, 409),
+      jsonResult({ code: "USER_IN_USE", message: "untrusted" }, 400),
+      { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult,
+      { kind: "access-denied" } as ApiRequestResult,
+    ]) {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+      await expect(deleteUser(request, user.id)).resolves.toBe("failure");
+    }
+
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("network detail"));
+    await expect(deleteUser(request, user.id)).resolves.toBe("failure");
   });
 
   it.each(["create", "update"] as const)("sends normalized %s input and decodes the saved user", async (operation) => {

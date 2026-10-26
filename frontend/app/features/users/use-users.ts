@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
-import { createUser, listUsers, updateUser, type SaveUserResult } from "./api";
+import {
+  createUser,
+  deleteUser,
+  listUsers,
+  updateUser,
+  type DeleteUserResult,
+  type SaveUserResult,
+} from "./api";
 import type { User, UserInput } from "./model";
 
 export type UserLoadState =
@@ -11,6 +18,7 @@ export type UseUsersResult = {
   state: UserLoadState;
   create: (input: UserInput) => Promise<SaveUserResult["status"]>;
   update: (id: string, input: UserInput) => Promise<SaveUserResult["status"]>;
+  remove: (id: string) => Promise<DeleteUserResult>;
 };
 
 export function useUsers(): UseUsersResult {
@@ -85,5 +93,20 @@ export function useUsers(): UseUsersResult {
     [request],
   );
 
-  return { state, create, update };
+  const remove = useCallback(
+    async (id: string): Promise<DeleteUserResult> => {
+      const result = await deleteUser(request, id);
+      if (result === "deleted" && mounted.current) {
+        setState((current) =>
+          current.status === "loaded"
+            ? { status: "loaded", users: current.users.filter((user) => user.id !== id) }
+            : current,
+        );
+      }
+      return result;
+    },
+    [request],
+  );
+
+  return { state, create, update, remove };
 }

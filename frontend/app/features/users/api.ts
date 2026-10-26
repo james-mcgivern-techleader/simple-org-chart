@@ -22,6 +22,13 @@ export type SaveUserResult =
   | { status: "self-admin-change-not-allowed" }
   | { status: "failure" };
 
+export type DeleteUserResult =
+  | "deleted"
+  | "in-use"
+  | "administrator-required"
+  | "self-delete"
+  | "failure";
+
 async function decodeSaveFailure(response: Response): Promise<Exclude<SaveUserResult, { status: "success" }>> {
   try {
     const payload: unknown = await response.json();
@@ -99,6 +106,37 @@ export function createUser(request: ApiRequest, input: UserInput): Promise<SaveU
 
 export function updateUser(request: ApiRequest, id: string, input: UserInput): Promise<SaveUserResult> {
   return saveUser(request, `/api/users/${encodeURIComponent(id)}`, "PUT", input);
+}
+
+export async function deleteUser(request: ApiRequest, id: string): Promise<DeleteUserResult> {
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (result.kind !== "success") return "failure";
+    if (result.response.status === 204) return "deleted";
+    if (result.response.status !== 409) return "failure";
+
+    const payload: unknown = await result.response.json();
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload) ||
+      !("code" in payload)
+    ) {
+      return "failure";
+    }
+    switch (payload.code) {
+      case "USER_IN_USE":
+        return "in-use";
+      case "ADMINISTRATOR_REQUIRED":
+        return "administrator-required";
+      case "SELF_ADMIN_CHANGE_NOT_ALLOWED":
+        return "self-delete";
+      default:
+        return "failure";
+    }
+  } catch {
+    return "failure";
+  }
 }
 
 export type GetUserResult =

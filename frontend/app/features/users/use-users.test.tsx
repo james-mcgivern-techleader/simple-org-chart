@@ -10,6 +10,7 @@ type SaveStatus =
   | "administrator-required"
   | "self-admin-change-not-allowed"
   | "failure";
+type DeleteStatus = "deleted" | "in-use" | "administrator-required" | "self-delete" | "failure";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
@@ -119,6 +120,76 @@ describe("useUsers", () => {
       status: "loaded",
       users: [{ ...ada, fullName: "Newest name" }],
     });
+  });
+
+  it("removes only the deleted user without mutating the previous collection", async () => {
+    const grace = { ...ada, id: "grace", fullName: "Grace" };
+    request
+      .mockResolvedValueOnce(json([ada, grace]))
+      .mockResolvedValueOnce({ kind: "success", response: new Response(null, { status: 204 }) });
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    const original = result.current.state;
+
+    let deleted!: DeleteStatus;
+    await act(async () => {
+      deleted = await result.current.remove("grace");
+    });
+
+    expect(deleted).toBe("deleted");
+    expect(result.current.state).toEqual({ status: "loaded", users: [ada] });
+    expect(original).toEqual({ status: "loaded", users: [ada, grace] });
+  });
+
+  it.each([
+    [json({ code: "USER_IN_USE" }, 409), "in-use"],
+    [json({ code: "ADMINISTRATOR_REQUIRED" }, 409), "administrator-required"],
+    [json({ code: "SELF_ADMIN_CHANGE_NOT_ALLOWED" }, 409), "self-delete"],
+    [{ kind: "access-denied" } as ApiRequestResult, "failure"],
+  ] as const)("preserves the loaded collection when deletion returns %s", async (response, expected) => {
+    request.mockResolvedValueOnce(json([ada])).mockResolvedValueOnce(response);
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    const original = result.current.state;
+
+    await act(async () => {
+      await expect(result.current.remove("ada")).resolves.toBe(expected);
+    });
+
+    expect(result.current.state).toBe(original);
+  });
+
+  it("preserves the loaded collection when deletion rejects", async () => {
+    request.mockResolvedValueOnce(json([ada])).mockRejectedValueOnce(new Error("network detail"));
+    const { result } = renderHook(() => useUsers());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    const original = result.current.state;
+
+    await act(async () => {
+      await expect(result.current.remove("ada")).resolves.toBe("failure");
+    });
+
+    expect(result.current.state).toBe(original);
+  });
+
+  it("does not reconcile a completed deletion after unmount", async () => {
+    const pending = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(json([ada])).mockReturnValueOnce(pending.promise);
+    const hook = renderHook(() => useUsers());
+    await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
+    const original = hook.result.current.state;
+    let deletion!: Promise<DeleteStatus>;
+    act(() => {
+      deletion = hook.result.current.remove("ada");
+    });
+
+    hook.unmount();
+    await act(async () => {
+      pending.resolve({ kind: "success", response: new Response(null, { status: 204 }) });
+      await expect(deletion).resolves.toBe("deleted");
+    });
+
+    expect(hook.result.current.state).toBe(original);
   });
 
   it.each([

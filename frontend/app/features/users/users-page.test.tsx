@@ -6,6 +6,10 @@ import { AuthBoundary } from "../../auth/auth-boundary";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
+import {
+  ADMINISTRATOR_REQUIRED_MESSAGE,
+  SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
+} from "./administrator-policy";
 import { UsersPage } from "./users-page";
 
 const authenticatedSession = {
@@ -609,6 +613,43 @@ describe("UsersPage", () => {
 
     expect(await screen.findByText("We couldn’t save this user. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it.each([
+    ["ADMINISTRATOR_REQUIRED", ADMINISTRATOR_REQUIRED_MESSAGE],
+    ["SELF_ADMIN_CHANGE_NOT_ALLOWED", SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE],
+  ] as const)("keeps a deep-linked %s failure open with trusted local copy", async (code, message) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path.startsWith("/api/users/")) {
+        return Promise.resolve(jsonResponse({ code, message: "untrusted server copy" }, 409));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?view=compact&editUserId=${users[1].id}`,
+    );
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Ada Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByText("untrusted server copy")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Byron");
     expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
   });

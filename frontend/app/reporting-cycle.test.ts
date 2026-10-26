@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { isReportingCycleResponse, REPORTING_CYCLE_MESSAGE } from "./reporting-cycle";
+import { isReportingCycleResponse } from "./conflict-response";
+import { REPORTING_CYCLE_MESSAGE } from "./reporting-cycle";
 
 describe("reporting-cycle response decoding", () => {
   it("recognizes only the reporting-cycle error code", async () => {

@@ -1,5 +1,5 @@
 import type { ApiRequest } from "../../auth/session";
-import { isReportingCycleResponse } from "../../reporting-cycle";
+import { isReportingCycleResponse } from "../../conflict-response";
 import { normalizeSupplierName } from "../users/model";
 import { decodeProfile, type Profile, type ProfileInput } from "./model";
 

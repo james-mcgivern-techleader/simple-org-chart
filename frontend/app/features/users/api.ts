@@ -1,5 +1,4 @@
 import type { ApiRequest } from "../../auth/session";
-import { isReportingCycleResponse } from "../../reporting-cycle";
 import {
   decodeManagerOption,
   decodeUser,
@@ -19,7 +18,37 @@ export type ListUsersResult =
 export type SaveUserResult =
   | { status: "success"; user: User }
   | { status: "reporting-cycle" }
+  | { status: "administrator-required" }
+  | { status: "self-admin-change-not-allowed" }
   | { status: "failure" };
+
+async function decodeSaveFailure(response: Response): Promise<Exclude<SaveUserResult, { status: "success" }>> {
+  try {
+    const payload: unknown = await response.json();
+    if (
+      response.status !== 409 ||
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload) ||
+      !("code" in payload)
+    ) {
+      return { status: "failure" };
+    }
+
+    switch (payload.code) {
+      case "REPORTING_CYCLE":
+        return { status: "reporting-cycle" };
+      case "ADMINISTRATOR_REQUIRED":
+        return { status: "administrator-required" };
+      case "SELF_ADMIN_CHANGE_NOT_ALLOWED":
+        return { status: "self-admin-change-not-allowed" };
+      default:
+        return { status: "failure" };
+    }
+  } catch {
+    return { status: "failure" };
+  }
+}
 
 export async function listUsers(request: ApiRequest): Promise<ListUsersResult> {
   try {
@@ -55,9 +84,7 @@ async function saveUser(
     });
     if (result.kind !== "success") return { status: "failure" };
     if (!result.response.ok) {
-      return await isReportingCycleResponse(result.response)
-        ? { status: "reporting-cycle" }
-        : { status: "failure" };
+      return decodeSaveFailure(result.response);
     }
     const user = decodeUser(await result.response.json());
     return user ? { status: "success", user } : { status: "failure" };

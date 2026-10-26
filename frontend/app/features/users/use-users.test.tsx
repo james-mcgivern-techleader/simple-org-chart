@@ -4,7 +4,12 @@ import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import type { User } from "./model";
 import { useUsers } from "./use-users";
 
-type SaveStatus = "success" | "reporting-cycle" | "failure";
+type SaveStatus =
+  | "success"
+  | "reporting-cycle"
+  | "administrator-required"
+  | "self-admin-change-not-allowed"
+  | "failure";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
@@ -118,6 +123,8 @@ describe("useUsers", () => {
   it.each([
     ["create", { kind: "access-denied" }, "failure"],
     ["update", json({ code: "REPORTING_CYCLE" }, 409), "reporting-cycle"],
+    ["update", json({ code: "ADMINISTRATOR_REQUIRED" }, 409), "administrator-required"],
+    ["update", json({ code: "SELF_ADMIN_CHANGE_NOT_ALLOWED" }, 409), "self-admin-change-not-allowed"],
   ] as const)(
     "returns %s status and preserves the loaded collection when it fails",
     async (operation, response, expectedStatus) => {

@@ -29,7 +29,7 @@ export function UsersPage(): ReactElement {
 function UsersContent(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const { request } = useSession();
+  const { request, session } = useSession();
   const { state, create, update } = useUsers();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
@@ -166,6 +166,7 @@ function UsersContent(): ReactElement {
           teamsState={teamsState}
           jobRolesState={jobRolesState}
           request={request}
+          currentUserId={session.authenticated ? session.user.id : undefined}
           onSubmit={(input) => update(editedUser.id, input)}
           onClose={closeEditDialog}
         />

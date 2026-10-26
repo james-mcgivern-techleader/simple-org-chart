@@ -7,9 +7,18 @@ import type { TeamOptionsState } from "../teams/team-picker";
 import type { JobRoleOptionsState } from "../job-roles/job-role-picker";
 import type { User } from "./model";
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
+import {
+  ADMINISTRATOR_REQUIRED_MESSAGE,
+  SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
+} from "./administrator-policy";
 import { UserDialog } from "./user-dialog";
 
-type SaveStatus = "success" | "reporting-cycle" | "failure";
+type SaveStatus =
+  | "success"
+  | "reporting-cycle"
+  | "administrator-required"
+  | "self-admin-change-not-allowed"
+  | "failure";
 
 const ada = {
   id: "ada",
@@ -21,6 +30,7 @@ const ada = {
   supplierName: "External Partners Ltd",
   roles: ["USER"],
 } as User;
+const administrator = { ...ada, roles: ["USER", "ADMIN"] } as User;
 const request = vi.fn<ApiRequest>().mockResolvedValue({ kind: "access-denied" });
 const catalogues: { teamsState: TeamOptionsState; jobRolesState: JobRoleOptionsState } = {
   teamsState: { status: "loaded", teams: [] },
@@ -61,6 +71,51 @@ describe("UserDialog", () => {
       supplierName: "New Supplier",
       roles: ["USER", "ADMIN"],
     });
+  });
+
+  it("prevents an administrator from removing their own access without blocking ordinary edits", async () => {
+    const onSubmit = vi.fn().mockResolvedValue("success");
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={administrator}
+        currentUserId={administrator.id}
+        {...catalogues}
+        request={request}
+        onSubmit={onSubmit}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: "ADMIN" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "ADMIN" })).toBeDisabled();
+    expect(screen.getByText("You cannot remove your own administrator access.")).toBeInTheDocument();
+    const name = screen.getByRole("textbox", { name: "Name" });
+    expect(name).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    fireEvent.change(name, { target: { value: "Ada Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      fullName: "Ada Byron",
+      roles: ["USER", "ADMIN"],
+    })));
+  });
+
+  it("keeps another administrator's access editable", () => {
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={administrator}
+        currentUserId="another-administrator"
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: "ADMIN" })).toBeEnabled();
+    expect(screen.queryByText("You cannot remove your own administrator access.")).toBeNull();
   });
 
   it("closes after a successful save in Strict Mode", async () => {
@@ -248,6 +303,32 @@ describe("UserDialog", () => {
 
     await act(async () => resolveRetry("failure"));
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t save this user. Please try again.");
+  });
+
+  it.each([
+    ["administrator-required", ADMINISTRATOR_REQUIRED_MESSAGE],
+    ["self-admin-change-not-allowed", SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE],
+  ] as const)("keeps a %s policy failure open with its trusted local message", async (status, message) => {
+    const onClose = vi.fn();
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn().mockResolvedValue(status)}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Ada Byron" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Byron");
   });
 
   it("keeps thrown save failures generic", async () => {

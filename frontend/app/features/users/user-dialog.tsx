@@ -9,6 +9,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   FormGroup,
   FormLabel,
   Stack,
@@ -17,6 +18,10 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
+import {
+  ADMINISTRATOR_REQUIRED_MESSAGE,
+  SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
+} from "./administrator-policy";
 import { JobRolePicker, type JobRoleOptionsState } from "../job-roles/job-role-picker";
 import { TeamPicker, type TeamOptionsState } from "../teams/team-picker";
 import type { SaveUserResult } from "./api";
@@ -27,6 +32,7 @@ type UserDialogProps = {
   teamsState: TeamOptionsState;
   jobRolesState: JobRoleOptionsState;
   request: ApiRequest;
+  currentUserId?: string;
   onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
 } & ({ mode: "create"; initialUser?: never } | { mode: "edit"; initialUser: User });
@@ -37,6 +43,7 @@ export function UserDialog({
   teamsState,
   jobRolesState,
   request,
+  currentUserId,
   onSubmit,
   onClose,
 }: UserDialogProps): ReactElement {
@@ -86,6 +93,10 @@ export function UserDialog({
     jobRolesState.status === "loaded" &&
     (draft.teamId === null || teamNames.has(draft.teamId)) &&
     (draft.jobRoleId === null || jobRoleNames.has(draft.jobRoleId));
+  const preventsSelfDemotion =
+    mode === "edit" &&
+    initialUser.id === currentUserId &&
+    (initialUser.roles.includes("ADMIN") || draft.roles.includes("ADMIN"));
 
   useEffect(() => {
     mounted.current = true;
@@ -125,9 +136,10 @@ export function UserDialog({
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             {saveError !== null && (
               <Alert severity="error">
-                {saveError === "reporting-cycle"
-                  ? REPORTING_CYCLE_MESSAGE
-                  : "We couldn’t save this user. Please try again."}
+                {saveError === "reporting-cycle" ? REPORTING_CYCLE_MESSAGE
+                  : saveError === "administrator-required" ? ADMINISTRATOR_REQUIRED_MESSAGE
+                    : saveError === "self-admin-change-not-allowed" ? SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE
+                      : "We couldn’t save this user. Please try again."}
               </Alert>
             )}
             <TextField
@@ -193,7 +205,7 @@ export function UserDialog({
                   control={
                     <Checkbox
                       checked={draft.roles.includes("ADMIN")}
-                      disabled={saving}
+                      disabled={saving || preventsSelfDemotion}
                       onChange={(event) =>
                         setDraft((current) => ({
                           ...current,
@@ -205,6 +217,9 @@ export function UserDialog({
                   label="ADMIN"
                 />
               </FormGroup>
+              {preventsSelfDemotion && (
+                <FormHelperText>You cannot remove your own administrator access.</FormHelperText>
+              )}
             </FormControl>
           </Stack>
         </DialogContent>

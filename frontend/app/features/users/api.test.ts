@@ -163,22 +163,24 @@ describe("users collection API", () => {
     ]]);
   });
 
-  it.each(["create", "update"] as const)("preserves a %s reporting-cycle response", async (operation) => {
+  it.each([
+    ["REPORTING_CYCLE", "reporting-cycle"],
+    ["ADMINISTRATOR_REQUIRED", "administrator-required"],
+    ["SELF_ADMIN_CHANGE_NOT_ALLOWED", "self-admin-change-not-allowed"],
+  ] as const)("decodes the exact %s update conflict code", async (code, status) => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({
-      code: "REPORTING_CYCLE",
+      code,
       message: "untrusted server copy",
     }, 409));
 
-    const result = operation === "create"
-      ? await createUser(request, input)
-      : await updateUser(request, user.id, input);
-
-    expect(result).toEqual({ status: "reporting-cycle" });
+    await expect(updateUser(request, user.id, input)).resolves.toEqual({ status });
   });
 
   it.each(["create", "update"] as const)("keeps malformed, unknown, and network %s failures generic", async (operation) => {
     for (const response of [
-      jsonResult({ code: "UNKNOWN", message: "reporting cycle" }, 400),
+      jsonResult({ code: "UNKNOWN", message: "reporting cycle" }, 409),
+      jsonResult({ code: "ADMINISTRATOR_REQUIRED", message: "reporting cycle" }, 400),
+      jsonResult({ code: "UNKNOWN", message: "SELF_ADMIN_CHANGE_NOT_ALLOWED" }, 409),
       { kind: "success", response: new Response("not json", { status: 400 }) } as ApiRequestResult,
     ]) {
       const request = vi.fn<ApiRequest>().mockResolvedValue(response);

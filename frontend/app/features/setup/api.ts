@@ -1,5 +1,5 @@
 import type { ApiRequest } from "../../auth/session";
-import { isReportingCycleResponse } from "../../reporting-cycle";
+import { isReportingCycleResponse } from "../../conflict-response";
 import type { JobRoleInput } from "../job-roles/model";
 import type { ProfileInput } from "../profile/model";
 import type { TeamInput } from "../teams/model";

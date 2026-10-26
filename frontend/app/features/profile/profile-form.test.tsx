@@ -1,10 +1,13 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import type { ApiRequest } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
 import { ProfileForm } from "./profile-form";
-import type { Profile } from "./model";
+import type { Profile, ProfileInput } from "./model";
+import type { ProfileSaveStatus } from "./use-profile";
 
 const profile: Profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
@@ -17,23 +20,29 @@ const profile: Profile = {
   roles: ["USER", "ADMIN"],
 };
 
+const request: ApiRequest = vi.fn().mockResolvedValue({
+  kind: "success",
+  response: new Response(null, { status: 404 }),
+});
+
+const catalogueProps = {
+  jobRolesState: { status: "loaded" as const, jobRoles: [{ id: "role-1", name: "Engineer" }] },
+  teamsState: { status: "loaded" as const, teams: [{ id: "team-1", name: "Platform", colour: "#123456" }] },
+};
+
 describe("ProfileForm", () => {
   it("supports wizard copy and initial catalogue selections without making email editable", async () => {
     const save = vi.fn().mockResolvedValue(true);
-    const request: ApiRequest = vi.fn().mockResolvedValue({
-      kind: "success",
-      response: new Response(null, { status: 404 }),
-    });
     renderWithTheme(
       <ProfileForm
         initialInput={{ jobRoleId: "role-1", teamId: "team-1" }}
-        jobRolesState={{ status: "loaded", jobRoles: [{ id: "role-1", name: "Engineer" }] }}
+        jobRolesState={catalogueProps.jobRolesState}
         profile={profile}
         request={request}
         save={save}
         saveStatus="idle"
         submitLabel="Complete setup"
-        teamsState={{ status: "loaded", teams: [{ id: "team-1", name: "Platform", colour: "#123456" }] }}
+        teamsState={catalogueProps.teamsState}
       />,
     );
 
@@ -47,5 +56,58 @@ describe("ProfileForm", () => {
       jobRoleId: "role-1",
       teamId: "team-1",
     }));
+  });
+
+  it.each([
+    ["saved", "Your profile has been updated."],
+    ["error", "We couldn’t save your profile. Please try again."],
+    ["reporting-cycle", REPORTING_CYCLE_MESSAGE],
+  ] as const)("renders the %s save result", (saveStatus, message) => {
+    renderWithTheme(
+      <ProfileForm
+        {...catalogueProps}
+        profile={profile}
+        request={request}
+        save={vi.fn().mockResolvedValue(saveStatus === "saved")}
+        saveStatus={saveStatus}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("retains the draft after a reporting-cycle failure and hides the result after editing", async () => {
+    const save = vi.fn().mockResolvedValue(false);
+
+    function Harness() {
+      const [saveStatus, setSaveStatus] = useState<ProfileSaveStatus>("idle");
+      async function submit(input: ProfileInput): Promise<boolean> {
+        await save(input);
+        setSaveStatus("reporting-cycle");
+        return false;
+      }
+      return (
+        <ProfileForm
+          {...catalogueProps}
+          profile={profile}
+          request={request}
+          save={submit}
+          saveStatus={saveStatus}
+        />
+      );
+    }
+
+    renderWithTheme(<Harness />);
+    const name = screen.getByRole("textbox", { name: "Full name" });
+    fireEvent.change(name, { target: { value: "Draft administrator" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(name).toHaveValue("Draft administrator");
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ fullName: "Draft administrator" }));
+
+    fireEvent.change(name, { target: { value: "Revised administrator" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(name).toHaveValue("Revised administrator");
   });
 });

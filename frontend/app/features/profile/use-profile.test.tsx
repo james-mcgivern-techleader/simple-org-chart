@@ -210,4 +210,35 @@ describe("useProfile", () => {
     });
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("moves from saving to reporting-cycle without replacing the profile or refreshing", async () => {
+    const saveCompletion = deferred<ApiRequestResult>();
+    request
+      .mockResolvedValueOnce(jsonResult(profile))
+      .mockReturnValueOnce(saveCompletion.promise);
+    const { result } = renderHook(() => useProfile());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    let saveResult!: Promise<boolean>;
+    act(() => {
+      saveResult = result.current.save(input({ fullName: "Draft name", managerId: "manager-1" }));
+    });
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile,
+      saveStatus: "saving",
+    });
+
+    await act(async () => {
+      saveCompletion.resolve(jsonResult({ code: "REPORTING_CYCLE" }, 409));
+      expect(await saveResult).toBe(false);
+    });
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile,
+      saveStatus: "reporting-cycle",
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

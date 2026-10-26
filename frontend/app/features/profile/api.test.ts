@@ -103,6 +103,43 @@ describe("profile API", () => {
     });
   });
 
+  it("preserves a reporting-cycle response from a profile save", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({
+      code: "REPORTING_CYCLE",
+      message: "untrusted server copy",
+    }, 409));
+
+    await expect(saveProfile(request, {
+      fullName: profile.fullName,
+      managerId: "manager-1",
+      teamId: profile.teamId,
+      jobRoleId: profile.jobRoleId,
+      supplierName: profile.supplierName,
+    })).resolves.toEqual({ status: "reporting-cycle" });
+  });
+
+  it("keeps malformed, unknown, and network profile save failures generic", async () => {
+    const input: ProfileInput = {
+      fullName: profile.fullName,
+      managerId: "manager-1",
+      teamId: profile.teamId,
+      jobRoleId: profile.jobRoleId,
+      supplierName: profile.supplierName,
+    };
+    for (const response of [
+      jsonResult({ code: "UNKNOWN", message: "reporting cycle" }, 409),
+      { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult,
+      { kind: "access-denied" } as ApiRequestResult,
+    ]) {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+      await expect(saveProfile(request, input)).resolves.toEqual({ status: "failure" });
+    }
+
+    await expect(saveProfile(async () => {
+      throw new Error("network");
+    }, input)).resolves.toEqual({ status: "failure" });
+  });
+
   it.each([
     ["anonymous request", async () => ({ kind: "anonymous" }) as ApiRequestResult],
     ["access-denied request", async () => ({ kind: "access-denied" }) as ApiRequestResult],

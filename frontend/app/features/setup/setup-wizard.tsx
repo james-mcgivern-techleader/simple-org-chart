@@ -14,6 +14,7 @@ import {
 import { useState, type KeyboardEvent, type ReactElement } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { ProfileForm } from "../profile/profile-form";
 import type { ProfileInput } from "../profile/model";
 import { useProfile } from "../profile/use-profile";
@@ -28,10 +29,9 @@ type SetupProfileStepProps = {
   setup: SetupOwnerState;
   request: ApiRequest;
   save: (input: ProfileInput) => Promise<boolean>;
-  saveFailed: boolean;
 };
 
-function SetupProfileStep({ setup, request, save, saveFailed }: SetupProfileStepProps): ReactElement {
+function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): ReactElement {
   const profile = useProfile();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
@@ -53,7 +53,7 @@ function SetupProfileStep({ setup, request, save, saveFailed }: SetupProfileStep
       profile={profile.state.profile}
       request={request}
       save={save}
-      saveStatus={saveFailed ? "error" : "idle"}
+      saveStatus="idle"
       submitLabel="Complete setup"
       successMessage="Setup complete."
       teamsState={teamsState}
@@ -66,7 +66,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   const [setup, setSetup] = useState(initialSetup);
   const [name, setName] = useState("");
   const [colour, setColour] = useState("#1976d2");
-  const [error, setError] = useState<"generic" | "duplicate-job-role" | null>(null);
+  const [error, setError] = useState<"generic" | "duplicate-job-role" | "reporting-cycle" | null>(null);
   const [saving, setSaving] = useState(false);
   const active = setup.step === "JOB_ROLE" ? 0 : setup.step === "TEAM" ? 1 : 2;
 
@@ -109,7 +109,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
     setError(null);
     const result = await completeSetupProfile(request, input);
     if (result.status !== "success") {
-      setError("generic");
+      setError(result.status === "reporting-cycle" ? "reporting-cycle" : "generic");
       return false;
     }
     setSetup(result.setup);
@@ -132,7 +132,9 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
         <Alert severity="error">
           {error === "duplicate-job-role"
             ? "A job role with that name already exists."
-            : "We couldn’t save this step. Please try again."}
+            : error === "reporting-cycle"
+              ? REPORTING_CYCLE_MESSAGE
+              : "We couldn’t save this step. Please try again."}
         </Alert>
       )}
       {active < 2 && (
@@ -181,7 +183,6 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
         <SetupProfileStep
           request={request}
           save={complete}
-          saveFailed={error === "generic"}
           setup={setup}
         />
       )}

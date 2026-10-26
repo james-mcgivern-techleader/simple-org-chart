@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "../../auth/auth-boundary";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
 import { ProfilePage } from "./profile-page";
@@ -353,6 +354,42 @@ describe("ProfilePage", () => {
       "We couldn’t save your profile. Please try again.",
     );
     expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Before Name");
+  });
+
+  it("shows a reporting-cycle save failure without refreshing the session or losing the draft", async () => {
+    let sessionLoads = 0;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const request = input instanceof Request
+        ? input
+        : new Request(new URL(input.toString(), window.location.href));
+      const path = new URL(request.url, window.location.href).pathname;
+      if (path === "/api/session") {
+        sessionLoads += 1;
+        return Promise.resolve(jsonResponse(initialSession));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/profile" && request.method === "PUT") {
+        return Promise.resolve(jsonResponse({ code: "REPORTING_CYCLE" }, 409));
+      }
+      if (path === "/api/profile") return Promise.resolve(jsonResponse(profile));
+      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse({}, 404));
+    }));
+    renderProfile();
+
+    const name = await screen.findByRole("textbox", { name: "Full name" });
+    fireEvent.change(name, { target: { value: "Draft Name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(name).toHaveValue("Draft Name");
+    expect(sessionLoads).toBe(1);
   });
 });
 

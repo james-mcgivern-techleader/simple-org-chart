@@ -1,12 +1,18 @@
 import type { ApiRequest } from "../../auth/session";
+import { isReportingCycleResponse } from "../../reporting-cycle";
 import { normalizeSupplierName } from "../users/model";
 import { decodeProfile, type Profile, type ProfileInput } from "./model";
 
-export type ProfileResult =
+export type ProfileLoadResult =
   | { status: "success"; profile: Profile }
   | { status: "failure" };
 
-async function profileResult(response: Awaited<ReturnType<ApiRequest>>): Promise<ProfileResult> {
+export type ProfileSaveResult =
+  | { status: "success"; profile: Profile }
+  | { status: "reporting-cycle" }
+  | { status: "failure" };
+
+async function profileResult(response: Awaited<ReturnType<ApiRequest>>): Promise<ProfileLoadResult> {
   if (response.kind !== "success" || !response.response.ok) {
     return { status: "failure" };
   }
@@ -14,7 +20,7 @@ async function profileResult(response: Awaited<ReturnType<ApiRequest>>): Promise
   return profile ? { status: "success", profile } : { status: "failure" };
 }
 
-export async function loadProfile(request: ApiRequest): Promise<ProfileResult> {
+export async function loadProfile(request: ApiRequest): Promise<ProfileLoadResult> {
   try {
     return await profileResult(await request("/api/profile"));
   } catch {
@@ -25,10 +31,10 @@ export async function loadProfile(request: ApiRequest): Promise<ProfileResult> {
 export async function saveProfile(
   request: ApiRequest,
   input: ProfileInput,
-): Promise<ProfileResult> {
+): Promise<ProfileSaveResult> {
   try {
     const { fullName, managerId, teamId, jobRoleId, supplierName } = input;
-    return await profileResult(await request("/api/profile", {
+    const result = await request("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -38,7 +44,15 @@ export async function saveProfile(
         jobRoleId,
         supplierName: normalizeSupplierName(supplierName),
       }),
-    }));
+    });
+    if (result.kind !== "success") return { status: "failure" };
+    if (!result.response.ok) {
+      return await isReportingCycleResponse(result.response)
+        ? { status: "reporting-cycle" }
+        : { status: "failure" };
+    }
+    const profile = decodeProfile(await result.response.json());
+    return profile ? { status: "success", profile } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }

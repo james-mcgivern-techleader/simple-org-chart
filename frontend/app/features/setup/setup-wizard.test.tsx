@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { renderWithTheme } from "../../test/render";
 import { SetupWizard } from "./setup-wizard";
 
@@ -12,21 +13,30 @@ const createJobRole = vi.fn();
 const createTeam = vi.fn();
 const skipTeam = vi.fn();
 const completeProfile = vi.fn();
-const useProfileHook = vi.fn(() => ({
-  state: {
-    status: "loaded" as const,
-    saveStatus: "idle" as const,
-    profile: {
-      id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
-      fullName: "Setup Admin",
-      email: "admin@example.com",
-      managerId: null,
-      teamId: null,
-      jobRoleId: null,
-      supplierName: null,
-      roles: ["USER", "ADMIN"] as const,
-    },
+const loadedProfileState = {
+  status: "loaded" as const,
+  saveStatus: "idle" as const,
+  profile: {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+    fullName: "Setup Admin",
+    email: "admin@example.com",
+    managerId: null,
+    teamId: null,
+    jobRoleId: null,
+    supplierName: null,
+    roles: ["USER", "ADMIN"] as const,
   },
+};
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+const useProfileHook = vi.fn(() => ({
+  state: loadedProfileState,
 }));
 const useTeamsHook = vi.fn(() => ({
   state: { status: "loaded" as const, teams: [{ id: teamId, name: "Platform", colour: "#123456" }] },
@@ -57,6 +67,7 @@ vi.mock("./api", () => ({
 describe("SetupWizard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    completeProfile.mockReset();
   });
 
   it("shows the three fixed steps without back or close controls", () => {
@@ -183,6 +194,51 @@ describe("SetupWizard", () => {
       jobRoleId,
       teamId,
     }));
+  });
+
+  it("keeps the profile draft mounted, explains a reporting cycle, and clears it before retry", async () => {
+    const retry = deferred<{
+      status: "success";
+      setup: { access: "OWNER"; step: "COMPLETE"; jobRoleId: string; teamId: string };
+    }>();
+    completeProfile
+      .mockResolvedValueOnce({ status: "reporting-cycle" })
+      .mockReturnValueOnce(retry.promise);
+    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />);
+
+    const name = screen.getByRole("textbox", { name: "Full name" });
+    fireEvent.change(name, { target: { value: "Configured Admin" } });
+    fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Configured Admin");
+    expect(refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Configured Admin");
+    expect(refresh).not.toHaveBeenCalled();
+
+    retry.resolve({
+      status: "success",
+      setup: { access: "OWNER", step: "COMPLETE", jobRoleId, teamId },
+    });
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("shows one wizard-level generic alert when profile completion fails", async () => {
+    completeProfile.mockResolvedValue({ status: "failure" });
+    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t save this step. Please try again.",
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Setup Admin");
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("resumes directly at the server-provided profile step", () => {

@@ -2,6 +2,7 @@ import { Alert, Button, Paper, Stack, TextField } from "@mui/material";
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
 
 import type { ApiRequest } from "../../auth/session";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { JobRolePicker } from "../job-roles/job-role-picker";
 import type { JobRoleLoadState } from "../job-roles/use-job-roles";
 import { TeamPicker } from "../teams/team-picker";
@@ -83,6 +84,9 @@ export function ProfileForm({
         )}
         {!editedSinceResult && saveStatus === "error" && (
           <Alert severity="error">We couldn’t save your profile. Please try again.</Alert>
+        )}
+        {!editedSinceResult && saveStatus === "reporting-cycle" && (
+          <Alert severity="error">{REPORTING_CYCLE_MESSAGE}</Alert>
         )}
         <TextField disabled={saving} fullWidth label="Full name"
           onChange={(event) => updateProfile("fullName", event.target.value)} required

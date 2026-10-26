@@ -5,7 +5,7 @@ import { useSession } from "../../auth/session-context";
 import { loadProfile, saveProfile } from "./api";
 import type { Profile, ProfileInput } from "./model";
 
-export type ProfileSaveStatus = "idle" | "saving" | "saved" | "error";
+export type ProfileSaveStatus = "idle" | "saving" | "saved" | "reporting-cycle" | "error";
 
 export type ProfileLoadState =
   | { status: "loading" }
@@ -72,7 +72,10 @@ export function useProfile(): UseProfileResult {
       saveInFlight.current = false;
       if (mounted.current) {
         setState((current) => current.status === "loaded"
-          ? { ...current, saveStatus: "error" }
+          ? {
+              ...current,
+              saveStatus: result.status === "reporting-cycle" ? "reporting-cycle" : "error",
+            }
           : current);
       }
       return false;

@@ -42,6 +42,65 @@ describe("setup API", () => {
       .resolves.toEqual({ status: "duplicate-job-role" });
   });
 
+  it("distinguishes a reporting-cycle conflict while completing the profile", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({
+      code: "REPORTING_CYCLE",
+      message: "untrusted server copy",
+    }, 409));
+
+    await expect(completeSetupProfile(request, {
+      fullName: "Ada",
+      managerId: "manager-1",
+      teamId: null,
+      jobRoleId: role,
+      supplierName: null,
+    })).resolves.toEqual({ status: "reporting-cycle" });
+  });
+
+  it("keeps conflict recognition specific to each setup mutation", async () => {
+    const reportingCycle = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "REPORTING_CYCLE" }, 409));
+    await expect(createSetupJobRole(reportingCycle, { name: "CTO" }))
+      .resolves.toEqual({ status: "failure" });
+
+    const duplicateJobRole = vi.fn<ApiRequest>()
+      .mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409));
+    await expect(completeSetupProfile(duplicateJobRole, {
+      fullName: "Ada",
+      managerId: null,
+      teamId: null,
+      jobRoleId: role,
+      supplierName: null,
+    })).resolves.toEqual({ status: "failure" });
+  });
+
+  it.each([
+    ["unknown code", result({ code: "OTHER_CONFLICT" }, 409)],
+    ["malformed body", { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult],
+    ["access denial", { kind: "access-denied" } as ApiRequestResult],
+  ])("keeps a profile completion %s generic", async (_name, response) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+
+    await expect(completeSetupProfile(request, {
+      fullName: "Ada",
+      managerId: "manager-1",
+      teamId: null,
+      jobRoleId: role,
+      supplierName: null,
+    })).resolves.toEqual({ status: "failure" });
+  });
+
+  it("keeps a profile completion network failure generic", async () => {
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("network"));
+
+    await expect(completeSetupProfile(request, {
+      fullName: "Ada",
+      managerId: "manager-1",
+      teamId: null,
+      jobRoleId: role,
+      supplierName: null,
+    })).resolves.toEqual({ status: "failure" });
+  });
+
   it.each([
     ["wrong code", result({ code: "OTHER_CONFLICT" }, 409)],
     ["wrong status", result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 500)],

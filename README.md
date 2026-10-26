@@ -35,6 +35,8 @@ Every authenticated identity is provisioned as a local application user. On a fr
 
 The setup owner must complete a resumable three-step wizard before the application opens normally: create a job role, optionally create a team, then complete their profile. Progress is stored in PostgreSQL, so logging out or restarting the application resumes at the last completed step. Other users who log in before setup finishes see a holding page asking them to speak to their administrator; they can log out or use **Check again** after the owner completes setup.
 
+Setup profile completion uses the same reporting-line checks as the profile API. Choosing a manager that would create a multi-user reporting cycle is rejected with HTTP `409` and error code `REPORTING_CYCLE`; the setup step and profile remain unchanged so it can be retried with another manager.
+
 The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boot completes the confidential authorization-code flow, keeps all tokens server-side, and establishes the application session. Logout is a CSRF-protected `POST /logout`; it ends the application and toolkit sessions, returns to the public landing page, and allows another toolkit identity to be selected.
 
 ## Database migration
@@ -187,6 +189,8 @@ Authenticated users may read the API; mutations require the local `ADMIN` role a
 
 Every non-null `managerId` must identify an existing user, and every non-null `teamId` must identify an existing team. An invalid manager is rejected with HTTP `404` and error code `USER_NOT_FOUND`; an invalid team is rejected with HTTP `404` and error code `TEAM_NOT_FOUND`. Deleting a user who still manages one or more direct reports is rejected with HTTP `409` and error code `USER_IN_USE`. Clear or reassign those reports before retrying the delete.
 
+Administrator replacements that would create a multi-user reporting cycle are rejected with HTTP `409` and error code `REPORTING_CYCLE`, before any user fields are changed. Direct self-management retains the existing HTTP `400` `INVALID_REQUEST` response. This write-time protection applies to supported application API writes; direct SQL changes are outside that contract and are detected by the org-chart read validation described below.
+
 User search requires the local `USER` role; it does not require `ADMIN`. The query is a case-insensitive, literal substring match against `fullName`, so characters such as `%` and `_` are not treated as wildcards. The raw query must contain 3–200 characters and must not begin with whitespace. Trailing whitespace is valid and significant: `Li ` is valid, while ` li` is rejected. URL-encode the query when constructing the request.
 
 The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this five-field projection and do not include roles, team, or manager data. `jobRoleId` and `jobRoleName` are both `null` when the user has no job role:
@@ -226,6 +230,8 @@ The server derives the target user from the authenticated session; the request c
 ```
 
 Email remains synchronized from the OIDC provider, and application roles remain administrator-managed. Both are returned for display but are rejected if supplied in a profile update. Manager, team, and job-role identifiers must refer to existing records, and a user cannot select themselves as their manager. `PUT /api/profile` requires a valid CSRF token.
+
+A profile update that would create a multi-user reporting cycle is rejected with HTTP `409` and error code `REPORTING_CYCLE`, before the profile is changed. Direct self-management remains HTTP `400` `INVALID_REQUEST`; the same cycle contract is used by setup profile completion.
 
 ## Job Role API
 

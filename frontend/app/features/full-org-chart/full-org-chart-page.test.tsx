@@ -41,7 +41,7 @@ function renderPage(
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
     if (path === "/api/session") return json(authenticated ? {
-      authenticated: true, user: { id: "user-1", fullName: "Ada Lovelace", email: "ada@example.com", roles: ["USER"] },
+      authenticated: true, profileComplete: true, user: { id: "user-1", fullName: "Ada Lovelace", email: "ada@example.com", roles: ["USER"] },
     } : { authenticated: false });
     if (path === "/api/csrf") return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" });
     if (!(input instanceof Request)) throw new Error("Expected an authenticated Request");

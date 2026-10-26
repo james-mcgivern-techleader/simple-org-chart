@@ -14,6 +14,7 @@ import { UsersPage } from "./users-page";
 
 const authenticatedSession = {
   authenticated: true,
+  profileComplete: true,
   user: {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
     fullName: "Root User",
@@ -464,6 +465,7 @@ describe("UsersPage", () => {
       if (path === "/api/session") {
         return Promise.resolve(jsonResponse({
           authenticated: true,
+          profileComplete: true,
           user: { ...authenticatedSession.user, roles: ["USER"] },
         }));
       }

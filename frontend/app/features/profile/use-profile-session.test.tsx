@@ -49,7 +49,7 @@ describe("useProfile with SessionProvider", () => {
         : new Request(new URL(input.toString(), window.location.href));
       const path = new URL(request.url).pathname;
       if (path === "/api/session") {
-        return jsonResponse({ authenticated: true, user: profile });
+        return jsonResponse({ authenticated: true, profileComplete: true, user: profile });
       }
       if (path === "/api/csrf") {
         csrfLoads += 1;

@@ -13,6 +13,7 @@ describe("HomeRoute", () => {
       path === "/api/session"
         ? {
             authenticated: true,
+            profileComplete: true,
             user: {
               id: "d2fd8379-190a-4991-a413-0d3da20a2816",
               fullName: "  Ada   Lovelace  ",
@@ -68,6 +69,7 @@ describe("HomeRoute", () => {
       path === "/api/session"
         ? {
             authenticated: true,
+            profileComplete: true,
             user: {
               id: "d2fd8379-190a-4991-a413-0d3da20a2816",
               fullName: "Ada Lovelace",

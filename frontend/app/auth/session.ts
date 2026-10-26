@@ -8,6 +8,7 @@ export type AnonymousSession = {
 
 export type AuthenticatedSession = {
   authenticated: true;
+  profileComplete: boolean;
   user: {
     id: string;
     fullName: string;
@@ -62,6 +63,7 @@ function decodeSession(value: unknown): SessionState | null {
   const { id, fullName, email, roles } = value.user;
   if (
     value.authenticated !== true ||
+    typeof value.profileComplete !== "boolean" ||
     !isNonEmptyString(id) ||
     !isNonEmptyString(fullName) ||
     !isNonEmptyString(email) ||
@@ -75,7 +77,12 @@ function decodeSession(value: unknown): SessionState | null {
   if (value.setup !== undefined && setup === null) {
     return null;
   }
-  return { authenticated: true, user: { id, fullName, email, roles }, ...(setup ? { setup } : {}) };
+  return {
+    authenticated: true,
+    profileComplete: value.profileComplete,
+    user: { id, fullName, email, roles },
+    ...(setup ? { setup } : {}),
+  };
 }
 
 function decodeCsrf(value: unknown): CsrfState {

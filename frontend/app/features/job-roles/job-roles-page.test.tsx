@@ -9,6 +9,7 @@ import { JobRolesPage } from "./job-roles-page";
 
 const adminSession = {
   authenticated: true as const,
+  profileComplete: true,
   user: {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
     fullName: "Admin User",
@@ -89,6 +90,7 @@ describe("JobRolesPage", () => {
       if (path === "/api/session") {
         return Promise.resolve(jsonResponse({
           authenticated: true,
+          profileComplete: true,
           user: { ...adminSession.user, roles: ["USER"] },
         }));
       }

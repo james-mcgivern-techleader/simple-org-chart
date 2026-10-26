@@ -53,6 +53,7 @@ import { OrgChartPage } from "./org-chart-page";
 
 const authenticatedSession = {
   authenticated: true,
+  profileComplete: true,
   user: {
     id: "user-1",
     fullName: "Ada Lovelace",

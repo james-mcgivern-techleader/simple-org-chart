@@ -9,6 +9,7 @@ import { TeamsPage } from "./teams-page";
 
 const authenticatedSession = {
   authenticated: true as const,
+  profileComplete: true,
   user: {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
     fullName: "Admin User",
@@ -105,6 +106,7 @@ describe("TeamsPage", () => {
       if (path === "/api/session") {
         return Promise.resolve(jsonResponse({
           authenticated: true,
+          profileComplete: true,
           user: { ...authenticatedSession.user, roles: ["USER"] },
         }));
       }

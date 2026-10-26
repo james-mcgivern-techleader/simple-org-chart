@@ -9,9 +9,11 @@ import {
 
 const authenticatedPayload: {
   authenticated: true;
+  profileComplete: boolean;
   user: { id: string; fullName: string; email: string; roles: ("USER" | "ADMIN")[] };
 } = {
   authenticated: true,
+  profileComplete: true,
   user: {
     id: "d2fd8379-190a-4991-a413-0d3da20a2816",
     fullName: "Ada Lovelace",
@@ -39,6 +41,7 @@ describe("session request boundary", () => {
 
     await expect(loadSession()).resolves.toEqual({
       authenticated: true,
+      profileComplete: true,
       user: authenticatedPayload.user,
     });
     expect(fetchMock).toHaveBeenCalledWith("/api/session", {
@@ -60,6 +63,26 @@ describe("session request boundary", () => {
     );
 
     await expect(loadSession()).rejects.toThrow("Invalid session response");
+  });
+
+  it.each([undefined, null, "true", 1])(
+    "rejects invalid profile completion value %s",
+    async (profileComplete) => {
+      const payload = { ...authenticatedPayload, profileComplete };
+      if (profileComplete === undefined) delete (payload as { profileComplete?: unknown }).profileComplete;
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(payload)));
+
+      await expect(loadSession()).rejects.toThrow("Invalid session response");
+    },
+  );
+
+  it("decodes an incomplete authenticated profile", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ...authenticatedPayload,
+      profileComplete: false,
+    })));
+
+    await expect(loadSession()).resolves.toMatchObject({ profileComplete: false });
   });
 
   it("decodes owner and waiting setup state and fails closed for leaks", async () => {
@@ -178,11 +201,12 @@ describe("session request boundary", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 403 })));
     const session: AuthenticatedSession = {
       authenticated: true,
+      profileComplete: true,
       user: authenticatedPayload.user,
     };
 
     await expect(apiRequest("/api/users")).resolves.toEqual({ kind: "access-denied" });
-    expect(session).toEqual({ authenticated: true, user: authenticatedPayload.user });
+    expect(session).toEqual({ authenticated: true, profileComplete: true, user: authenticatedPayload.user });
   });
 
   it("does not read or persist browser tokens", async () => {

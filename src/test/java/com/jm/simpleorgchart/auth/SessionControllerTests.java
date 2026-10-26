@@ -49,9 +49,23 @@ class SessionControllerTests {
 
 		String json = jsonMapper.writeValueAsString(controller.session(authentication));
 
-		assertThat(json).isEqualTo("{\"authenticated\":true,\"user\":{\"id\":\"%s\",\"fullName\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"roles\":[\"ADMIN\",\"USER\"]}}"
+		assertThat(json).isEqualTo("{\"authenticated\":true,\"user\":{\"id\":\"%s\",\"fullName\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"roles\":[\"ADMIN\",\"USER\"]},\"profileComplete\":false}"
 				.formatted(user.getId()));
 		assertThat(json).doesNotContain("claims", "token", "jobRole", "managerId", "teamId");
+	}
+
+	@Test
+	void returnsCompletedProfileStateForAuthenticatedSession() throws Exception {
+		User user = User.create(
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null,
+				Set.of(UserRole.USER));
+		user.completeProfile(java.time.Instant.parse("2026-10-26T10:00:00Z"));
+		Authentication authentication = authentication(user);
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(setupService.statusFor(user.getId())).thenReturn(Optional.empty());
+
+		assertThat(jsonMapper.writeValueAsString(controller.session(authentication)))
+				.contains("\"profileComplete\":true");
 	}
 
 	@Test

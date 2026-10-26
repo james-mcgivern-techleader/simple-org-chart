@@ -10,10 +10,10 @@ import com.jm.simpleorgchart.setup.SetupResponse;
 import com.jm.simpleorgchart.setup.SetupStatus;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record SessionResponse(boolean authenticated, SessionUser user, SetupResponse setup) {
+public record SessionResponse(boolean authenticated, SessionUser user, SetupResponse setup, Boolean profileComplete) {
 
 	public static SessionResponse anonymous() {
-		return new SessionResponse(false, null, null);
+		return new SessionResponse(false, null, null, null);
 	}
 
 	public static SessionResponse authenticated(User user) {
@@ -26,7 +26,8 @@ public record SessionResponse(boolean authenticated, SessionUser user, SetupResp
 				user.getFullName(),
 				user.getEmail().value(),
 				user.getRoles().stream().map(Enum::name).sorted().toList()),
-				setup.map(SetupResponse::from).orElse(null));
+				setup.map(SetupResponse::from).orElse(null),
+				user.isProfileComplete());
 	}
 
 	public record SessionUser(UUID id, String fullName, String email, List<String> roles) {

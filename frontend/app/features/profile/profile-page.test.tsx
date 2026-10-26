@@ -10,6 +10,7 @@ import { ProfilePage } from "./profile-page";
 
 const initialSession = {
   authenticated: true,
+  profileComplete: true,
   user: {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
     fullName: "Before Name",

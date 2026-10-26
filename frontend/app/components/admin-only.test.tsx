@@ -12,6 +12,7 @@ vi.mock("../auth/session-context", () => ({ useSession }));
 
 const adminSession = {
   authenticated: true,
+  profileComplete: true,
   user: {
     id: "admin-id",
     fullName: "Admin User",

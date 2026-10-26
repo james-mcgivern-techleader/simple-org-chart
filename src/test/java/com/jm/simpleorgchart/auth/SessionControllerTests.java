@@ -11,8 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
+import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
@@ -65,6 +67,20 @@ class SessionControllerTests {
 
 		assertThat(jsonMapper.writeValueAsString(controller.session(authentication)))
 				.contains("\"profileComplete\":true");
+	}
+
+	@Test
+	void returnsIncompleteProfileStateForProfilePendingSession() throws Exception {
+		User user = User.create(
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null,
+				JobRole.create("Engineer"), Set.of(UserRole.USER));
+		Authentication authentication = authentication(user);
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(setupService.statusFor(user.getId())).thenReturn(Optional.empty());
+
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
+		assertThat(jsonMapper.writeValueAsString(controller.session(authentication)))
+				.contains("\"profileComplete\":false");
 	}
 
 	@Test

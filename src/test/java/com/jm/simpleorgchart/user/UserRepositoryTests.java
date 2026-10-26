@@ -128,15 +128,28 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		User manual = user("manual@example.com");
 		User provisioned = User.provision("Provisioned", EmailAddress.of("provisioned@example.com"),
 				Set.of(UserRole.USER));
+		JobRole provisionedRole = jobRoleRepository.saveAndFlush(JobRole.create("Provisioned Role"));
 
 		manual.completeProfile();
 		manual.completeProfile();
+		provisioned.replaceProfile("Provisioned", null, null, provisionedRole);
 		provisioned.completeProfile();
 
 		assertThat(manual.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 		assertThat(manual.isProfileComplete()).isTrue();
 		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 		assertThat(provisioned.isProfileComplete()).isTrue();
+	}
+
+	@Test
+	void provisionedUsersCannotCompleteWithoutAJobRole() {
+		User provisioned = User.provision("Provisioned", EmailAddress.of("provisioned@example.com"),
+				Set.of(UserRole.USER));
+
+		assertThatThrownBy(provisioned::completeProfile)
+				.isInstanceOf(NullPointerException.class)
+				.hasMessage("Job role is required");
+		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.PROVISIONED);
 	}
 
 	@Test

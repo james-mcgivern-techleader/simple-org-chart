@@ -118,7 +118,7 @@ class AuthenticatedUserServiceTests {
 
 		assertThat(provisioned).isSameAs(existing);
 		assertThat(provisioned.getFullName()).isEqualTo("Existing User");
-		assertThat(provisioned.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
+		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		verify(identityRepository).save(any(UserIdentity.class));
 		verify(applicationSetupService).claimFirstLogin(existing);
 	}

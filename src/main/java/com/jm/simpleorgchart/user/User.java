@@ -209,6 +209,7 @@ public class User {
 	}
 
 	public void completeProfile() {
+		Objects.requireNonNull(jobRole, "Job role is required");
 		onboardingState = UserOnboardingState.COMPLETE;
 	}
 

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
-import { createUser, listUsers, updateUser } from "./api";
+import { createUser, listUsers, updateUser, type SaveUserResult } from "./api";
 import type { User, UserInput } from "./model";
 
 export type UserLoadState =
   { status: "loading" } | { status: "loaded"; users: User[] } | { status: "error" };
 
-type UseUsersResult = {
+export type UseUsersResult = {
   state: UserLoadState;
-  create: (input: UserInput) => Promise<boolean>;
-  update: (id: string, input: UserInput) => Promise<boolean>;
+  create: (input: UserInput) => Promise<SaveUserResult["status"]>;
+  update: (id: string, input: UserInput) => Promise<SaveUserResult["status"]>;
 };
 
 export function useUsers(): UseUsersResult {
@@ -45,28 +45,30 @@ export function useUsers(): UseUsersResult {
   }, [request]);
 
   const create = useCallback(
-    async (input: UserInput): Promise<boolean> => {
+    async (input: UserInput): Promise<SaveUserResult["status"]> => {
       const result = await createUser(request, input);
-      if (result.status !== "success") return false;
-      if (mounted.current) {
+      if (result.status === "success" && mounted.current) {
         setState((current) =>
           current.status === "loaded"
             ? { status: "loaded", users: [...current.users, result.user] }
             : current,
         );
       }
-      return true;
+      return result.status;
     },
     [request],
   );
 
   const update = useCallback(
-    async (id: string, input: UserInput): Promise<boolean> => {
+    async (id: string, input: UserInput): Promise<SaveUserResult["status"]> => {
       const generation = (updateGenerations.current.get(id) ?? 0) + 1;
       updateGenerations.current.set(id, generation);
       const result = await updateUser(request, id, input);
-      if (result.status !== "success") return false;
-      if (mounted.current && updateGenerations.current.get(id) === generation) {
+      if (
+        result.status === "success" &&
+        mounted.current &&
+        updateGenerations.current.get(id) === generation
+      ) {
         setState((current) =>
           current.status === "loaded"
             ? {
@@ -78,7 +80,7 @@ export function useUsers(): UseUsersResult {
             : current,
         );
       }
-      return true;
+      return result.status;
     },
     [request],
   );

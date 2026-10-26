@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthBoundary } from "../../auth/auth-boundary";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { UsersPage } from "./users-page";
 
 const authenticatedSession = {
@@ -610,6 +611,44 @@ describe("UsersPage", () => {
     expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
     expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it("passes reporting-cycle outcomes through create and edit dialogs", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (path === "/api/users" && (input instanceof Request ? input.method : init?.method) === "POST") {
+        return Promise.resolve(jsonResponse({ code: "REPORTING_CYCLE", message: "untrusted" }, 409));
+      }
+      if (path === `/api/users/${users[1].id}`) {
+        return Promise.resolve(jsonResponse({ code: "REPORTING_CYCLE", message: "untrusted" }, 409));
+      }
+      return Promise.resolve(jsonResponse(users));
+    });
+    renderUsersWithFetch(fetchMock);
+
+    const createButton = await screen.findByRole("button", { name: "Create user" });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Barbara" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "barbara@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(screen.getByRole("dialog", { name: "Create user" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const adaRow = screen.getByText("Ada Lovelace").closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Edit Ada Lovelace" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
   });
 
   it.each(["not-a-user", "018f09e0-7c21-7a12-9c4e-1f41d80e1499"])(

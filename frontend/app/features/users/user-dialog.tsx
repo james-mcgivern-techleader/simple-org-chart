@@ -16,8 +16,10 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { ApiRequest } from "../../auth/session";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { JobRolePicker, type JobRoleOptionsState } from "../job-roles/job-role-picker";
 import { TeamPicker, type TeamOptionsState } from "../teams/team-picker";
+import type { SaveUserResult } from "./api";
 import { ManagerPicker } from "./manager-picker";
 import type { User, UserDraft, UserInput } from "./model";
 
@@ -25,7 +27,7 @@ type UserDialogProps = {
   teamsState: TeamOptionsState;
   jobRolesState: JobRoleOptionsState;
   request: ApiRequest;
-  onSubmit: (input: UserInput) => Promise<boolean>;
+  onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
 } & ({ mode: "create"; initialUser?: never } | { mode: "edit"; initialUser: User });
 
@@ -61,7 +63,7 @@ export function UserDialog({
         },
   );
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
+  const [saveError, setSaveError] = useState<Exclude<SaveUserResult["status"], "success"> | null>(null);
   const teamNames = useMemo(
     () =>
       new Map(
@@ -100,14 +102,14 @@ export function UserDialog({
     event.preventDefault();
     if (!canSave) return;
     setSaving(true);
-    setSaveError(false);
+    setSaveError(null);
     try {
       const saved = await onSubmit(draft);
       if (!mounted.current) return;
-      if (saved) onClose();
-      else setSaveError(true);
+      if (saved === "success") onClose();
+      else setSaveError(saved);
     } catch {
-      if (mounted.current) setSaveError(true);
+      if (mounted.current) setSaveError("failure");
     } finally {
       if (mounted.current) setSaving(false);
     }
@@ -121,8 +123,12 @@ export function UserDialog({
       <Box component="form" onSubmit={(event) => void save(event)}>
         <DialogContent>
           <Stack spacing={2.5} sx={{ pt: 1 }}>
-            {saveError && (
-              <Alert severity="error">We couldn’t save this user. Please try again.</Alert>
+            {saveError !== null && (
+              <Alert severity="error">
+                {saveError === "reporting-cycle"
+                  ? REPORTING_CYCLE_MESSAGE
+                  : "We couldn’t save this user. Please try again."}
+              </Alert>
             )}
             <TextField
               autoFocus

@@ -4,6 +4,8 @@ import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import type { User } from "./model";
 import { useUsers } from "./use-users";
 
+type SaveStatus = "success" | "reporting-cycle" | "failure";
+
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
 const ada = {
@@ -16,8 +18,8 @@ const ada = {
   supplierName: null,
   roles: ["USER"],
 } as User;
-function json(payload: unknown): ApiRequestResult {
-  return { kind: "success", response: new Response(JSON.stringify(payload)) };
+function json(payload: unknown, status = 200): ApiRequestResult {
+  return { kind: "success", response: new Response(JSON.stringify(payload), { status }) };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -64,17 +66,17 @@ describe("useUsers", () => {
     const { result } = renderHook(() => useUsers());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
     const original = result.current.state;
-    let creation!: Promise<boolean>;
+    let creation!: Promise<SaveStatus>;
     act(() => {
       creation = result.current.create(grace);
     });
     expect(result.current.state).toBe(original);
     await act(async () => {
       pending.resolve(json(grace));
-      expect(await creation).toBe(true);
+      expect(await creation).toBe("success");
     });
     await act(async () => {
-      expect(await result.current.update("ada", { ...ada, fullName: "Ada Byron" })).toBe(true);
+      expect(await result.current.update("ada", { ...ada, fullName: "Ada Byron" })).toBe("success");
     });
     expect(result.current.state).toEqual({
       status: "loaded",
@@ -92,19 +94,19 @@ describe("useUsers", () => {
     const { result } = renderHook(() => useUsers());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
-    let olderUpdate!: Promise<boolean>;
-    let newerUpdate!: Promise<boolean>;
+    let olderUpdate!: Promise<SaveStatus>;
+    let newerUpdate!: Promise<SaveStatus>;
     act(() => {
       olderUpdate = result.current.update("ada", { ...ada, fullName: "Older name" });
       newerUpdate = result.current.update("ada", { ...ada, fullName: "Newest name" });
     });
     await act(async () => {
       newer.resolve(json({ ...ada, fullName: "Newest name" }));
-      expect(await newerUpdate).toBe(true);
+      expect(await newerUpdate).toBe("success");
     });
     await act(async () => {
       older.resolve(json({ ...ada, fullName: "Older name" }));
-      expect(await olderUpdate).toBe(true);
+      expect(await olderUpdate).toBe("success");
     });
 
     expect(result.current.state).toEqual({
@@ -113,10 +115,13 @@ describe("useUsers", () => {
     });
   });
 
-  it.each(["create", "update"] as const)(
-    "preserves the loaded collection when %s fails",
-    async (operation) => {
-      request.mockResolvedValueOnce(json([ada])).mockResolvedValueOnce({ kind: "access-denied" });
+  it.each([
+    ["create", { kind: "access-denied" }, "failure"],
+    ["update", json({ code: "REPORTING_CYCLE" }, 409), "reporting-cycle"],
+  ] as const)(
+    "returns %s status and preserves the loaded collection when it fails",
+    async (operation, response, expectedStatus) => {
+      request.mockResolvedValueOnce(json([ada])).mockResolvedValueOnce(response);
       const { result } = renderHook(() => useUsers());
       await waitFor(() => expect(result.current.state.status).toBe("loaded"));
       const original = result.current.state;
@@ -125,7 +130,7 @@ describe("useUsers", () => {
           operation === "create"
             ? await result.current.create(ada)
             : await result.current.update("ada", ada);
-        expect(saved).toBe(false);
+        expect(saved).toBe(expectedStatus);
       });
       expect(result.current.state).toBe(original);
     },

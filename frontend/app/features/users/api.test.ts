@@ -163,6 +163,38 @@ describe("users collection API", () => {
     ]]);
   });
 
+  it.each(["create", "update"] as const)("preserves a %s reporting-cycle response", async (operation) => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({
+      code: "REPORTING_CYCLE",
+      message: "untrusted server copy",
+    }, 409));
+
+    const result = operation === "create"
+      ? await createUser(request, input)
+      : await updateUser(request, user.id, input);
+
+    expect(result).toEqual({ status: "reporting-cycle" });
+  });
+
+  it.each(["create", "update"] as const)("keeps malformed, unknown, and network %s failures generic", async (operation) => {
+    for (const response of [
+      jsonResult({ code: "UNKNOWN", message: "reporting cycle" }, 400),
+      { kind: "success", response: new Response("not json", { status: 400 }) } as ApiRequestResult,
+    ]) {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(response);
+      const result = operation === "create"
+        ? await createUser(request, input)
+        : await updateUser(request, user.id, input);
+      expect(result).toEqual({ status: "failure" });
+    }
+
+    const request = vi.fn<ApiRequest>().mockRejectedValue(new Error("network detail"));
+    const result = operation === "create"
+      ? await createUser(request, input)
+      : await updateUser(request, user.id, input);
+    expect(result).toEqual({ status: "failure" });
+  });
+
   it.each(["create", "update"] as const)("normalizes Unicode supplier values before %s serialization", async (operation) => {
     const whitespace = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
     for (const [supplierName, expected] of [

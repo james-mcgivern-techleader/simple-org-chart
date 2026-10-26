@@ -6,7 +6,10 @@ import type { ApiRequest } from "../../auth/session";
 import type { TeamOptionsState } from "../teams/team-picker";
 import type { JobRoleOptionsState } from "../job-roles/job-role-picker";
 import type { User } from "./model";
+import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { UserDialog } from "./user-dialog";
+
+type SaveStatus = "success" | "reporting-cycle" | "failure";
 
 const ada = {
   id: "ada",
@@ -26,7 +29,7 @@ const catalogues: { teamsState: TeamOptionsState; jobRolesState: JobRoleOptionsS
 
 describe("UserDialog", () => {
   it("populates editing, submits supplier input, prevents email changes, and keeps USER when ADMIN is toggled", async () => {
-    const onSubmit = vi.fn().mockResolvedValue(true);
+    const onSubmit = vi.fn().mockResolvedValue("success");
     const onClose = vi.fn();
     renderWithTheme(
       <UserDialog
@@ -69,7 +72,7 @@ describe("UserDialog", () => {
           initialUser={ada}
           {...catalogues}
           request={request}
-          onSubmit={vi.fn().mockResolvedValue(true)}
+          onSubmit={vi.fn().mockResolvedValue("success")}
           onClose={onClose}
         />
       </StrictMode>,
@@ -81,7 +84,7 @@ describe("UserDialog", () => {
   });
 
   it("creates a fresh draft with editable email and required USER role", async () => {
-    const onSubmit = vi.fn().mockResolvedValue(true);
+    const onSubmit = vi.fn().mockResolvedValue("success");
     renderWithTheme(
       <UserDialog
         mode="create"
@@ -113,10 +116,10 @@ describe("UserDialog", () => {
   });
 
   it("disables all saving and close actions while pending and retains draft on failure", async () => {
-    let resolve!: (saved: boolean) => void;
+    let resolve!: (saved: SaveStatus) => void;
     const onSubmit = vi.fn(
       () =>
-        new Promise<boolean>((next) => {
+        new Promise<SaveStatus>((next) => {
           resolve = next;
         }),
     );
@@ -139,17 +142,17 @@ describe("UserDialog", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
-    await act(async () => resolve(false));
+    await act(async () => resolve("failure"));
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t save this user.");
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Byron");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
   it("does not close a different page when a pending save resolves after unmount", async () => {
-    let resolve!: (saved: boolean) => void;
+    let resolve!: (saved: SaveStatus) => void;
     const onSubmit = vi.fn(
       () =>
-        new Promise<boolean>((next) => {
+        new Promise<SaveStatus>((next) => {
           resolve = next;
         }),
     );
@@ -168,13 +171,13 @@ describe("UserDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(onSubmit).toHaveBeenCalledOnce();
     unmount();
-    await act(async () => resolve(true));
+    await act(async () => resolve("success"));
 
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("preserves unresolved references until explicitly cleared", async () => {
-    const onSubmit = vi.fn().mockResolvedValue(true);
+    const onSubmit = vi.fn().mockResolvedValue("success");
     renderWithTheme(
       <UserDialog
         mode="edit"
@@ -210,5 +213,58 @@ describe("UserDialog", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("keeps a reporting-cycle failure open, retains its draft, and clears it on resubmit", async () => {
+    let resolveRetry!: (status: SaveStatus) => void;
+    const onSubmit = vi.fn()
+      .mockResolvedValueOnce("reporting-cycle")
+      .mockReturnValueOnce(new Promise<SaveStatus>((resolve) => {
+        resolveRetry = resolve;
+      }));
+    const onClose = vi.fn();
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        {...catalogues}
+        request={request}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Ada Byron" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(REPORTING_CYCLE_MESSAGE);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Byron");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await act(async () => resolveRetry("failure"));
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t save this user. Please try again.");
+  });
+
+  it("keeps thrown save failures generic", async () => {
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn().mockRejectedValue(new Error("private detail"))}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this user. Please try again.");
+    expect(screen.queryByText("private detail")).toBeNull();
   });
 });

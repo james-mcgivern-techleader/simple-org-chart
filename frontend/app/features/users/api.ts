@@ -1,4 +1,5 @@
 import type { ApiRequest } from "../../auth/session";
+import { isReportingCycleResponse } from "../../reporting-cycle";
 import {
   decodeManagerOption,
   decodeUser,
@@ -17,6 +18,7 @@ export type ListUsersResult =
 
 export type SaveUserResult =
   | { status: "success"; user: User }
+  | { status: "reporting-cycle" }
   | { status: "failure" };
 
 export async function listUsers(request: ApiRequest): Promise<ListUsersResult> {
@@ -51,7 +53,12 @@ async function saveUser(
         roles,
       }),
     });
-    if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
+    if (result.kind !== "success") return { status: "failure" };
+    if (!result.response.ok) {
+      return await isReportingCycleResponse(result.response)
+        ? { status: "reporting-cycle" }
+        : { status: "failure" };
+    }
     const user = decodeUser(await result.response.json());
     return user ? { status: "success", user } : { status: "failure" };
   } catch {

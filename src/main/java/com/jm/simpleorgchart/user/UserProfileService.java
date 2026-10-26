@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import java.time.Clock;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -17,16 +18,19 @@ public class UserProfileService {
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 	private final ReportingLineValidator reportingLineValidator;
+	private final Clock clock;
 
 	public UserProfileService(
 			UserRepository userRepository,
 			TeamService teamService,
 			JobRoleService jobRoleService,
-			ReportingLineValidator reportingLineValidator) {
+			ReportingLineValidator reportingLineValidator,
+			Clock clock) {
 		this.userRepository = userRepository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 		this.reportingLineValidator = reportingLineValidator;
+		this.clock = clock;
 	}
 
 	public User get(UUID userId) {
@@ -43,6 +47,7 @@ public class UserProfileService {
 		validateTeam(command.teamId());
 		JobRole jobRole = resolveJobRole(command.jobRoleId());
 		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole, command.supplierName());
+		user.completeProfile(clock.instant());
 		return user;
 	}
 

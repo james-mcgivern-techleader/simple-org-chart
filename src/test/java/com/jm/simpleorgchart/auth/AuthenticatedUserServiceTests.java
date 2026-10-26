@@ -61,6 +61,7 @@ class AuthenticatedUserServiceTests {
 		assertThat(provisioned.getManagerId()).isNull();
 		assertThat(provisioned.getTeamId()).isNull();
 		assertThat(provisioned.getJobRole()).isNull();
+		assertThat(provisioned.getProfileCompletedAt()).isNull();
 		assertThat(provisioned.getRoles()).containsExactly(UserRole.USER);
 		ArgumentCaptor<UserIdentity> identity = ArgumentCaptor.forClass(UserIdentity.class);
 		verify(identityRepository).save(identity.capture());
@@ -115,6 +116,7 @@ class AuthenticatedUserServiceTests {
 
 		assertThat(provisioned).isSameAs(existing);
 		assertThat(provisioned.getFullName()).isEqualTo("Existing User");
+		assertThat(provisioned.getProfileCompletedAt()).isNull();
 		verify(identityRepository).save(any(UserIdentity.class));
 		verify(applicationSetupService).claimFirstLogin(existing);
 	}

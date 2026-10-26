@@ -10,14 +10,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.InjectMocks;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -45,8 +48,18 @@ class UserProfileServiceTests {
 	@Mock
 	private ReportingLineValidator reportingLineValidator;
 
-	@InjectMocks
 	private UserProfileService service;
+	private final Instant completionTime = Instant.parse("2026-10-26T10:00:00Z");
+
+	@BeforeEach
+	void setUp() {
+		service = new UserProfileService(
+				userRepository,
+				teamService,
+				jobRoleService,
+				reportingLineValidator,
+				Clock.fixed(completionTime, ZoneOffset.UTC));
+	}
 
 	@Test
 	void getsOnlyTheAuthenticatedUsersProfile() {
@@ -99,6 +112,19 @@ class UserProfileServiceTests {
 		verify(teamService, never()).get(org.mockito.ArgumentMatchers.any());
 		verify(jobRoleService, never()).get(org.mockito.ArgumentMatchers.any());
 		verify(reportingLineValidator).validate(user.getId(), null);
+		assertThat(user.getProfileCompletedAt()).isEqualTo(completionTime);
+	}
+
+	@Test
+	void successfulLaterProfileSavePreservesTheFirstCompletionTime() {
+		User user = user();
+		Instant firstCompletion = completionTime.minusSeconds(60);
+		user.completeProfile(firstCompletion);
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		service.update(user.getId(), new UserProfileCommand("Person", null, null, null));
+
+		assertThat(user.getProfileCompletedAt()).isEqualTo(firstCompletion);
 	}
 
 	@Test
@@ -125,6 +151,7 @@ class UserProfileServiceTests {
 				.hasMessage("A user cannot be their own manager");
 
 		assertThat(user.getFullName()).isEqualTo("Person");
+		assertThat(user.getProfileCompletedAt()).isNull();
 		verifyNoInteractions(reportingLineValidator);
 	}
 
@@ -141,6 +168,7 @@ class UserProfileServiceTests {
 				.isInstanceOf(UserNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
+		assertThat(user.getProfileCompletedAt()).isNull();
 	}
 
 	@Test
@@ -202,6 +230,7 @@ class UserProfileServiceTests {
 		assertThat(user.getJobRole()).isSameAs(originalRole);
 		assertThat(user.getSupplierName()).isEqualTo("Original Supplier");
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(user.getProfileCompletedAt()).isNull();
 		verifyNoInteractions(teamService, jobRoleService);
 	}
 
@@ -234,6 +263,7 @@ class UserProfileServiceTests {
 
 		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getTeamId()).isNull();
+		assertThat(user.getProfileCompletedAt()).isNull();
 	}
 
 	@Test
@@ -249,6 +279,7 @@ class UserProfileServiceTests {
 
 		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getJobRole()).isNull();
+		assertThat(user.getProfileCompletedAt()).isNull();
 	}
 
 	@Test

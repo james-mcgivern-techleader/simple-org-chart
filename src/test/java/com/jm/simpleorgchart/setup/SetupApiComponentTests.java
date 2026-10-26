@@ -87,7 +87,9 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.content(profileJson("Configured Admin", null, null, roleId)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("COMPLETE"));
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
-		assertThat(userRepository.findById(owner.getId()).orElseThrow().getFullName()).isEqualTo("Configured Admin");
+		User completedOwner = userRepository.findById(owner.getId()).orElseThrow();
+		assertThat(completedOwner.getFullName()).isEqualTo("Configured Admin");
+		assertThat(completedOwner.getProfileCompletedAt()).isNotNull();
 	}
 
 	@Test
@@ -104,7 +106,9 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isBadRequest());
 
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
-		assertThat(userRepository.findById(owner.getId()).orElseThrow().getFullName()).isEqualTo("Setup Owner");
+		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
+		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
+		assertThat(persistedOwner.getProfileCompletedAt()).isNull();
 	}
 
 	@Test
@@ -138,6 +142,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
 		assertThat(persistedOwner.getManagerId()).isNull();
 		assertThat(persistedOwner.getJobRole()).isNull();
+		assertThat(persistedOwner.getProfileCompletedAt()).isNull();
 	}
 
 	private static RequestPostProcessor localLogin(UUID userId) {

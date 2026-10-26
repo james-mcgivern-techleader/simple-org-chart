@@ -89,6 +89,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("profile@example.com"));
 		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(persisted.getSupplierName()).isEqualTo("External Partners Ltd");
+		assertThat(persisted.getProfileCompletedAt()).isNotNull();
 
 		mockMvc.perform(put("/api/profile")
 				.with(localLogin(user.getId()))
@@ -113,6 +114,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		assertThat(userRepository.findById(user.getId()).orElseThrow().getFullName()).isEqualTo("Profile User");
+		assertThat(userRepository.findById(user.getId()).orElseThrow().getProfileCompletedAt()).isNull();
 	}
 
 	@Test
@@ -139,6 +141,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getFullName()).isEqualTo("Profile User");
 		assertThat(persisted.getManagerId()).isNull();
 		assertThat(persisted.getTeamId()).isNull();
+		assertThat(persisted.getProfileCompletedAt()).isNull();
 	}
 
 	@Test
@@ -188,6 +191,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getJobRole().getId()).isEqualTo(originalRole.getId());
 		assertThat(persisted.getSupplierName()).isEqualTo("Original Supplier");
 		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(persisted.getProfileCompletedAt()).isNull();
 	}
 
 	@Test

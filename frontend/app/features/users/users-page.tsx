@@ -7,7 +7,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
@@ -42,6 +42,8 @@ function UsersContent(): ReactElement {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const editUserId = searchParams.get("editUserId");
+  const mounted = useRef(true);
+  const currentEditUserId = useRef(editUserId);
   const currentUserId = session.authenticated ? session.user.id : "";
   const editedUser = useMemo(
     () => state.status === "loaded" && editUserId !== null
@@ -65,6 +67,17 @@ function UsersContent(): ReactElement {
       ),
     [jobRolesState],
   );
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    currentEditUserId.current = editUserId;
+  }, [editUserId]);
 
   useEffect(() => {
     if (editUserId === null || state.status !== "loaded") return;
@@ -97,7 +110,9 @@ function UsersContent(): ReactElement {
 
   async function deleteUser(userId: string) {
     const result = await remove(userId);
-    if (result === "deleted" && editUserId === userId) closeEditDialog();
+    if (result === "deleted" && mounted.current && currentEditUserId.current === userId) {
+      closeEditDialog();
+    }
     return result;
   }
 

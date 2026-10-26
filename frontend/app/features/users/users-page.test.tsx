@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthBoundary } from "../../auth/auth-boundary";
@@ -103,6 +103,11 @@ function requestPath(input: RequestInfo | URL): string {
 function LocationObserver() {
   const location = useLocation();
   return <output aria-label="Current URL">{location.pathname}{location.search}</output>;
+}
+
+function NavigateElsewhereButton() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate("/elsewhere")}>Go elsewhere</button>;
 }
 
 function renderUsers(userResponse: Response | Promise<Response>, initialEntry = "/users"): void {
@@ -827,6 +832,87 @@ describe("UsersPage", () => {
     expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users");
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
+  });
+
+  it("cancels edit-mode deletion without a request or losing the edit draft", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      return jsonResponse(users);
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?editUserId=${users[1].id}`,
+    );
+    const editor = await screen.findByRole("dialog", { name: "Edit user" });
+    const name = within(editor).getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Ada Byron" } });
+
+    fireEvent.click(within(editor).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete user" }))
+      .getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(name).toHaveValue("Ada Byron");
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?editUserId=${users[1].id}`);
+    expect(fetchMock.mock.calls.some(([input]) =>
+      input instanceof Request && input.method === "DELETE"
+    )).toBe(false);
+  });
+
+  it("does not navigate back after edit-mode deletion resolves on another page", async () => {
+    const deletion = deferred<Response>();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      if (path === `/api/users/${users[1].id}` && method === "DELETE") {
+        return deletion.promise;
+      }
+      return jsonResponse(users);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithTheme(
+      <SessionProvider>
+        <AuthBoundary>
+          <MemoryRouter initialEntries={[`/users?editUserId=${users[1].id}`]}>
+            <NavigateElsewhereButton />
+            <Routes>
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/elsewhere" element={<p>Elsewhere</p>} />
+            </Routes>
+            <LocationObserver />
+          </MemoryRouter>
+        </AuthBoundary>
+      </SessionProvider>,
+    );
+    const editor = await screen.findByRole("dialog", { name: "Edit user" });
+    fireEvent.click(within(editor).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete user" }))
+      .getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByText("Go elsewhere"));
+
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/elsewhere");
+    await act(async () => deletion.resolve(new Response(null, { status: 204 })));
+
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/elsewhere");
   });
 
   it.each([

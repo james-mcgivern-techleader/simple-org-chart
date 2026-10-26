@@ -27,18 +27,38 @@ function renderPicker(
 }
 
 describe("JobRolePicker", () => {
-  it("selects and explicitly clears a role", async () => {
+  it("renders an empty required combobox for an unselected role", () => {
+    renderPicker({ status: "loaded", jobRoles: roles });
+
+    expect(screen.getByRole("combobox", { name: "Job role" })).toBeRequired();
+  });
+
+  it("selects and directly replaces roles without exposing a clear action", async () => {
     const onChange = renderPicker({ status: "loaded", jobRoles: roles }, roles[0].id);
     const input = screen.getByRole("combobox", { name: "Job role" });
     expect(input).toHaveValue("Engineer");
+    expect(input).toBeRequired();
+    expect(screen.queryByRole("button", { name: /clear(?: job role)?/i })).not.toBeInTheDocument();
 
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "Des" } });
     fireEvent.click(await screen.findByRole("option", { name: "Designer" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith("designer");
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear job role" }));
-    expect(onChange).toHaveBeenLastCalledWith(null);
+  it("does not clear a selected role through keyboard or adornment interactions", () => {
+    const onChange = renderPicker({ status: "loaded", jobRoles: roles }, roles[0].id);
+    const input = screen.getByRole("combobox", { name: "Job role" });
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.keyDown(input, { key: "Backspace" });
+    const clearButton = screen.queryByRole("button", { name: /clear/i });
+    if (clearButton !== null) {
+      fireEvent.click(clearButton);
+    }
+
+    expect(onChange).not.toHaveBeenCalledWith(null);
   });
 
   it.each([
@@ -49,13 +69,13 @@ describe("JobRolePicker", () => {
     expect(screen.getByRole("combobox", { name: "Job role" })).toBeDisabled();
   });
 
-  it("preserves an unresolved ID until it is explicitly cleared", () => {
+  it("reports and preserves an unresolved ID without an action button", () => {
     const onChange = renderPicker({ status: "loaded", jobRoles: roles }, "missing-role");
-    expect(screen.getByRole("alert")).toHaveTextContent("couldn’t resolve this job role");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn’t resolve this job role. Reload the page or contact an administrator.",
+    );
     expect(onChange).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear job role" }));
-    expect(onChange).toHaveBeenCalledWith(null);
+    expect(screen.queryByRole("button", { name: /clear/i })).not.toBeInTheDocument();
   });
 
   it("shows a load error when no role is assigned", () => {

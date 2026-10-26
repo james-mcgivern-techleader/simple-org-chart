@@ -1,4 +1,4 @@
-import { Alert, Autocomplete, Button, Stack, TextField } from "@mui/material";
+import { Alert, Autocomplete, Stack, TextField } from "@mui/material";
 import type { ReactElement } from "react";
 
 import type { JobRoleOption } from "./model";
@@ -14,7 +14,7 @@ type JobRolePickerProps = {
   disabled: boolean;
   jobRoleId: string | null;
   jobRolesState: JobRoleOptionsState;
-  onJobRoleIdChange: (jobRoleId: string | null) => void;
+  onJobRoleIdChange: (jobRoleId: string) => void;
 };
 
 export function JobRolePicker({
@@ -31,41 +31,29 @@ export function JobRolePicker({
 
   return (
     <Stack spacing={1}>
-      <Autocomplete
+      <Autocomplete<JobRoleOption, false, true, false>
+        clearOnEscape={false}
+        disableClearable
         disabled={disabled || jobRolesState.status !== "loaded"}
         getOptionLabel={(option) => option.name}
         isOptionEqualToValue={(option, value) => option.id === value.id}
         loading={jobRolesState.status === "loading"}
         noOptionsText="No job roles found"
-        onChange={(_event, jobRole) => onJobRoleIdChange(jobRole?.id ?? null)}
+        onChange={(_event, jobRole) => {
+          if (jobRole !== null) {
+            onJobRoleIdChange(jobRole.id);
+          }
+        }}
         options={jobRoles}
         renderInput={(parameters) => (
-          <TextField {...parameters} label="Job role" placeholder="Search job roles" />
+          <TextField {...parameters} label="Job role" placeholder="Search job roles" required />
         )}
-        value={selectedJobRole}
+        value={selectedJobRole ?? undefined}
       />
 
-      {jobRoleId !== null && !unresolvedJobRole && (
-        <Button
-          disabled={disabled}
-          onClick={() => onJobRoleIdChange(null)}
-          size="small"
-          sx={{ alignSelf: "flex-end" }}
-        >
-          Clear job role
-        </Button>
-      )}
-
       {unresolvedJobRole && (
-        <Alert
-          action={(
-            <Button color="inherit" disabled={disabled} onClick={() => onJobRoleIdChange(null)} size="small">
-              Clear job role
-            </Button>
-          )}
-          severity="error"
-        >
-          We couldn’t resolve this job role. The existing job role will be kept unless you clear it.
+        <Alert severity="error">
+          We couldn’t resolve this job role. Reload the page or contact an administrator.
         </Alert>
       )}
 

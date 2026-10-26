@@ -13,7 +13,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +34,9 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 	private UserService userService;
 
 	@Autowired
+	private UserProfileService userProfileService;
+
+	@Autowired
 	private UserRepository userRepository;
 
 	@Autowired
@@ -41,18 +45,21 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@Test
-	void concurrentInverseAssignmentsCommitOnlyOneReportingLine() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void concurrentInverseAssignmentsCommitOnlyOneReportingLine(boolean throughProfile) throws Exception {
 		User first = saveRoot("First", "first@example.com");
 		User second = saveRoot("Second", "second@example.com");
 		CountDownLatch firstReplaceReturned = new CountDownLatch(1);
 		CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
 		CountDownLatch secondTransactionStarted = new CountDownLatch(1);
+		AtomicInteger firstBackendPid = new AtomicInteger();
 		AtomicInteger secondBackendPid = new AtomicInteger();
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
 			Future<Void> firstTransaction = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+					firstBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
 					userService.replace(UUID.randomUUID(), first.getId(), command(first, second.getId()));
 					firstReplaceReturned.countDown();
 					await(releaseFirstTransaction, "release the first transaction");
@@ -65,12 +72,19 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					secondBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
 					secondTransactionStarted.countDown();
-					userService.replace(UUID.randomUUID(), second.getId(), command(second, first.getId()));
+					if (throughProfile) {
+						userProfileService.update(second.getId(),
+								new UserProfileCommand(second.getFullName(), first.getId(), null, null));
+					}
+					else {
+						userService.replace(UUID.randomUUID(), second.getId(), command(second, first.getId()));
+					}
 				});
 				return null;
 			});
 			assertThat(secondTransactionStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-			awaitWriteLockWait(secondBackendPid.get());
+			// Profile updates do not take the setup lock, so they independently test the advisory lock.
+			awaitWriteLockWait(secondBackendPid.get(), firstBackendPid.get(), throughProfile);
 			assertThat(secondTransaction).isNotDone();
 
 			releaseFirstTransaction.countDown();
@@ -90,23 +104,28 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 		}
 	}
 
-	private void awaitWriteLockWait(int backendPid) {
+	private void awaitWriteLockWait(int backendPid, int blockingBackendPid, boolean throughProfile) {
 		long deadline = System.nanoTime() + TIMEOUT.toNanos();
 		do {
 			Boolean waiting = jdbcTemplate.queryForObject("""
 					SELECT EXISTS (
 					  SELECT 1
-					  FROM pg_locks
-					  WHERE pid = ?
-					    AND NOT granted
+					  FROM pg_locks lock
+					  JOIN pg_stat_activity activity ON activity.pid = lock.pid
+					  WHERE lock.pid = ?
+					    AND NOT lock.granted
+					    AND ? = ANY(pg_blocking_pids(activity.pid))
+					    AND CASE WHEN ? THEN lock.locktype = 'advisory'
+					        ELSE activity.query LIKE '%application_setup%' END
 					)
-					""", Boolean.class, backendPid);
+					""", Boolean.class, backendPid, blockingBackendPid, throughProfile);
 			if (Boolean.TRUE.equals(waiting)) {
 				return;
 			}
 		}
 		while (System.nanoTime() < deadline);
-		throw new AssertionError("Transaction two did not wait on a user write lock");
+		throw new AssertionError("Transaction two did not wait on the first transaction's "
+				+ (throughProfile ? "reporting advisory lock" : "setup-row lock"));
 	}
 
 	private User saveRoot(String name, String email) {

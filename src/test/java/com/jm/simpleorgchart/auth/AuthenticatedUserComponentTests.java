@@ -68,6 +68,27 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	private PlatformTransactionManager transactionManager;
 
 	@Test
+	void linkedLoginClaimsUnclaimedSetupAndRetainsAdministratorAfterEmailSynchronization() {
+		User linked = userRepository.saveAndFlush(User.create("Local Name", EmailAddress.of("before@example.com"),
+				null, null, null, Set.of(UserRole.USER)));
+		identityRepository.saveAndFlush(UserIdentity.link(linked, "https://issuer.example.com", "profile-subject"));
+
+		User loggedIn = authenticatedUserService.provision(identity("after@example.com"));
+
+		User persisted = userRepository.findById(linked.getId()).orElseThrow();
+		for (User user : List.of(loggedIn, persisted)) {
+			assertThat(user.getId()).isEqualTo(linked.getId());
+			assertThat(user.getFullName()).isEqualTo("Local Name");
+			assertThat(user.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
+			assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		}
+		ApplicationSetup setup = applicationSetupRepository.findSingleton().orElseThrow();
+		assertThat(setup.getStep()).isEqualTo(SetupStep.JOB_ROLE);
+		assertThat(setup.getOwnerUserId()).isEqualTo(linked.getId());
+		assertThat(identityRepository.count()).isEqualTo(1);
+	}
+
+	@Test
 	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Edited Role"));

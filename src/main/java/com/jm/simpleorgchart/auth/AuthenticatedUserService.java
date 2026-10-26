@@ -32,8 +32,9 @@ public class AuthenticatedUserService {
 		IdentityClaims claims = validateIdentity(oidcIdentity);
 		Optional<UserIdentity> linkedIdentity = identityRepository.findByIssuerAndSubject(claims.issuer(), claims.subject());
 		if (linkedIdentity.isPresent()) {
-			return applicationSetupService.claimFirstLogin(
-					synchronizeEmail(linkedIdentity.get().getUser(), claims.email()));
+			// Match user edits/deletions: lock setup before the targeted update locks the user row.
+			User user = applicationSetupService.claimFirstLogin(linkedIdentity.get().getUser());
+			return synchronizeEmail(user, claims.email());
 		}
 
 		Optional<User> existingUser = userRepository.findByEmail(claims.email());

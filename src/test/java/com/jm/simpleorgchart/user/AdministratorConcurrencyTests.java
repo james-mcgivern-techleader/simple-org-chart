@@ -23,7 +23,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 
 @SpringBootTest
-@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = {
+		"UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1",
+		"DELETE FROM app_user"
+}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(10);

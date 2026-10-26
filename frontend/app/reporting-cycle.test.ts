@@ -23,13 +23,19 @@ describe("reporting-cycle response decoding", () => {
     }],
   ])("rejects %s", async (_label, payload) => {
     await expect(
-      isReportingCycleResponse(new Response(JSON.stringify(payload), { status: 400 })),
+      isReportingCycleResponse(new Response(JSON.stringify(payload), { status: 409 })),
     ).resolves.toBe(false);
   });
 
   it("rejects malformed JSON", async () => {
     await expect(
-      isReportingCycleResponse(new Response("not json", { status: 400 })),
+      isReportingCycleResponse(new Response("not json", { status: 409 })),
+    ).resolves.toBe(false);
+  });
+
+  it("rejects the reporting-cycle code on a non-conflict response", async () => {
+    await expect(
+      isReportingCycleResponse(new Response(JSON.stringify({ code: "REPORTING_CYCLE" }), { status: 400 })),
     ).resolves.toBe(false);
   });
 

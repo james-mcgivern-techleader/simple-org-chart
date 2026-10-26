@@ -242,6 +242,7 @@ class AuthenticatedUserServiceTests {
 		User linked = user("Linked User", "before@example.com", Set.of(UserRole.USER));
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
 		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("owned@example.com"), linked.getId())).thenReturn(true);
 
 		assertThatThrownBy(() -> service.provision(identity("Provider Name", "Provider", "Name", "owned@example.com")))

@@ -139,7 +139,7 @@ describe("AuthBoundary", () => {
       "fetch",
       vi.fn((path: string) => Promise.resolve(
         path === "/api/session"
-          ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
+          ? jsonResponse({ ...authenticatedPayload, profileComplete: false, setup: { access: "WAITING" } })
           : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
       )),
     );
@@ -161,6 +161,7 @@ describe("AuthBoundary", () => {
         if (path === "/api/session") {
           return Promise.resolve(jsonResponse({
             ...authenticatedPayload,
+            profileComplete: false,
             setup: { access: "OWNER", step: "JOB_ROLE" },
           }));
         }
@@ -203,6 +204,76 @@ describe("AuthBoundary", () => {
 
     expect(await screen.findByText("Authenticated content")).toBeInTheDocument();
     expect(screen.queryByText("Setup in progress")).toBeNull();
+  });
+
+  it("gates an incomplete profile and suppresses the requested route", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
+      if (path === "/api/session") {
+        return Promise.resolve(jsonResponse({ ...authenticatedPayload, profileComplete: false }));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+        }));
+      }
+      if (path === "/api/profile") {
+        return Promise.resolve(jsonResponse({
+          ...authenticatedPayload.user,
+          managerId: null,
+          teamId: null,
+          jobRoleId: null,
+          supplierName: null,
+        }));
+      }
+      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse({}, 404));
+    }));
+
+    renderAuthBoundary();
+
+    expect(await screen.findByRole("heading", { name: "Complete your profile" })).toBeInTheDocument();
+    expect(screen.queryByText("Authenticated content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
+  it("reveals the originally requested content after a successful no-change save", async () => {
+    let sessionLoads = 0;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const request = input instanceof Request
+        ? input
+        : new Request(new URL(input.toString(), window.location.href));
+      const path = new URL(request.url, window.location.href).pathname;
+      if (path === "/api/session") {
+        sessionLoads += 1;
+        return Promise.resolve(jsonResponse({
+          ...authenticatedPayload,
+          profileComplete: sessionLoads > 1,
+        }));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+        }));
+      }
+      if (path === "/api/profile") {
+        return Promise.resolve(jsonResponse({
+          ...authenticatedPayload.user,
+          managerId: null,
+          teamId: null,
+          jobRoleId: null,
+          supplierName: null,
+        }));
+      }
+      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse({}, 404));
+    }));
+
+    renderAuthBoundary();
+    fireEvent.click(await screen.findByRole("button", { name: "Complete profile" }));
+
+    expect(await screen.findByText("Authenticated content")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Complete your profile" })).toBeNull();
   });
 
   it("releases a waiting user when Check again observes completed setup", async () => {

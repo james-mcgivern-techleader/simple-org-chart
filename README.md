@@ -33,6 +33,8 @@ The local client registration ID is `simple-org-chart`. Compose declares these a
 
 Every authenticated identity is provisioned as a local application user. On a fresh installation, the first identity to complete a successful login also receives `ADMIN` and becomes the setup owner. This is determined by login order, not by email address or OIDC roles. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles.
 
+Only an unclaimed setup may contain no administrator. Administrators cannot demote or delete themselves, and another administrator must be assigned before removing the final administrator. If a claimed installation is invalid because it has no administrator, recover it explicitly in the database; the application does not assign an automatic replacement.
+
 The setup owner must complete a resumable three-step wizard before the application opens normally: create a job role, optionally create a team, then complete their profile. Progress is stored in PostgreSQL, so logging out or restarting the application resumes at the last completed step. Other users who log in before setup finishes see a holding page asking them to speak to their administrator; they can log out or use **Check again** after the owner completes setup.
 
 Setup profile completion uses the same reporting-line checks as the profile API. Choosing a manager that would create a multi-user reporting cycle is rejected with HTTP `409` and error code `REPORTING_CYCLE`; the setup step and profile remain unchanged so it can be retried with another manager.
@@ -41,7 +43,7 @@ The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boo
 
 ## Database migration
 
-Flyway creates setup state through `V2`. Fresh databases start unclaimed and enter the first-login setup flow. An existing database that already has an administrator is marked complete during migration, preserving its current roles and access. An existing database without an administrator remains unclaimed, so its next successful login becomes the setup owner.
+Flyway creates setup state through `V2`. Fresh databases start unclaimed and enter the first-login setup flow. An existing database that already has an administrator is marked complete during migration, preserving its current roles and access. An existing database without an administrator remains unclaimed, so its next successful login becomes the setup owner. A claimed installation without an administrator is invalid and requires explicit database recovery; the application does not automatically select a replacement.
 
 To intentionally exercise setup again in local Compose development, remove the project database volume and all of its data:
 

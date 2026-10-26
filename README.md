@@ -31,7 +31,7 @@ The local client registration ID is `simple-org-chart`. Compose declares these a
 | `admin@simple-org-chart.test` (Ada Admin) | `USER` | Convenient identity for completing first-run setup |
 | `user@simple-org-chart.test` (Uma User) | `USER` | Additional user for testing the setup holding page and normal access |
 
-Every authenticated identity is provisioned as a local application user. On a fresh installation, the first identity to complete a successful login also receives `ADMIN` and becomes the setup owner. This is determined by login order, not by email address or OIDC roles. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles.
+Every authenticated identity is provisioned as a local application user. Automatic OIDC provisioning may temporarily create a user without a job role, but that user remains profile-incomplete until they select one. On a fresh installation, the first identity to complete a successful login also receives `ADMIN` and becomes the setup owner. This is determined by login order, not by email address or OIDC roles. `USER` permits reading users, teams, job roles, and the org chart; `ADMIN` additionally permits creating, replacing, and deleting users, teams, and job roles.
 
 Only an unclaimed setup may contain no administrator. Administrators cannot demote or delete themselves, and another administrator must be assigned before removing the final administrator. If a claimed installation is invalid because it has no administrator, recover it explicitly in the database; the application does not assign an automatic replacement.
 
@@ -43,7 +43,9 @@ The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boo
 
 ## Database migration
 
-Flyway creates setup state through `V2`. Fresh databases start unclaimed and enter the first-login setup flow. An existing database that already has an administrator is marked complete during migration, preserving its current roles and access. An existing database without an administrator remains unclaimed, so its next successful login becomes the setup owner. A claimed installation without an administrator is invalid and requires explicit database recovery; the application does not automatically select a replacement.
+Flyway creates the user and setup schema through `V2`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. Fresh databases start unclaimed and enter the first-login setup flow.
+
+Persistence distinguishes automatically provisioned users from manually created users awaiting their first profile save. Provisioned users may temporarily have no job role; manual users must always have one. Successful profile or setup completion moves either incomplete state to complete, and completion is idempotent. The public session contract remains the `profileComplete` boolean rather than exposing these persistence states.
 
 To intentionally exercise setup again in local Compose development, remove the project database volume and all of its data:
 
@@ -176,7 +178,7 @@ The user CRUD API is available under `/api/users`:
 | `PUT` | `/api/users/{id}` | Replace a user |
 | `DELETE` | `/api/users/{id}` | Delete a user |
 
-Authenticated users may read the API; mutations require the local `ADMIN` role and a valid CSRF token. Create and replace requests use this shape; `managerId`, `teamId`, and `jobRoleId` may be `null`. Association values are UUIDs from their respective catalogues:
+Authenticated users may read the API; mutations require the local `ADMIN` role and a valid CSRF token. Create and replace requests use this shape. `managerId` and `teamId` may be `null`; `jobRoleId` is required and must resolve to an existing catalogue entry. Association values are UUIDs from their respective catalogues:
 
 ```json
 {
@@ -195,7 +197,7 @@ Administrator replacements that would create a multi-user reporting cycle are re
 
 User search requires the local `USER` role; it does not require `ADMIN`. The query is a case-insensitive, literal substring match against `fullName`, so characters such as `%` and `_` are not treated as wildcards. The raw query must contain 3–200 characters and must not begin with whitespace. Trailing whitespace is valid and significant: `Li ` is valid, while ` li` is rejected. URL-encode the query when constructing the request.
 
-The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this five-field projection and do not include roles, team, or manager data. `jobRoleId` and `jobRoleName` are both `null` when the user has no job role:
+The endpoint returns every match in deterministic full-name, email, and ID order. Search results use this five-field projection and do not include roles, team, or manager data. Read and search responses keep `jobRoleId` and `jobRoleName` nullable because a newly OIDC-provisioned user may not have completed their profile yet:
 
 ```json
 [
@@ -231,7 +233,7 @@ The server derives the target user from the authenticated session; the request c
 }
 ```
 
-Email remains synchronized from the OIDC provider, and application roles remain administrator-managed. Both are returned for display but are rejected if supplied in a profile update. Manager, team, and job-role identifiers must refer to existing records, and a user cannot select themselves as their manager. `PUT /api/profile` requires a valid CSRF token.
+Email remains synchronized from the OIDC provider, and application roles remain administrator-managed. Both are returned for display but are rejected if supplied in a profile update. `jobRoleId` is required and must refer to an existing job role; manager and team remain optional but must resolve when supplied. A user cannot select themselves as their manager. `PUT /api/profile` requires a valid CSRF token. Setup profile completion uses the same required-role boundary.
 
 A profile update that would create a multi-user reporting cycle is rejected with HTTP `409` and error code `REPORTING_CYCLE`, before the profile is changed. Direct self-management remains HTTP `400` `INVALID_REQUEST`; the same cycle contract is used by setup profile completion.
 
@@ -247,7 +249,7 @@ Job roles are managed catalogue entries with only an `id` and `name`. IDs are ge
 | `PUT` | `/api/job-roles/{id}` | Replace a job role's name |
 | `DELETE` | `/api/job-roles/{id}` | Delete an unassigned job role |
 
-The two `GET` operations require the local `USER` role. Create, replace, and delete require `ADMIN` and a valid CSRF token. Names are unique without regard to case. Deleting a role still referenced by any user is rejected with HTTP `409` and error code `JOB_ROLE_IN_USE`; reassign or clear those users first.
+The two `GET` operations require the local `USER` role. Create, replace, and delete require `ADMIN` and a valid CSRF token. Names are unique without regard to case. Deleting a role still referenced by any user is rejected with HTTP `409` and error code `JOB_ROLE_IN_USE`; reassign those users first.
 
 ## Team API
 

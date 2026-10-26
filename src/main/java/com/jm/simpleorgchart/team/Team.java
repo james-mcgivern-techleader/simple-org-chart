@@ -29,7 +29,7 @@ public class Team {
 
 	private Team(UUID id, String name, String colour) {
 		this.id = id;
-		this.name = name;
+		this.name = name.strip();
 		this.colour = normaliseColour(colour);
 	}
 
@@ -38,7 +38,7 @@ public class Team {
 	}
 
 	public void updateDetails(String name, String colour) {
-		this.name = name;
+		this.name = name.strip();
 		this.colour = normaliseColour(colour);
 	}
 

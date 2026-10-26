@@ -40,6 +40,38 @@ class TeamServiceTests {
 	}
 
 	@Test
+	void trimsNameBeforeCreating() {
+		when(repository.save(any(Team.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		Team created = service.create(" Platform ", "#123456");
+
+		assertThat(created.getName()).isEqualTo("Platform");
+		verify(repository).existsByNameIgnoreCase("Platform");
+		verify(repository).save(created);
+	}
+
+	@Test
+	void rejectsWhitespacePaddedDuplicateName() {
+		when(repository.existsByNameIgnoreCase("platform")).thenReturn(true);
+
+		assertThatThrownBy(() -> service.create(" platform ", "#123456"))
+				.isInstanceOf(DuplicateTeamNameException.class);
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void allowsCaseOnlyRenameOfSameTeam() {
+		Team team = Team.create("Platform", "#123456");
+		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
+		when(repository.existsByNameIgnoreCaseAndIdNot("PLATFORM", team.getId())).thenReturn(false);
+
+		Team renamed = service.replace(team.getId(), " PLATFORM ", "#abcdef");
+
+		assertThat(renamed).isSameAs(team);
+		assertThat(renamed.getName()).isEqualTo("PLATFORM");
+	}
+
+	@Test
 	void deleteRejectsMissingTeam() {
 		UUID id = UUID.randomUUID();
 		when(repository.findById(id)).thenReturn(Optional.empty());

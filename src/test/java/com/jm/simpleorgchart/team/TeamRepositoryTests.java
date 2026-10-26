@@ -32,7 +32,7 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void persistsRestoresAndUpdatesTeamDetails() {
-		Team team = repository.saveAndFlush(Team.create("Engineering", "#12ABef"));
+		Team team = repository.saveAndFlush(Team.create(" Engineering ", "#12ABef"));
 		UUID id = team.getId();
 		entityManager.clear();
 
@@ -41,7 +41,7 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getName()).isEqualTo("Engineering");
 		assertThat(restored.getColour()).isEqualTo("#12abef");
 
-		restored.updateDetails("Core Engineering", "#ABCDEF");
+		restored.updateDetails(" Core Engineering ", "#ABCDEF");
 		repository.flush();
 		entityManager.clear();
 

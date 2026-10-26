@@ -196,7 +196,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void rejectsCaseInsensitiveDuplicateNamesOnCreateAndReplace() throws Exception {
+	void rejectsDuplicatesButAllowsCaseOnlySelfRename() throws Exception {
 		UUID firstId = create("Engineering");
 		UUID secondId = create("Operations");
 
@@ -212,8 +212,20 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
 
+		perform(put("/api/teams/{id}", firstId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(" ENGINEERING ", "#abcdef")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.name").value("ENGINEERING"));
+
+		perform(post("/api/teams")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(" Operations ", "#ffffff")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+
 		perform(get("/api/teams/{id}", firstId))
-				.andExpect(jsonPath("$.name").value("Engineering"));
+				.andExpect(jsonPath("$.name").value("ENGINEERING"));
 		perform(get("/api/teams/{id}", secondId))
 				.andExpect(jsonPath("$.name").value("Operations"));
 	}

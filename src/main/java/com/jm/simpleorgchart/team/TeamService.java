@@ -23,10 +23,11 @@ public class TeamService {
 
 	@Transactional
 	public Team create(String name, String colour) {
-		if (repository.existsByNameIgnoreCase(name)) {
-			throw new DuplicateTeamNameException(name);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCase(normalizedName)) {
+			throw new DuplicateTeamNameException(normalizedName);
 		}
-		return repository.save(Team.create(name, colour));
+		return repository.save(Team.create(normalizedName, colour));
 	}
 
 	public Team get(UUID id) {
@@ -44,10 +45,11 @@ public class TeamService {
 	@Transactional
 	public Team replace(UUID id, String name, String colour) {
 		Team team = get(id);
-		if (repository.existsByNameIgnoreCaseAndIdNot(name, id)) {
-			throw new DuplicateTeamNameException(name);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
+			throw new DuplicateTeamNameException(normalizedName);
 		}
-		team.updateDetails(name, colour);
+		team.updateDetails(normalizedName, colour);
 		return team;
 	}
 

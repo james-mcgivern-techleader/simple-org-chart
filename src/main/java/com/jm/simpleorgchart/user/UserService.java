@@ -21,11 +21,17 @@ public class UserService {
 	private final UserRepository repository;
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
+	private final ReportingLineValidator reportingLineValidator;
 
-	public UserService(UserRepository repository, TeamService teamService, JobRoleService jobRoleService) {
+	public UserService(
+			UserRepository repository,
+			TeamService teamService,
+			JobRoleService jobRoleService,
+			ReportingLineValidator reportingLineValidator) {
 		this.repository = repository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
+		this.reportingLineValidator = reportingLineValidator;
 	}
 
 	@Transactional
@@ -86,11 +92,11 @@ public class UserService {
 		if (id.equals(command.managerId())) {
 			throw new IllegalArgumentException("A user cannot be their own manager");
 		}
+		reportingLineValidator.validate(id, command.managerId());
 		EmailAddress email = EmailAddress.of(command.email());
 		if (repository.existsByEmailAndIdNot(email, id)) {
 			throw new DuplicateEmailException(email);
 		}
-		validateManager(command.managerId());
 		validateTeam(command.teamId());
 
 		user.replaceDetails(

@@ -16,14 +16,17 @@ public class UserProfileService {
 	private final UserRepository userRepository;
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
+	private final ReportingLineValidator reportingLineValidator;
 
 	public UserProfileService(
 			UserRepository userRepository,
 			TeamService teamService,
-			JobRoleService jobRoleService) {
+			JobRoleService jobRoleService,
+			ReportingLineValidator reportingLineValidator) {
 		this.userRepository = userRepository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
+		this.reportingLineValidator = reportingLineValidator;
 	}
 
 	public User get(UUID userId) {
@@ -33,20 +36,14 @@ public class UserProfileService {
 	@Transactional
 	public User update(UUID userId, UserProfileCommand command) {
 		User user = get(userId);
-		validateManager(userId, command.managerId());
+		if (userId.equals(command.managerId())) {
+			throw new IllegalArgumentException("A user cannot be their own manager");
+		}
+		reportingLineValidator.validate(userId, command.managerId());
 		validateTeam(command.teamId());
 		JobRole jobRole = resolveJobRole(command.jobRoleId());
 		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole, command.supplierName());
 		return user;
-	}
-
-	private void validateManager(UUID userId, UUID managerId) {
-		if (userId.equals(managerId)) {
-			throw new IllegalArgumentException("A user cannot be their own manager");
-		}
-		if (managerId != null && userRepository.findById(managerId).isEmpty()) {
-			throw new UserNotFoundException(managerId);
-		}
 	}
 
 	private void validateTeam(UUID teamId) {

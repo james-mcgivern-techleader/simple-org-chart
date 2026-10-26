@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
+import com.jm.simpleorgchart.user.ReportingCycleException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserInUseException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
@@ -55,6 +56,17 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(DuplicateEmailException.class)
 	ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(ReportingCycleException.class)
+	ResponseEntity<ApiError> handleReportingCycle(
+			ReportingCycleException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.CONFLICT,
+				"REPORTING_CYCLE",
+				"Reporting line would create a cycle",
+				request);
 	}
 
 	@ExceptionHandler(DuplicateTeamNameException.class)

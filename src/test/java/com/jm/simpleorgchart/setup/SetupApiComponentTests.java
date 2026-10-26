@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -104,6 +105,39 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
 		assertThat(userRepository.findById(owner.getId()).orElseThrow().getFullName()).isEqualTo("Setup Owner");
+	}
+
+	@Test
+	void reportingCycleRollsBackOwnerProfileAndSetupCompletion() throws Exception {
+		User descendant = userRepository.saveAndFlush(User.create(
+				"Descendant",
+				EmailAddress.of("descendant@example.com"),
+				owner.getId(),
+				null,
+				null,
+				Set.of(UserRole.USER)));
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
+				.andExpect(status().isOk());
+		UUID jobRoleId = jobRoleRepository.findAll().getFirst().getId();
+
+		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson("Changed", descendant.getId(), null, jobRoleId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("REPORTING_CYCLE"))
+				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
+				.andExpect(jsonPath("$.path").value("/api/setup/profile"));
+
+		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
+		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
+		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
+		assertThat(persistedOwner.getManagerId()).isNull();
+		assertThat(persistedOwner.getJobRole()).isNull();
 	}
 
 	private static RequestPostProcessor localLogin(UUID userId) {

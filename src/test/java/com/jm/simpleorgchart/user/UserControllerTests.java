@@ -283,6 +283,23 @@ class UserControllerTests {
 	}
 
 	@Test
+	void returnsReportingCycleConflictWithoutInternalDetails() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(service.replace(eq(id), any(UserCommand.class))).thenThrow(new ReportingCycleException());
+
+		perform(put("/api/users/{id}", id)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Cycle", "cycle@example.com", UUID.randomUUID(), null, null, "[\"USER\"]")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("REPORTING_CYCLE"))
+				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
+				.andExpect(jsonPath("$.path").value("/api/users/" + id));
+	}
+
+	@Test
 	void translatesDatabaseEmailConstraintRace() throws Exception {
 		when(service.create(any(UserCommand.class))).thenThrow(new DataIntegrityViolationException(
 				"write failed",

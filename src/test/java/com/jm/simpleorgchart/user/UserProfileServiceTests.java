@@ -3,7 +3,10 @@ package com.jm.simpleorgchart.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
@@ -11,10 +14,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,12 +42,11 @@ class UserProfileServiceTests {
 	@Mock
 	private JobRoleService jobRoleService;
 
-	private UserProfileService service;
+	@Mock
+	private ReportingLineValidator reportingLineValidator;
 
-	@BeforeEach
-	void setUp() {
-		service = new UserProfileService(userRepository, teamService, jobRoleService);
-	}
+	@InjectMocks
+	private UserProfileService service;
 
 	@Test
 	void getsOnlyTheAuthenticatedUsersProfile() {
@@ -61,7 +64,6 @@ class UserProfileServiceTests {
 		Team team = Team.create("Platform", "#123456");
 		JobRole jobRole = JobRole.create("Engineer");
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-		when(userRepository.findById(manager.getId())).thenReturn(Optional.of(manager));
 		when(teamService.get(team.getId())).thenReturn(team);
 		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
 
@@ -75,6 +77,10 @@ class UserProfileServiceTests {
 		assertThat(updated.getEmail()).isEqualTo(EmailAddress.of("person@example.com"));
 		assertThat(updated.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(updated.getSupplierName()).isEqualTo("External Partners Ltd");
+		InOrder validationOrder = inOrder(reportingLineValidator, teamService, jobRoleService);
+		validationOrder.verify(reportingLineValidator).validate(user.getId(), manager.getId());
+		validationOrder.verify(teamService).get(team.getId());
+		validationOrder.verify(jobRoleService).get(jobRole.getId());
 	}
 
 	@Test
@@ -92,6 +98,7 @@ class UserProfileServiceTests {
 		assertThat(user.getJobRole()).isNull();
 		verify(teamService, never()).get(org.mockito.ArgumentMatchers.any());
 		verify(jobRoleService, never()).get(org.mockito.ArgumentMatchers.any());
+		verify(reportingLineValidator).validate(user.getId(), null);
 	}
 
 	@Test
@@ -103,6 +110,7 @@ class UserProfileServiceTests {
 				"Person", user.getId(), null, null)))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("A user cannot be their own manager");
+		verifyNoInteractions(reportingLineValidator);
 	}
 
 	@Test
@@ -117,6 +125,7 @@ class UserProfileServiceTests {
 				.hasMessage("A user cannot be their own manager");
 
 		assertThat(user.getFullName()).isEqualTo("Person");
+		verifyNoInteractions(reportingLineValidator);
 	}
 
 	@Test
@@ -124,7 +133,8 @@ class UserProfileServiceTests {
 		User user = user();
 		UUID missingManagerId = UUID.randomUUID();
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-		when(userRepository.findById(missingManagerId)).thenReturn(Optional.empty());
+		doThrow(new UserNotFoundException(missingManagerId)).when(reportingLineValidator)
+				.validate(user.getId(), missingManagerId);
 
 		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
 				"Changed Name", missingManagerId, null, null)))
@@ -139,7 +149,8 @@ class UserProfileServiceTests {
 		User user = User.create(
 				"Person", EmailAddress.of("person@example.com"), managerId, null, null, Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-		when(userRepository.findById(managerId)).thenReturn(Optional.empty());
+		doThrow(new UserNotFoundException(managerId)).when(reportingLineValidator)
+				.validate(user.getId(), managerId);
 
 		assertThatThrownBy(() -> service.update(
 				user.getId(), new UserProfileCommand("Updated Name", managerId, null, null)))
@@ -147,6 +158,51 @@ class UserProfileServiceTests {
 
 		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getManagerId()).isEqualTo(managerId);
+	}
+
+	@Test
+	void validatesAnUnchangedResolvedManager() {
+		UUID managerId = UUID.randomUUID();
+		User user = User.create(
+				"Person", EmailAddress.of("person@example.com"), managerId, null, null, Set.of(UserRole.USER));
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		service.update(user.getId(), new UserProfileCommand("Updated Name", managerId, null, null));
+
+		verify(reportingLineValidator).validate(user.getId(), managerId);
+		assertThat(user.getFullName()).isEqualTo("Updated Name");
+	}
+
+	@Test
+	void reportingCycleLeavesEveryProfileFieldUnchanged() {
+		JobRole originalRole = JobRole.create("Original Role");
+		UUID originalManagerId = UUID.randomUUID();
+		UUID originalTeamId = UUID.randomUUID();
+		User user = User.create(
+				"Original Name",
+				EmailAddress.of("person@example.com"),
+				originalManagerId,
+				originalTeamId,
+				originalRole,
+				"Original Supplier",
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		UUID proposedManagerId = UUID.randomUUID();
+		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+		doThrow(new ReportingCycleException()).when(reportingLineValidator)
+				.validate(user.getId(), proposedManagerId);
+
+		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
+				"Changed Name", proposedManagerId, UUID.randomUUID(), UUID.randomUUID(), "Changed Supplier")))
+				.isInstanceOf(ReportingCycleException.class);
+
+		assertThat(user.getFullName()).isEqualTo("Original Name");
+		assertThat(user.getEmail()).isEqualTo(EmailAddress.of("person@example.com"));
+		assertThat(user.getManagerId()).isEqualTo(originalManagerId);
+		assertThat(user.getTeamId()).isEqualTo(originalTeamId);
+		assertThat(user.getJobRole()).isSameAs(originalRole);
+		assertThat(user.getSupplierName()).isEqualTo("Original Supplier");
+		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		verifyNoInteractions(teamService, jobRoleService);
 	}
 
 	@Test

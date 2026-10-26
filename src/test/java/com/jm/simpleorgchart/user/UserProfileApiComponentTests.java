@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -138,6 +139,55 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getFullName()).isEqualTo("Profile User");
 		assertThat(persisted.getManagerId()).isNull();
 		assertThat(persisted.getTeamId()).isNull();
+	}
+
+	@Test
+	void rejectsDescendantAsManagerWithoutChangingAnyPersistedProfileField() throws Exception {
+		Team originalTeam = teamRepository.saveAndFlush(Team.create("Original Team", "#123456"));
+		JobRole originalRole = jobRoleRepository.saveAndFlush(JobRole.create("Original Role"));
+		User owner = userRepository.saveAndFlush(User.create(
+				"Original Name",
+				EmailAddress.of("owner@example.com"),
+				null,
+				originalTeam.getId(),
+				originalRole,
+				"Original Supplier",
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+		User descendant = userRepository.saveAndFlush(User.create(
+				"Descendant",
+				EmailAddress.of("descendant@example.com"),
+				owner.getId(),
+				null,
+				null,
+				Set.of(UserRole.USER)));
+		Team changedTeam = teamRepository.saveAndFlush(Team.create("Changed Team", "#654321"));
+		JobRole changedRole = jobRoleRepository.saveAndFlush(JobRole.create("Changed Role"));
+
+		mockMvc.perform(put("/api/profile")
+				.with(localLogin(owner.getId()))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(profileJson(
+						"Changed Name",
+						descendant.getId(),
+						changedTeam.getId(),
+						changedRole.getId(),
+						"Changed Supplier")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("REPORTING_CYCLE"))
+				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
+				.andExpect(jsonPath("$.path").value("/api/profile"));
+
+		User persisted = userRepository.findById(owner.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Original Name");
+		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("owner@example.com"));
+		assertThat(persisted.getManagerId()).isNull();
+		assertThat(persisted.getTeamId()).isEqualTo(originalTeam.getId());
+		assertThat(persisted.getJobRole().getId()).isEqualTo(originalRole.getId());
+		assertThat(persisted.getSupplierName()).isEqualTo("Original Supplier");
+		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 	}
 
 	@Test

@@ -395,6 +395,55 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.teamId").isEmpty());
 	}
 
+	@Test
+	void rejectsDescendantAsManagerWithoutChangingAnyPersistedField() throws Exception {
+		Team originalTeam = teamRepository.saveAndFlush(Team.create("Original Team", "#123456"));
+		JobRole originalRole = jobRoleRepository.saveAndFlush(JobRole.create("Original Role"));
+		User ancestor = userRepository.saveAndFlush(User.create(
+				"Original Name",
+				EmailAddress.of("ancestor@example.com"),
+				null,
+				originalTeam.getId(),
+				originalRole,
+				"Original Supplier",
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+		User descendant = userRepository.saveAndFlush(User.create(
+				"Descendant",
+				EmailAddress.of("descendant@example.com"),
+				ancestor.getId(),
+				null,
+				null,
+				Set.of(UserRole.USER)));
+		Team changedTeam = teamRepository.saveAndFlush(Team.create("Changed Team", "#654321"));
+		JobRole changedRole = jobRoleRepository.saveAndFlush(JobRole.create("Changed Role"));
+
+		perform(put("/api/users/{id}", ancestor.getId())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestJson(
+						"Changed Name",
+						"changed@example.com",
+						descendant.getId(),
+						changedTeam.getId(),
+						changedRole.getId(),
+						"Changed Supplier",
+						"[\"USER\"]")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.*", hasSize(4)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("REPORTING_CYCLE"))
+				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
+				.andExpect(jsonPath("$.path").value("/api/users/" + ancestor.getId()));
+
+		User persisted = userRepository.findById(ancestor.getId()).orElseThrow();
+		assertThat(persisted.getFullName()).isEqualTo("Original Name");
+		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("ancestor@example.com"));
+		assertThat(persisted.getManagerId()).isNull();
+		assertThat(persisted.getTeamId()).isEqualTo(originalTeam.getId());
+		assertThat(persisted.getJobRole().getId()).isEqualTo(originalRole.getId());
+		assertThat(persisted.getSupplierName()).isEqualTo("Original Supplier");
+		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
 	private UUID create(String email) throws Exception {
 		MvcResult result = perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)

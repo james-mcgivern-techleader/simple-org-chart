@@ -35,7 +35,10 @@ type UserDialogProps = {
   currentUserId?: string;
   onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
-} & ({ mode: "create"; initialUser?: never } | { mode: "edit"; initialUser: User });
+} & (
+  | { mode: "create"; initialUser?: never; onDelete?: never }
+  | { mode: "edit"; initialUser: User; onDelete: () => void }
+);
 
 export function UserDialog({
   mode,
@@ -45,6 +48,7 @@ export function UserDialog({
   request,
   currentUserId,
   onSubmit,
+  onDelete,
   onClose,
 }: UserDialogProps): ReactElement {
   const mounted = useRef(true);
@@ -98,6 +102,7 @@ export function UserDialog({
     mode === "edit" &&
     initialUser.id === currentUserId &&
     (initialUser.roles.includes("ADMIN") || draft.roles.includes("ADMIN"));
+  const preventsSelfDelete = mode === "edit" && initialUser.id === currentUserId;
 
   useEffect(() => {
     mounted.current = true;
@@ -225,6 +230,16 @@ export function UserDialog({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          {mode === "edit" && (
+            <Button
+              color="error"
+              disabled={saving || preventsSelfDelete}
+              onClick={onDelete}
+              sx={{ mr: "auto" }}
+            >
+              Delete
+            </Button>
+          )}
           <Button disabled={saving} onClick={close}>
             Cancel
           </Button>

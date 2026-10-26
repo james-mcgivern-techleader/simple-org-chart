@@ -37,7 +37,15 @@ const users: User[] = [
     roles: ["USER"],
   },
 ];
-function Harness({ onEdit = vi.fn() }: { onEdit?: (user: User) => void }) {
+function Harness({
+  onEdit = vi.fn(),
+  onDelete = vi.fn(),
+  currentUserId = "ada",
+}: {
+  onEdit?: (user: User) => void;
+  onDelete?: (user: User) => void;
+  currentUserId?: string;
+}) {
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [searchField, setSearchField] = useState<SearchField>("fullName");
@@ -61,8 +69,10 @@ function Harness({ onEdit = vi.fn() }: { onEdit?: (user: User) => void }) {
       sortDirection={sortDirection}
       searchField={searchField}
       searchQuery={searchQuery}
+      currentUserId={currentUserId}
       onSearchFieldChange={setSearchField}
       onSearchQueryChange={setSearchQuery}
+      onDelete={onDelete}
       onEdit={onEdit}
       onSortChange={(field) => {
         setSortField(field);
@@ -105,6 +115,18 @@ describe("UsersTable", () => {
     expect(screen.getByText("Unknown job role")).toBeInTheDocument();
     const zoeRow = screen.getByRole("button", { name: "Edit Zoe" }).closest("tr");
     expect(within(zoeRow!).getAllByRole("cell")[4]).toHaveTextContent("—");
+  });
+
+  it("shows row delete actions and disables only the signed-in user's action", () => {
+    const onDelete = vi.fn();
+    renderWithTheme(<Harness onDelete={onDelete} />);
+
+    expect(screen.getByRole("button", { name: "Delete Ada" })).toBeDisabled();
+    const graceDelete = screen.getByRole("button", { name: "Delete Grace" });
+    expect(graceDelete).toBeEnabled();
+    fireEvent.click(graceDelete);
+
+    expect(onDelete).toHaveBeenCalledWith(users[2]);
   });
 
   it("filters case-insensitively by each selected field and restores empty results", () => {

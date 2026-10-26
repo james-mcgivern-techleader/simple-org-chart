@@ -15,7 +15,9 @@ import { PageHeader } from "../../components/page-header";
 import { useTeams } from "../teams/use-teams";
 import { useJobRoles } from "../job-roles/use-job-roles";
 import { useUsers } from "./use-users";
+import { UserDeleteDialog } from "./user-delete-dialog";
 import { UserDialog } from "./user-dialog";
+import type { User } from "./model";
 import { UsersTable, type SearchField, type SortDirection, type SortField } from "./users-table";
 
 export function UsersPage(): ReactElement {
@@ -30,7 +32,7 @@ function UsersContent(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const { request, session } = useSession();
-  const { state, create, update } = useUsers();
+  const { state, create, update, remove } = useUsers();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
   const [sortField, setSortField] = useState<SortField>("fullName");
@@ -38,7 +40,9 @@ function UsersContent(): ReactElement {
   const [searchField, setSearchField] = useState<SearchField>("fullName");
   const [searchQuery, setSearchQuery] = useState("");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const editUserId = searchParams.get("editUserId");
+  const currentUserId = session.authenticated ? session.user.id : "";
   const editedUser = useMemo(
     () => state.status === "loaded" && editUserId !== null
       ? state.users.find((user) => user.id === editUserId) ?? null
@@ -91,6 +95,12 @@ function UsersContent(): ReactElement {
     }
   }
 
+  async function deleteUser(userId: string) {
+    const result = await remove(userId);
+    if (result === "deleted" && editUserId === userId) closeEditDialog();
+    return result;
+  }
+
   return (
     <Stack spacing={3.5}>
       <PageHeader
@@ -141,9 +151,11 @@ function UsersContent(): ReactElement {
             sortDirection={sortDirection}
             searchField={searchField}
             searchQuery={searchQuery}
+            currentUserId={currentUserId}
             onSortChange={changeSort}
             onSearchFieldChange={setSearchField}
             onSearchQueryChange={setSearchQuery}
+            onDelete={setDeleteTarget}
             onEdit={(user) => openEditDialog(user.id)}
           />
         ))}
@@ -166,11 +178,17 @@ function UsersContent(): ReactElement {
           teamsState={teamsState}
           jobRolesState={jobRolesState}
           request={request}
-          currentUserId={session.authenticated ? session.user.id : undefined}
+          currentUserId={currentUserId}
           onSubmit={(input) => update(editedUser.id, input)}
+          onDelete={() => setDeleteTarget(editedUser)}
           onClose={closeEditDialog}
         />
       )}
+      <UserDeleteDialog
+        user={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={deleteUser}
+      />
     </Stack>
   );
 }

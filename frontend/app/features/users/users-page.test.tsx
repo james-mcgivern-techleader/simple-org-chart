@@ -56,6 +56,17 @@ const users = [
   },
 ];
 
+const currentUser = {
+  id: authenticatedSession.user.id,
+  fullName: authenticatedSession.user.fullName,
+  email: authenticatedSession.user.email,
+  managerId: null,
+  teamId: null,
+  jobRoleId: "role-engineer",
+  supplierName: null,
+  roles: authenticatedSession.user.roles,
+};
+
 const teams = [
   { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform", colour: "#ffffff" },
   { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design", colour: "#ffffff" },
@@ -718,6 +729,104 @@ describe("UsersPage", () => {
     expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
     expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it("shows delete actions, disables self-delete, and cancels without a request", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      return jsonResponse([currentUser, users[1]]);
+    });
+    renderUsersWithFetch(fetchMock);
+
+    const table = await screen.findByRole("table", { name: "Users" });
+    const selfRow = within(table).getByText("Root User").closest("tr");
+    expect(within(selfRow!).getByRole("button", { name: "Delete Root User" })).toBeDisabled();
+    const adaRow = screen.getByText("Ada Lovelace").closest("tr");
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Delete Ada Lovelace" }));
+    expect(screen.getByRole("dialog", { name: "Delete user" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(fetchMock.mock.calls.some(([input]) =>
+      input instanceof Request && input.method === "DELETE"
+    )).toBe(false);
+  });
+
+  it("keeps a failed table deletion available for retry and removes it after success", async () => {
+    let deleteAttempts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      if (path === `/api/users/${users[1].id}` && method === "DELETE") {
+        deleteAttempts++;
+        return deleteAttempts === 1
+          ? jsonResponse({ code: "USER_IN_USE", message: "untrusted" }, 409)
+          : new Response(null, { status: 204 });
+      }
+      return jsonResponse(users);
+    });
+    renderUsersWithFetch(fetchMock);
+    const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
+
+    fireEvent.click(within(adaRow!).getByRole("button", { name: "Delete Ada Lovelace" }));
+    const confirmation = screen.getByRole("dialog", { name: "Delete user" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent("direct reports");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Ada Lovelace")).toBeNull());
+    expect(screen.getByText("Zoe Zebra")).toBeInTheDocument();
+    expect(deleteAttempts).toBe(2);
+  });
+
+  it("deletes from edit mode and closes both dialogs and the edit URL", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") {
+        return jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        });
+      }
+      if (path === `/api/users/${users[1].id}` && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse(users);
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?editUserId=${users[1].id}`,
+    );
+    const editor = await screen.findByRole("dialog", { name: "Edit user" });
+
+    fireEvent.click(within(editor).getByRole("button", { name: "Delete" }));
+    const confirmation = screen.getByRole("dialog", { name: "Delete user" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete user" })).toBeNull());
+    expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users");
+    expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
 
   it.each([

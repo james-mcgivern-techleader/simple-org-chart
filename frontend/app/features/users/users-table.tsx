@@ -42,10 +42,12 @@ type UsersTableProps = {
   sortDirection: SortDirection;
   searchField: SearchField;
   searchQuery: string;
+  currentUserId: string;
   onSortChange: (field: SortField) => void;
   onSearchFieldChange: (field: SearchField) => void;
   onSearchQueryChange: (query: string) => void;
   onEdit: (user: User) => void;
+  onDelete: (user: User) => void;
 };
 
 function userFieldValue(
@@ -121,10 +123,12 @@ export function UsersTable({
   sortDirection,
   searchField,
   searchQuery,
+  currentUserId,
   onSortChange,
   onSearchFieldChange,
   onSearchQueryChange,
   onEdit,
+  onDelete,
 }: UsersTableProps): ReactElement {
   const sortedUsers = useMemo(
     () =>
@@ -216,6 +220,16 @@ export function UsersTable({
                     >
                       <SvgIcon fontSize="small" aria-hidden="true">
                         <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
+                      </SvgIcon>
+                    </IconButton>
+                    <IconButton
+                      aria-label={`Delete ${user.fullName}`}
+                      disabled={user.id === currentUserId}
+                      onClick={() => onDelete(user)}
+                      size="small"
+                    >
+                      <SvgIcon fontSize="small" aria-hidden="true">
+                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5-1-1h-5l-1 1H5v2h14V4z" />
                       </SvgIcon>
                     </IconButton>
                   </TableCell>

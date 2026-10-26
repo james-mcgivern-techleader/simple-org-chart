@@ -45,6 +45,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -80,6 +81,7 @@ describe("UserDialog", () => {
         mode="edit"
         initialUser={administrator}
         currentUserId={administrator.id}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -107,6 +109,7 @@ describe("UserDialog", () => {
         mode="edit"
         initialUser={administrator}
         currentUserId="another-administrator"
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={vi.fn()}
@@ -125,6 +128,7 @@ describe("UserDialog", () => {
         <UserDialog
           mode="edit"
           initialUser={ada}
+          onDelete={vi.fn()}
           {...catalogues}
           request={request}
           onSubmit={vi.fn().mockResolvedValue("success")}
@@ -187,6 +191,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -198,6 +203,7 @@ describe("UserDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
@@ -220,6 +226,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -241,6 +248,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={{ ...ada, managerId: "manager", teamId: "team", jobRoleId: "missing-role" }}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -271,6 +279,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={{ ...ada, jobRoleId: null }}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -291,6 +300,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         teamsState={{ status: "loading" }}
         jobRolesState={{ status: "error" }}
         request={request}
@@ -313,6 +323,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={onSubmit}
@@ -345,6 +356,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={vi.fn().mockResolvedValue(status)}
@@ -367,6 +379,7 @@ describe("UserDialog", () => {
       <UserDialog
         mode="edit"
         initialUser={ada}
+        onDelete={vi.fn()}
         {...catalogues}
         request={request}
         onSubmit={vi.fn().mockRejectedValue(new Error("private detail"))}
@@ -378,5 +391,54 @@ describe("UserDialog", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this user. Please try again.");
     expect(screen.queryByText("private detail")).toBeNull();
+  });
+
+  it("shows an enabled delete action for another user in edit mode", () => {
+    const onDelete = vi.fn();
+    renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        currentUserId="another-user"
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn()}
+        onDelete={onDelete}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it("keeps self-delete visible but disabled and omits deletion in create mode", () => {
+    const editor = renderWithTheme(
+      <UserDialog
+        mode="edit"
+        initialUser={ada}
+        currentUserId={ada.id}
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn()}
+        onDelete={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    editor.unmount();
+
+    renderWithTheme(
+      <UserDialog
+        mode="create"
+        {...catalogues}
+        request={request}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 });

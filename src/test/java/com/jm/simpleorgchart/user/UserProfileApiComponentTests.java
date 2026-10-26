@@ -89,7 +89,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getEmail()).isEqualTo(EmailAddress.of("profile@example.com"));
 		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(persisted.getSupplierName()).isEqualTo("External Partners Ltd");
-		assertThat(persisted.getProfileCompletedAt()).isNotNull();
+		assertThat(persisted.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 
 		mockMvc.perform(put("/api/profile")
 				.with(localLogin(user.getId()))
@@ -104,28 +104,31 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void rejectsSelfManagerWithoutChangingTheProfile() throws Exception {
 		User user = saveUser("Profile User", "profile@example.com", Set.of(UserRole.USER));
+		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
 
 		mockMvc.perform(put("/api/profile")
 				.with(localLogin(user.getId()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Changed Name", user.getId(), null, null)))
+				.content(profileJson("Changed Name", user.getId(), null, jobRole.getId())))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		assertThat(userRepository.findById(user.getId()).orElseThrow().getFullName()).isEqualTo("Profile User");
-		assertThat(userRepository.findById(user.getId()).orElseThrow().getProfileCompletedAt()).isNull();
+		assertThat(userRepository.findById(user.getId()).orElseThrow().getOnboardingState())
+				.isNotEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
 	void rejectsUnknownManagerAndTeamWithoutChangingTheProfile() throws Exception {
 		User user = saveUser("Profile User", "profile@example.com", Set.of(UserRole.USER));
+		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
 
 		mockMvc.perform(put("/api/profile")
 				.with(localLogin(user.getId()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Changed Name", UUID.randomUUID(), null, null)))
+				.content(profileJson("Changed Name", UUID.randomUUID(), null, jobRole.getId())))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
 
@@ -133,7 +136,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 				.with(localLogin(user.getId()))
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Changed Name", null, UUID.randomUUID(), null)))
+				.content(profileJson("Changed Name", null, UUID.randomUUID(), jobRole.getId())))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
 
@@ -141,7 +144,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getFullName()).isEqualTo("Profile User");
 		assertThat(persisted.getManagerId()).isNull();
 		assertThat(persisted.getTeamId()).isNull();
-		assertThat(persisted.getProfileCompletedAt()).isNull();
+		assertThat(persisted.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
@@ -161,7 +164,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 				EmailAddress.of("descendant@example.com"),
 				owner.getId(),
 				null,
-				null,
+				originalRole,
 				Set.of(UserRole.USER)));
 		Team changedTeam = teamRepository.saveAndFlush(Team.create("Changed Team", "#654321"));
 		JobRole changedRole = jobRoleRepository.saveAndFlush(JobRole.create("Changed Role"));
@@ -191,7 +194,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persisted.getJobRole().getId()).isEqualTo(originalRole.getId());
 		assertThat(persisted.getSupplierName()).isEqualTo("Original Supplier");
 		assertThat(persisted.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
-		assertThat(persisted.getProfileCompletedAt()).isNull();
+		assertThat(persisted.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
@@ -213,7 +216,7 @@ class UserProfileApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User saveUser(String name, String email, Set<UserRole> roles) {
-		return userRepository.saveAndFlush(User.create(name, EmailAddress.of(email), null, null, null, roles));
+		return userRepository.saveAndFlush(User.provision(name, EmailAddress.of(email), roles));
 	}
 
 	private static org.springframework.test.web.servlet.request.RequestPostProcessor localLogin(UUID userId) {

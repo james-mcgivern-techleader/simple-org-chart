@@ -66,12 +66,9 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	void setUp() {
 		userRepository.deleteAll();
 		jobRoleRepository.deleteAll();
-		administrator = userRepository.save(User.create(
+		administrator = userRepository.save(User.provision(
 				"Job Role Administrator",
 				EmailAddress.of("job-role-admin@example.com"),
-				null,
-				null,
-				null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
@@ -165,12 +162,9 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void knownUsersCanReadButOnlyAdministratorsCanWrite() throws Exception {
 		UUID roleId = create("Readable Role");
-		User reader = userRepository.save(User.create(
+		User reader = userRepository.save(User.provision(
 				"Job Role Reader",
 				EmailAddress.of("job-role-reader@example.com"),
-				null,
-				null,
-				null,
 				Set.of(UserRole.USER)));
 
 		performAs(get("/api/job-roles"), reader).andExpect(status().isOk());

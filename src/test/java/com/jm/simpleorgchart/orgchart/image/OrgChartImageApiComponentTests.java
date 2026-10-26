@@ -110,7 +110,7 @@ class OrgChartImageApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User save(String name, String email, Set<UserRole> roles) {
-		return userRepository.saveAndFlush(User.create(name, EmailAddress.of(email), null, null, null, roles));
+		return userRepository.saveAndFlush(User.provision(name, EmailAddress.of(email), roles));
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

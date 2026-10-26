@@ -37,9 +37,8 @@ class SessionControllerTests {
 
 	@Test
 	void returnsOnlyFrontendSafeLocalUserDataForAuthenticatedSession() throws Exception {
-		User user = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null,
-				Set.of(UserRole.USER, UserRole.ADMIN));
+		User user = User.provision(
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), Set.of(UserRole.USER, UserRole.ADMIN));
 		LocalOidcUser principal = new LocalOidcUser(user.getId(), mock(OidcUser.class));
 		Authentication authentication = mock(Authentication.class);
 		when(authentication.isAuthenticated()).thenReturn(true);
@@ -57,9 +56,9 @@ class SessionControllerTests {
 	@Test
 	void returnsCompletedProfileStateForAuthenticatedSession() throws Exception {
 		User user = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null,
-				Set.of(UserRole.USER));
-		user.completeProfile(java.time.Instant.parse("2026-10-26T10:00:00Z"));
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null,
+				com.jm.simpleorgchart.jobrole.JobRole.create("Engineer"), Set.of(UserRole.USER));
+		user.completeProfile();
 		Authentication authentication = authentication(user);
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(setupService.statusFor(user.getId())).thenReturn(Optional.empty());
@@ -70,7 +69,7 @@ class SessionControllerTests {
 
 	@Test
 	void returnsOwnerProgressAndHidesAllProgressFromWaitingUsers() throws Exception {
-		User user = User.create("Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null,
+		User user = User.provision("Ada Lovelace", EmailAddress.of("ada@example.com"),
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		Authentication authentication = authentication(user);
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));

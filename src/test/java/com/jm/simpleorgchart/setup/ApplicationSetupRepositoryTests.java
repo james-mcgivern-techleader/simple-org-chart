@@ -97,9 +97,8 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void completedReferencesAreClearedWhenReferencedDataIsDeleted() {
-		User owner = userRepository.saveAndFlush(User.create(
-				"Setup Owner", EmailAddress.of("owner@example.com"), null, null, null,
-				Set.of(UserRole.USER, UserRole.ADMIN)));
+		User owner = userRepository.saveAndFlush(User.provision(
+				"Setup Owner", EmailAddress.of("owner@example.com"), Set.of(UserRole.USER, UserRole.ADMIN)));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123abc"));
 		entityManager.createNativeQuery("""
@@ -164,7 +163,8 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	private static void insertAdmin(JdbcTemplate jdbc, String schema, UUID id, String email) {
-		jdbc.update("INSERT INTO " + schema + ".app_user (id, full_name, email) VALUES (?, ?, ?)",
+		jdbc.update("INSERT INTO " + schema
+				+ ".app_user (id, full_name, email, onboarding_state) VALUES (?, ?, ?, 'PROVISIONED')",
 				id, "Existing Admin", email);
 		jdbc.update("INSERT INTO " + schema + ".app_user_role (user_id, role) VALUES (?, 'ADMIN')", id);
 	}

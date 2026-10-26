@@ -37,6 +37,8 @@ import jakarta.servlet.http.Cookie;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -49,7 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ConfiguredApplicationTest
-@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM job_role" },
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
@@ -57,6 +60,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private TeamRepository teamRepository;
@@ -298,7 +303,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("before@example.com")))
 				.andExpect(status().isForbidden());
 
-		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null,
+		JobRole role = requiredRole();
+		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, role,
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		user = userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
@@ -317,7 +323,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("created@example.com")))
 				.andExpect(status().isCreated());
 
-		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null, Set.of(UserRole.USER));
+		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, role, Set.of(UserRole.USER));
 		userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
@@ -373,7 +379,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User saveUser(String email, Set<UserRole> roles) {
-		return userRepository.saveAndFlush(User.create("Local User", EmailAddress.of(email), null, null, null, roles));
+		return userRepository.saveAndFlush(User.provision("Local User", EmailAddress.of(email), roles));
 	}
 
 	private static org.springframework.test.web.servlet.request.RequestPostProcessor localLogin(User user) {
@@ -420,9 +426,14 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.build();
 	}
 
-	private static String userJson(String email) {
+	private String userJson(String email) {
 		return """
-				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRoleId":null,"roles":["USER"]}
-				""".formatted(email);
+				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRoleId":"%s","roles":["USER"]}
+				""".formatted(email, requiredRole().getId());
+	}
+
+	private JobRole requiredRole() {
+		return jobRoleRepository.findAll().stream().findFirst()
+				.orElseGet(() -> jobRoleRepository.saveAndFlush(JobRole.create("Security Test Role")));
 	}
 }

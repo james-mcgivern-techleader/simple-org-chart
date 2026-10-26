@@ -45,6 +45,7 @@ import com.jm.simpleorgchart.jobrole.JobRole;
 
 @WebMvcTest(UserController.class)
 class UserControllerTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -79,11 +80,23 @@ class UserControllerTests {
 	}
 
 	@Test
+	void rejectsMissingOrNullJobRole() throws Exception {
+		String explicitNull = requestJson(
+				"Ada Lovelace", "ada@example.com", null, null, null, "[\"USER\"]");
+		String missing = explicitNull.replace("  \"jobRoleId\": null,\n", "");
+
+		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON).content(explicitNull))
+				.andExpect(status().isBadRequest());
+		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON).content(missing))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void normalizesBlankSupplierNameBeforeCreatingUser() throws Exception {
 		when(service.create(any(UserCommand.class))).thenReturn(user("blank@example.com"));
 
 		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Blank", "blank@example.com", null, null, null, "   ", "[\"USER\"]")))
+				.content(requestJson("Blank", "blank@example.com", null, null, TEST_ROLE.getId(), "   ", "[\"USER\"]")))
 				.andExpect(status().isCreated());
 
 		ArgumentCaptor<UserCommand> command = ArgumentCaptor.forClass(UserCommand.class);
@@ -94,10 +107,10 @@ class UserControllerTests {
 	@Test
 	void rejectsMeaningfulOverlongSupplierButAcceptsWhitespaceOnlySupplier() throws Exception {
 		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Long", "long@example.com", null, null, null, "x".repeat(201), "[\"USER\"]")), "/api/users");
+				.content(requestJson("Long", "long@example.com", null, null, TEST_ROLE.getId(), "x".repeat(201), "[\"USER\"]")), "/api/users");
 		when(service.create(any(UserCommand.class))).thenReturn(user("spaces@example.com"));
 		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Spaces", "spaces@example.com", null, null, null, " ".repeat(201), "[\"USER\"]")))
+				.content(requestJson("Spaces", "spaces@example.com", null, null, TEST_ROLE.getId(), " ".repeat(201), "[\"USER\"]")))
 				.andExpect(status().isCreated());
 	}
 
@@ -127,8 +140,7 @@ class UserControllerTests {
 
 	@Test
 	void searchesUsersByFullNameWithNarrowResponse() throws Exception {
-		User first = user("first@example.com");
-		first.replaceDetails("Li Wei", first.getEmail(), null, null, null, Set.of(UserRole.USER));
+		User first = User.provision("Li Wei", EmailAddress.of("first@example.com"), Set.of(UserRole.USER));
 		JobRole director = JobRole.create("Director");
 		User second = user("second@example.com");
 		second.replaceDetails("Li Ming", second.getEmail(), null, null, director, Set.of(UserRole.USER));
@@ -281,7 +293,7 @@ class UserControllerTests {
 
 		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", "duplicate@example.com", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Duplicate", "duplicate@example.com", null, null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"))
@@ -297,7 +309,7 @@ class UserControllerTests {
 		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(
-						"Cycle", "cycle@example.com", UUID.randomUUID(), null, null, "[\"USER\"]")))
+						"Cycle", "cycle@example.com", UUID.randomUUID(), null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.*", hasSize(4)))
 				.andExpect(jsonPath("$.status").value(409))
@@ -314,7 +326,7 @@ class UserControllerTests {
 
 		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Administrator", "administrator@example.com", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Administrator", "administrator@example.com", null, null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.*", hasSize(4)))
 				.andExpect(jsonPath("$.status").value(409))
@@ -332,7 +344,7 @@ class UserControllerTests {
 
 		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Administrator", "administrator@example.com", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Administrator", "administrator@example.com", null, null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.*", hasSize(4)))
 				.andExpect(jsonPath("$.status").value(409))
@@ -350,7 +362,7 @@ class UserControllerTests {
 
 		perform(post("/api/users")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Duplicate", "duplicate@example.com", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Duplicate", "duplicate@example.com", null, null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"))
@@ -417,7 +429,7 @@ class UserControllerTests {
 				"write failed", new RuntimeException("constraint fk_app_user_manager SQL details")));
 
 		perform(post("/api/users").contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("Unknown", "unknown@example.com", null, null, null, "[\"USER\"]")))
+				.content(requestJson("Unknown", "unknown@example.com", null, null, TEST_ROLE.getId(), "[\"USER\"]")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
 				.andExpect(jsonPath("$.message").value("Manager does not exist"))
@@ -463,7 +475,7 @@ class UserControllerTests {
 	}
 
 	private static User user(String email, UUID managerId) {
-		return user(email, managerId, null);
+		return user(email, managerId, TEST_ROLE);
 	}
 
 	private static User user(String email, UUID managerId, JobRole jobRole) {

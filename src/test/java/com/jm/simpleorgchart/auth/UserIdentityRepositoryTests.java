@@ -108,6 +108,6 @@ class UserIdentityRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	private static User user(String email) {
-		return User.create("Example User", EmailAddress.of(email), null, null, null, Set.of(UserRole.USER));
+		return User.provision("Example User", EmailAddress.of(email), Set.of(UserRole.USER));
 	}
 }

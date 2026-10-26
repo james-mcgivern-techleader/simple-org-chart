@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,6 +94,10 @@ class DevDataSeederTests {
 		when(teamService.create("Team A", "#2563eb")).thenReturn(teamA);
 		when(teamService.create("Team B", "#16a34a")).thenReturn(teamB);
 		when(teamService.create("Team C", "#d97706")).thenReturn(teamC);
+		Map<UUID, JobRole> rolesById = java.util.stream.Stream.of(
+				ceo, cto, cpo, engineeringManager, techTeamLead, engineer,
+				principalProductManager, seniorProductManager, productManager)
+				.collect(java.util.stream.Collectors.toMap(JobRole::getId, role -> role));
 		Map<String, User> createdUsers = new HashMap<>();
 		when(userService.create(any(UserCommand.class))).thenAnswer(invocation -> {
 			UserCommand command = invocation.getArgument(0);
@@ -101,7 +106,7 @@ class DevDataSeederTests {
 					EmailAddress.of(command.email()),
 					command.managerId(),
 					command.teamId(),
-					null,
+					rolesById.get(command.jobRoleId()),
 					command.roles());
 			createdUsers.put(command.email(), user);
 			return user;

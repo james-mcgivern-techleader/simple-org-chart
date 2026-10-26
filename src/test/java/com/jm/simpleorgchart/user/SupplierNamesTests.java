@@ -6,12 +6,14 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import com.jm.simpleorgchart.jobrole.JobRole;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 class SupplierNamesTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	// Explicit ECMAScript trim set, shared in concept with the frontend contract.
 	private static final String WHITESPACE = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003"
@@ -42,8 +44,8 @@ class SupplierNamesTests {
 		assertThatThrownBy(() -> createUser(padded)).isInstanceOf(IllegalArgumentException.class);
 		User user = createUser(null);
 		assertThatThrownBy(() -> user.replaceDetails("Example User", EmailAddress.of("example@example.com"),
-				null, null, null, padded, Set.of(UserRole.USER))).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> user.replaceProfile("Example User", null, null, null, padded))
+				null, null, TEST_ROLE, padded, Set.of(UserRole.USER))).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> user.replaceProfile("Example User", null, null, TEST_ROLE, padded))
 				.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> adminRequest(padded)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> profileRequest(padded)).isInstanceOf(IllegalArgumentException.class);
@@ -67,13 +69,13 @@ class SupplierNamesTests {
 				() -> assertSupplier(createUser(input), expected),
 				() -> {
 					User user = createUser("Existing Supplier");
-					user.replaceDetails("Example User", EmailAddress.of("example@example.com"), null, null, null,
+					user.replaceDetails("Example User", EmailAddress.of("example@example.com"), null, null, TEST_ROLE,
 							input, Set.of(UserRole.USER));
 					assertSupplier(user, expected);
 				},
 				() -> {
 					User user = createUser("Existing Supplier");
-					user.replaceProfile("Example User", null, null, null, input);
+					user.replaceProfile("Example User", null, null, TEST_ROLE, input);
 					assertSupplier(user, expected);
 				},
 				() -> assertThat(adminRequest(input).toCommand().supplierName()).isEqualTo(expected),
@@ -86,16 +88,16 @@ class SupplierNamesTests {
 	}
 
 	private static User createUser(String supplierName) {
-		return User.create("Example User", EmailAddress.of("example@example.com"), null, null, null,
+		return User.create("Example User", EmailAddress.of("example@example.com"), null, null, TEST_ROLE,
 				supplierName, Set.of(UserRole.USER));
 	}
 
 	private static UserRequest adminRequest(String supplierName) {
-		return new UserRequest("Example User", "example@example.com", null, null, null, supplierName,
+		return new UserRequest("Example User", "example@example.com", null, null, TEST_ROLE.getId(), supplierName,
 				List.of(UserRole.USER));
 	}
 
 	private static UserProfileRequest profileRequest(String supplierName) {
-		return new UserProfileRequest("Example User", null, null, null, supplierName);
+		return new UserProfileRequest("Example User", null, null, TEST_ROLE.getId(), supplierName);
 	}
 }

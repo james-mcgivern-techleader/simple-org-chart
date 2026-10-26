@@ -23,6 +23,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 
 @SpringBootTest
 @Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -38,6 +40,8 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -74,7 +78,8 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 					secondTransactionStarted.countDown();
 					if (throughProfile) {
 						userProfileService.update(second.getId(),
-								new UserProfileCommand(second.getFullName(), first.getId(), null, null));
+								new UserProfileCommand(second.getFullName(), first.getId(), null,
+										second.getJobRole().getId()));
 					}
 					else {
 						userService.replace(UUID.randomUUID(), second.getId(), command(second, first.getId()));
@@ -129,8 +134,9 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private User saveRoot(String name, String email) {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Role " + email + " " + UUID.randomUUID()));
 		return userRepository.saveAndFlush(User.create(
-				name, EmailAddress.of(email), null, null, null, Set.of(UserRole.USER)));
+				name, EmailAddress.of(email), null, null, role, Set.of(UserRole.USER)));
 	}
 
 	private static UserCommand command(User user, java.util.UUID managerId) {
@@ -139,7 +145,7 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 				user.getEmail().value(),
 				managerId,
 				null,
-				null,
+				user.getJobRole().getId(),
 				Set.of(UserRole.USER));
 	}
 

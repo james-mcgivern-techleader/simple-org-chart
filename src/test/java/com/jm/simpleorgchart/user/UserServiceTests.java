@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.InjectMocks;
@@ -38,6 +39,7 @@ import com.jm.simpleorgchart.team.TeamService;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	@Mock
 	private UserRepository repository;
@@ -57,9 +59,14 @@ class UserServiceTests {
 	@InjectMocks
 	private UserService service;
 
+	@BeforeEach
+	void setUpRole() {
+		lenient().when(jobRoleService.get(TEST_ROLE.getId())).thenReturn(TEST_ROLE);
+	}
+
 	@Test
 	void createsUserWithNormalizedEmailAndUuidV7() {
-		UserCommand command = new UserCommand("Example User", " Ada@Example.COM ", null, null, null,
+		UserCommand command = new UserCommand("Example User", " Ada@Example.COM ", null, null, TEST_ROLE.getId(),
 				"  External Partners Ltd  ", Set.of(UserRole.USER));
 		when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -68,7 +75,8 @@ class UserServiceTests {
 		assertThat(created.getId().version()).isEqualTo(7);
 		assertThat(created.getFullName()).isEqualTo(command.fullName());
 		assertThat(created.getEmail().value()).isEqualTo("ada@example.com");
-		assertThat(created.getJobRole()).isNull();
+		assertThat(created.getJobRole()).isSameAs(TEST_ROLE);
+		assertThat(created.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		assertThat(created.getRoles()).containsExactly(UserRole.USER);
 		assertThat(created.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(repository).save(created);
@@ -84,7 +92,7 @@ class UserServiceTests {
 				"person@example.com",
 				manager.getId(),
 				team.getId(),
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER));
 		when(repository.findById(manager.getId())).thenReturn(Optional.of(manager));
 		when(teamService.get(team.getId())).thenReturn(team);
@@ -101,7 +109,7 @@ class UserServiceTests {
 	void rejectsUnknownManagerWithoutCreatingUser() {
 		UUID managerId = UUID.randomUUID();
 		UserCommand command = new UserCommand(
-				"Example User", "person@example.com", managerId, null, null, Set.of(UserRole.USER));
+				"Example User", "person@example.com", managerId, null, TEST_ROLE.getId(), Set.of(UserRole.USER));
 		when(repository.findById(managerId)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.create(command)).isInstanceOf(UserNotFoundException.class);
@@ -114,7 +122,7 @@ class UserServiceTests {
 	void rejectsUnknownTeamWithoutCreatingUser() {
 		UUID teamId = UUID.randomUUID();
 		UserCommand command = new UserCommand(
-				"Example User", "person@example.com", null, teamId, null, Set.of(UserRole.USER));
+				"Example User", "person@example.com", null, teamId, TEST_ROLE.getId(), Set.of(UserRole.USER));
 		when(teamService.get(teamId)).thenThrow(new TeamNotFoundException(teamId));
 
 		assertThatThrownBy(() -> service.create(command)).isInstanceOf(TeamNotFoundException.class);
@@ -301,7 +309,7 @@ class UserServiceTests {
 	@Test
 	void replaceRejectsRemovingTheFinalAdministrator() {
 		User user = administrator("admin@example.com");
-		UserCommand command = command("admin@example.com", null, Set.of(UserRole.USER));
+		UserCommand command = command("admin@example.com", TEST_ROLE.getId(), Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(false);
 
@@ -314,7 +322,7 @@ class UserServiceTests {
 	@Test
 	void replaceAllowsDemotingAnotherAdministratorWhenOneRemains() {
 		User user = administrator("admin@example.com");
-		UserCommand command = command("admin@example.com", null, Set.of(UserRole.USER));
+		UserCommand command = command("admin@example.com", TEST_ROLE.getId(), Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(true);
 
@@ -331,7 +339,7 @@ class UserServiceTests {
 				"admin@example.com",
 				null,
 				null,
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 
@@ -396,7 +404,7 @@ class UserServiceTests {
 				"self-manager@example.com",
 				id,
 				null,
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 
@@ -417,14 +425,14 @@ class UserServiceTests {
 				EmailAddress.of("person@example.com"),
 				manager.getId(),
 				team.getId(),
-				null,
+				TEST_ROLE,
 				Set.of(UserRole.USER));
 		UserCommand command = new UserCommand(
 				"Updated User",
 				"person@example.com",
 				manager.getId(),
 				team.getId(),
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(teamService.get(team.getId())).thenReturn(team);
@@ -495,7 +503,7 @@ class UserServiceTests {
 				"changed@example.com",
 				missingManagerId,
 				null,
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		doThrow(new UserNotFoundException(missingManagerId)).when(reportingLineValidator)
@@ -517,7 +525,7 @@ class UserServiceTests {
 				"changed@example.com",
 				null,
 				missingTeamId,
-				null,
+				TEST_ROLE.getId(),
 				Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(teamService.get(missingTeamId)).thenThrow(new TeamNotFoundException(missingTeamId));
@@ -655,9 +663,17 @@ class UserServiceTests {
 				EmailAddress.of("example@example.com"),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				Set.of(UserRole.ADMIN)))
 				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void commandRejectsMissingJobRole() {
+		assertThatThrownBy(() -> new UserCommand(
+				"Example User", "example@example.com", null, null, null, Set.of(UserRole.USER)))
+				.isInstanceOf(NullPointerException.class)
+				.hasMessage("Job role is required");
 	}
 
 	@Test
@@ -668,7 +684,7 @@ class UserServiceTests {
 				EmailAddress.of("example@example.com"),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				suppliedRoles);
 
 		suppliedRoles.clear();
@@ -685,14 +701,14 @@ class UserServiceTests {
 				EmailAddress.of("example@example.com"),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				"  External Partners Ltd  ",
 				Set.of(UserRole.USER));
 
 		assertThat(contractor.getSupplierName()).isEqualTo("External Partners Ltd");
 		assertThat(contractor.isContractor()).isTrue();
 
-		contractor.replaceProfile("Example User", null, null, null, "   ");
+		contractor.replaceProfile("Example User", null, null, TEST_ROLE, "   ");
 
 		assertThat(contractor.getSupplierName()).isNull();
 		assertThat(contractor.isContractor()).isFalse();
@@ -705,7 +721,7 @@ class UserServiceTests {
 				EmailAddress.of("example@example.com"),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				"x".repeat(201),
 				Set.of(UserRole.USER)))
 				.isInstanceOf(IllegalArgumentException.class)
@@ -734,7 +750,7 @@ class UserServiceTests {
 	}
 
 	private static UserCommand command(String email) {
-		return command(email, null, Set.of(UserRole.USER));
+		return command(email, TEST_ROLE.getId(), Set.of(UserRole.USER));
 	}
 
 	private static UserCommand command(String email, UUID jobRoleId, Set<UserRole> roles) {
@@ -751,7 +767,7 @@ class UserServiceTests {
 				EmailAddress.of(email),
 				managerId,
 				null,
-				null,
+				TEST_ROLE,
 				Set.of(UserRole.USER));
 	}
 
@@ -761,7 +777,7 @@ class UserServiceTests {
 				EmailAddress.of(email),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				Set.of(UserRole.USER, UserRole.ADMIN));
 	}
 

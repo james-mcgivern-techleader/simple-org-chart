@@ -175,7 +175,7 @@ class OrgChartServiceTests {
 		User root = user("Root", "root@example.com", null, null, null, Set.of(UserRole.USER));
 		User first = user("First", "first@example.com", null, null, null, Set.of(UserRole.USER));
 		User second = user("Second", "second@example.com", first.getId(), null, null, Set.of(UserRole.USER));
-		first.replaceProfile("First", second.getId(), null, null);
+		first.replaceProfile("First", second.getId(), null, first.getJobRole());
 		stubCatalogues(root, first, second);
 
 		assertThatThrownBy(service::getOrgChart)
@@ -269,7 +269,7 @@ class OrgChartServiceTests {
 	void rejectsASelectedUserWhoseManagerChainCycles() {
 		User manager = user("Manager", "manager@example.com", null, null, null, Set.of(UserRole.USER));
 		User selected = user("Selected", "selected@example.com", manager.getId(), null, null, Set.of(UserRole.USER));
-		manager.replaceProfile("Manager", selected.getId(), null, null);
+		manager.replaceProfile("Manager", selected.getId(), null, manager.getJobRole());
 		stubCatalogues(selected, manager);
 
 		assertThatThrownBy(() -> service.getFocusedOrgChart(selected.getId()))
@@ -371,7 +371,7 @@ class OrgChartServiceTests {
 	void rejectsSelfCycleInFocusedTeamCatalogue() {
 		Team team = Team.create("Team", "#111111");
 		User member = user("Member", "member@example.com", null, team.getId(), null, Set.of(UserRole.USER));
-		member.replaceProfile("Member", member.getId(), team.getId(), null);
+		member.replaceProfile("Member", member.getId(), team.getId(), member.getJobRole());
 		stubCatalogues(List.of(team), member);
 
 		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
@@ -384,7 +384,7 @@ class OrgChartServiceTests {
 		Team team = Team.create("Team", "#111111");
 		User first = user("First", "first@example.com", null, team.getId(), null, Set.of(UserRole.USER));
 		User second = user("Second", "second@example.com", first.getId(), team.getId(), null, Set.of(UserRole.USER));
-		first.replaceProfile("First", second.getId(), team.getId(), null);
+		first.replaceProfile("First", second.getId(), team.getId(), first.getJobRole());
 		stubCatalogues(List.of(team), first, second);
 
 		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(team.getId()))
@@ -398,7 +398,7 @@ class OrgChartServiceTests {
 		Team teamB = Team.create("Team B", "#222222");
 		User first = user("First", "first@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
 		User second = user("Second", "second@example.com", first.getId(), teamB.getId(), null, Set.of(UserRole.USER));
-		first.replaceProfile("First", second.getId(), teamA.getId(), null);
+		first.replaceProfile("First", second.getId(), teamA.getId(), first.getJobRole());
 		stubCatalogues(List.of(teamA, teamB), first, second);
 
 		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(teamA.getId()))
@@ -413,7 +413,7 @@ class OrgChartServiceTests {
 		User selectedMember = user("Alice", "alice@example.com", null, teamA.getId(), null, Set.of(UserRole.USER));
 		User first = user("First", "first@example.com", null, teamB.getId(), null, Set.of(UserRole.USER));
 		User second = user("Second", "second@example.com", first.getId(), teamB.getId(), null, Set.of(UserRole.USER));
-		first.replaceProfile("First", second.getId(), teamB.getId(), null);
+		first.replaceProfile("First", second.getId(), teamB.getId(), first.getJobRole());
 		stubCatalogues(List.of(teamA, teamB), selectedMember, first, second);
 
 		assertThatThrownBy(() -> service.getFocusedTeamOrgChart(teamA.getId()))
@@ -469,6 +469,7 @@ class OrgChartServiceTests {
 			UUID teamId,
 			JobRole jobRole,
 			Set<UserRole> roles) {
-		return User.create(fullName, EmailAddress.of(email), managerId, teamId, jobRole, roles);
+		return User.create(fullName, EmailAddress.of(email), managerId, teamId,
+				jobRole == null ? JobRole.create("Test Role") : jobRole, roles);
 	}
 }

@@ -23,6 +23,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.SetupStep;
 import com.jm.simpleorgchart.user.EmailAddress;
@@ -49,6 +51,8 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private UserIdentityRepository identityRepository;
@@ -69,7 +73,8 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 		User linked = saveLinkedUser();
 
 		User loggedIn = raceWithRepeatLogin(() -> userService.replace(actor.getId(), linked.getId(),
-				new UserCommand("Edited Name", "linked@example.com", null, null, null, Set.of(UserRole.USER))),
+				new UserCommand("Edited Name", "linked@example.com", null, null,
+						linked.getJobRole().getId(), Set.of(UserRole.USER))),
 				loginEmail, false);
 
 		User persisted = userRepository.findById(linked.getId()).orElseThrow();
@@ -169,13 +174,14 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private User saveAdministrator() {
-		return userRepository.saveAndFlush(User.create("Administrator", EmailAddress.of("admin@example.com"),
-				null, null, null, Set.of(UserRole.USER, UserRole.ADMIN)));
+		return userRepository.saveAndFlush(User.provision("Administrator", EmailAddress.of("admin@example.com"),
+				Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
 	private User saveLinkedUser() {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Linked Role " + java.util.UUID.randomUUID()));
 		User user = userRepository.saveAndFlush(User.create("Original Name", EmailAddress.of("linked@example.com"),
-				null, null, null, Set.of(UserRole.USER)));
+				null, null, role, Set.of(UserRole.USER)));
 		identityRepository.saveAndFlush(UserIdentity.link(user, "https://issuer.example.com", "linked-subject"));
 		return user;
 	}

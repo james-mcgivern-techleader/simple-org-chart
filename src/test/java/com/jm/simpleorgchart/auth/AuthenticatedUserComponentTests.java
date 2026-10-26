@@ -69,8 +69,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void linkedLoginClaimsUnclaimedSetupAndRetainsAdministratorAfterEmailSynchronization() {
-		User linked = userRepository.saveAndFlush(User.create("Local Name", EmailAddress.of("before@example.com"),
-				null, null, null, Set.of(UserRole.USER)));
+		User linked = userRepository.saveAndFlush(User.provision("Local Name", EmailAddress.of("before@example.com"),
+				Set.of(UserRole.USER)));
 		identityRepository.saveAndFlush(UserIdentity.link(linked, "https://issuer.example.com", "profile-subject"));
 
 		User loggedIn = authenticatedUserService.provision(identity("after@example.com"));
@@ -92,8 +92,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Edited Role"));
-		UUID manager = userRepository.saveAndFlush(User.create(
-				"Manager", EmailAddress.of("manager@example.com"), null, null, null, Set.of(UserRole.USER)))
+		UUID manager = userRepository.saveAndFlush(User.provision(
+				"Manager", EmailAddress.of("manager@example.com"), Set.of(UserRole.USER)))
 				.getId();
 		UUID team = teamRepository.saveAndFlush(Team.create("Edited Team", "#123456")).getId();
 		TransactionTemplate loginTransaction = new TransactionTemplate(transactionManager);
@@ -125,8 +125,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	@Test
 	void synchronizedEmailCollisionRollsBackWithoutChangingEitherUser() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
-		User owner = userRepository.saveAndFlush(User.create("Other User", EmailAddress.of("owned@example.com"),
-				null, null, null, Set.of(UserRole.USER)));
+		User owner = userRepository.saveAndFlush(User.provision("Other User", EmailAddress.of("owned@example.com"),
+				Set.of(UserRole.USER)));
 		assertThatThrownBy(() -> authenticatedUserService.provision(identity("owned@example.com")))
 				.isInstanceOf(IdentityLinkConflictException.class);
 		assertThat(userRepository.findById(linked.getId()).orElseThrow().getEmail()).isEqualTo(EmailAddress.of("before@example.com"));
@@ -143,8 +143,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 		org.mockito.Mockito.doAnswer(invocation -> {
 			boolean alreadyOwned = userRepository.existsByEmail(contestedEmail);
 			assertThat(alreadyOwned).isFalse();
-			competingTransaction.executeWithoutResult(status -> userRepository.saveAndFlush(User.create(
-					"Competing Owner", contestedEmail, null, null, null, Set.of(UserRole.USER))));
+			competingTransaction.executeWithoutResult(status -> userRepository.saveAndFlush(User.provision(
+					"Competing Owner", contestedEmail, Set.of(UserRole.USER))));
 			return alreadyOwned;
 		}).when(userRepository).existsByEmailAndIdNot(contestedEmail, linked.getId());
 

@@ -15,7 +15,7 @@ public record UserRequest(
 		@NotBlank String email,
 		UUID managerId,
 		UUID teamId,
-		UUID jobRoleId,
+		@NotNull UUID jobRoleId,
 		@Size(max = 200) String supplierName,
 		@NotEmpty List<@NotNull UserRole> roles) {
 

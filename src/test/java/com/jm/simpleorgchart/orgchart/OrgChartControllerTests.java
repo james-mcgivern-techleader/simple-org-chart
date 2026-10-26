@@ -289,7 +289,8 @@ class OrgChartControllerTests {
 			JobRole jobRole,
 			String supplierName,
 			Set<UserRole> roles) {
-		return User.create(name, EmailAddress.of(email), managerId, teamId, jobRole, supplierName, roles);
+		return User.create(name, EmailAddress.of(email), managerId, teamId,
+				jobRole == null ? JobRole.create("Test Role") : jobRole, supplierName, roles);
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

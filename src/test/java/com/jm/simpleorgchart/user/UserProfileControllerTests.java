@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,6 +35,7 @@ import com.jm.simpleorgchart.jobrole.JobRole;
 
 @WebMvcTest(UserProfileController.class)
 class UserProfileControllerTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -87,14 +89,14 @@ class UserProfileControllerTests {
 		User user = user();
 		when(service.update(eq(user.getId()), any(UserProfileCommand.class))).thenReturn(user);
 		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, null, " ".repeat(201))))
+				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, TEST_ROLE.getId(), " ".repeat(201))))
 				.andExpect(status().isOk());
 		ArgumentCaptor<UserProfileCommand> command = ArgumentCaptor.forClass(UserProfileCommand.class);
 		verify(service).update(eq(user.getId()), command.capture());
 		assertThat(command.getValue().supplierName()).isNull();
 
 		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, null, "x".repeat(201))))
+				.contentType(MediaType.APPLICATION_JSON).content(profileJson("Profile User", null, null, TEST_ROLE.getId(), "x".repeat(201))))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
@@ -134,6 +136,21 @@ class UserProfileControllerTests {
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
+	@Test
+	void rejectsMissingOrNullJobRole() throws Exception {
+		User user = user();
+		String explicitNull = profileJson("Profile User", null, null, null);
+		String missing = explicitNull.replace("  \"jobRoleId\": null,\n", "");
+
+		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(explicitNull))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(put("/api/profile").with(localLogin(user.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(missing))
+				.andExpect(status().isBadRequest());
+		verify(service, never()).update(any(), any());
+	}
+
 	private static RequestPostProcessor localLogin(UUID userId) {
 		Instant now = Instant.parse("2026-10-21T10:00:00Z");
 		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
@@ -147,7 +164,7 @@ class UserProfileControllerTests {
 
 	private static User user() {
 		return User.create(
-				"Profile User", EmailAddress.of("profile@example.com"), null, null, null, Set.of(UserRole.USER));
+				"Profile User", EmailAddress.of("profile@example.com"), null, null, TEST_ROLE, Set.of(UserRole.USER));
 	}
 
 	private static String profileJson(String fullName, UUID managerId, UUID teamId, UUID jobRoleId) {

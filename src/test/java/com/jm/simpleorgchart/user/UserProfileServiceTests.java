@@ -8,11 +8,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 import java.lang.reflect.Method;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +33,7 @@ import com.jm.simpleorgchart.team.TeamService;
 
 @ExtendWith(MockitoExtension.class)
 class UserProfileServiceTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	@Mock
 	private UserRepository userRepository;
@@ -49,7 +48,6 @@ class UserProfileServiceTests {
 	private ReportingLineValidator reportingLineValidator;
 
 	private UserProfileService service;
-	private final Instant completionTime = Instant.parse("2026-10-26T10:00:00Z");
 
 	@BeforeEach
 	void setUp() {
@@ -57,8 +55,8 @@ class UserProfileServiceTests {
 				userRepository,
 				teamService,
 				jobRoleService,
-				reportingLineValidator,
-				Clock.fixed(completionTime, ZoneOffset.UTC));
+				reportingLineValidator);
+		lenient().when(jobRoleService.get(TEST_ROLE.getId())).thenReturn(TEST_ROLE);
 	}
 
 	@Test
@@ -73,7 +71,7 @@ class UserProfileServiceTests {
 	void updatesEditableFieldsWhilePreservingEmailAndRoles() {
 		User user = user();
 		User manager = User.create(
-				"Manager", EmailAddress.of("manager@example.com"), null, null, null, Set.of(UserRole.USER));
+				"Manager", EmailAddress.of("manager@example.com"), null, null, TEST_ROLE, Set.of(UserRole.USER));
 		Team team = Team.create("Platform", "#123456");
 		JobRole jobRole = JobRole.create("Engineer");
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
@@ -104,27 +102,26 @@ class UserProfileServiceTests {
 				Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
-		service.update(user.getId(), new UserProfileCommand("Person", null, null, null));
+		service.update(user.getId(), new UserProfileCommand("Person", null, null, TEST_ROLE.getId()));
 
 		assertThat(user.getManagerId()).isNull();
 		assertThat(user.getTeamId()).isNull();
-		assertThat(user.getJobRole()).isNull();
+		assertThat(user.getJobRole()).isSameAs(TEST_ROLE);
 		verify(teamService, never()).get(org.mockito.ArgumentMatchers.any());
-		verify(jobRoleService, never()).get(org.mockito.ArgumentMatchers.any());
+		verify(jobRoleService).get(TEST_ROLE.getId());
 		verify(reportingLineValidator).validate(user.getId(), null);
-		assertThat(user.getProfileCompletedAt()).isEqualTo(completionTime);
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
 	void successfulLaterProfileSavePreservesTheFirstCompletionTime() {
 		User user = user();
-		Instant firstCompletion = completionTime.minusSeconds(60);
-		user.completeProfile(firstCompletion);
+		user.completeProfile();
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
-		service.update(user.getId(), new UserProfileCommand("Person", null, null, null));
+		service.update(user.getId(), new UserProfileCommand("Person", null, null, TEST_ROLE.getId()));
 
-		assertThat(user.getProfileCompletedAt()).isEqualTo(firstCompletion);
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
@@ -133,7 +130,7 @@ class UserProfileServiceTests {
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
 		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
-				"Person", user.getId(), null, null)))
+				"Person", user.getId(), null, TEST_ROLE.getId())))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("A user cannot be their own manager");
 		verifyNoInteractions(reportingLineValidator);
@@ -142,16 +139,16 @@ class UserProfileServiceTests {
 	@Test
 	void rejectsAnUnchangedLegacySelfManager() {
 		User user = user();
-		user.replaceProfile("Person", user.getId(), null, null);
+		user.replaceProfile("Person", user.getId(), null, TEST_ROLE);
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
 		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
-				"Changed Name", user.getId(), null, null)))
+				"Changed Name", user.getId(), null, TEST_ROLE.getId())))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("A user cannot be their own manager");
 
 		assertThat(user.getFullName()).isEqualTo("Person");
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		verifyNoInteractions(reportingLineValidator);
 	}
 
@@ -164,24 +161,24 @@ class UserProfileServiceTests {
 				.validate(user.getId(), missingManagerId);
 
 		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
-				"Changed Name", missingManagerId, null, null)))
+				"Changed Name", missingManagerId, null, TEST_ROLE.getId())))
 				.isInstanceOf(UserNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 	}
 
 	@Test
 	void rejectsUnchangedUnresolvedManager() {
 		UUID managerId = UUID.randomUUID();
 		User user = User.create(
-				"Person", EmailAddress.of("person@example.com"), managerId, null, null, Set.of(UserRole.USER));
+				"Person", EmailAddress.of("person@example.com"), managerId, null, TEST_ROLE, Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 		doThrow(new UserNotFoundException(managerId)).when(reportingLineValidator)
 				.validate(user.getId(), managerId);
 
 		assertThatThrownBy(() -> service.update(
-				user.getId(), new UserProfileCommand("Updated Name", managerId, null, null)))
+				user.getId(), new UserProfileCommand("Updated Name", managerId, null, TEST_ROLE.getId())))
 				.isInstanceOf(UserNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
@@ -192,10 +189,10 @@ class UserProfileServiceTests {
 	void validatesAnUnchangedResolvedManager() {
 		UUID managerId = UUID.randomUUID();
 		User user = User.create(
-				"Person", EmailAddress.of("person@example.com"), managerId, null, null, Set.of(UserRole.USER));
+				"Person", EmailAddress.of("person@example.com"), managerId, null, TEST_ROLE, Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
-		service.update(user.getId(), new UserProfileCommand("Updated Name", managerId, null, null));
+		service.update(user.getId(), new UserProfileCommand("Updated Name", managerId, null, TEST_ROLE.getId()));
 
 		verify(reportingLineValidator).validate(user.getId(), managerId);
 		assertThat(user.getFullName()).isEqualTo("Updated Name");
@@ -230,7 +227,7 @@ class UserProfileServiceTests {
 		assertThat(user.getJobRole()).isSameAs(originalRole);
 		assertThat(user.getSupplierName()).isEqualTo("Original Supplier");
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		verifyNoInteractions(teamService, jobRoleService);
 	}
 
@@ -238,12 +235,12 @@ class UserProfileServiceTests {
 	void rejectsUnchangedUnresolvedTeam() {
 		UUID teamId = UUID.randomUUID();
 		User user = User.create(
-				"Person", EmailAddress.of("person@example.com"), null, teamId, null, Set.of(UserRole.USER));
+				"Person", EmailAddress.of("person@example.com"), null, teamId, TEST_ROLE, Set.of(UserRole.USER));
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(teamService.get(teamId)).thenThrow(new TeamNotFoundException(teamId));
 
 		assertThatThrownBy(() -> service.update(
-				user.getId(), new UserProfileCommand("Updated Name", null, teamId, null)))
+				user.getId(), new UserProfileCommand("Updated Name", null, teamId, TEST_ROLE.getId())))
 				.isInstanceOf(TeamNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
@@ -258,12 +255,12 @@ class UserProfileServiceTests {
 		when(teamService.get(missingTeamId)).thenThrow(new TeamNotFoundException(missingTeamId));
 
 		assertThatThrownBy(() -> service.update(user.getId(), new UserProfileCommand(
-				"Changed Name", null, missingTeamId, null)))
+				"Changed Name", null, missingTeamId, TEST_ROLE.getId())))
 				.isInstanceOf(TeamNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
 		assertThat(user.getTeamId()).isNull();
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 	}
 
 	@Test
@@ -278,8 +275,8 @@ class UserProfileServiceTests {
 				.isInstanceOf(JobRoleNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Person");
-		assertThat(user.getJobRole()).isNull();
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getJobRole()).isSameAs(TEST_ROLE);
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 	}
 
 	@Test
@@ -296,13 +293,20 @@ class UserProfileServiceTests {
 		assertThat(transaction.readOnly()).isFalse();
 	}
 
+	@Test
+	void commandRejectsMissingJobRole() {
+		assertThatThrownBy(() -> new UserProfileCommand("Person", null, null, null))
+				.isInstanceOf(NullPointerException.class)
+				.hasMessage("Job role is required");
+	}
+
 	private static User user() {
 		return User.create(
 				"Person",
 				EmailAddress.of("person@example.com"),
 				null,
 				null,
-				null,
+				TEST_ROLE,
 				Set.of(UserRole.USER, UserRole.ADMIN));
 	}
 }

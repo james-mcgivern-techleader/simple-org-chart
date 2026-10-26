@@ -21,6 +21,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 
 @SpringBootTest
 @Sql(statements = {
@@ -36,6 +38,8 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -150,13 +154,14 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private User saveAdministrator(String name, String email) {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Role " + email + " " + java.util.UUID.randomUUID()));
 		return userRepository.saveAndFlush(User.create(
-				name, EmailAddress.of(email), null, null, null, Set.of(UserRole.USER, UserRole.ADMIN)));
+				name, EmailAddress.of(email), null, null, role, Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
 	private static UserCommand demotion(User user) {
 		return new UserCommand(
-				user.getFullName(), user.getEmail().value(), null, null, null, Set.of(UserRole.USER));
+				user.getFullName(), user.getEmail().value(), null, null, user.getJobRole().getId(), Set.of(UserRole.USER));
 	}
 
 	private static void await(CountDownLatch latch, String description) {

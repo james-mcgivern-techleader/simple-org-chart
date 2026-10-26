@@ -187,7 +187,11 @@ class OrgChartDotBuilderTests {
 	}
 
 	static OrgChartNode node(int id, String name, String supplier, JobRole role, List<OrgChartNode> reports) {
-		User user = User.create(name, EmailAddress.of("person@example.com"), null, null, role, supplier, Set.of(UserRole.USER));
+		User user = role == null
+				? User.provision(name, EmailAddress.of("person@example.com"), Set.of(UserRole.USER))
+				: User.create(name, EmailAddress.of("person@example.com"), null, null, role, supplier,
+						Set.of(UserRole.USER));
+		if (role == null && supplier != null) ReflectionTestUtils.setField(user, "supplierName", supplier);
 		ReflectionTestUtils.setField(user, "id", new UUID(0, id));
 		return new OrgChartNode(user, null, role, reports);
 	}

@@ -56,16 +56,17 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	private JdbcTemplate jdbcTemplate;
 
 	private User reader;
+	private JobRole role;
 
 	@BeforeEach
 	void setUp() {
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123abc"));
-		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
+		role = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
 		reader = userRepository.saveAndFlush(User.create(
 				"Reader", EmailAddress.of("reader@example.com"), null, team.getId(), role,
 				"  External Partners Ltd  ", Set.of(UserRole.USER)));
 		userRepository.saveAndFlush(User.create(
-				"Report", EmailAddress.of("report@example.com"), reader.getId(), null, null, Set.of(UserRole.USER)));
+				"Report", EmailAddress.of("report@example.com"), reader.getId(), null, role, Set.of(UserRole.USER)));
 	}
 
 	@Test
@@ -79,7 +80,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$[0].reports", hasSize(1)))
 				.andExpect(jsonPath("$[0].reports[0].supplierName").isEmpty())
 				.andExpect(jsonPath("$[0].reports[0].team").isEmpty())
-				.andExpect(jsonPath("$[0].reports[0].jobRole").isEmpty());
+				.andExpect(jsonPath("$[0].reports[0].jobRole.name").value("Director"));
 
 		mockMvc.perform(get("/api/users/tree").with(oidcLogin().oidcUser(principal(reader))))
 				.andExpect(status().isBadRequest())
@@ -100,7 +101,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	void defaultAndDirectReportEndpointsExposeOnlyTheRequestedLevels() throws Exception {
 		User directReport = userRepository.findAllByManagerIdOrderByIdAsc(reader.getId()).getFirst();
 		User grandchild = userRepository.saveAndFlush(User.create(
-				"Grandchild", EmailAddress.of("grandchild@example.com"), directReport.getId(), null, null,
+				"Grandchild", EmailAddress.of("grandchild@example.com"), directReport.getId(), null, role,
 				Set.of(UserRole.USER)));
 
 		mockMvc.perform(get("/api/org-chart/default").with(oidcLogin().oidcUser(principal(reader))))
@@ -137,24 +138,24 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void focusedChartRetainsTheAncestorPathAndSelectedDescendantsWithoutAncestorSiblings() throws Exception {
 		User chiefExecutive = userRepository.saveAndFlush(User.create(
-				"Chief Executive", EmailAddress.of("chief@example.com"), null, null, null, Set.of(UserRole.USER)));
+				"Chief Executive", EmailAddress.of("chief@example.com"), null, null, role, Set.of(UserRole.USER)));
 		User platformDirector = userRepository.saveAndFlush(User.create(
-				"Platform Director", EmailAddress.of("director@example.com"), chiefExecutive.getId(), null, null,
+				"Platform Director", EmailAddress.of("director@example.com"), chiefExecutive.getId(), null, role,
 				Set.of(UserRole.USER)));
 		userRepository.saveAndFlush(User.create(
-				"Sales Director", EmailAddress.of("sales@example.com"), chiefExecutive.getId(), null, null,
+				"Sales Director", EmailAddress.of("sales@example.com"), chiefExecutive.getId(), null, role,
 				Set.of(UserRole.USER)));
 		User selected = userRepository.saveAndFlush(User.create(
-				"Selected Manager", EmailAddress.of("selected@example.com"), platformDirector.getId(), null, null,
+				"Selected Manager", EmailAddress.of("selected@example.com"), platformDirector.getId(), null, role,
 				Set.of(UserRole.USER)));
 		userRepository.saveAndFlush(User.create(
-				"Platform Peer", EmailAddress.of("peer@example.com"), platformDirector.getId(), null, null,
+				"Platform Peer", EmailAddress.of("peer@example.com"), platformDirector.getId(), null, role,
 				Set.of(UserRole.USER)));
 		User report = userRepository.saveAndFlush(User.create(
-				"Selected Report", EmailAddress.of("report-deep@example.com"), selected.getId(), null, null,
+				"Selected Report", EmailAddress.of("report-deep@example.com"), selected.getId(), null, role,
 				Set.of(UserRole.USER)));
 		User deepReport = userRepository.saveAndFlush(User.create(
-				"Deep Report", EmailAddress.of("deep@example.com"), report.getId(), null, null, Set.of(UserRole.USER)));
+				"Deep Report", EmailAddress.of("deep@example.com"), report.getId(), null, role, Set.of(UserRole.USER)));
 
 		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", selected.getId())
 				.with(oidcLogin().oidcUser(principal(reader))))
@@ -187,13 +188,13 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 		Team teamA = teamRepository.saveAndFlush(Team.create("Team A", "#111111"));
 		Team teamB = teamRepository.saveAndFlush(Team.create("Team B", "#222222"));
 		User alice = userRepository.saveAndFlush(User.create(
-				"Alice", EmailAddress.of("alice@example.com"), null, teamA.getId(), null, Set.of(UserRole.USER)));
+				"Alice", EmailAddress.of("alice@example.com"), null, teamA.getId(), role, Set.of(UserRole.USER)));
 		User bob = userRepository.saveAndFlush(User.create(
-				"Bob", EmailAddress.of("bob@example.com"), alice.getId(), teamB.getId(), null, Set.of(UserRole.USER)));
+				"Bob", EmailAddress.of("bob@example.com"), alice.getId(), teamB.getId(), role, Set.of(UserRole.USER)));
 		User carol = userRepository.saveAndFlush(User.create(
-				"Carol", EmailAddress.of("carol@example.com"), bob.getId(), teamA.getId(), null, Set.of(UserRole.USER)));
+				"Carol", EmailAddress.of("carol@example.com"), bob.getId(), teamA.getId(), role, Set.of(UserRole.USER)));
 		User dana = userRepository.saveAndFlush(User.create(
-				"Dana", EmailAddress.of("dana@example.com"), alice.getId(), teamA.getId(), null, Set.of(UserRole.USER)));
+				"Dana", EmailAddress.of("dana@example.com"), alice.getId(), teamA.getId(), role, Set.of(UserRole.USER)));
 
 		mockMvc.perform(get("/api/org-chart/focused-team/{teamId}", teamA.getId())
 				.with(oidcLogin().oidcUser(principal(alice))))

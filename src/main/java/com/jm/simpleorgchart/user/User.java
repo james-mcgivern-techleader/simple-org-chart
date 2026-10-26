@@ -1,7 +1,7 @@
 package com.jm.simpleorgchart.user;
 
-import java.time.Instant;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,8 +50,9 @@ public class User {
 	@Column(name = "supplier_name", length = 200)
 	private String supplierName;
 
-	@Column(name = "profile_completed_at")
-	private Instant profileCompletedAt;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "onboarding_state", nullable = false, length = 32)
+	private UserOnboardingState onboardingState;
 
 	@Version
 	@Column(name = "row_version", nullable = false)
@@ -74,7 +75,8 @@ public class User {
 			UUID teamId,
 			JobRole jobRole,
 			String supplierName,
-			Set<UserRole> roles) {
+			Set<UserRole> roles,
+			UserOnboardingState onboardingState) {
 		this.id = id;
 		this.fullName = fullName;
 		this.email = email;
@@ -83,6 +85,7 @@ public class User {
 		this.jobRole = jobRole;
 		this.supplierName = SupplierNames.normalize(supplierName);
 		this.roles = validatedRoles(roles);
+		this.onboardingState = Objects.requireNonNull(onboardingState, "Onboarding state is required");
 	}
 
 	public static User create(
@@ -103,7 +106,14 @@ public class User {
 			JobRole jobRole,
 			String supplierName,
 			Set<UserRole> roles) {
-		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId, jobRole, supplierName, roles);
+		return new User(UuidV7Generator.generate(), fullName, email, managerId, teamId,
+				Objects.requireNonNull(jobRole, "Job role is required"), supplierName, roles,
+				UserOnboardingState.PROFILE_PENDING);
+	}
+
+	public static User provision(String fullName, EmailAddress email, Set<UserRole> roles) {
+		return new User(UuidV7Generator.generate(), fullName, email, null, null, null, null, roles,
+				UserOnboardingState.PROVISIONED);
 	}
 
 	public void replaceDetails(
@@ -128,7 +138,7 @@ public class User {
 		this.email = email;
 		this.managerId = managerId;
 		this.teamId = teamId;
-		this.jobRole = jobRole;
+		this.jobRole = Objects.requireNonNull(jobRole, "Job role is required");
 		this.supplierName = SupplierNames.normalize(supplierName);
 		this.roles = validatedRoles(roles);
 	}
@@ -150,7 +160,7 @@ public class User {
 		this.fullName = fullName;
 		this.managerId = managerId;
 		this.teamId = teamId;
-		this.jobRole = jobRole;
+		this.jobRole = Objects.requireNonNull(jobRole, "Job role is required");
 		this.supplierName = SupplierNames.normalize(supplierName);
 	}
 
@@ -190,19 +200,16 @@ public class User {
 		return supplierName != null;
 	}
 
-	public Instant getProfileCompletedAt() {
-		return profileCompletedAt;
+	public UserOnboardingState getOnboardingState() {
+		return onboardingState;
 	}
 
 	public boolean isProfileComplete() {
-		return profileCompletedAt != null;
+		return onboardingState == UserOnboardingState.COMPLETE;
 	}
 
-	public void completeProfile(Instant completedAt) {
-		java.util.Objects.requireNonNull(completedAt, "Profile completion time is required");
-		if (profileCompletedAt == null) {
-			profileCompletedAt = completedAt;
-		}
+	public void completeProfile() {
+		onboardingState = UserOnboardingState.COMPLETE;
 	}
 
 	public Set<UserRole> getRoles() {

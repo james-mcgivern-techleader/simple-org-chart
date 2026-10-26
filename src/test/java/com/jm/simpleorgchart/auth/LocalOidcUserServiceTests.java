@@ -56,8 +56,8 @@ class LocalOidcUserServiceTests {
 		AuthenticatedUserService authenticatedUserService = mock(AuthenticatedUserService.class);
 		OidcUserRequest request = mock(OidcUserRequest.class);
 		OidcUser validatedUser = validatedUser();
-		User localUser = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null, null, Set.of(UserRole.USER));
+		User localUser = User.provision(
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), Set.of(UserRole.USER));
 		when(delegate.loadUser(request)).thenReturn(validatedUser);
 		when(authenticatedUserService.provision(new OidcIdentity(
 				"https://issuer.example.test", "subject-123", "Ada@Example.COM", true,

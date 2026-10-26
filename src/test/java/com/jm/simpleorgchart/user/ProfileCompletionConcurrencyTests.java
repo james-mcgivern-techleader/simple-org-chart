@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +21,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 
 @SpringBootTest
 @Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -34,6 +35,8 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -45,13 +48,13 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 		CountDownLatch secondUpdated = new CountDownLatch(1);
 		CountDownLatch commitFirst = new CountDownLatch(1);
 		CountDownLatch commitSecond = new CountDownLatch(1);
-		AtomicReference<Instant> firstCompletion = new AtomicReference<>();
+		AtomicReference<UserOnboardingState> firstCompletion = new AtomicReference<>();
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
 			Future<Void> first = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					User updated = profileService.update(user.getId(), unchanged(user));
-					firstCompletion.set(updated.getProfileCompletedAt());
+					firstCompletion.set(updated.getOnboardingState());
 					firstUpdated.countDown();
 					await(commitFirst, "commit the first profile save");
 				});
@@ -75,7 +78,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 			assertThatThrownBy(() -> second.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
 					.hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-			assertThat(userRepository.findById(user.getId()).orElseThrow().getProfileCompletedAt())
+			assertThat(userRepository.findById(user.getId()).orElseThrow().getOnboardingState())
 					.isEqualTo(firstCompletion.get());
 		}
 		finally {
@@ -97,7 +100,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					User stale = userRepository.findById(user.getId()).orElseThrow();
 					stale.replaceDetails(
-							"Administrator edit", stale.getEmail(), null, null, null, Set.of(UserRole.USER));
+							"Administrator edit", stale.getEmail(), null, null, stale.getJobRole(), Set.of(UserRole.USER));
 					administratorLoaded.countDown();
 					await(commitAdministrator, "commit the administrator edit");
 				});
@@ -107,13 +110,13 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 			new TransactionTemplate(transactionManager).executeWithoutResult(status ->
 					profileService.update(user.getId(), unchanged(user)));
-			Instant completion = userRepository.findById(user.getId()).orElseThrow().getProfileCompletedAt();
-			assertThat(completion).isNotNull();
+			UserOnboardingState completion = userRepository.findById(user.getId()).orElseThrow().getOnboardingState();
+			assertThat(completion).isEqualTo(UserOnboardingState.COMPLETE);
 
 			commitAdministrator.countDown();
 			assertThatThrownBy(() -> administrator.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
 					.hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
-			assertThat(userRepository.findById(user.getId()).orElseThrow().getProfileCompletedAt())
+			assertThat(userRepository.findById(user.getId()).orElseThrow().getOnboardingState())
 					.isEqualTo(completion);
 		}
 		finally {
@@ -124,12 +127,13 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private User saveUser() {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Engineer " + java.util.UUID.randomUUID()));
 		return userRepository.saveAndFlush(User.create(
-				"Person", EmailAddress.of("person@example.com"), null, null, null, Set.of(UserRole.USER)));
+				"Person", EmailAddress.of("person@example.com"), null, null, role, Set.of(UserRole.USER)));
 	}
 
 	private static UserProfileCommand unchanged(User user) {
-		return new UserProfileCommand(user.getFullName(), null, null, null, null);
+		return new UserProfileCommand(user.getFullName(), null, null, user.getJobRole().getId(), null);
 	}
 
 	private static void await(CountDownLatch latch, String description) {

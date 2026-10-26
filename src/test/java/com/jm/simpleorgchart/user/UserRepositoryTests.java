@@ -3,7 +3,6 @@ package com.jm.simpleorgchart.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -88,8 +87,11 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void preservesNullableRelationships() {
-		User user = repository.saveAndFlush(user("grace@example.com"));
+	void provisionedUsersMayPersistWithoutAJobRole() {
+		User user = repository.saveAndFlush(User.provision(
+				"Grace Hopper",
+				EmailAddress.of("grace@example.com"),
+				Set.of(UserRole.USER)));
 		entityManager.clear();
 
 		User restored = repository.findById(user.getId()).orElseThrow();
@@ -97,13 +99,16 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getManagerId()).isNull();
 		assertThat(restored.getTeamId()).isNull();
 		assertThat(restored.getJobRole()).isNull();
+		assertThat(restored.getOnboardingState()).isEqualTo(UserOnboardingState.PROVISIONED);
+		assertThat(restored.isProfileComplete()).isFalse();
 	}
 
 	@Test
-	void newUsersRemainProfileIncompleteAfterAdministratorEdits() {
+	void manualUsersStartProfilePendingAndAdministratorEditsPreserveState() {
 		User user = user("person@example.com");
+		JobRole replacementRole = jobRoleRepository.saveAndFlush(JobRole.create("Replacement Role"));
 
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		assertThat(user.isProfileComplete()).isFalse();
 
 		user.replaceDetails(
@@ -111,49 +116,68 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 				EmailAddress.of("updated@example.com"),
 				null,
 				null,
-				null,
+				replacementRole,
 				Set.of(UserRole.USER));
 
-		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.getOnboardingState()).isEqualTo(UserOnboardingState.PROFILE_PENDING);
 		assertThat(user.isProfileComplete()).isFalse();
 	}
 
 	@Test
-	void preservesTheFirstProfileCompletionAcrossLaterCompletionAndAdministratorEdits() {
-		Instant firstCompletion = Instant.parse("2026-10-26T10:00:00Z");
-		Instant laterCompletion = Instant.parse("2026-10-27T10:00:00Z");
-		User user = user("person@example.com");
-
-		user.completeProfile(firstCompletion);
-		user.completeProfile(laterCompletion);
-		user.replaceDetails(
-				"Updated by administrator",
-				EmailAddress.of("updated@example.com"),
-				null,
-				null,
-				null,
+	void completionTransitionsBothIncompleteStatesAndIsIdempotent() {
+		User manual = user("manual@example.com");
+		User provisioned = User.provision("Provisioned", EmailAddress.of("provisioned@example.com"),
 				Set.of(UserRole.USER));
 
-		assertThat(user.isProfileComplete()).isTrue();
-		assertThat(user.getProfileCompletedAt()).isEqualTo(firstCompletion);
+		manual.completeProfile();
+		manual.completeProfile();
+		provisioned.completeProfile();
+
+		assertThat(manual.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
+		assertThat(manual.isProfileComplete()).isTrue();
+		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
+		assertThat(provisioned.isProfileComplete()).isTrue();
 	}
 
 	@Test
-	void persistsAndRestoresProfileCompletionInstant() {
-		Instant completedAt = Instant.parse("2026-10-26T10:00:00.123456Z");
+	void persistsAndRestoresOnboardingState() {
 		User user = user("person@example.com");
-		user.completeProfile(completedAt);
+		user.completeProfile();
 
 		repository.saveAndFlush(user);
 		entityManager.clear();
 
 		User restored = repository.findById(user.getId()).orElseThrow();
-		assertThat(restored.getProfileCompletedAt()).isEqualTo(completedAt);
+		assertThat(restored.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 		assertThat(restored.isProfileComplete()).isTrue();
-		assertThat(jdbcClient.sql("SELECT profile_completed_at FROM app_user WHERE id = :id")
+		assertThat(jdbcClient.sql("SELECT onboarding_state FROM app_user WHERE id = :id")
 				.param("id", user.getId())
-				.query(Instant.class)
-				.single()).isEqualTo(completedAt);
+				.query(String.class)
+				.single()).isEqualTo("COMPLETE");
+	}
+
+	@Test
+	void databaseRejectsNullRoleForProfilePendingAndCompleteUsers() {
+		User pending = repository.saveAndFlush(user("pending@example.com"));
+		User complete = user("complete@example.com");
+		complete.completeProfile();
+		repository.saveAndFlush(complete);
+
+		assertThatThrownBy(() -> jdbcClient.sql("UPDATE app_user SET job_role_id = NULL WHERE id = :id")
+				.param("id", pending.getId()).update())
+				.satisfies(exception -> assertThat(causeContains(exception, "ck_app_user_job_role_required")).isTrue());
+		assertThatThrownBy(() -> jdbcClient.sql("UPDATE app_user SET job_role_id = NULL WHERE id = :id")
+				.param("id", complete.getId()).update())
+				.satisfies(exception -> assertThat(causeContains(exception, "ck_app_user_job_role_required")).isTrue());
+	}
+
+	@Test
+	void databaseRejectsUnknownOnboardingState() {
+		User user = repository.saveAndFlush(user("person@example.com"));
+
+		assertThatThrownBy(() -> jdbcClient.sql("UPDATE app_user SET onboarding_state = 'UNKNOWN' WHERE id = :id")
+				.param("id", user.getId()).update())
+				.satisfies(exception -> assertThat(causeContains(exception, "ck_app_user_onboarding_state")).isTrue());
 	}
 
 	@Test
@@ -328,12 +352,13 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void databaseRejectsUnknownManagerReference() {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Missing Manager Role"));
 		User user = User.create(
 				"Missing Manager",
 				EmailAddress.of("missing-manager@example.com"),
 				UUID.randomUUID(),
 				null,
-				null,
+				role,
 				Set.of(UserRole.USER));
 
 		assertThatThrownBy(() -> repository.saveAndFlush(user))
@@ -343,12 +368,13 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void databaseRejectsUnknownTeamReference() {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Missing Team Role"));
 		User user = User.create(
 				"Missing Team",
 				EmailAddress.of("missing-team@example.com"),
 				null,
 				UUID.randomUUID(),
-				null,
+				role,
 				Set.of(UserRole.USER));
 
 		assertThatThrownBy(() -> repository.saveAndFlush(user))
@@ -360,12 +386,13 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	void reportsManagerAndTeamUsage() {
 		User manager = repository.saveAndFlush(user("manager@example.com"));
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Report Role"));
 		repository.saveAndFlush(User.create(
 				"Report",
 				EmailAddress.of("report@example.com"),
 				manager.getId(),
 				team.getId(),
-				null,
+				role,
 				Set.of(UserRole.USER)));
 
 		assertThat(repository.existsByManagerId(manager.getId())).isTrue();
@@ -389,12 +416,13 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	@Test
 	void databaseRejectsDeletingAssignedTeam() {
 		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Team Member Role"));
 		repository.saveAndFlush(User.create(
 				"Team Member",
 				EmailAddress.of("member@example.com"),
 				null,
 				team.getId(),
-				null,
+				role,
 				Set.of(UserRole.USER)));
 
 		teamRepository.delete(team);
@@ -416,16 +444,17 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 				.getSingleResult()).isEqualTo(0L);
 	}
 
-	private static User user(String email) {
+	private User user(String email) {
 		return user("Example User", email);
 	}
 
-	private static User user(String fullName, String email) {
+	private User user(String fullName, String email) {
 		return user(fullName, email, null);
 	}
 
-	private static User user(String fullName, String email, UUID managerId) {
-		return User.create(fullName, EmailAddress.of(email), managerId, null, null, Set.of(UserRole.USER));
+	private User user(String fullName, String email, UUID managerId) {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Role " + UUID.randomUUID()));
+		return User.create(fullName, EmailAddress.of(email), managerId, null, role, Set.of(UserRole.USER));
 	}
 
 	private static boolean causeContains(Throwable throwable, String value) {

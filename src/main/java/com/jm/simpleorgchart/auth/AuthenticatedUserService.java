@@ -46,8 +46,8 @@ public class AuthenticatedUserService {
 			}
 		}
 		else {
-			user = userRepository.save(User.create(
-					fullName(oidcIdentity), claims.email(), null, null, null, java.util.Set.of(UserRole.USER)));
+			user = userRepository.save(User.provision(
+					fullName(oidcIdentity), claims.email(), java.util.Set.of(UserRole.USER)));
 		}
 
 		user = applicationSetupService.claimFirstLogin(user);

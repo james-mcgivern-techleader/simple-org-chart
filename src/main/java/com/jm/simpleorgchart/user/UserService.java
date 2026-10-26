@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.team.TeamService;
 
@@ -51,7 +50,7 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				resolveJobRole(command.jobRoleId()),
+				jobRoleService.get(command.jobRoleId()),
 				command.supplierName(),
 				command.roles());
 		return repository.save(user);
@@ -114,7 +113,7 @@ public class UserService {
 				email,
 				command.managerId(),
 				command.teamId(),
-				resolveJobRole(command.jobRoleId()),
+				jobRoleService.get(command.jobRoleId()),
 				command.supplierName(),
 				command.roles());
 		return user;
@@ -164,10 +163,6 @@ public class UserService {
 			current = current.getCause();
 		}
 		return false;
-	}
-
-	private JobRole resolveJobRole(UUID jobRoleId) {
-		return jobRoleId == null ? null : jobRoleService.get(jobRoleId);
 	}
 
 	private void validateManager(UUID managerId) {

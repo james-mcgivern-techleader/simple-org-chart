@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.jm.simpleorgchart.jobrole.JobRole;
 
 @ExtendWith(MockitoExtension.class)
 class ReportingLineValidatorTests {
@@ -94,7 +95,7 @@ class ReportingLineValidatorTests {
 		User first = user("first@example.com", null);
 		User second = user("second@example.com", first.getId());
 		first.replaceDetails(
-				first.getFullName(), first.getEmail(), second.getId(), null, null, first.getRoles());
+				first.getFullName(), first.getEmail(), second.getId(), null, first.getJobRole(), first.getRoles());
 		when(repository.findById(first.getId())).thenReturn(Optional.of(first));
 		when(repository.findById(second.getId())).thenReturn(Optional.of(second));
 
@@ -134,6 +135,7 @@ class ReportingLineValidatorTests {
 
 	private static User user(String email, UUID managerId) {
 		return User.create(
-				"Test User", EmailAddress.of(email), managerId, null, null, Set.of(UserRole.USER));
+				"Test User", EmailAddress.of(email), managerId, null, JobRole.create("Test Role"),
+				Set.of(UserRole.USER));
 	}
 }

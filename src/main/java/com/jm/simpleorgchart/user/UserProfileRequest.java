@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.user;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -13,7 +14,7 @@ public record UserProfileRequest(
 		@NotBlank @Size(max = 200) String fullName,
 		UUID managerId,
 		UUID teamId,
-		UUID jobRoleId,
+		@NotNull UUID jobRoleId,
 		@Size(max = 200) String supplierName) {
 
 	public UserProfileRequest {

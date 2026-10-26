@@ -36,6 +36,8 @@ import org.springframework.test.context.jdbc.Sql;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -62,30 +64,28 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private TeamRepository teamRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	private User administrator;
 
 	@BeforeEach
 	void setUp() {
-		administrator = userRepository.save(User.create(
+		administrator = userRepository.save(User.provision(
 				"Team Administrator",
 				EmailAddress.of("team-admin@example.com"),
-				null,
-				null,
-				null,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
 	@Test
 	void blocksTeamDeletionUntilUserAssignmentIsCleared() throws Exception {
 		UUID teamId = create("Assigned Team");
-		User assigned = userRepository.saveAndFlush(User.create(
+		User assigned = User.provision(
 				"Assigned User",
 				EmailAddress.of("assigned@example.com"),
-				null,
-				teamId,
-				null,
-				Set.of(UserRole.USER)));
+				Set.of(UserRole.USER));
+		org.springframework.test.util.ReflectionTestUtils.setField(assigned, "teamId", teamId);
+		assigned = userRepository.saveAndFlush(assigned);
 
 		perform(delete("/api/teams/{id}", teamId))
 				.andExpect(status().isConflict())
@@ -94,7 +94,8 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 		assertThat(userRepository.existsById(assigned.getId())).isTrue();
 
 		assigned.replaceDetails(
-				assigned.getFullName(), assigned.getEmail(), null, null, null, assigned.getRoles());
+				assigned.getFullName(), assigned.getEmail(), null, null,
+				jobRoleRepository.saveAndFlush(JobRole.create("Assigned Role")), assigned.getRoles());
 		userRepository.saveAndFlush(assigned);
 		perform(delete("/api/teams/{id}", teamId)).andExpect(status().isNoContent());
 		assertThat(teamRepository.existsById(teamId)).isFalse();
@@ -249,12 +250,9 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void knownUsersCanReadButOnlyAdministratorsCanWrite() throws Exception {
 		UUID teamId = create("Readable Team");
-		User reader = userRepository.save(User.create(
+		User reader = userRepository.save(User.provision(
 				"Team Reader",
 				EmailAddress.of("team-reader@example.com"),
-				null,
-				null,
-				null,
 				Set.of(UserRole.USER)));
 
 		performAs(get("/api/teams"), reader)

@@ -28,9 +28,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
@@ -52,9 +54,8 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 
 	@BeforeEach
 	void claimSetup() {
-		owner = userRepository.saveAndFlush(User.create(
-				"Setup Owner", EmailAddress.of("owner@example.com"), null, null, null,
-				Set.of(UserRole.USER, UserRole.ADMIN)));
+		owner = userRepository.saveAndFlush(User.provision(
+				"Setup Owner", EmailAddress.of("owner@example.com"), Set.of(UserRole.USER, UserRole.ADMIN)));
 		ApplicationSetup setup = setupRepository.findSingleton().orElseThrow();
 		setup.claim(owner.getId());
 		setupRepository.saveAndFlush(setup);
@@ -72,8 +73,8 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_STEP_CONFLICT"));
 		assertThat(jobRoleRepository.count()).isEqualTo(1);
 
-		User waiting = userRepository.saveAndFlush(User.create(
-				"Waiting", EmailAddress.of("waiting@example.com"), null, null, null, Set.of(UserRole.USER)));
+		User waiting = userRepository.saveAndFlush(User.provision(
+				"Waiting", EmailAddress.of("waiting@example.com"), Set.of(UserRole.USER)));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(waiting.getId())).with(csrf()))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())))
@@ -89,7 +90,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
 		User completedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(completedOwner.getFullName()).isEqualTo("Configured Admin");
-		assertThat(completedOwner.getProfileCompletedAt()).isNotNull();
+		assertThat(completedOwner.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
@@ -108,24 +109,25 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
 		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
-		assertThat(persistedOwner.getProfileCompletedAt()).isNull();
+		assertThat(persistedOwner.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	@Test
 	void reportingCycleRollsBackOwnerProfileAndSetupCompletion() throws Exception {
+		JobRole descendantRole = jobRoleRepository.saveAndFlush(JobRole.create("Descendant Role"));
 		User descendant = userRepository.saveAndFlush(User.create(
 				"Descendant",
 				EmailAddress.of("descendant@example.com"),
 				owner.getId(),
 				null,
-				null,
+				descendantRole,
 				Set.of(UserRole.USER)));
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk());
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
 				.andExpect(status().isOk());
-		UUID jobRoleId = jobRoleRepository.findAll().getFirst().getId();
+		UUID jobRoleId = setupRepository.findSingleton().orElseThrow().getJobRoleId();
 
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
@@ -142,7 +144,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
 		assertThat(persistedOwner.getManagerId()).isNull();
 		assertThat(persistedOwner.getJobRole()).isNull();
-		assertThat(persistedOwner.getProfileCompletedAt()).isNull();
+		assertThat(persistedOwner.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	private static RequestPostProcessor localLogin(UUID userId) {

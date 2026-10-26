@@ -22,14 +22,18 @@ CREATE TABLE app_user (
     team_id UUID,
     job_role_id UUID,
     supplier_name VARCHAR(200),
-    profile_completed_at TIMESTAMP WITH TIME ZONE,
+    onboarding_state VARCHAR(32) NOT NULL,
     row_version BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT fk_app_user_manager
         FOREIGN KEY (manager_id) REFERENCES app_user (id),
     CONSTRAINT fk_app_user_team
         FOREIGN KEY (team_id) REFERENCES team (id),
     CONSTRAINT fk_app_user_job_role
-        FOREIGN KEY (job_role_id) REFERENCES job_role (id)
+        FOREIGN KEY (job_role_id) REFERENCES job_role (id),
+    CONSTRAINT ck_app_user_onboarding_state
+        CHECK (onboarding_state IN ('PROVISIONED', 'PROFILE_PENDING', 'COMPLETE')),
+    CONSTRAINT ck_app_user_job_role_required
+        CHECK (job_role_id IS NOT NULL OR onboarding_state = 'PROVISIONED')
 );
 
 CREATE UNIQUE INDEX ux_app_user_email_lower ON app_user (LOWER(email));

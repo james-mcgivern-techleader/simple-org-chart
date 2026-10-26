@@ -26,11 +26,13 @@ import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
 @ExtendWith(MockitoExtension.class)
 class AuthenticatedUserServiceTests {
+	private static final JobRole TEST_ROLE = JobRole.create("Test Role");
 
 	@Mock
 	private UserRepository userRepository;
@@ -61,7 +63,7 @@ class AuthenticatedUserServiceTests {
 		assertThat(provisioned.getManagerId()).isNull();
 		assertThat(provisioned.getTeamId()).isNull();
 		assertThat(provisioned.getJobRole()).isNull();
-		assertThat(provisioned.getProfileCompletedAt()).isNull();
+		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.PROVISIONED);
 		assertThat(provisioned.getRoles()).containsExactly(UserRole.USER);
 		ArgumentCaptor<UserIdentity> identity = ArgumentCaptor.forClass(UserIdentity.class);
 		verify(identityRepository).save(identity.capture());
@@ -116,7 +118,7 @@ class AuthenticatedUserServiceTests {
 
 		assertThat(provisioned).isSameAs(existing);
 		assertThat(provisioned.getFullName()).isEqualTo("Existing User");
-		assertThat(provisioned.getProfileCompletedAt()).isNull();
+		assertThat(provisioned.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
 		verify(identityRepository).save(any(UserIdentity.class));
 		verify(applicationSetupService).claimFirstLogin(existing);
 	}
@@ -275,6 +277,6 @@ class AuthenticatedUserServiceTests {
 	}
 
 	private static User user(String fullName, String email, Set<UserRole> roles) {
-		return User.create(fullName, EmailAddress.of(email), null, null, null, roles);
+		return User.create(fullName, EmailAddress.of(email), null, null, TEST_ROLE, roles);
 	}
 }

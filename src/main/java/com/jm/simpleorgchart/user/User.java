@@ -17,6 +17,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import com.jm.simpleorgchart.id.UuidV7Generator;
 import com.jm.simpleorgchart.jobrole.JobRole;
@@ -51,6 +52,10 @@ public class User {
 
 	@Column(name = "profile_completed_at")
 	private Instant profileCompletedAt;
+
+	@Version
+	@Column(name = "row_version", nullable = false)
+	private long version;
 
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))

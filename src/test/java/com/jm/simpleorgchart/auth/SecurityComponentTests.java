@@ -300,7 +300,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, null,
 				Set.of(UserRole.USER, UserRole.ADMIN));
-		userRepository.saveAndFlush(user);
+		user = userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("without-csrf@example.com")))
 				.andExpect(status().isForbidden())

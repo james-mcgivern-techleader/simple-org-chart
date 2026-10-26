@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
@@ -20,6 +21,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 	boolean existsByManagerId(UUID managerId);
 
 	boolean existsByTeamId(UUID teamId);
+
+	@Query("""
+			SELECT COUNT(u) > 0
+			FROM User u
+			JOIN u.roles role
+			WHERE role = com.jm.simpleorgchart.user.UserRole.ADMIN
+			  AND u.id <> :excludedId
+			""")
+	boolean existsAdministratorOtherThan(@Param("excludedId") UUID excludedId);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update User u set u.email = :email where u.id = :id")

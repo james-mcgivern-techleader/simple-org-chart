@@ -22,16 +22,19 @@ public class UserService {
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 	private final ReportingLineValidator reportingLineValidator;
+	private final AdministratorWriteLock administratorWriteLock;
 
 	public UserService(
 			UserRepository repository,
 			TeamService teamService,
 			JobRoleService jobRoleService,
-			ReportingLineValidator reportingLineValidator) {
+			ReportingLineValidator reportingLineValidator,
+			AdministratorWriteLock administratorWriteLock) {
 		this.repository = repository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 		this.reportingLineValidator = reportingLineValidator;
+		this.administratorWriteLock = administratorWriteLock;
 	}
 
 	@Transactional
@@ -87,14 +90,21 @@ public class UserService {
 	}
 
 	@Transactional
-	public User replace(UUID id, UserCommand command) {
-		User user = get(id);
-		if (id.equals(command.managerId())) {
+	public User replace(UUID actorId, UUID targetId, UserCommand command) {
+		administratorWriteLock.acquire();
+		User user = get(targetId);
+		if (removesAdministrator(user, command)) {
+			if (actorId.equals(targetId)) {
+				throw new SelfAdminChangeNotAllowedException();
+			}
+			requireAnotherAdministrator(targetId);
+		}
+		if (targetId.equals(command.managerId())) {
 			throw new IllegalArgumentException("A user cannot be their own manager");
 		}
-		reportingLineValidator.validate(id, command.managerId());
+		reportingLineValidator.validate(targetId, command.managerId());
 		EmailAddress email = EmailAddress.of(command.email());
-		if (repository.existsByEmailAndIdNot(email, id)) {
+		if (repository.existsByEmailAndIdNot(email, targetId)) {
 			throw new DuplicateEmailException(email);
 		}
 		validateTeam(command.teamId());
@@ -111,10 +121,17 @@ public class UserService {
 	}
 
 	@Transactional
-	public void delete(UUID id) {
-		User user = get(id);
-		if (repository.existsByManagerId(id)) {
-			throw new UserInUseException(id);
+	public void delete(UUID actorId, UUID targetId) {
+		administratorWriteLock.acquire();
+		User user = get(targetId);
+		if (actorId.equals(targetId)) {
+			throw new SelfAdminChangeNotAllowedException();
+		}
+		if (user.hasRole(UserRole.ADMIN)) {
+			requireAnotherAdministrator(targetId);
+		}
+		if (repository.existsByManagerId(targetId)) {
+			throw new UserInUseException(targetId);
 		}
 		try {
 			repository.delete(user);
@@ -122,9 +139,19 @@ public class UserService {
 		}
 		catch (DataIntegrityViolationException exception) {
 			if (causeContains(exception, "fk_app_user_manager")) {
-				throw new UserInUseException(id);
+				throw new UserInUseException(targetId);
 			}
 			throw exception;
+		}
+	}
+
+	private static boolean removesAdministrator(User user, UserCommand command) {
+		return user.hasRole(UserRole.ADMIN) && !command.roles().contains(UserRole.ADMIN);
+	}
+
+	private void requireAnotherAdministrator(UUID targetId) {
+		if (!repository.existsAdministratorOtherThan(targetId)) {
+			throw new AdministratorRequiredException();
 		}
 	}
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,6 +50,9 @@ class UserServiceTests {
 
 	@Mock
 	private ReportingLineValidator reportingLineValidator;
+
+	@Mock
+	private AdministratorWriteLock administratorWriteLock;
 
 	@InjectMocks
 	private UserService service;
@@ -236,7 +240,7 @@ class UserServiceTests {
 		when(teamService.get(team.getId())).thenReturn(team);
 		when(jobRoleService.get(jobRole.getId())).thenReturn(jobRole);
 
-		User replaced = service.replace(id, command);
+		User replaced = service.replace(actorId(), id, command);
 
 		assertThat(replaced.getId()).isEqualTo(id);
 		assertThat(replaced.getFullName()).isEqualTo("After Name");
@@ -248,11 +252,94 @@ class UserServiceTests {
 		assertThat(replaced.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(reportingLineValidator).validate(id, manager.getId());
 		verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
+		InOrder lockOrder = inOrder(administratorWriteLock, repository);
+		lockOrder.verify(administratorWriteLock).acquire();
+		lockOrder.verify(repository).findById(id);
 		InOrder validationOrder = inOrder(reportingLineValidator, repository, teamService, jobRoleService);
 		validationOrder.verify(reportingLineValidator).validate(id, manager.getId());
 		validationOrder.verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
 		validationOrder.verify(teamService).get(team.getId());
 		validationOrder.verify(jobRoleService).get(jobRole.getId());
+	}
+
+	@Test
+	void replaceRejectsSelfDemotionEvenWhenAnotherAdministratorExists() {
+		JobRole originalJobRole = JobRole.create("Original Role");
+		UUID originalManagerId = UUID.randomUUID();
+		UUID originalTeamId = UUID.randomUUID();
+		User user = User.create(
+				"Original Name",
+				EmailAddress.of("original@example.com"),
+				originalManagerId,
+				originalTeamId,
+				originalJobRole,
+				"Original Supplier",
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		UserCommand command = new UserCommand(
+				"Changed Name",
+				"changed@example.com",
+				UUID.randomUUID(),
+				UUID.randomUUID(),
+				UUID.randomUUID(),
+				"Changed Supplier",
+				Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		assertThatThrownBy(() -> service.replace(user.getId(), user.getId(), command))
+				.isInstanceOf(SelfAdminChangeNotAllowedException.class);
+
+		assertThat(user.getFullName()).isEqualTo("Original Name");
+		assertThat(user.getEmail()).isEqualTo(EmailAddress.of("original@example.com"));
+		assertThat(user.getManagerId()).isEqualTo(originalManagerId);
+		assertThat(user.getTeamId()).isEqualTo(originalTeamId);
+		assertThat(user.getJobRole()).isSameAs(originalJobRole);
+		assertThat(user.getSupplierName()).isEqualTo("Original Supplier");
+		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		verify(repository, never()).existsAdministratorOtherThan(any());
+	}
+
+	@Test
+	void replaceRejectsRemovingTheFinalAdministrator() {
+		User user = administrator("admin@example.com");
+		UserCommand command = command("admin@example.com", null, Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(false);
+
+		assertThatThrownBy(() -> service.replace(actorId(), user.getId(), command))
+				.isInstanceOf(AdministratorRequiredException.class);
+
+		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void replaceAllowsDemotingAnotherAdministratorWhenOneRemains() {
+		User user = administrator("admin@example.com");
+		UserCommand command = command("admin@example.com", null, Set.of(UserRole.USER));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(true);
+
+		service.replace(actorId(), user.getId(), command);
+
+		assertThat(user.getRoles()).containsExactly(UserRole.USER);
+	}
+
+	@Test
+	void replaceAllowsSelfProfileEditWhenAdminIsRetained() {
+		User user = administrator("admin@example.com");
+		UserCommand command = new UserCommand(
+				"Updated Administrator",
+				"admin@example.com",
+				null,
+				null,
+				null,
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		service.replace(user.getId(), user.getId(), command);
+
+		assertThat(user.getFullName()).isEqualTo("Updated Administrator");
+		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		verify(repository, never()).existsAdministratorOtherThan(any());
 	}
 
 	@Test
@@ -286,7 +373,7 @@ class UserServiceTests {
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 		when(repository.existsByEmailAndIdNot(EmailAddress.of(command.email()), id)).thenReturn(true);
 
-		assertThatThrownBy(() -> service.replace(id, command)).isInstanceOf(DuplicateEmailException.class);
+		assertThatThrownBy(() -> service.replace(actorId(), id, command)).isInstanceOf(DuplicateEmailException.class);
 
 		assertThat(user.getEmail().value()).isEqualTo("before@example.com");
 	}
@@ -296,7 +383,7 @@ class UserServiceTests {
 		UUID id = UUID.randomUUID();
 		when(repository.findById(id)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.replace(id, command("replacement@example.com")))
+		assertThatThrownBy(() -> service.replace(actorId(), id, command("replacement@example.com")))
 				.isInstanceOf(UserNotFoundException.class);
 	}
 
@@ -313,7 +400,7 @@ class UserServiceTests {
 				Set.of(UserRole.USER));
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 
-		assertThatThrownBy(() -> service.replace(id, command))
+		assertThatThrownBy(() -> service.replace(actorId(), id, command))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("A user cannot be their own manager");
 
@@ -342,7 +429,7 @@ class UserServiceTests {
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(teamService.get(team.getId())).thenReturn(team);
 
-		service.replace(user.getId(), command);
+		service.replace(actorId(), user.getId(), command);
 
 		verify(reportingLineValidator).validate(user.getId(), manager.getId());
 		verify(teamService).get(team.getId());
@@ -353,7 +440,7 @@ class UserServiceTests {
 		User user = user("before@example.com");
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 
-		service.replace(user.getId(), command("before@example.com"));
+		service.replace(actorId(), user.getId(), command("before@example.com"));
 
 		verify(reportingLineValidator).validate(user.getId(), null);
 	}
@@ -381,10 +468,11 @@ class UserServiceTests {
 				"Changed Supplier",
 				Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(true);
 		doThrow(new ReportingCycleException()).when(reportingLineValidator)
 				.validate(user.getId(), proposedManagerId);
 
-		assertThatThrownBy(() -> service.replace(user.getId(), command))
+		assertThatThrownBy(() -> service.replace(actorId(), user.getId(), command))
 				.isInstanceOf(ReportingCycleException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Original Name");
@@ -413,7 +501,7 @@ class UserServiceTests {
 		doThrow(new UserNotFoundException(missingManagerId)).when(reportingLineValidator)
 				.validate(user.getId(), missingManagerId);
 
-		assertThatThrownBy(() -> service.replace(user.getId(), command))
+		assertThatThrownBy(() -> service.replace(actorId(), user.getId(), command))
 				.isInstanceOf(UserNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Example User");
@@ -434,7 +522,7 @@ class UserServiceTests {
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(teamService.get(missingTeamId)).thenThrow(new TeamNotFoundException(missingTeamId));
 
-		assertThatThrownBy(() -> service.replace(user.getId(), command))
+		assertThatThrownBy(() -> service.replace(actorId(), user.getId(), command))
 				.isInstanceOf(TeamNotFoundException.class);
 
 		assertThat(user.getFullName()).isEqualTo("Example User");
@@ -447,10 +535,83 @@ class UserServiceTests {
 		User user = user("delete@example.com");
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 
-		service.delete(id);
+		service.delete(actorId(), id);
 
 		verify(repository).delete(user);
 		verify(repository).flush();
+		InOrder lockOrder = inOrder(administratorWriteLock, repository);
+		lockOrder.verify(administratorWriteLock).acquire();
+		lockOrder.verify(repository).findById(id);
+	}
+
+	@Test
+	void deleteRejectsSelfDeletionEvenWhenAnotherAdministratorExists() {
+		User user = administrator("admin@example.com");
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+
+		assertThatThrownBy(() -> service.delete(user.getId(), user.getId()))
+				.isInstanceOf(SelfAdminChangeNotAllowedException.class);
+
+		verify(repository, never()).delete(any());
+		verify(repository, never()).flush();
+	}
+
+	@Test
+	void deleteRejectsTheFinalAdministrator() {
+		User user = administrator("admin@example.com");
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(false);
+
+		assertThatThrownBy(() -> service.delete(actorId(), user.getId()))
+				.isInstanceOf(AdministratorRequiredException.class);
+
+		verify(repository, never()).delete(any());
+		verify(repository, never()).flush();
+	}
+
+	@Test
+	void deleteChecksAdministratorPolicyBeforeManagerInUse() {
+		User user = administrator("admin@example.com");
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(false);
+		lenient().when(repository.existsByManagerId(user.getId())).thenReturn(true);
+
+		assertThatThrownBy(() -> service.delete(actorId(), user.getId()))
+				.isInstanceOf(AdministratorRequiredException.class);
+
+		verify(repository, never()).existsByManagerId(user.getId());
+		verify(repository, never()).delete(any());
+		verify(repository, never()).flush();
+	}
+
+	@Test
+	void deleteAllowsAnotherAdministratorWhenOneRemains() {
+		User user = administrator("admin@example.com");
+		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
+		when(repository.existsAdministratorOtherThan(user.getId())).thenReturn(true);
+
+		service.delete(actorId(), user.getId());
+
+		verify(repository).delete(user);
+		verify(repository).flush();
+	}
+
+	@Test
+	void replaceAndDeleteFailBeforeMutationWhenSetupStateIsMissing() {
+		UUID id = UUID.randomUUID();
+		doThrow(new IllegalStateException("Application setup state is missing"))
+				.when(administratorWriteLock).acquire();
+
+		assertThatThrownBy(() -> service.replace(actorId(), id, command("replacement@example.com")))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Application setup state is missing");
+		assertThatThrownBy(() -> service.delete(actorId(), id))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Application setup state is missing");
+
+		verify(repository, never()).findById(any());
+		verify(repository, never()).delete(any());
+		verify(repository, never()).flush();
 	}
 
 	@Test
@@ -460,7 +621,7 @@ class UserServiceTests {
 		when(repository.findById(id)).thenReturn(Optional.of(user));
 		when(repository.existsByManagerId(id)).thenReturn(true);
 
-		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(UserInUseException.class);
+		assertThatThrownBy(() -> service.delete(actorId(), id)).isInstanceOf(UserInUseException.class);
 
 		verify(repository, never()).delete(any());
 		verify(repository, never()).flush();
@@ -475,7 +636,7 @@ class UserServiceTests {
 				"write failed", new RuntimeException("constraint fk_app_user_manager")))
 				.when(repository).flush();
 
-		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(UserInUseException.class);
+		assertThatThrownBy(() -> service.delete(actorId(), id)).isInstanceOf(UserInUseException.class);
 	}
 
 	@Test
@@ -483,7 +644,7 @@ class UserServiceTests {
 		UUID id = UUID.randomUUID();
 		when(repository.findById(id)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(UserNotFoundException.class);
+		assertThatThrownBy(() -> service.delete(actorId(), id)).isInstanceOf(UserNotFoundException.class);
 		verify(repository, never()).delete(any());
 	}
 
@@ -560,8 +721,8 @@ class UserServiceTests {
 		assertThat(classTransaction.readOnly()).isTrue();
 
 		assertWriteTransaction("create", UserCommand.class);
-		assertWriteTransaction("replace", UUID.class, UserCommand.class);
-		assertWriteTransaction("delete", UUID.class);
+		assertWriteTransaction("replace", UUID.class, UUID.class, UserCommand.class);
+		assertWriteTransaction("delete", UUID.class, UUID.class);
 	}
 
 	private static void assertWriteTransaction(String methodName, Class<?>... parameterTypes) throws Exception {
@@ -592,5 +753,19 @@ class UserServiceTests {
 				null,
 				null,
 				Set.of(UserRole.USER));
+	}
+
+	private static User administrator(String email) {
+		return User.create(
+				"Administrator",
+				EmailAddress.of(email),
+				null,
+				null,
+				null,
+				Set.of(UserRole.USER, UserRole.ADMIN));
+	}
+
+	private static UUID actorId() {
+		return UUID.randomUUID();
 	}
 }

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,9 +34,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
@@ -183,12 +184,13 @@ class UserControllerTests {
 	void replacesUser() throws Exception {
 		JobRole manager = JobRole.create("Manager");
 		User replaced = user("before@example.com");
+		UUID actorId = UUID.randomUUID();
 		replaced.replaceDetails("After Name", EmailAddress.of("after@example.com"), null, null, manager, Set.of(UserRole.USER, UserRole.ADMIN));
-		when(service.replace(eq(replaced.getId()), any(UserCommand.class))).thenReturn(replaced);
+		when(service.replace(eq(actorId), eq(replaced.getId()), any(UserCommand.class))).thenReturn(replaced);
 
 		perform(put("/api/users/{id}", replaced.getId())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(requestJson("After Name", "after@example.com", null, null, manager.getId(), "[\"USER\", \"ADMIN\"]")))
+				.content(requestJson("After Name", "after@example.com", null, null, manager.getId(), "[\"USER\", \"ADMIN\"]")), actorId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(replaced.getId().toString()))
 				.andExpect(jsonPath("$.fullName").value("After Name"))
@@ -196,15 +198,20 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.jobRoleId").value(manager.getId().toString()))
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.roles[1]").value("USER"));
+		ArgumentCaptor<UUID> actor = ArgumentCaptor.forClass(UUID.class);
+		verify(service).replace(actor.capture(), eq(replaced.getId()), any(UserCommand.class));
+		assertThat(actor.getValue()).isEqualTo(actorId);
 	}
 
 	@Test
 	void deletesUser() throws Exception {
 		UUID id = UUID.randomUUID();
-		doNothing().when(service).delete(id);
+		UUID actorId = UUID.randomUUID();
+		doNothing().when(service).delete(actorId, id);
 
-		perform(delete("/api/users/{id}", id))
+		perform(delete("/api/users/{id}", id), actorId)
 				.andExpect(status().isNoContent());
+		verify(service).delete(actorId, id);
 	}
 
 	@Test
@@ -285,7 +292,7 @@ class UserControllerTests {
 	@Test
 	void returnsReportingCycleConflictWithoutInternalDetails() throws Exception {
 		UUID id = UUID.randomUUID();
-		when(service.replace(eq(id), any(UserCommand.class))).thenThrow(new ReportingCycleException());
+		when(service.replace(any(UUID.class), eq(id), any(UserCommand.class))).thenThrow(new ReportingCycleException());
 
 		perform(put("/api/users/{id}", id)
 				.contentType(MediaType.APPLICATION_JSON)
@@ -318,7 +325,7 @@ class UserControllerTests {
 	@Test
 	void returnsNotFoundWhenDeleteTargetIsMissing() throws Exception {
 		UUID id = UUID.randomUUID();
-		doThrow(new UserNotFoundException(id)).when(service).delete(id);
+		doThrow(new UserNotFoundException(id)).when(service).delete(any(UUID.class), eq(id));
 
 		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isNotFound())
@@ -328,7 +335,7 @@ class UserControllerTests {
 	@Test
 	void returnsConflictWhenDeletingManagerWithReports() throws Exception {
 		UUID id = UUID.randomUUID();
-		doThrow(new UserInUseException(id)).when(service).delete(id);
+		doThrow(new UserInUseException(id)).when(service).delete(any(UUID.class), eq(id));
 
 		perform(delete("/api/users/{id}", id))
 				.andExpect(status().isConflict())
@@ -364,12 +371,25 @@ class UserControllerTests {
 
 	private ResultActions perform(
 			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+		return perform(request, UUID.randomUUID());
+	}
+
+	private ResultActions perform(
+			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+			UUID actorId) throws Exception {
 		Instant now = Instant.parse("2026-10-18T10:00:00Z");
 		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
 				Map.of("iss", "https://issuer.example.test", "sub", "controller-admin"));
 		LocalOidcUser principal = new LocalOidcUser(
-				UUID.randomUUID(), new DefaultOidcUser(Set.of(), idToken));
-		return mockMvc.perform(request.with(oidcLogin().oidcUser(principal)).with(csrf()));
+				actorId, new DefaultOidcUser(Set.of(), idToken));
+		return mockMvc.perform(request.with(localLogin(principal)).with(csrf()));
+	}
+
+	private static RequestPostProcessor localLogin(LocalOidcUser principal) {
+		return request -> {
+			request.setUserPrincipal(new OAuth2AuthenticationToken(principal, Set.of(), "simple-org-chart"));
+			return request;
+		};
 	}
 
 	private static User user(String email) {

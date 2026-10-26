@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.jm.simpleorgchart.auth.LocalOidcUser;
 
 @RestController
 @RequestMapping(value = "/api/users", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -54,14 +57,21 @@ public class UserController {
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
-	public UserResponse replace(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
-		return UserResponse.from(service.replace(id, request.toCommand()));
+	public UserResponse replace(
+			Authentication authentication,
+			@PathVariable UUID id,
+			@Valid @RequestBody UserRequest request) {
+		return UserResponse.from(service.replace(localUserId(authentication), id, request.toCommand()));
 	}
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
-	public ResponseEntity<Void> delete(@PathVariable UUID id) {
-		service.delete(id);
+	public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
+		service.delete(localUserId(authentication), id);
 		return ResponseEntity.noContent().build();
+	}
+
+	private static UUID localUserId(Authentication authentication) {
+		return ((LocalOidcUser) authentication.getPrincipal()).localUserId();
 	}
 }

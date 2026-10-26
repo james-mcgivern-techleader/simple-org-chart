@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,7 +53,7 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 		try {
 			Future<Void> firstTransaction = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-					userService.replace(first.getId(), command(first, second.getId()));
+					userService.replace(UUID.randomUUID(), first.getId(), command(first, second.getId()));
 					firstReplaceReturned.countDown();
 					await(releaseFirstTransaction, "release the first transaction");
 				});
@@ -64,12 +65,12 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					secondBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
 					secondTransactionStarted.countDown();
-					userService.replace(second.getId(), command(second, first.getId()));
+					userService.replace(UUID.randomUUID(), second.getId(), command(second, first.getId()));
 				});
 				return null;
 			});
 			assertThat(secondTransactionStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-			awaitReportingLockWait(secondBackendPid.get());
+			awaitWriteLockWait(secondBackendPid.get());
 			assertThat(secondTransaction).isNotDone();
 
 			releaseFirstTransaction.countDown();
@@ -89,10 +90,7 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 		}
 	}
 
-	private void awaitReportingLockWait(int backendPid) {
-		long lockKey = ReportingLineWriteLock.REPORTING_LINE_LOCK_KEY;
-		long classId = lockKey >>> 32;
-		long objectId = lockKey & 0xffffffffL;
+	private void awaitWriteLockWait(int backendPid) {
 		long deadline = System.nanoTime() + TIMEOUT.toNanos();
 		do {
 			Boolean waiting = jdbcTemplate.queryForObject("""
@@ -100,19 +98,15 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 					  SELECT 1
 					  FROM pg_locks
 					  WHERE pid = ?
-					    AND locktype = 'advisory'
-					    AND classid::bigint = ?
-					    AND objid::bigint = ?
-					    AND objsubid = 1
 					    AND NOT granted
 					)
-					""", Boolean.class, backendPid, classId, objectId);
+					""", Boolean.class, backendPid);
 			if (Boolean.TRUE.equals(waiting)) {
 				return;
 			}
 		}
 		while (System.nanoTime() < deadline);
-		throw new AssertionError("Transaction two did not wait on the reporting advisory lock");
+		throw new AssertionError("Transaction two did not wait on a user write lock");
 	}
 
 	private User saveRoot(String name, String email) {

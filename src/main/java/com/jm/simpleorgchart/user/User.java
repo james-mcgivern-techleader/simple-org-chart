@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.user;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -47,6 +48,9 @@ public class User {
 
 	@Column(name = "supplier_name", length = 200)
 	private String supplierName;
+
+	@Column(name = "profile_completed_at")
+	private Instant profileCompletedAt;
 
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -179,6 +183,21 @@ public class User {
 
 	public boolean isContractor() {
 		return supplierName != null;
+	}
+
+	public Instant getProfileCompletedAt() {
+		return profileCompletedAt;
+	}
+
+	public boolean isProfileComplete() {
+		return profileCompletedAt != null;
+	}
+
+	public void completeProfile(Instant completedAt) {
+		java.util.Objects.requireNonNull(completedAt, "Profile completion time is required");
+		if (profileCompletedAt == null) {
+			profileCompletedAt = completedAt;
+		}
 	}
 
 	public Set<UserRole> getRoles() {

@@ -22,6 +22,7 @@ CREATE TABLE app_user (
     team_id UUID,
     job_role_id UUID,
     supplier_name VARCHAR(200),
+    profile_completed_at TIMESTAMP WITH TIME ZONE,
     CONSTRAINT fk_app_user_manager
         FOREIGN KEY (manager_id) REFERENCES app_user (id),
     CONSTRAINT fk_app_user_team

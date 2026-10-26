@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,63 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 		assertThat(restored.getManagerId()).isNull();
 		assertThat(restored.getTeamId()).isNull();
 		assertThat(restored.getJobRole()).isNull();
+	}
+
+	@Test
+	void newUsersRemainProfileIncompleteAfterAdministratorEdits() {
+		User user = user("person@example.com");
+
+		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.isProfileComplete()).isFalse();
+
+		user.replaceDetails(
+				"Updated by administrator",
+				EmailAddress.of("updated@example.com"),
+				null,
+				null,
+				null,
+				Set.of(UserRole.USER));
+
+		assertThat(user.getProfileCompletedAt()).isNull();
+		assertThat(user.isProfileComplete()).isFalse();
+	}
+
+	@Test
+	void preservesTheFirstProfileCompletionAcrossLaterCompletionAndAdministratorEdits() {
+		Instant firstCompletion = Instant.parse("2026-10-26T10:00:00Z");
+		Instant laterCompletion = Instant.parse("2026-10-27T10:00:00Z");
+		User user = user("person@example.com");
+
+		user.completeProfile(firstCompletion);
+		user.completeProfile(laterCompletion);
+		user.replaceDetails(
+				"Updated by administrator",
+				EmailAddress.of("updated@example.com"),
+				null,
+				null,
+				null,
+				Set.of(UserRole.USER));
+
+		assertThat(user.isProfileComplete()).isTrue();
+		assertThat(user.getProfileCompletedAt()).isEqualTo(firstCompletion);
+	}
+
+	@Test
+	void persistsAndRestoresProfileCompletionInstant() {
+		Instant completedAt = Instant.parse("2026-10-26T10:00:00.123456Z");
+		User user = user("person@example.com");
+		user.completeProfile(completedAt);
+
+		repository.saveAndFlush(user);
+		entityManager.clear();
+
+		User restored = repository.findById(user.getId()).orElseThrow();
+		assertThat(restored.getProfileCompletedAt()).isEqualTo(completedAt);
+		assertThat(restored.isProfileComplete()).isTrue();
+		assertThat(jdbcClient.sql("SELECT profile_completed_at FROM app_user WHERE id = :id")
+				.param("id", user.getId())
+				.query(Instant.class)
+				.single()).isEqualTo(completedAt);
 	}
 
 	@Test

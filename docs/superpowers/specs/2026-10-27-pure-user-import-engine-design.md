@@ -242,11 +242,14 @@ The grammar contains:
 The text inside a reference is stripped and resolved case-insensitively against normalized headers.
 Empty references, unknown headers, lone closing braces, unmatched opening braces, and nested braces are
 mapping issues. Compilation yields an immutable token list of literals and integer column positions;
-row rendering performs only indexed lookup and bounded concatenation. Rendering stops once one more
-UTF-16 code unit than the target field permits has been observed, producing `VALUE_TOO_LONG` without
-materializing an arbitrarily repeated value. A header may be referenced more than once and multiple
-headers may appear in one template. For example, `{First name} {Last name}` renders the two cell values
-separated by one literal space.
+row rendering performs only indexed lookup and normalization-aware bounded concatenation. The renderer
+streams literals and referenced cells through the target field's existing outer-whitespace policy,
+discards leading and trailing normalization whitespace, preserves internal whitespace, and retains at
+most one more normalized UTF-16 code unit than that field permits. It can therefore normalize an
+arbitrarily large whitespace-only optional value to `null` without materializing template amplification,
+while a genuinely overlong normalized value produces `VALUE_TOO_LONG`. A header may be referenced more
+than once and multiple headers may appear in one template. For example, `{First name} {Last name}`
+renders the two cell values separated by one literal space.
 
 `isAdminColumn` is compiled directly to one column position. It cannot contain literals, braces, or a
 default value. After removing surrounding Java whitespace, its row value must equal `true` or `false`

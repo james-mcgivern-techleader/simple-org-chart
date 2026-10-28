@@ -36,4 +36,14 @@ public final class ProposedOrganisation {
 	public Optional<ProposedUser> findByEmail(EmailAddress email) {
 		return Optional.ofNullable(byEmail.get(email));
 	}
+
+	@Override
+	public boolean equals(Object other) {
+		return this == other || other instanceof ProposedOrganisation organisation && users.equals(organisation.users);
+	}
+
+	@Override
+	public int hashCode() {
+		return users.hashCode();
+	}
 }

@@ -43,4 +43,24 @@ public final class UserImportRequest {
 	public UserImportSnapshot snapshot() {
 		return snapshot;
 	}
+
+	@Override
+	public boolean equals(Object other) {
+		if (this == other) {
+			return true;
+		}
+		if (!(other instanceof UserImportRequest request)) {
+			return false;
+		}
+		return Arrays.equals(csvBytes, request.csvBytes)
+				&& mappings.equals(request.mappings)
+				&& existingEmailStrategy == request.existingEmailStrategy
+				&& actorId.equals(request.actorId)
+				&& snapshot.equals(request.snapshot);
+	}
+
+	@Override
+	public int hashCode() {
+		return 31 * Objects.hash(mappings, existingEmailStrategy, actorId, snapshot) + Arrays.hashCode(csvBytes);
+	}
 }

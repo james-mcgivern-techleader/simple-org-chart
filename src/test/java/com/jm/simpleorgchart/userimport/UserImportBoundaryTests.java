@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -36,8 +37,58 @@ class UserImportBoundaryTests {
 		assertThat(UserImportField.values()).containsExactly(UserImportField.FULL_NAME, UserImportField.EMAIL,
 				UserImportField.MANAGER_EMAIL, UserImportField.TEAM_NAME, UserImportField.JOB_ROLE_NAME,
 				UserImportField.SUPPLIER_NAME, UserImportField.IS_ADMIN);
-		assertThat(UserImportIssueCode.FILE_TOO_LARGE.message()).isEqualTo("CSV file must not exceed 5 MB");
-		assertThat(UserImportIssueCode.ADMINISTRATOR_REQUIRED.message()).isEqualTo("Import must leave at least one administrator");
+		assertThat(UserImportIssueCode.values()).containsExactly(
+				UserImportIssueCode.FILE_TOO_LARGE,
+				UserImportIssueCode.INVALID_UTF8,
+				UserImportIssueCode.EMPTY_FILE,
+				UserImportIssueCode.MALFORMED_CSV,
+				UserImportIssueCode.TOO_MANY_ROWS,
+				UserImportIssueCode.NO_DATA_ROWS,
+				UserImportIssueCode.BLANK_HEADER,
+				UserImportIssueCode.DUPLICATE_HEADER,
+				UserImportIssueCode.INCONSISTENT_COLUMN_COUNT,
+				UserImportIssueCode.MISSING_MAPPING,
+				UserImportIssueCode.INVALID_TEMPLATE,
+				UserImportIssueCode.MAPPING_TOO_COMPLEX,
+				UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER,
+				UserImportIssueCode.UNKNOWN_DIRECT_COLUMN,
+				UserImportIssueCode.REQUIRED_VALUE,
+				UserImportIssueCode.VALUE_TOO_LONG,
+				UserImportIssueCode.INVALID_EMAIL,
+				UserImportIssueCode.INVALID_BOOLEAN,
+				UserImportIssueCode.DUPLICATE_CSV_EMAIL,
+				UserImportIssueCode.EXISTING_EMAIL_CONFLICT,
+				UserImportIssueCode.MANAGER_NOT_FOUND,
+				UserImportIssueCode.SELF_MANAGER,
+				UserImportIssueCode.REPORTING_CYCLE,
+				UserImportIssueCode.SELF_ADMIN_CHANGE_NOT_ALLOWED,
+				UserImportIssueCode.ADMINISTRATOR_REQUIRED);
+		assertThat(UserImportIssueCode.values()).extracting(UserImportIssueCode::message).containsExactly(
+				"CSV file must not exceed 5 MB",
+				"CSV file must be UTF-8",
+				"CSV file must contain a header row",
+				"CSV file is malformed",
+				"CSV file must not contain more than 1,000 data rows",
+				"CSV file must contain at least one data row",
+				"CSV headers must not be blank",
+				"CSV headers must be unique ignoring case",
+				"CSV rows must match the header column count",
+				"Required import mapping is missing",
+				"Import mapping template is invalid",
+				"Import mapping template is too complex",
+				"Import mapping references an unknown header",
+				"Import mapping references an unknown direct column",
+				"Required import value is blank",
+				"Import value exceeds the maximum length",
+				"Import email value is invalid",
+				"Administrator value must be true or false",
+				"Email appears more than once in the CSV",
+				"Email already belongs to an existing user",
+				"Manager email does not resolve to a user",
+				"A user cannot be their own manager",
+				"Reporting line would create a cycle",
+				"An administrator cannot remove their own administrative access",
+				"Import must leave at least one administrator");
 	}
 
 	@Test
@@ -53,8 +104,18 @@ class UserImportBoundaryTests {
 	}
 
 	@Test
+	void requestsUseContentBasedValueEquality() {
+		UserImportRequest first = requestWith("email\n".getBytes(UTF_8));
+		UserImportRequest second = requestWith("email\n".getBytes(UTF_8));
+
+		assertThat(first).isEqualTo(second).hasSameHashCodeAs(second);
+	}
+
+	@Test
 	void snapshotDefensivelyCopiesEveryCollection() {
-		ImportUserSnapshot user = completeUser(JOB_ROLE_ID);
+		Set<com.jm.simpleorgchart.user.UserRole> roles = new HashSet<>(Set.of(USER));
+		ImportUserSnapshot user = new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
+				JOB_ROLE_ID, null, roles, UserOnboardingState.COMPLETE);
 		List<ImportUserSnapshot> users = new ArrayList<>(List.of(user));
 		List<ImportTeamSnapshot> teams = new ArrayList<>(List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")));
 		List<ImportJobRoleSnapshot> jobRoles = new ArrayList<>(List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer")));
@@ -63,10 +124,12 @@ class UserImportBoundaryTests {
 		users.clear();
 		teams.clear();
 		jobRoles.clear();
+		roles.add(ADMIN);
 
 		assertThat(snapshot.users()).containsExactly(user);
 		assertThat(snapshot.teams()).hasSize(1);
 		assertThat(snapshot.jobRoles()).hasSize(1);
+		assertThat(user.roles()).containsExactly(USER);
 		assertThatIllegalArgumentException().isThrownBy(() -> new ImportUserSnapshot(ACTOR_ID, "Actor",
 				EmailAddress.of("actor@example.com"), null, TEAM_ID, JOB_ROLE_ID, null, null, UserOnboardingState.COMPLETE));
 		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() -> snapshot.users().add(user));

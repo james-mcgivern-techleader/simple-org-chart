@@ -1,8 +1,8 @@
 package com.jm.simpleorgchart.user;
 
-final class SupplierNames {
+public final class SupplierNames {
 
-	static final int MAX_LENGTH = 200;
+	public static final int MAX_LENGTH = 200;
 	// Pinned ECMAScript trim whitespace; keep identical to users/model.ts.
 	// Only leading/trailing characters are removed. Length counts UTF-16 code units.
 	private static final String WHITESPACE = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003"
@@ -11,16 +11,16 @@ final class SupplierNames {
 	private SupplierNames() {
 	}
 
-	static String normalize(String value) {
+	public static String normalize(String value) {
 		if (value == null) {
 			return null;
 		}
 		int start = 0;
 		int end = value.length();
-		while (start < end && WHITESPACE.indexOf(value.charAt(start)) >= 0) {
+		while (start < end && isNormalizationWhitespace(value.charAt(start))) {
 			start++;
 		}
-		while (end > start && WHITESPACE.indexOf(value.charAt(end - 1)) >= 0) {
+		while (end > start && isNormalizationWhitespace(value.charAt(end - 1))) {
 			end--;
 		}
 		String normalized = value.substring(start, end);
@@ -31,5 +31,9 @@ final class SupplierNames {
 			throw new IllegalArgumentException("Supplier name must be at most 200 characters");
 		}
 		return normalized;
+	}
+
+	public static boolean isNormalizationWhitespace(int codePoint) {
+		return WHITESPACE.indexOf(codePoint) >= 0;
 	}
 }

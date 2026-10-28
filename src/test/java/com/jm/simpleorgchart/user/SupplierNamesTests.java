@@ -64,6 +64,18 @@ class SupplierNamesTests {
 				.isInstanceOf(IllegalArgumentException.class);
 	}
 
+	@Test
+	void exposesThePinnedNormalizationPolicyForImportProcessing() {
+		assertAll(
+				() -> assertThat(SupplierNames.MAX_LENGTH).isEqualTo(200),
+				() -> assertThat(SupplierNames.normalize("\u00a0External\u00a0Partners\ufeff"))
+						.isEqualTo("External\u00a0Partners"),
+				() -> assertThat(SupplierNames.isNormalizationWhitespace('\u00a0')).isTrue(),
+				() -> assertThat(SupplierNames.isNormalizationWhitespace('\ufeff')).isTrue(),
+				() -> assertThat(SupplierNames.isNormalizationWhitespace('\u001c')).isFalse(),
+				() -> assertThat(SupplierNames.isNormalizationWhitespace(0x1f600)).isFalse());
+	}
+
 	private static void assertNormalizedAtEveryEntryPoint(String input, String expected) {
 		assertAll(
 				() -> assertSupplier(createUser(input), expected),

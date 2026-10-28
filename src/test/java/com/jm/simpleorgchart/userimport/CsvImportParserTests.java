@@ -136,6 +136,14 @@ class CsvImportParserTests {
 	}
 
 	@Test
+	void rejectsNonAsciiHeadersThatJavaTreatsAsCaseInsensitiveDuplicates() {
+		assertThat(rejected(parser.parse(utf8("İ,i\nfirst,second\n"))))
+				.extracting(UserImportIssue::code).containsExactly(UserImportIssueCode.DUPLICATE_HEADER);
+		assertThat(rejected(parser.parse(utf8("Σ,ς\nfirst,second\n"))))
+				.extracting(UserImportIssue::code).containsExactly(UserImportIssueCode.DUPLICATE_HEADER);
+	}
+
+	@Test
 	void retainsBlankLinesAndRejectsShortAndLongRows() {
 		assertThat(rejected(parser.parse(utf8("Name,Email\n\n"))))
 				.extracting(UserImportIssue::code).containsExactly(UserImportIssueCode.INCONSISTENT_COLUMN_COUNT);

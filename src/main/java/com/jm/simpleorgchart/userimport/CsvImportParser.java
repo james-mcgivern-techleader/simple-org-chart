@@ -9,12 +9,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -125,9 +124,9 @@ final class CsvImportParser {
 	}
 
 	private static boolean hasDuplicateIgnoringCase(List<String> headers) {
-		Set<String> normalizedHeaders = new HashSet<>();
+		Set<String> normalizedHeaders = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 		for (String header : headers) {
-			if (!normalizedHeaders.add(header.toLowerCase(Locale.ROOT))) {
+			if (!normalizedHeaders.add(header)) {
 				return true;
 			}
 		}

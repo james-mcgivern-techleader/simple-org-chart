@@ -24,6 +24,8 @@ final class ImportRowProcessor {
 			new RenderedFieldPolicy(NAME_MAX_CODE_UNITS, Character::isWhitespace);
 	private static final RenderedFieldPolicy EMAIL_POLICY =
 			new RenderedFieldPolicy(EMAIL_MAX_CODE_UNITS, codePoint -> codePoint <= 0x20);
+	private static final RenderedFieldPolicy MANAGER_EMAIL_POLICY =
+			new RenderedFieldPolicy(EMAIL_MAX_CODE_UNITS, Character::isWhitespace);
 	private static final RenderedFieldPolicy SUPPLIER_POLICY =
 			new RenderedFieldPolicy(SupplierNames.MAX_LENGTH, SupplierNames::isNormalizationWhitespace);
 
@@ -72,7 +74,7 @@ final class ImportRowProcessor {
 			List<UserImportIssue> issues) {
 		List<RowIdentity> identities = new ArrayList<>(rows.size());
 		for (CsvImportRow row : rows) {
-			EmailAddress email = renderEmail(emailTemplate, row, UserImportField.EMAIL, true, issues);
+			EmailAddress email = renderEmail(emailTemplate, row, UserImportField.EMAIL, true, EMAIL_POLICY, issues);
 			identities.add(new RowIdentity(row, email));
 		}
 		return identities;
@@ -120,7 +122,8 @@ final class ImportRowProcessor {
 		int issueCountBeforeFields = issues.size();
 		String fullName = renderName(mappings.fullNameTemplate(), row, UserImportField.FULL_NAME, true, issues);
 		EmailAddress managerEmail = renderEmail(
-				mappings.managerEmailTemplate(), row, UserImportField.MANAGER_EMAIL, false, issues);
+				mappings.managerEmailTemplate(), row, UserImportField.MANAGER_EMAIL, false,
+				MANAGER_EMAIL_POLICY, issues);
 		String teamName = renderName(mappings.teamNameTemplate(), row, UserImportField.TEAM_NAME, false, issues);
 		String jobRoleName = renderName(
 				mappings.jobRoleNameTemplate(), row, UserImportField.JOB_ROLE_NAME, true, issues);
@@ -160,8 +163,9 @@ final class ImportRowProcessor {
 			CsvImportRow row,
 			UserImportField field,
 			boolean required,
+			RenderedFieldPolicy policy,
 			List<UserImportIssue> issues) {
-		String value = render(template, row, field, required, EMAIL_POLICY, issues);
+		String value = render(template, row, field, required, policy, issues);
 		if (value == null || value.isEmpty()) {
 			return null;
 		}

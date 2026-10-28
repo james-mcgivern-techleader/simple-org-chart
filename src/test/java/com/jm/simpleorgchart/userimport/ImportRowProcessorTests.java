@@ -48,6 +48,28 @@ class ImportRowProcessorTests {
 	}
 
 	@Test
+	void normalizesUnicodeWhitespaceOnlyManagerEmailToAbsent() {
+		ProcessedImportRows result = process(csv(
+				row(2, "Ada", "ada@example.com", "\u2003", "", "Engineer", "", "false")),
+				ExistingEmailStrategy.ERROR, emptySnapshot());
+
+		assertThat(result.issues()).isEmpty();
+		assertThat(result.candidates()).singleElement()
+				.extracting(ImportCandidate::managerEmail).isNull();
+	}
+
+	@Test
+	void stripsUnicodeWhitespaceAroundManagerEmailBeforeValidation() {
+		ProcessedImportRows result = process(csv(
+				row(2, "Ada", "ada@example.com", "\u2003manager@example.com\u2003", "", "Engineer", "", "false")),
+				ExistingEmailStrategy.ERROR, emptySnapshot());
+
+		assertThat(result.issues()).isEmpty();
+		assertThat(result.candidates()).singleElement()
+				.extracting(ImportCandidate::managerEmail).isEqualTo(EmailAddress.of("manager@example.com"));
+	}
+
+	@Test
 	void reportsRequiredAndInvalidValuesInFixedFieldOrder() {
 		ParsedCsv csv = csv(row(7, " \u001c ", "not-an-email", "also-not-an-email", "x".repeat(201), " \u001c ",
 				"x".repeat(201), "yes"));

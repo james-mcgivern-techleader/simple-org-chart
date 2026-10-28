@@ -107,6 +107,21 @@ class ImportTemplateCompilerTests {
 	}
 
 	@Test
+	void acceptsAOneThousandCodeUnitDirectColumnAndRejectsOneThousandAndOne() {
+		String atLimit = "A".repeat(1_000);
+		String overLimit = "A".repeat(1_001);
+
+		assertThat(compiler.compile(new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, atLimit),
+				headers("Name", "Email", "Role", atLimit)))
+				.isInstanceOf(MappingCompilationResult.Compiled.class);
+		assertThat(rejected(compiler.compile(new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, overLimit),
+				headers("Name", "Email", "Role", overLimit))))
+				.singleElement()
+				.extracting(UserImportIssue::field, UserImportIssue::code)
+				.containsExactly(UserImportField.IS_ADMIN, UserImportIssueCode.MAPPING_TOO_COMPLEX);
+	}
+
+	@Test
 	void acceptsOneHundredTokensAndRejectsOneHundredAndOne() {
 		assertThat(compiler.compile(requiredMappings("{Name}".repeat(100)), headers("Name", "Email", "Role", "Admin")))
 				.isInstanceOf(MappingCompilationResult.Compiled.class);

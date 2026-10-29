@@ -1,0 +1,180 @@
+package com.jm.simpleorgchart.userimport;
+
+import static com.jm.simpleorgchart.user.UserRole.ADMIN;
+import static com.jm.simpleorgchart.user.UserRole.USER;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.jm.simpleorgchart.user.EmailAddress;
+
+/** Validates the immutable proposal graph without reading or changing persistent state. */
+public final class UserImportProposalIntegrityValidator {
+
+	public void validate(UserImportProposal proposal) {
+		if (proposal == null) {
+			throw invalid();
+		}
+
+		Map<UserImportReference, ProposedUser> users = indexUsers(proposal.organisation().users());
+		Set<TeamImportReference.Proposed> teams = indexTeams(proposal.newTeams());
+		Set<JobRoleImportReference.Proposed> jobRoles = indexJobRoles(proposal.newJobRoles());
+
+		validateChangedUsers(proposal, users);
+		validateReferences(users, teams, jobRoles);
+		validateAdministrator(users.values());
+		validateReportingGraph(users);
+	}
+
+	private static Map<UserImportReference, ProposedUser> indexUsers(List<ProposedUser> proposedUsers) {
+		Map<UserImportReference, ProposedUser> users = new HashMap<>();
+		Set<EmailAddress> emails = new HashSet<>();
+		for (ProposedUser user : proposedUsers) {
+			if (user == null || !validUserReference(user.reference()) || user.fullName() == null || user.email() == null
+					|| user.roles() == null || !user.roles().contains(USER) || user.onboardingState() == null
+					|| users.putIfAbsent(user.reference(), user) != null || !emails.add(user.email())) {
+				throw invalid();
+			}
+			if (user.reference() instanceof UserImportReference.Proposed proposed
+					&& !proposed.email().equals(user.email())) {
+				throw invalid();
+			}
+		}
+		return users;
+	}
+
+	private static Set<TeamImportReference.Proposed> indexTeams(List<ProposedTeam> proposedTeams) {
+		Set<TeamImportReference.Proposed> teams = new HashSet<>();
+		for (ProposedTeam team : proposedTeams) {
+			if (team == null || team.reference() == null || team.reference().normalizedKey() == null
+					|| team.name() == null || team.colour() == null
+					|| !teams.add(team.reference())) {
+				throw invalid();
+			}
+		}
+		return teams;
+	}
+
+	private static Set<JobRoleImportReference.Proposed> indexJobRoles(List<ProposedJobRole> proposedJobRoles) {
+		Set<JobRoleImportReference.Proposed> jobRoles = new HashSet<>();
+		for (ProposedJobRole jobRole : proposedJobRoles) {
+			if (jobRole == null || jobRole.reference() == null || jobRole.reference().normalizedKey() == null
+					|| jobRole.name() == null
+					|| !jobRoles.add(jobRole.reference())) {
+				throw invalid();
+			}
+		}
+		return jobRoles;
+	}
+
+	private static void validateChangedUsers(UserImportProposal proposal,
+			Map<UserImportReference, ProposedUser> users) {
+		Set<ProposedUser> expectedNewUsers = new HashSet<>();
+		Set<ProposedUser> expectedReplacements = new HashSet<>();
+		Set<Long> sourceRecords = new HashSet<>();
+		for (ProposedUser user : users.values()) {
+			if (user.sourceRecord() == null) {
+				continue;
+			}
+			if (!sourceRecords.add(user.sourceRecord())) {
+				throw invalid();
+			}
+			if (user.reference() instanceof UserImportReference.Proposed) {
+				expectedNewUsers.add(user);
+			} else {
+				expectedReplacements.add(user);
+			}
+		}
+		if (!exactMembers(proposal.newUsers(), expectedNewUsers)
+				|| !exactMembers(proposal.replacements(), expectedReplacements)) {
+			throw invalid();
+		}
+	}
+
+	private static boolean exactMembers(List<ProposedUser> actual, Set<ProposedUser> expected) {
+		return actual.size() == expected.size() && new HashSet<>(actual).equals(expected);
+	}
+
+	private static void validateReferences(Map<UserImportReference, ProposedUser> users,
+			Set<TeamImportReference.Proposed> teams,
+			Set<JobRoleImportReference.Proposed> jobRoles) {
+		for (ProposedUser user : users.values()) {
+			if (user.manager() != null
+					&& (!validUserReference(user.manager()) || !users.containsKey(user.manager()))) {
+				throw invalid();
+			}
+			if (user.team() != null && !validTeamReference(user.team())) {
+				throw invalid();
+			}
+			if (user.team() instanceof TeamImportReference.Proposed proposedTeam && !teams.contains(proposedTeam)) {
+				throw invalid();
+			}
+			if (user.jobRole() != null && !validJobRoleReference(user.jobRole())) {
+				throw invalid();
+			}
+			if (user.jobRole() instanceof JobRoleImportReference.Proposed proposedJobRole
+					&& !jobRoles.contains(proposedJobRole)) {
+				throw invalid();
+			}
+		}
+	}
+
+	private static boolean validUserReference(UserImportReference reference) {
+		return reference instanceof UserImportReference.Existing existing && existing.id() != null
+				|| reference instanceof UserImportReference.Proposed proposed && proposed.email() != null;
+	}
+
+	private static boolean validTeamReference(TeamImportReference reference) {
+		return reference instanceof TeamImportReference.Existing existing && existing.id() != null
+				|| reference instanceof TeamImportReference.Proposed proposed && proposed.normalizedKey() != null;
+	}
+
+	private static boolean validJobRoleReference(JobRoleImportReference reference) {
+		return reference instanceof JobRoleImportReference.Existing existing && existing.id() != null
+				|| reference instanceof JobRoleImportReference.Proposed proposed && proposed.normalizedKey() != null;
+	}
+
+	private static void validateAdministrator(Iterable<ProposedUser> users) {
+		for (ProposedUser user : users) {
+			if (user.roles().contains(ADMIN)) {
+				return;
+			}
+		}
+		throw invalid();
+	}
+
+	private static void validateReportingGraph(Map<UserImportReference, ProposedUser> users) {
+		Map<UserImportReference, VisitState> states = new HashMap<>();
+		for (UserImportReference start : users.keySet()) {
+			if (states.get(start) == VisitState.COMPLETE) {
+				continue;
+			}
+			List<UserImportReference> path = new ArrayList<>();
+			UserImportReference current = start;
+			while (current != null && states.get(current) == null) {
+				states.put(current, VisitState.ACTIVE);
+				path.add(current);
+				current = users.get(current).manager();
+			}
+			if (current != null && states.get(current) == VisitState.ACTIVE) {
+				throw invalid();
+			}
+			for (UserImportReference reference : path) {
+				states.put(reference, VisitState.COMPLETE);
+			}
+		}
+	}
+
+	private static InvalidUserImportProposalException invalid() {
+		return new InvalidUserImportProposalException();
+	}
+
+	private enum VisitState {
+		ACTIVE,
+		COMPLETE
+	}
+}

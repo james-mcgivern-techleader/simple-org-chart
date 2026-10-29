@@ -133,6 +133,29 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 				.withMessage("Organisation revision must not be negative");
 	}
 
+	@Test
+	void projectsEntityStateWithoutRepositoryAccessOrIdentifierAllocation() {
+		Team platform = Team.create(" Platform ", "#123ABC");
+		JobRole engineer = JobRole.create(" Engineer ");
+		User manager = User.provision("Manager", EmailAddress.of("manager@example.com"),
+				Set.of(UserRole.USER, UserRole.ADMIN));
+		User report = User.create("Report", EmailAddress.of("report@example.com"), manager.getId(), platform.getId(),
+				engineer, "Outside Partners", Set.of(UserRole.USER));
+		report.completeProfile();
+
+		UserImportSnapshot result = UserImportSnapshotProjector.project(
+				List.of(manager, report), List.of(platform), List.of(engineer));
+
+		assertThat(result.users()).containsExactly(
+				new ImportUserSnapshot(manager.getId(), "Manager", EmailAddress.of("manager@example.com"), null, null,
+						null, null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROVISIONED),
+				new ImportUserSnapshot(report.getId(), "Report", EmailAddress.of("report@example.com"), manager.getId(),
+						platform.getId(), engineer.getId(), "Outside Partners", Set.of(UserRole.USER),
+						UserOnboardingState.COMPLETE));
+		assertThat(result.teams()).containsExactly(new ImportTeamSnapshot(platform.getId(), "Platform", "#123abc"));
+		assertThat(result.jobRoles()).containsExactly(new ImportJobRoleSnapshot(engineer.getId(), "Engineer"));
+	}
+
 	private SnapshotFixture createFixture() {
 		Team platform = teamRepository.save(Team.create("Platform", "#123ABC"));
 		Team operations = teamRepository.save(Team.create("Operations", "#FEDCBA"));

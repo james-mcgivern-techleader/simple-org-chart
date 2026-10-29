@@ -27,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.annotation.DirtiesContext;
@@ -229,22 +230,54 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void hidesPreviewIdsAcrossSessionsAndActorsWithTheSameNotFoundResponse() throws Exception {
+	void hidesPreviewIdsAcrossSessionsAndActorsWithIndistinguishableNotFoundResponses() throws Exception {
 		MockHttpSession ownerSession = new MockHttpSession();
 		UUID id = responseId(mockMvc.perform(validCreate(ownerSession, "private@example.com"))
 				.andExpect(status().isCreated()).andReturn());
 		User otherAdministrator = userRepository.saveAndFlush(User.create(
 				"Other Administrator", EmailAddress.of("other-admin@example.com"), null, null, currentRole,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
-
-		mockMvc.perform(get("/api/user-import-previews/{id}", id)
+		String crossSessionGet = mockMvc.perform(get("/api/user-import-previews/{id}", id)
 				.session(new MockHttpSession()).with(localLogin(administrator)))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
-		mockMvc.perform(get("/api/user-import-previews/{id}", id)
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+		String crossActorGet = mockMvc.perform(get("/api/user-import-previews/{id}", id)
 				.session(ownerSession).with(localLogin(otherAdministrator)))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+		String crossSessionRevalidation = mockMvc.perform(
+				post("/api/user-import-previews/{id}/revalidations", id)
+						.session(new MockHttpSession()).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+		String crossActorRevalidation = mockMvc.perform(
+				post("/api/user-import-previews/{id}/revalidations", id)
+						.session(ownerSession).with(localLogin(otherAdministrator)).with(csrf()))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+
+		mockMvc.perform(validCreate(ownerSession, "replacement-private@example.com"))
+				.andExpect(status().isCreated());
+		String getBaseline = mockMvc.perform(get("/api/user-import-previews/{id}", id)
+				.session(ownerSession).with(localLogin(administrator)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+		String revalidationBaseline = mockMvc.perform(
+				post("/api/user-import-previews/{id}/revalidations", id)
+						.session(ownerSession).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"))
+				.andReturn().getResponse().getContentAsString();
+
+		assertThat(crossSessionGet).isEqualTo(getBaseline);
+		assertThat(crossActorGet).isEqualTo(getBaseline);
+		assertThat(crossSessionRevalidation).isEqualTo(revalidationBaseline);
+		assertThat(crossActorRevalidation).isEqualTo(revalidationBaseline);
 	}
 
 	@Test
@@ -305,17 +338,38 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 						"{".getBytes(StandardCharsets.UTF_8)))
 				.session(session).with(localLogin(administrator)).with(csrf()))
 				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
 		mockMvc.perform(multipart("/api/user-import-previews").file(file).file(file).file(settings)
 				.session(session).with(localLogin(administrator)).with(csrf()))
 				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
 		mockMvc.perform(multipart("/api/user-import-previews").file(file)
 				.session(session).with(localLogin(administrator)).with(csrf()))
 				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
 		mockMvc.perform(multipart("/api/user-import-previews").file(file).file(settings)
 				.file(new MockMultipartFile("unexpected", new byte[] {1}))
 				.session(session).with(localLogin(administrator)).with(csrf()))
 				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
+		mockMvc.perform(multipart("/api/user-import-previews").file(file).file(settings)
+				.part(new MockPart("unexpected", "ordinary value".getBytes(StandardCharsets.UTF_8)))
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
+		MockPart duplicateSettings = new MockPart(
+				"settings", null,
+				settings("HEADER", "{Name}", "{Email}", "{Role}", "Admin", "ERROR")
+						.getBytes(StandardCharsets.UTF_8));
+		duplicateSettings.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+		mockMvc.perform(multipart("/api/user-import-previews").file(file).file(settings)
+				.part(duplicateSettings)
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isBadRequest());
+		assertCurrentPreview(session, currentId);
+	}
 
+	private void assertCurrentPreview(MockHttpSession session, UUID currentId) throws Exception {
 		mockMvc.perform(get("/api/user-import-previews/{id}", currentId)
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk())

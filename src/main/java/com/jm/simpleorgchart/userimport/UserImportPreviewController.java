@@ -92,18 +92,17 @@ public class UserImportPreviewController {
 	}
 
 	private static void requireExactParts(MultipartHttpServletRequest request) {
-		if (partCounts(request).equals(REQUIRED_PARTS)) {
-			return;
-		}
 		Collection<Part> parts;
 		try {
 			parts = request.getParts();
 		} catch (IOException | ServletException exception) {
 			throw new IllegalArgumentException("Multipart request is invalid", exception);
 		}
-		Map<String, Long> counts = parts.stream()
-				.map(Part::getName)
-				.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+		Map<String, Long> counts = parts.isEmpty()
+				? partCounts(request)
+				: parts.stream()
+						.map(Part::getName)
+						.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
 		if (!counts.equals(REQUIRED_PARTS)) {
 			throw new IllegalArgumentException("Multipart request must contain exactly one file and one settings part");
 		}

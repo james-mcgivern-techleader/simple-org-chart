@@ -10,13 +10,13 @@ public final class UserImportEngine {
 
 	public ImportEvaluation evaluate(UserImportRequest request) {
 		CsvParsingResult parsing = new CsvImportParser().parse(request.csvBytes());
-		if (parsing instanceof CsvParsingResult.Rejected rejected) {
-			return new ImportEvaluation.Rejected(rejected.issues());
+		if (parsing instanceof CsvParsingResult.Rejected(List<UserImportIssue> issues2)) {
+			return new ImportEvaluation.Rejected(issues2);
 		}
 		ParsedCsv csv = ((CsvParsingResult.Parsed) parsing).csv();
 		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), csv.headers());
-		if (compilation instanceof MappingCompilationResult.Rejected rejected) {
-			return new ImportEvaluation.Rejected(rejected.issues());
+		if (compilation instanceof MappingCompilationResult.Rejected(List<UserImportIssue> issues1)) {
+			return new ImportEvaluation.Rejected(issues1);
 		}
 		CompiledImportMappings mappings = ((MappingCompilationResult.Compiled) compilation).mappings();
 		ProcessedImportRows rows = new ImportRowProcessor().process(
@@ -25,15 +25,16 @@ public final class UserImportEngine {
 		ReportingResolution reporting = new ProposedStateAssembler().assemble(catalogues, request.snapshot());
 
 		List<UserImportIssue> issues = new ArrayList<>(rows.issues());
-		if (reporting instanceof ReportingResolution.Rejected rejected) {
-			issues.addAll(rejected.issues());
+		if (reporting instanceof ReportingResolution.Rejected(List<UserImportIssue> issues1)) {
+			issues.addAll(issues1);
 		}
 		issues.addAll(new AdministratorImportPolicy().validate(request.actorId(), request.snapshot(), catalogues.candidates()));
 		if (!issues.isEmpty()) {
 			return new ImportEvaluation.Rejected(issues);
 		}
 
-		ProposedOrganisation organisation = ((ReportingResolution.Resolved) reporting).organisation();
+        assert reporting instanceof ReportingResolution.Resolved;
+        ProposedOrganisation organisation = ((ReportingResolution.Resolved) reporting).organisation();
 		List<ProposedUser> changed = organisation.users().stream()
 				.filter(user -> user.sourceRecord() != null)
 				.sorted(comparing(ProposedUser::sourceRecord))

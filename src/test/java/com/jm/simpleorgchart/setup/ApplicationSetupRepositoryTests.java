@@ -5,14 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
 import java.util.Set;
-import java.util.UUID;
-
-import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManager;
 
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -22,9 +18,6 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
@@ -57,7 +50,13 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	private EntityManager entityManager;
 
 	@Autowired
-	private DataSource dataSource;
+	private Flyway flyway;
+
+	@Test
+	void databaseIsCreatedBySingleVersionOneBaseline() {
+		assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+		assertThat(flyway.info().applied()).hasSize(1);
+	}
 
 	@Test
 	void freshDatabaseContainsOneUnclaimedSetupRow() {
@@ -132,51 +131,4 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 		assertThat(setup.getTeamId()).isNull();
 	}
 
-	@Test
-	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	void migrationMarksTheLowestExistingAdministratorAsCompleteOwner() {
-		String schema = "setup_upgrade_" + UUID.randomUUID().toString().replace("-", "");
-		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-		try {
-			Flyway.configure()
-					.dataSource(dataSource)
-					.schemas(schema)
-					.defaultSchema(schema)
-					.target(MigrationVersion.fromVersion("1"))
-					.load()
-					.migrate();
-			UUID higherAdminId = UUID.fromString("ffffffff-ffff-7fff-8000-000000000002");
-			UUID lowerAdminId = UUID.fromString("00000000-0000-7000-8000-000000000001");
-			insertAdmin(jdbc, schema, higherAdminId, "higher@example.com");
-			insertAdmin(jdbc, schema, lowerAdminId, "lower@example.com");
-
-			Flyway.configure()
-					.dataSource(dataSource)
-					.schemas(schema)
-					.defaultSchema(schema)
-					.target(MigrationVersion.fromVersion("2"))
-					.load()
-					.migrate();
-
-			assertThat(jdbc.queryForObject(
-					"SELECT owner_user_id FROM " + schema + ".application_setup WHERE id = 1", UUID.class))
-					.isEqualTo(lowerAdminId);
-			assertThat(jdbc.queryForObject(
-					"SELECT step FROM " + schema + ".application_setup WHERE id = 1", String.class))
-					.isEqualTo("COMPLETE");
-			assertThat(jdbc.queryForObject(
-					"SELECT organisation_revision FROM " + schema + ".application_setup WHERE id = 1", Long.class))
-					.isZero();
-		}
-		finally {
-			jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
-		}
-	}
-
-	private static void insertAdmin(JdbcTemplate jdbc, String schema, UUID id, String email) {
-		jdbc.update("INSERT INTO " + schema
-				+ ".app_user (id, full_name, email, onboarding_state) VALUES (?, ?, ?, 'PROVISIONED')",
-				id, "Existing Admin", email);
-		jdbc.update("INSERT INTO " + schema + ".app_user_role (user_id, role) VALUES (?, 'ADMIN')", id);
-	}
 }

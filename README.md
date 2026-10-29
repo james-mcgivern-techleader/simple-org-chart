@@ -43,7 +43,7 @@ The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boo
 
 ## Database migration
 
-Flyway creates the user and setup schema through `V2`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. Fresh databases start unclaimed and enter the first-login setup flow.
+Flyway creates the complete user and setup schema from `V1`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. Fresh databases start unclaimed and enter the first-login setup flow.
 
 Persistence distinguishes automatically provisioned users from manually created users awaiting their first profile save. Provisioned users may temporarily have no job role; manual users must always have one. Successful profile or setup completion moves either incomplete state to complete, and completion is idempotent. The public session contract remains the `profileComplete` boolean rather than exposing these persistence states.
 
@@ -409,5 +409,5 @@ During Maven's resource lifecycle, React Router writes generated client files to
 - **Issuer validation fails:** compare `OIDC_ISSUER` byte-for-byte with the discovery document at `http://localhost:8081/.well-known/openid-configuration`. The toolkit advertises `http://localhost:8081/` with a trailing slash. Do not use `http://oidc` as the issuer.
 - **The provider rejects the callback:** use the same browser origin throughout the flow. Only the two callback URLs listed above are registered; mixing ports 8080 and 5173 causes a redirect URI mismatch.
 - **An unsafe API request returns `403`:** load `/api/csrf`, keep the session cookies, and return the token in `X-XSRF-TOKEN` (or submit the logout form's CSRF field). A valid login does not disable CSRF protection.
-- **Flyway reports a checksum mismatch or the old `role` column still exists:** the database predates the rewritten `V1`. Follow [Database migration](#database-migration) and recreate it; repairing Flyway metadata does not update the incompatible schema.
+- **Flyway reports a checksum mismatch or the local schema differs from the current baseline:** the database predates the current `V1`. Follow [Database migration](#database-migration) and recreate it; repairing Flyway metadata does not update an incompatible schema.
 - **Login or logout cannot reach the provider:** check that the toolkit is healthy with `curl --fail http://localhost:8081/healthz/ready` and that browser-facing URLs use `localhost:8081` while Compose backchannel URLs use `oidc:80`.

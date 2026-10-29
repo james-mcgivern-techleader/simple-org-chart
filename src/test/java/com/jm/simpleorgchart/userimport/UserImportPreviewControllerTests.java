@@ -1,6 +1,8 @@
 package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.blankOrNullString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -131,6 +133,21 @@ class UserImportPreviewControllerTests {
 	}
 
 	@Test
+	void rejectsSettingsWithMissingOrIncorrectContentTypeUsingInvalidRequestEnvelope() throws Exception {
+		for (String contentType : new String[] {MediaType.TEXT_PLAIN_VALUE, null}) {
+			mockMvc.perform(multipart("/api/user-import-previews").file(file()).file(settings(contentType))
+					.with(localLogin(ACTOR_ID)).with(csrf()))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.status").value(400))
+					.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+					.andExpect(jsonPath("$.message", not(blankOrNullString())))
+					.andExpect(jsonPath("$.path").value("/api/user-import-previews"));
+		}
+
+		verify(service, never()).create(any(), any(), any());
+	}
+
+	@Test
 	void mapsPreviewWorkflowFailuresToFixedSafeEnvelopes() throws Exception {
 		when(service.get(ACTOR_ID, PREVIEW_ID)).thenThrow(new UserImportPreviewNotFoundException());
 		when(service.revalidate(ACTOR_ID, PREVIEW_ID))
@@ -162,7 +179,11 @@ class UserImportPreviewControllerTests {
 	}
 
 	private static MockMultipartFile settings() {
-		return new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE, ("""
+		return settings(MediaType.APPLICATION_JSON_VALUE);
+	}
+
+	private static MockMultipartFile settings(String contentType) {
+		return new MockMultipartFile("settings", "", contentType, ("""
 				{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
 				"jobRoleNameTemplate":"{Job}","managerEmailTemplate":null,"teamNameTemplate":null,
 				"supplierNameTemplate":null,"isAdminColumn":null},"existingEmailStrategy":"REPLACE"}

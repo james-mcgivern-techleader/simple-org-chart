@@ -142,6 +142,24 @@ class ImportTemplateCompilerTests {
 	}
 
 	@Test
+	void preservesEscapedBracesFollowingAHashInHeaderMode() {
+		ParsedImportSource source = headerSource(List.of("Name", "Email", "Role", "Admin"));
+		CsvImportRow row = row("Ada", "email", "role", "false");
+
+		assertThat(render("#{{1}}", source, row)).isEqualTo("#{1}");
+		assertThat(render("#{{{Name}}}", source, row)).isEqualTo("#{Ada}");
+	}
+
+	@Test
+	void preservesEscapedBracesFollowingAHashInDataMode() {
+		ParsedImportSource source = dataSource(4);
+		CompiledImportTemplate template = mappings(requiredPositionalMappings("#{{1}}"), source).fullNameTemplate();
+
+		assertThat(rendered(template.render(row("first", "email", "role", "false"), javaStripPolicy(200))))
+				.isEqualTo("#{1}");
+	}
+
+	@Test
 	void mixesNamedAndPositionalReferencesInHeaderMode() {
 		ParsedImportSource source = headerSource(List.of("First", "Second", "Email", "Role", "Admin"));
 

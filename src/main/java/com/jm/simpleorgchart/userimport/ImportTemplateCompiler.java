@@ -74,7 +74,7 @@ final class ImportTemplateCompiler {
 		List<CompiledImportTemplate.TemplateToken> tokens = new ArrayList<>();
 		StringBuilder literal = new StringBuilder();
 		for (int index = 0; index < template.length();) {
-			if (template.startsWith("#{", index)) {
+			if (template.startsWith("#{", index) && !isEscapedBrace(template, index + 1, '{')) {
 				addLiteral(tokens, literal);
 				PositionalReference reference = compilePositionalReference(template, index, source.columnCount(), field, issues);
 				if (reference == null) {

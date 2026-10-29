@@ -89,3 +89,24 @@ CREATE TABLE application_setup (
 
 INSERT INTO application_setup (id, step)
 VALUES (1, 'UNCLAIMED');
+
+CREATE TABLE user_import_confirmation_receipt (
+    actor_id UUID NOT NULL,
+    idempotency_key UUID NOT NULL,
+    request_fingerprint BYTEA NOT NULL,
+    preview_id UUID NOT NULL,
+    created_users INTEGER NOT NULL,
+    updated_users INTEGER NOT NULL,
+    created_job_roles INTEGER NOT NULL,
+    created_teams INTEGER NOT NULL,
+    organisation_revision BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT pk_user_import_confirmation_receipt PRIMARY KEY (actor_id, idempotency_key),
+    CONSTRAINT uk_user_import_confirmation_receipt_preview UNIQUE (preview_id),
+    CONSTRAINT ck_user_import_receipt_fingerprint_length CHECK (octet_length(request_fingerprint) = 32),
+    CONSTRAINT ck_user_import_receipt_created_users CHECK (created_users >= 0),
+    CONSTRAINT ck_user_import_receipt_updated_users CHECK (updated_users >= 0),
+    CONSTRAINT ck_user_import_receipt_created_job_roles CHECK (created_job_roles >= 0),
+    CONSTRAINT ck_user_import_receipt_created_teams CHECK (created_teams >= 0),
+    CONSTRAINT ck_user_import_receipt_organisation_revision CHECK (organisation_revision >= 0)
+);

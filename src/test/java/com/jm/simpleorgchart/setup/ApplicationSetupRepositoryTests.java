@@ -59,6 +59,31 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void baselineCreatesOnlyMinimalReceiptColumnsWithoutForeignKeys() {
+		assertThat(entityManager.createNativeQuery("""
+				SELECT column_name FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'user_import_confirmation_receipt'
+				""", String.class).getResultList()).containsExactlyInAnyOrder(
+				"actor_id", "idempotency_key", "request_fingerprint", "preview_id", "created_users",
+				"updated_users", "created_job_roles", "created_teams", "organisation_revision", "created_at");
+		assertThat(entityManager.createNativeQuery("""
+				SELECT constraint_name FROM information_schema.table_constraints
+				WHERE table_schema = 'public' AND table_name = 'user_import_confirmation_receipt'
+				AND constraint_type = 'FOREIGN KEY'
+				""", String.class).getResultList()).isEmpty();
+		assertThat(entityManager.createNativeQuery("""
+				SELECT column_name FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'user_import_confirmation_receipt'
+				AND is_nullable = 'YES'
+				""", String.class).getResultList()).isEmpty();
+		assertThat(entityManager.createNativeQuery("""
+				SELECT data_type FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'user_import_confirmation_receipt'
+				AND column_name = 'created_at'
+				""", String.class).getSingleResult()).isEqualTo("timestamp with time zone");
+	}
+
+	@Test
 	void freshDatabaseContainsOneUnclaimedSetupRow() {
 		ApplicationSetup setup = repository.findSingleton().orElseThrow();
 

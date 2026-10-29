@@ -63,34 +63,57 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void runsOrderedWorkflowAndRejectsRetriesNonOwnersAndMissingCsrf() throws Exception {
+		long expectedRevision = revision();
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("TEAM"));
 		assertThat(jobRoleRepository.count()).isEqualTo(1);
+		assertThat(revision()).isEqualTo(++expectedRevision);
 
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer 2\"}"))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_STEP_CONFLICT"));
 		assertThat(jobRoleRepository.count()).isEqualTo(1);
+		assertThat(revision()).isEqualTo(expectedRevision);
 
 		User waiting = userRepository.saveAndFlush(User.provision(
 				"Waiting", EmailAddress.of("waiting@example.com"), Set.of(UserRole.USER)));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(waiting.getId())).with(csrf()))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"));
+		assertThat(revision()).isEqualTo(expectedRevision);
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())))
 				.andExpect(status().isForbidden());
+		assertThat(revision()).isEqualTo(expectedRevision);
 
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("PROFILE"));
+		assertThat(revision()).isEqualTo(expectedRevision);
 		UUID roleId = jobRoleRepository.findAll().getFirst().getId();
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(profileJson("Configured Admin", null, null, roleId)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("COMPLETE"));
+		assertThat(revision()).isEqualTo(++expectedRevision);
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
 		User completedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(completedOwner.getFullName()).isEqualTo("Configured Admin");
 		assertThat(completedOwner.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
+	}
+
+	@Test
+	void teamSetupIncrementsRevisionOnce() throws Exception {
+		long expectedRevision = revision();
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("TEAM"));
+		assertThat(revision()).isEqualTo(++expectedRevision);
+
+		mockMvc.perform(post("/api/setup/team").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Platform\",\"colour\":\"#123abc\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("PROFILE"));
+		assertThat(revision()).isEqualTo(++expectedRevision);
+		assertThat(setupRepository.findSingleton().orElseThrow().getTeamId()).isNotNull();
 	}
 
 	@Test
@@ -100,12 +123,14 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk());
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
 				.andExpect(status().isOk());
+		long revisionBeforeRejectedProfile = revision();
 
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(profileJson("Changed", owner.getId(), null, jobRoleRepository.findAll().getFirst().getId())))
 				.andExpect(status().isBadRequest());
 
+		assertThat(revision()).isEqualTo(revisionBeforeRejectedProfile);
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
 		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
@@ -128,6 +153,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
 				.andExpect(status().isOk());
 		UUID jobRoleId = setupRepository.findSingleton().orElseThrow().getJobRoleId();
+		long revisionBeforeRejectedProfile = revision();
 
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
@@ -139,6 +165,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
 				.andExpect(jsonPath("$.path").value("/api/setup/profile"));
 
+		assertThat(revision()).isEqualTo(revisionBeforeRejectedProfile);
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
 		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
@@ -162,5 +189,9 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 
 	private static String json(UUID value) {
 		return value == null ? "null" : "\"" + value + "\"";
+	}
+
+	private long revision() {
+		return setupRepository.findSingleton().orElseThrow().getOrganisationRevision();
 	}
 }

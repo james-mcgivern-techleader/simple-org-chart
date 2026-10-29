@@ -101,7 +101,7 @@ describe("FullOrgChartPage", () => {
     renderPage();
     const image = await screen.findByRole("img", { name: "Full organisation chart" });
     const region = screen.getByRole("region", { name: "Full organisation chart" });
-    expect(region).toHaveStyle({ overflow: "hidden", "max-width": "100%" });
+    expect(region).toHaveStyle({ overflow: "hidden", "max-width": "100%", "background-color": "#FFFFFF" });
     const boundedHeight = Number.parseFloat(getComputedStyle(region).height);
     expect(boundedHeight).toBeGreaterThan(0);
     expect(boundedHeight).toBeLessThanOrEqual(window.innerHeight);

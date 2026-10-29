@@ -144,7 +144,7 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
                 ref={chartViewport}
                 component="section"
                 aria-label="Full organisation chart"
-                sx={{ overflow: "hidden", height: "70vh", maxWidth: "100%", minWidth: 0, border: "1px solid", borderColor: "divider" }}
+                sx={{ overflow: "hidden", height: "70vh", maxWidth: "100%", minWidth: 0, bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
               >
                 <TransformComponent
                   wrapperStyle={{ width: "100%", height: "100%" }}

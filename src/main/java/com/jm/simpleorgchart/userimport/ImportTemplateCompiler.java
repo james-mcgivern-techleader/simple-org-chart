@@ -11,25 +11,31 @@ final class ImportTemplateCompiler {
 	private static final int MAX_TEMPLATE_CODE_UNITS = 1_000;
 	private static final int MAX_TEMPLATE_TOKENS = 100;
 
-	MappingCompilationResult compile(UserImportMappings mappings, List<String> headers) {
+	MappingCompilationResult compile(UserImportMappings mappings, ParsedImportSource source) {
 		Objects.requireNonNull(mappings, "Mappings are required");
-		Objects.requireNonNull(headers, "Headers are required");
-		Map<String, Integer> headerIndices = headerIndices(headers);
+		Objects.requireNonNull(source, "Parsed import source is required");
+		Map<String, Integer> headerIndices = headerIndices(source.headers());
 		List<UserImportIssue> issues = new ArrayList<>();
 
-		CompiledImportTemplate fullName = compileRequired(mappings.fullNameTemplate(), UserImportField.FULL_NAME, headerIndices, issues);
-		CompiledImportTemplate email = compileRequired(mappings.emailTemplate(), UserImportField.EMAIL, headerIndices, issues);
-		CompiledImportTemplate managerEmail = compileOptional(mappings.managerEmailTemplate(), UserImportField.MANAGER_EMAIL, headerIndices, issues);
-		CompiledImportTemplate teamName = compileOptional(mappings.teamNameTemplate(), UserImportField.TEAM_NAME, headerIndices, issues);
-		CompiledImportTemplate jobRoleName = compileRequired(mappings.jobRoleNameTemplate(), UserImportField.JOB_ROLE_NAME, headerIndices, issues);
-		CompiledImportTemplate supplierName = compileOptional(mappings.supplierNameTemplate(), UserImportField.SUPPLIER_NAME, headerIndices, issues);
-		Integer isAdminColumn = compileDirectColumn(mappings.isAdminColumn(), headerIndices, issues);
+		CompiledImportTemplate fullName = compileRequired(mappings.fullNameTemplate(), UserImportField.FULL_NAME, source,
+				headerIndices, issues);
+		CompiledImportTemplate email = compileRequired(mappings.emailTemplate(), UserImportField.EMAIL, source,
+				headerIndices, issues);
+		CompiledImportTemplate managerEmail = compileOptional(mappings.managerEmailTemplate(), UserImportField.MANAGER_EMAIL,
+				source, headerIndices, issues);
+		CompiledImportTemplate teamName = compileOptional(mappings.teamNameTemplate(), UserImportField.TEAM_NAME, source,
+				headerIndices, issues);
+		CompiledImportTemplate jobRoleName = compileRequired(mappings.jobRoleNameTemplate(), UserImportField.JOB_ROLE_NAME,
+				source, headerIndices, issues);
+		CompiledImportTemplate supplierName = compileOptional(mappings.supplierNameTemplate(), UserImportField.SUPPLIER_NAME,
+				source, headerIndices, issues);
+		DirectColumn isAdminColumn = compileDirectColumn(mappings.isAdminColumn(), source, headerIndices, issues);
 
 		if (!issues.isEmpty()) {
 			return new MappingCompilationResult.Rejected(issues);
 		}
 		return new MappingCompilationResult.Compiled(new CompiledImportMappings(fullName, email, jobRoleName, managerEmail,
-				teamName, supplierName, isAdminColumn, headers.get(isAdminColumn)));
+				teamName, supplierName, isAdminColumn.index(), isAdminColumn.header(), isAdminColumn.sourceColumn()));
 	}
 
 	private static Map<String, Integer> headerIndices(List<String> headers) {
@@ -40,34 +46,48 @@ final class ImportTemplateCompiler {
 		return indices;
 	}
 
-	private static CompiledImportTemplate compileRequired(String template, UserImportField field, Map<String, Integer> headerIndices,
-			List<UserImportIssue> issues) {
+	private static CompiledImportTemplate compileRequired(String template, UserImportField field, ParsedImportSource source,
+			Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
 		if (template == null) {
-			issues.add(issue(UserImportIssueCode.MISSING_MAPPING, field, null));
+			issues.add(issue(UserImportIssueCode.MISSING_MAPPING, field, null, null));
 			return null;
 		}
-		return compileTemplate(template, field, headerIndices, issues);
+		return compileTemplate(template, field, source, headerIndices, issues);
 	}
 
-	private static CompiledImportTemplate compileOptional(String template, UserImportField field, Map<String, Integer> headerIndices,
-			List<UserImportIssue> issues) {
-		return template == null ? null : compileTemplate(template, field, headerIndices, issues);
+	private static CompiledImportTemplate compileOptional(String template, UserImportField field, ParsedImportSource source,
+			Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
+		return template == null ? null : compileTemplate(template, field, source, headerIndices, issues);
 	}
 
-	private static CompiledImportTemplate compileTemplate(String template, UserImportField field, Map<String, Integer> headerIndices,
-			List<UserImportIssue> issues) {
+	private static CompiledImportTemplate compileTemplate(String template, UserImportField field, ParsedImportSource source,
+			Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
 		if (template.length() > MAX_TEMPLATE_CODE_UNITS) {
-			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null));
+			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null, null));
 			return null;
 		}
 		if (template.strip().isEmpty()) {
-			issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null));
+			issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null, null));
 			return null;
 		}
 
 		List<CompiledImportTemplate.TemplateToken> tokens = new ArrayList<>();
 		StringBuilder literal = new StringBuilder();
 		for (int index = 0; index < template.length();) {
+			if (template.startsWith("#{", index)) {
+				addLiteral(tokens, literal);
+				PositionalReference reference = compilePositionalReference(template, index, source.columnCount(), field, issues);
+				if (reference == null) {
+					return null;
+				}
+				tokens.add(new CompiledImportTemplate.ColumnToken(reference.sourceColumn() - 1));
+				if (tokens.size() > MAX_TEMPLATE_TOKENS) {
+					issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null, null));
+					return null;
+				}
+				index = reference.endIndex();
+				continue;
+			}
 			char character = template.charAt(index);
 			if (character == '{') {
 				if (isEscapedBrace(template, index, '{')) {
@@ -78,28 +98,32 @@ final class ImportTemplateCompiler {
 				addLiteral(tokens, literal);
 				int closingBrace = template.indexOf('}', index + 1);
 				if (closingBrace < 0 || template.substring(index + 1, closingBrace).indexOf('{') >= 0) {
-					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null));
+					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null, null));
 					return null;
 				}
 				String header = template.substring(index + 1, closingBrace).strip();
 				if (header.isEmpty()) {
-					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null));
+					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null, null));
+					return null;
+				}
+				if (source.firstRow() == FirstRow.DATA) {
+					issues.add(issue(UserImportIssueCode.HEADER_REFERENCE_NOT_ALLOWED, field, null, null));
 					return null;
 				}
 				Integer columnIndex = headerIndices.get(header);
 				if (columnIndex == null) {
-					issues.add(issue(UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER, field, header));
+					issues.add(issue(UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER, field, header, null));
 					return null;
 				}
 				tokens.add(new CompiledImportTemplate.ColumnToken(columnIndex));
 				if (tokens.size() > MAX_TEMPLATE_TOKENS) {
-					issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null));
+					issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null, null));
 					return null;
 				}
 				index = closingBrace + 1;
 			} else if (character == '}') {
 				if (!isEscapedBrace(template, index, '}')) {
-					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null));
+					issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, field, null, null));
 					return null;
 				}
 				literal.append('}');
@@ -111,7 +135,7 @@ final class ImportTemplateCompiler {
 		}
 		addLiteral(tokens, literal);
 		if (tokens.size() > MAX_TEMPLATE_TOKENS) {
-			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null));
+			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, field, null, null));
 			return null;
 		}
 		return new CompiledImportTemplate(tokens);
@@ -128,28 +152,91 @@ final class ImportTemplateCompiler {
 		}
 	}
 
-	private static Integer compileDirectColumn(String column, Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
+	private static DirectColumn compileDirectColumn(String column, ParsedImportSource source,
+			Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
 		if (column == null) {
-			issues.add(issue(UserImportIssueCode.MISSING_MAPPING, UserImportField.IS_ADMIN, null));
+			issues.add(issue(UserImportIssueCode.MISSING_MAPPING, UserImportField.IS_ADMIN, null, null));
 			return null;
 		}
 		if (column.length() > MAX_TEMPLATE_CODE_UNITS) {
-			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, UserImportField.IS_ADMIN, null));
+			issues.add(issue(UserImportIssueCode.MAPPING_TOO_COMPLEX, UserImportField.IS_ADMIN, null, null));
 			return null;
 		}
 		String header = column.strip();
+		if (header.startsWith("#{")) {
+			int closingBrace = header.indexOf('}', 2);
+			if (closingBrace != header.length() - 1) {
+				issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, UserImportField.IS_ADMIN, null, null));
+				return null;
+			}
+			PositionalReference reference = compilePositionalReference(header, 0, source.columnCount(),
+					UserImportField.IS_ADMIN, issues);
+			return reference == null ? null : new DirectColumn(reference.sourceColumn() - 1, null,
+					reference.sourceColumn());
+		}
+		if (header.contains("#{")) {
+			issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, UserImportField.IS_ADMIN, null, null));
+			return null;
+		}
+		if (source.firstRow() == FirstRow.DATA) {
+			issues.add(issue(UserImportIssueCode.HEADER_REFERENCE_NOT_ALLOWED, UserImportField.IS_ADMIN, null, null));
+			return null;
+		}
 		if (header.isEmpty() || header.indexOf('{') >= 0 || header.indexOf('}') >= 0) {
-			issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, UserImportField.IS_ADMIN, null));
+			issues.add(issue(UserImportIssueCode.INVALID_TEMPLATE, UserImportField.IS_ADMIN, null, null));
 			return null;
 		}
 		Integer columnIndex = headerIndices.get(header);
 		if (columnIndex == null) {
-			issues.add(issue(UserImportIssueCode.UNKNOWN_DIRECT_COLUMN, UserImportField.IS_ADMIN, header));
+			issues.add(issue(UserImportIssueCode.UNKNOWN_DIRECT_COLUMN, UserImportField.IS_ADMIN, header, null));
+			return null;
 		}
-		return columnIndex;
+		return new DirectColumn(columnIndex, source.headers().get(columnIndex), null);
 	}
 
-	private static UserImportIssue issue(UserImportIssueCode code, UserImportField field, String sourceHeader) {
-		return new UserImportIssue(code, UserImportIssuePhase.MAPPING, null, field, sourceHeader, code.message());
+	private static PositionalReference compilePositionalReference(String template, int startIndex, int columnCount,
+			UserImportField field, List<UserImportIssue> issues) {
+		int closingBrace = template.indexOf('}', startIndex + 2);
+		if (closingBrace < 0) {
+			issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, field, null, null));
+			return null;
+		}
+		int digitsStart = startIndex + 2;
+		if (digitsStart == closingBrace || template.charAt(digitsStart) == '0') {
+			issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, field, null, null));
+			return null;
+		}
+
+		int sourceColumn = 0;
+		for (int index = digitsStart; index < closingBrace; index++) {
+			char digitCharacter = template.charAt(index);
+			if (digitCharacter < '0' || digitCharacter > '9') {
+				issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, field, null, null));
+				return null;
+			}
+			int digit = digitCharacter - '0';
+			if (sourceColumn > (Integer.MAX_VALUE - digit) / 10) {
+				issues.add(issue(UserImportIssueCode.INVALID_COLUMN_REFERENCE, field, null, null));
+				return null;
+			}
+			sourceColumn = sourceColumn * 10 + digit;
+		}
+		if (sourceColumn > columnCount) {
+			issues.add(issue(UserImportIssueCode.COLUMN_OUT_OF_RANGE, field, null, sourceColumn));
+			return null;
+		}
+		return new PositionalReference(sourceColumn, closingBrace + 1);
+	}
+
+	private static UserImportIssue issue(UserImportIssueCode code, UserImportField field, String sourceHeader,
+			Integer sourceColumn) {
+		return new UserImportIssue(code, UserImportIssuePhase.MAPPING, null, field, sourceHeader, sourceColumn,
+				code.message());
+	}
+
+	private record PositionalReference(int sourceColumn, int endIndex) {
+	}
+
+	private record DirectColumn(int index, String header, Integer sourceColumn) {
 	}
 }

@@ -206,7 +206,7 @@ final class ImportRowProcessor {
 		String value = row.values().get(mappings.isAdminColumnIndex()).strip();
 		if (value.isEmpty()) {
 			issues.add(issue(row, UserImportField.IS_ADMIN, UserImportIssueCode.REQUIRED_VALUE,
-					mappings.isAdminHeader()));
+					mappings.isAdminHeader(), mappings.isAdminSourceColumn()));
 			return null;
 		}
 		if (value.equalsIgnoreCase("true")) {
@@ -216,7 +216,7 @@ final class ImportRowProcessor {
 			return false;
 		}
 		issues.add(issue(row, UserImportField.IS_ADMIN, UserImportIssueCode.INVALID_BOOLEAN,
-				mappings.isAdminHeader()));
+				mappings.isAdminHeader(), mappings.isAdminSourceColumn()));
 		return null;
 	}
 
@@ -226,6 +226,16 @@ final class ImportRowProcessor {
 			UserImportIssueCode code,
 			String sourceHeader) {
 		return new UserImportIssue(code, UserImportIssuePhase.ROW, row.recordNumber(), field, sourceHeader, code.message());
+	}
+
+	private static UserImportIssue issue(
+			CsvImportRow row,
+			UserImportField field,
+			UserImportIssueCode code,
+			String sourceHeader,
+			Integer sourceColumn) {
+		return new UserImportIssue(code, UserImportIssuePhase.ROW, row.recordNumber(), field, sourceHeader, sourceColumn,
+				code.message());
 	}
 
 	private record RowIdentity(CsvImportRow row, EmailAddress email) {

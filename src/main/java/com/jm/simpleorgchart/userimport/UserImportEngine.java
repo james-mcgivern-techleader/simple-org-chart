@@ -14,7 +14,7 @@ public final class UserImportEngine {
 			return new ImportEvaluation.Rejected(issues2);
 		}
 		ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
-		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), source.headers());
+		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), source);
 		if (compilation instanceof MappingCompilationResult.Rejected(List<UserImportIssue> issues1)) {
 			return new ImportEvaluation.Rejected(issues1);
 		}

@@ -54,6 +54,9 @@ class UserImportBoundaryTests {
 				UserImportIssueCode.MAPPING_TOO_COMPLEX,
 				UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER,
 				UserImportIssueCode.UNKNOWN_DIRECT_COLUMN,
+				UserImportIssueCode.INVALID_COLUMN_REFERENCE,
+				UserImportIssueCode.COLUMN_OUT_OF_RANGE,
+				UserImportIssueCode.HEADER_REFERENCE_NOT_ALLOWED,
 				UserImportIssueCode.REQUIRED_VALUE,
 				UserImportIssueCode.VALUE_TOO_LONG,
 				UserImportIssueCode.INVALID_EMAIL,
@@ -80,6 +83,9 @@ class UserImportBoundaryTests {
 				"Import mapping template is too complex",
 				"Import mapping references an unknown header",
 				"Import mapping references an unknown direct column",
+				"Positional column reference is invalid",
+				"Positional column reference is outside the CSV column range",
+				"Header references require FirstRow.HEADER",
 				"Required import value is blank",
 				"Import value exceeds the maximum length",
 				"Import email value is invalid",
@@ -230,5 +236,25 @@ class UserImportBoundaryTests {
 				UserImportField.EMAIL, "Email", "x");
 
 		assertThat(List.of(earlierCode, row, file).stream().sorted(UserImportIssue.ORDER)).containsExactly(file, row, earlierCode);
+	}
+
+	@Test
+	void issuesKeepNamedHeadersAndOneBasedColumnsDistinct() {
+		UserImportIssue named = new UserImportIssue(UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER,
+				UserImportIssuePhase.MAPPING, null, UserImportField.FULL_NAME, "Name", null,
+				UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER.message());
+		UserImportIssue positional = new UserImportIssue(UserImportIssueCode.COLUMN_OUT_OF_RANGE,
+				UserImportIssuePhase.MAPPING, null, UserImportField.FULL_NAME, null, 7,
+				UserImportIssueCode.COLUMN_OUT_OF_RANGE.message());
+		UserImportIssue legacy = new UserImportIssue(UserImportIssueCode.INVALID_EMAIL,
+				UserImportIssuePhase.ROW, 2L, UserImportField.EMAIL, "Email",
+				UserImportIssueCode.INVALID_EMAIL.message());
+
+		assertThat(named.sourceHeader()).isEqualTo("Name");
+		assertThat(named.sourceColumn()).isNull();
+		assertThat(positional.sourceHeader()).isNull();
+		assertThat(positional.sourceColumn()).isEqualTo(7);
+		assertThat(legacy.sourceHeader()).isEqualTo("Email");
+		assertThat(legacy.sourceColumn()).isNull();
 	}
 }

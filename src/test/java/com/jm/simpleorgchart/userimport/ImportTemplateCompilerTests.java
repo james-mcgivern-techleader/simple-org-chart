@@ -44,7 +44,7 @@ class ImportTemplateCompilerTests {
 	@Test
 	void permitsAbsentOptionalMappings() {
 		CompiledImportMappings mappings = mappings(new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "Admin"),
-				headers("Name", "Email", "Role", "Admin"));
+				headerSource(headers("Name", "Email", "Role", "Admin")));
 
 		assertThat(mappings.managerEmailTemplate()).isNull();
 		assertThat(mappings.teamNameTemplate()).isNull();
@@ -56,7 +56,7 @@ class ImportTemplateCompilerTests {
 	@Test
 	void rejectsMissingRequiredMappingsInTargetFieldOrder() {
 		MappingCompilationResult result = compiler.compile(
-				new UserImportMappings(null, null, null, null, null, null, null), headers("Admin"));
+				new UserImportMappings(null, null, null, null, null, null, null), headerSource(headers("Admin")));
 
 		assertThat(rejected(result)).extracting(UserImportIssue::field)
 				.containsExactly(UserImportField.FULL_NAME, UserImportField.EMAIL, UserImportField.JOB_ROLE_NAME,
@@ -83,7 +83,7 @@ class ImportTemplateCompilerTests {
 	void rejectsBracesAndUnknownNamesInDirectColumnMappings() {
 		MappingCompilationResult result = compiler.compile(
 				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "{Admin}"),
-				headers("Name", "Email", "Role", "Admin"));
+				headerSource(headers("Name", "Email", "Role", "Admin")));
 		assertThat(rejected(result)).singleElement().satisfies(issue -> {
 			assertThat(issue.field()).isEqualTo(UserImportField.IS_ADMIN);
 			assertThat(issue.code()).isEqualTo(UserImportIssueCode.INVALID_TEMPLATE);
@@ -91,7 +91,7 @@ class ImportTemplateCompilerTests {
 
 		MappingCompilationResult unknown = compiler.compile(
 				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "Unknown"),
-				headers("Name", "Email", "Role", "Admin"));
+				headerSource(headers("Name", "Email", "Role", "Admin")));
 		assertThat(rejected(unknown)).singleElement().satisfies(issue -> {
 			assertThat(issue.code()).isEqualTo(UserImportIssueCode.UNKNOWN_DIRECT_COLUMN);
 			assertThat(issue.sourceHeader()).isEqualTo("Unknown");
@@ -100,9 +100,9 @@ class ImportTemplateCompilerTests {
 
 	@Test
 	void acceptsOneThousandCodeUnitsAndRejectsOneThousandAndOne() {
-		assertThat(compiler.compile(requiredMappings("x".repeat(1_000)), headers("Email", "Role", "Admin")))
+		assertThat(compiler.compile(requiredMappings("x".repeat(1_000)), headerSource(headers("Email", "Role", "Admin"))))
 				.isInstanceOf(MappingCompilationResult.Compiled.class);
-		assertThat(rejected(compiler.compile(requiredMappings("x".repeat(1_001)), headers("Email", "Role", "Admin"))))
+		assertThat(rejected(compiler.compile(requiredMappings("x".repeat(1_001)), headerSource(headers("Email", "Role", "Admin")))))
 				.extracting(UserImportIssue::code).containsExactly(UserImportIssueCode.MAPPING_TOO_COMPLEX);
 	}
 
@@ -112,10 +112,10 @@ class ImportTemplateCompilerTests {
 		String overLimit = "A".repeat(1_001);
 
 		assertThat(compiler.compile(new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, atLimit),
-				headers("Name", "Email", "Role", atLimit)))
+				headerSource(headers("Name", "Email", "Role", atLimit))))
 				.isInstanceOf(MappingCompilationResult.Compiled.class);
 		assertThat(rejected(compiler.compile(new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, overLimit),
-				headers("Name", "Email", "Role", overLimit))))
+				headerSource(headers("Name", "Email", "Role", overLimit)))))
 				.singleElement()
 				.extracting(UserImportIssue::field, UserImportIssue::code)
 				.containsExactly(UserImportField.IS_ADMIN, UserImportIssueCode.MAPPING_TOO_COMPLEX);
@@ -123,10 +123,115 @@ class ImportTemplateCompilerTests {
 
 	@Test
 	void acceptsOneHundredTokensAndRejectsOneHundredAndOne() {
-		assertThat(compiler.compile(requiredMappings("{Name}".repeat(100)), headers("Name", "Email", "Role", "Admin")))
+		ParsedImportSource source = headerSource(headers("Name", "Email", "Role", "Admin"));
+
+		assertThat(compiler.compile(requiredMappings("{Name}".repeat(100)), source))
 				.isInstanceOf(MappingCompilationResult.Compiled.class);
-		assertThat(rejected(compiler.compile(requiredMappings("{Name}".repeat(101)), headers("Name", "Email", "Role", "Admin"))))
+		assertThat(rejected(compiler.compile(requiredMappings("{Name}".repeat(101)), source)))
 				.extracting(UserImportIssue::code).containsExactly(UserImportIssueCode.MAPPING_TOO_COMPLEX);
+	}
+
+	@Test
+	void distinguishesALiteralHashHeaderFromAOneBasedPosition() {
+		ParsedImportSource source = headerSource(List.of("#2", "Second", "Email", "Role", "Admin"));
+
+		assertThat(render("{#2}", source, row("named", "position", "email", "role", "false")))
+				.isEqualTo("named");
+		assertThat(render("#{2}", source, row("named", "position", "email", "role", "false")))
+				.isEqualTo("position");
+	}
+
+	@Test
+	void mixesNamedAndPositionalReferencesInHeaderMode() {
+		ParsedImportSource source = headerSource(List.of("First", "Second", "Email", "Role", "Admin"));
+
+		assertThat(render("{First}/#{2}", source, row("named", "position", "email", "role", "false")))
+				.isEqualTo("named/position");
+	}
+
+	@Test
+	void dataModeRejectsNamedReferencesButAcceptsPositions() {
+		assertThat(rejected(compiler.compile(requiredPositionalMappings("{Name}"), dataSource(4))))
+				.extracting(UserImportIssue::code)
+				.containsExactly(UserImportIssueCode.HEADER_REFERENCE_NOT_ALLOWED);
+		assertThat(compiler.compile(requiredPositionalMappings("#{1}"), dataSource(4)))
+				.isInstanceOf(MappingCompilationResult.Compiled.class);
+	}
+
+	@Test
+	void acceptsTheFirstAndFinalOneBasedPositions() {
+		ParsedImportSource source = dataSource(4);
+		CompiledImportTemplate template = mappings(requiredPositionalMappings("#{1}/#{4}"), source).fullNameTemplate();
+
+		assertThat(rendered(template.render(row("first", "second", "third", "final"), javaStripPolicy(200))))
+				.isEqualTo("first/final");
+	}
+
+	@Test
+	void rejectsNonCanonicalAndMalformedPositionalReferences() {
+		for (String reference : List.of("#{0}", "#{01}", "#{-1}", "#{ 1}", "#{1.0}", "#{", "#{}", "#{x}",
+				"#{2147483648}")) {
+			List<UserImportIssue> issues = rejected(compiler.compile(requiredMappings(reference),
+					headerSource(headers("Email", "Role", "Admin"))));
+
+			assertThat(issues).as(reference).singleElement().satisfies(issue -> {
+				assertThat(issue.code()).isEqualTo(UserImportIssueCode.INVALID_COLUMN_REFERENCE);
+				assertThat(issue.sourceHeader()).isNull();
+				assertThat(issue.sourceColumn()).isNull();
+			});
+		}
+	}
+
+	@Test
+	void reportsOutOfRangePositionsAsOneBasedSourceColumns() {
+		List<UserImportIssue> issues = rejected(compiler.compile(requiredPositionalMappings("#{5}"), dataSource(4)));
+
+		assertThat(issues).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(UserImportIssueCode.COLUMN_OUT_OF_RANGE);
+			assertThat(issue.sourceHeader()).isNull();
+			assertThat(issue.sourceColumn()).isEqualTo(5);
+		});
+	}
+
+	@Test
+	void countsPositionalReferencesAgainstTheTemplateTokenLimit() {
+		ParsedImportSource source = headerSource(headers("Email", "Role", "Admin"));
+
+		assertThat(compiler.compile(requiredMappings("#{1}".repeat(100)), source))
+				.isInstanceOf(MappingCompilationResult.Compiled.class);
+		assertThat(rejected(compiler.compile(requiredMappings("#{1}".repeat(101)), source)))
+				.extracting(UserImportIssue::code)
+				.containsExactly(UserImportIssueCode.MAPPING_TOO_COMPLEX);
+	}
+
+	@Test
+	void directAdminColumnAcceptsOnlyACompletePositionalReference() {
+		CompiledImportMappings mappings = mappings(
+				new UserImportMappings("#{1}", "#{2}", "#{3}", null, null, null, "#{4}"), dataSource(4));
+
+		assertThat(mappings.isAdminColumnIndex()).isEqualTo(3);
+		assertThat(mappings.isAdminHeader()).isNull();
+		assertThat(mappings.isAdminSourceColumn()).isEqualTo(4);
+
+		List<UserImportIssue> issues = rejected(compiler.compile(
+				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "prefix #{2}"),
+				headerSource(headers("Name", "Email", "Role", "Admin"))));
+		assertThat(issues).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(UserImportIssueCode.INVALID_COLUMN_REFERENCE);
+			assertThat(issue.field()).isEqualTo(UserImportField.IS_ADMIN);
+		});
+	}
+
+	@Test
+	void dataModeDirectAdminHeaderIsRejectedWithoutInventingAHeader() {
+		List<UserImportIssue> issues = rejected(compiler.compile(
+				new UserImportMappings("#{1}", "#{2}", "#{3}", null, null, null, "Admin"), dataSource(4)));
+
+		assertThat(issues).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(UserImportIssueCode.HEADER_REFERENCE_NOT_ALLOWED);
+			assertThat(issue.sourceHeader()).isNull();
+			assertThat(issue.sourceColumn()).isNull();
+		});
 	}
 
 	@Test
@@ -164,7 +269,8 @@ class ImportTemplateCompilerTests {
 	}
 
 	private void assertIssues(String fullNameTemplate, UserImportIssueCode code) {
-		MappingCompilationResult result = compiler.compile(requiredMappings(fullNameTemplate), headers("Name", "Email", "Role", "Admin"));
+		MappingCompilationResult result = compiler.compile(requiredMappings(fullNameTemplate),
+				headerSource(headers("Name", "Email", "Role", "Admin")));
 		assertThat(rejected(result)).singleElement().satisfies(issue -> {
 			assertThat(issue.field()).isEqualTo(UserImportField.FULL_NAME);
 			assertThat(issue.code()).isEqualTo(code);
@@ -172,11 +278,11 @@ class ImportTemplateCompilerTests {
 	}
 
 	private CompiledImportTemplate compiled(String template, List<String> headers) {
-		return mappings(requiredMappings(template), withRequiredHeaders(headers)).fullNameTemplate();
+		return mappings(requiredMappings(template), headerSource(withRequiredHeaders(headers))).fullNameTemplate();
 	}
 
-	private CompiledImportMappings mappings(UserImportMappings mappings, List<String> headers) {
-		MappingCompilationResult result = compiler.compile(mappings, headers);
+	private CompiledImportMappings mappings(UserImportMappings mappings, ParsedImportSource source) {
+		MappingCompilationResult result = compiler.compile(mappings, source);
 		if (result instanceof MappingCompilationResult.Compiled compiled) {
 			return compiled.mappings();
 		}
@@ -186,6 +292,25 @@ class ImportTemplateCompilerTests {
 
 	private static UserImportMappings requiredMappings(String fullNameTemplate) {
 		return new UserImportMappings(fullNameTemplate, "{Email}", "{Role}", null, null, null, "Admin");
+	}
+
+	private static UserImportMappings requiredPositionalMappings(String fullNameTemplate) {
+		return new UserImportMappings(fullNameTemplate, "#{2}", "#{3}", null, null, null, "#{4}");
+	}
+
+	private String render(String template, ParsedImportSource source, CsvImportRow row) {
+		CompiledImportTemplate compiled = mappings(requiredMappings(template), source).fullNameTemplate();
+		return rendered(compiled.render(row, javaStripPolicy(200)));
+	}
+
+	private static ParsedImportSource headerSource(List<String> headers) {
+		return new ParsedImportSource(FirstRow.HEADER, headers, headers.size(),
+				List.of(new CsvImportRow(2, java.util.Collections.nCopies(headers.size(), ""))));
+	}
+
+	private static ParsedImportSource dataSource(int columnCount) {
+		return new ParsedImportSource(FirstRow.DATA, List.of(), columnCount,
+				List.of(new CsvImportRow(1, java.util.Collections.nCopies(columnCount, ""))));
 	}
 
 	private static List<String> withRequiredHeaders(List<String> headers) {

@@ -47,6 +47,25 @@ class UserImportEngineTests {
 	}
 
 	@Test
+	void dataModeUsesPositionalMappingsAndReportsTheAdminSourceColumn() {
+		UserImportMappings positional = new UserImportMappings(
+				"#{1}", "#{2}", "#{3}", "#{4}", "#{5}", "#{6}", "#{7}");
+		UserImportRequest valid = new UserImportRequest(
+				"Ada,ada@example.com,Engineer,,,,false\n".getBytes(StandardCharsets.UTF_8), FirstRow.DATA,
+				positional, ERROR, ACTOR, snapshot());
+		UserImportRequest invalid = new UserImportRequest(
+				"Ada,ada@example.com,Engineer,,,,maybe\n".getBytes(StandardCharsets.UTF_8), FirstRow.DATA,
+				positional, ERROR, ACTOR, snapshot());
+
+		assertThat(accepted(valid).newUsers()).singleElement().satisfies(user -> {
+			assertThat(user.sourceRecord()).isEqualTo(1L);
+			assertThat(user.fullName()).isEqualTo("Ada");
+		});
+		assertThat(rejected(invalid)).containsExactly(
+				new UserImportIssue(INVALID_BOOLEAN, ROW, 1L, IS_ADMIN, null, 7, INVALID_BOOLEAN.message()));
+	}
+
+	@Test
 	void acceptsMappedTemplatesForwardManagerAndFirstApplicableCatalogueSpelling() {
 		String csv = "First,Last,Login,Role,Manager,Team,Supplier,Admin\n"
 				+ "Ada,Lovelace,ADA, Scientist ,grace@example.com, Research ,Acme,false\n"

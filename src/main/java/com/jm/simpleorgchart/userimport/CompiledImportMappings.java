@@ -8,5 +8,6 @@ record CompiledImportMappings(
 		CompiledImportTemplate teamNameTemplate,
 		CompiledImportTemplate supplierNameTemplate,
 		int isAdminColumnIndex,
-		String isAdminHeader) {
+		String isAdminHeader,
+		Integer isAdminSourceColumn) {
 }

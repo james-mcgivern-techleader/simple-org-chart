@@ -276,7 +276,8 @@ class ImportRowProcessorTests {
 	private static CompiledImportMappings compiledMappings() {
 		UserImportMappings requested = new UserImportMappings(
 				"{Full name}", "{Email}", "{Role}", "{Manager email}", "{Team}", "{Supplier}", "Admin");
-		MappingCompilationResult result = new ImportTemplateCompiler().compile(requested, HEADERS);
+		MappingCompilationResult result = new ImportTemplateCompiler().compile(requested,
+				new ParsedImportSource(FirstRow.HEADER, HEADERS, HEADERS.size(), List.of()));
 		if (result instanceof MappingCompilationResult.Compiled compiled) {
 			return compiled.mappings();
 		}

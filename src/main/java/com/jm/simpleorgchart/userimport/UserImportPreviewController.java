@@ -9,7 +9,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 import jakarta.validation.Valid;
 
@@ -53,7 +52,7 @@ public class UserImportPreviewController {
 	@PreAuthorize(ADMIN_AUTHORIZATION)
 	public ResponseEntity<UserImportPreviewResponse> create(
 			Authentication authentication,
-			HttpServletRequest servletRequest,
+			MultipartHttpServletRequest servletRequest,
 			@RequestPart("file") MultipartFile file,
 			@Valid @RequestPart("settings") UserImportPreviewSettingsRequest settings) throws IOException {
 		requireExactParts(servletRequest);
@@ -92,23 +91,28 @@ public class UserImportPreviewController {
 				.body(response);
 	}
 
-	private static void requireExactParts(HttpServletRequest request) {
+	private static void requireExactParts(MultipartHttpServletRequest request) {
+		if (partCounts(request).equals(REQUIRED_PARTS)) {
+			return;
+		}
 		Collection<Part> parts;
 		try {
 			parts = request.getParts();
 		} catch (IOException | ServletException exception) {
 			throw new IllegalArgumentException("Multipart request is invalid", exception);
 		}
-		Map<String, Long> counts = parts.isEmpty() && request instanceof MultipartHttpServletRequest multipartRequest
-				? multipartRequest.getMultiFileMap().entrySet().stream().collect(Collectors.toMap(
-						Map.Entry::getKey,
-						entry -> (long) entry.getValue().size()))
-				: parts.stream()
-						.map(Part::getName)
-						.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+		Map<String, Long> counts = parts.stream()
+				.map(Part::getName)
+				.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
 		if (!counts.equals(REQUIRED_PARTS)) {
 			throw new IllegalArgumentException("Multipart request must contain exactly one file and one settings part");
 		}
+	}
+
+	private static Map<String, Long> partCounts(MultipartHttpServletRequest request) {
+		return request.getMultiFileMap().entrySet().stream().collect(Collectors.toMap(
+				Map.Entry::getKey,
+				entry -> (long) entry.getValue().size()));
 	}
 
 	private static UUID localUserId(Authentication authentication) {

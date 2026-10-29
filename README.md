@@ -165,6 +165,56 @@ The toolkit client allows these exact browser URLs:
 
 The issuer comparison is exact, including the trailing slash. Browser-facing endpoints use `localhost:8081`; only server-side backchannel endpoints use the Compose service name. In production, use HTTPS and leave `SESSION_COOKIE_SECURE=true`.
 
+## User Import Preview API
+
+Administrators can parse and validate a CSV import without changing the organisation. The preview API is session-scoped and provides three endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/user-import-previews` | Create a preview from a CSV file and settings |
+| `GET` | `/api/user-import-previews/{previewId}` | Read the current preview representation |
+| `POST` | `/api/user-import-previews/{previewId}/revalidations` | Re-evaluate a parsed preview against the latest organisation |
+
+All three endpoints require a known local administrator. Both `POST` endpoints also require a valid CSRF token. Create requests must be `multipart/form-data` with exactly one `file` part and one `settings` part; `settings` must use `application/json`. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
+
+For example:
+
+```shell
+curl -X POST http://localhost:8080/api/user-import-previews \
+  -H 'X-XSRF-TOKEN: <token>' \
+  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>' \
+  -F 'file=@users.csv;type=text/csv' \
+  -F 'settings={"firstRow":"HEADER","mappings":{"fullNameTemplate":"{First name} {Last name}","emailTemplate":"#{3}","jobRoleNameTemplate":"{Role}","managerEmailTemplate":"{Manager email}","teamNameTemplate":"{Team}","supplierNameTemplate":null,"isAdminColumn":"Admin"},"existingEmailStrategy":"REPLACE"};type=application/json'
+```
+
+The expanded settings shape is:
+
+```json
+{
+  "firstRow": "HEADER",
+  "mappings": {
+    "fullNameTemplate": "{First name} {Last name}",
+    "emailTemplate": "#{3}",
+    "jobRoleNameTemplate": "{Role}",
+    "managerEmailTemplate": "{Manager email}",
+    "teamNameTemplate": "{Team}",
+    "supplierNameTemplate": null,
+    "isAdminColumn": "Admin"
+  },
+  "existingEmailStrategy": "REPLACE"
+}
+```
+
+`firstRow` is either `HEADER` or `DATA`. `HEADER` treats the first record as column names, so data record numbering begins at 2. `DATA` treats the first record as data, so numbering begins at 1 and mappings must use positional references. Template mappings can combine literals, case-insensitive header references such as `{Email}`, and one-based positional references such as `#{3}`. Header references are available only with `HEADER`; `#{n}` works in either mode. Use `{{` and `}}` for literal braces. `isAdminColumn` is a direct column name or a positional `#{n}`, not a template. Full name, email, job role, and administrator mappings are required; manager email, team, and supplier mappings may be `null`. `existingEmailStrategy` is `ERROR`, `REPLACE`, or `SKIP`.
+
+Creation returns `201 Created`, a `Location`, an `ETag`, and a preview whose rows have `CREATE`, `REPLACE`, `SKIP`, or `INVALID` actions. Replacement rows identify changed fields in `overwriteFields`; invalid rows and the top-level `errors` list carry stable error codes. `summary` reports total, create, replace, skip, invalid, error, overwrite, new-team, and new-job-role counts.
+
+Only one preview exists per HTTP session. A second create or successful revalidation replaces the prior preview with a new UUIDv7 ID; the replaced ID returns the same `404` as an ID from another session or actor. The preview disappears when the session expires or is invalidated, including on logout. Raw CSV bytes are discarded after parsing; only the parsed source, settings, results, and captured organisation revision remain in session memory.
+
+`valid` means evaluation produced a complete proposal. `stale` means the current organisation revision differs from the captured revision, and a stale preview is not `confirmable`. `revalidatable` means parsing succeeded and the parsed source is available: mapping and row errors can be revalidated, but structural CSV rejection cannot and returns `409 USER_IMPORT_PREVIEW_NOT_REVALIDATABLE`. Structural rejections have null captured/current revisions. Revalidation uses the latest snapshot and returns a new, session-replacing preview.
+
+The ETag represents both preview data and the current organisation revision. `If-None-Match` returns `304 Not Modified` only for the current representation; after an organisation mutation, `GET` returns `200`, a new ETag, `stale=true`, and the original row data. Confirmation is not yet implemented: `confirmable=true` describes readiness only and no endpoint applies the preview.
+
 ## User API
 
 The user CRUD API is available under `/api/users`:

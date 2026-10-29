@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +34,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 
 import jakarta.servlet.http.Cookie;
 
@@ -332,6 +335,64 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void userImportPreviewEndpointsRequireAKnownAdministrator() throws Exception {
+		UUID previewId = UUID.randomUUID();
+		User user = saveUser("preview-reader@example.com", Set.of(UserRole.USER));
+		UUID unknownUserId = UUID.randomUUID();
+		CsrfExchange csrf = csrfExchange();
+
+		mockMvc.perform(previewCreate()).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/api/user-import-previews/{id}", previewId))
+				.andExpect(status().isUnauthorized());
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId))
+				.andExpect(status().isUnauthorized());
+
+		mockMvc.perform(previewCreate().with(localLogin(unknownUserId))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/user-import-previews/{id}", previewId).with(localLogin(unknownUserId)))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+				.with(localLogin(unknownUserId))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(previewCreate().with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/user-import-previews/{id}", previewId).with(localLogin(user)))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+				.with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void userImportPreviewPostsRequireValidCsrf() throws Exception {
+		User admin = saveUser("preview-csrf-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		UUID previewId = UUID.randomUUID();
+		CsrfExchange csrf = csrfExchange();
+
+		mockMvc.perform(previewCreate().with(localLogin(admin)))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(previewCreate().with(localLogin(admin))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+				.with(localLogin(admin)))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+				.with(localLogin(admin))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
 	void anonymousHtmlLandingRemainsSafe() throws Exception {
 		mockMvc.perform(get("/").queryParam("loginError", "details-that-must-not-render").accept(MediaType.TEXT_HTML))
 				.andExpect(status().isOk())
@@ -371,11 +432,28 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		User admin = saveUser("admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 		CsrfExchange csrf = csrfExchange();
 		MockHttpSession session = new MockHttpSession();
+		mockMvc.perform(previewCreate().session(session).with(localLogin(admin))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isCreated());
 		mockMvc.perform(post("/logout").session(session).with(localLogin(admin))
 				.cookie(csrf.cookie()).param(csrf.response().parameterName(), csrf.response().token()))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(header().string("Location", startsWith("https://browser.example.test/logout?")));
 		org.assertj.core.api.Assertions.assertThat(session.isInvalid()).isTrue();
+	}
+
+	private static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder previewCreate() {
+		MockMultipartFile file = new MockMultipartFile("file", "users.csv", "text/csv",
+				"Name,Email,Role,Admin\nImported,imported@example.com,Imported Role,false\n"
+						.getBytes(StandardCharsets.UTF_8));
+		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
+				("""
+						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
+						"emailTemplate":"{Email}","jobRoleNameTemplate":"{Role}",
+						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
+						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
+						""").getBytes(StandardCharsets.UTF_8));
+		return multipart("/api/user-import-previews").file(file).file(settings);
 	}
 
 	private User saveUser(String email, Set<UserRole> roles) {

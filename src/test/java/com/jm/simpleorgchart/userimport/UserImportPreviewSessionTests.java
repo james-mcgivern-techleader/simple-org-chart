@@ -50,9 +50,38 @@ class UserImportPreviewSessionTests {
 		assertThat(session.current(ACTOR)).containsSame(replacement);
 	}
 
+	@Test
+	void confirmIfCurrentMarksOnlyTheExpectedActorPreviewConfirmed() {
+		StoredUserImportPreview preview = preview(id(11), ACTOR);
+		session.replace(preview);
+
+		assertThat(session.confirmIfCurrent(OTHER_ACTOR, preview.id())).isFalse();
+		assertThat(session.confirmIfCurrent(ACTOR, id(12))).isFalse();
+		assertThat(session.current(ACTOR)).containsSame(preview);
+		assertThat(session.confirmIfCurrent(ACTOR, preview.id())).isTrue();
+
+		StoredUserImportPreview confirmed = session.current(ACTOR).orElseThrow();
+		assertThat(confirmed).isNotSameAs(preview);
+		assertThat(confirmed.confirmed()).isTrue();
+		assertThat(preview.confirmed()).isFalse();
+		assertThat(session.confirmIfCurrent(ACTOR, preview.id())).isFalse();
+	}
+
+	@Test
+	void confirmIfCurrentDoesNotOverwriteANewerPreview() {
+		StoredUserImportPreview original = preview(id(11), ACTOR);
+		StoredUserImportPreview newer = preview(id(12), ACTOR);
+		session.replace(original);
+		session.replace(newer);
+
+		assertThat(session.confirmIfCurrent(ACTOR, original.id())).isFalse();
+		assertThat(session.current(ACTOR)).containsSame(newer);
+		assertThat(newer.confirmed()).isFalse();
+	}
+
 	private static StoredUserImportPreview preview(UUID previewId, UUID actorId) {
 		return new StoredUserImportPreview(previewId, actorId, settings(), null, null,
-				List.of(), List.of(), List.of(), List.of(), Optional.empty());
+				List.of(), List.of(), List.of(), List.of(), Optional.empty(), false);
 	}
 
 	private static UserImportPreviewSettings settings() {

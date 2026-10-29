@@ -230,6 +230,22 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void createAndRevalidationAlwaysProduceUnconfirmedPreviews() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = mockMvc.perform(validCreate(session, "confirmation-state@example.com"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.confirmed").value(false))
+				.andExpect(jsonPath("$.confirmable").value(true))
+				.andReturn();
+
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", responseId(created))
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.confirmed").value(false))
+				.andExpect(jsonPath("$.confirmable").value(true));
+	}
+
+	@Test
 	void hidesPreviewIdsAcrossSessionsAndActorsWithIndistinguishableNotFoundResponses() throws Exception {
 		MockHttpSession ownerSession = new MockHttpSession();
 		UUID id = responseId(mockMvc.perform(validCreate(ownerSession, "private@example.com"))

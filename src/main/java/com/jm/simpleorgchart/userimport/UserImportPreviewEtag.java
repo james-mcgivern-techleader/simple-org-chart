@@ -9,8 +9,11 @@ import java.util.UUID;
 
 public final class UserImportPreviewEtag {
 
+	private static final byte INPUT_VERSION = 1;
 	private static final byte REVISION_ABSENT = 0;
 	private static final byte REVISION_PRESENT = 1;
+	private static final byte BOOLEAN_FALSE = 0;
+	private static final byte BOOLEAN_TRUE = 1;
 
 	private UserImportPreviewEtag() {
 	}
@@ -19,9 +22,11 @@ public final class UserImportPreviewEtag {
 		Objects.requireNonNull(view, "Preview view is required");
 		StoredUserImportPreview preview = view.preview();
 		MessageDigest digest = sha256();
+		digest.update(INPUT_VERSION);
 		updateUuid(digest, preview.id());
 		updateRevision(digest, preview.capturedOrganisationRevision());
 		updateRevision(digest, view.currentOrganisationRevision());
+		digest.update(preview.confirmed() ? BOOLEAN_TRUE : BOOLEAN_FALSE);
 		return '"' + Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest()) + '"';
 	}
 

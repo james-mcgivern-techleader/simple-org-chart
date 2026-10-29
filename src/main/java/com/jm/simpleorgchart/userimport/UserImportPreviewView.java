@@ -26,8 +26,12 @@ public record UserImportPreviewView(
 				&& !currentOrganisationRevision.equals(preview.capturedOrganisationRevision());
 	}
 
+	public boolean confirmed() {
+		return preview.confirmed();
+	}
+
 	public boolean confirmable() {
-		return valid() && !stale();
+		return valid() && !stale() && !confirmed();
 	}
 
 	public boolean revalidatable() {

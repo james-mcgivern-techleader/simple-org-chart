@@ -40,4 +40,17 @@ public class UserImportPreviewSession {
 		current = replacement;
 		return true;
 	}
+
+	public synchronized boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
+		Objects.requireNonNull(actorId, "Actor ID is required");
+		Objects.requireNonNull(expectedId, "Expected preview ID is required");
+		if (current == null
+				|| !current.actorId().equals(actorId)
+				|| !current.id().equals(expectedId)
+				|| current.confirmed()) {
+			return false;
+		}
+		current = current.withConfirmed();
+		return true;
+	}
 }

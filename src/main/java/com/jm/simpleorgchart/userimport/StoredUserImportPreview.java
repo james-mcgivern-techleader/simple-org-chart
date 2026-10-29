@@ -15,7 +15,8 @@ public record StoredUserImportPreview(
 		List<UserImportIssue> issues,
 		List<ProposedTeam> newTeams,
 		List<ProposedJobRole> newJobRoles,
-		Optional<UserImportProposal> proposal) {
+		Optional<UserImportProposal> proposal,
+		boolean confirmed) {
 
 	public StoredUserImportPreview {
 		Objects.requireNonNull(id, "Preview ID is required");
@@ -32,6 +33,26 @@ public record StoredUserImportPreview(
 		newTeams = List.copyOf(Objects.requireNonNull(newTeams, "New teams are required"));
 		newJobRoles = List.copyOf(Objects.requireNonNull(newJobRoles, "New job roles are required"));
 		proposal = Objects.requireNonNull(proposal, "Proposal is required");
+	}
+
+	public StoredUserImportPreview(
+			UUID id,
+			UUID actorId,
+			UserImportPreviewSettings settings,
+			ParsedImportSource source,
+			Long capturedOrganisationRevision,
+			List<UserImportRowResult> rows,
+			List<UserImportIssue> issues,
+			List<ProposedTeam> newTeams,
+			List<ProposedJobRole> newJobRoles,
+			Optional<UserImportProposal> proposal) {
+		this(id, actorId, settings, source, capturedOrganisationRevision, rows, issues,
+				newTeams, newJobRoles, proposal, false);
+	}
+
+	public StoredUserImportPreview withConfirmed() {
+		return new StoredUserImportPreview(id, actorId, settings, source, capturedOrganisationRevision,
+				rows, issues, newTeams, newJobRoles, proposal, true);
 	}
 
 	public boolean valid() {

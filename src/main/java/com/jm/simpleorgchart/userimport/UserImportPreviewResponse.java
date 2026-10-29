@@ -12,6 +12,7 @@ public record UserImportPreviewResponse(
 		Long currentOrganisationRevision,
 		boolean valid,
 		boolean stale,
+		boolean confirmed,
 		boolean confirmable,
 		boolean revalidatable,
 		List<Row> rows,

@@ -24,6 +24,7 @@ public class UserImportPreviewResponseFactory {
 				view.currentOrganisationRevision(),
 				view.valid(),
 				view.stale(),
+				view.confirmed(),
 				view.confirmable(),
 				view.revalidatable(),
 				rows,

@@ -120,6 +120,30 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(stale.revalidatable()).isTrue();
 	}
 
+	@Test
+	void confirmedNoOpPreviewIsNotConfirmableAndHasANewEtag() {
+		StoredUserImportPreview unconfirmed = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
+				source(0), 41L, List.of(), List.of(), List.of(), List.of(), Optional.of(emptyProposal()), false);
+		StoredUserImportPreview confirmed = unconfirmed.withConfirmed();
+		UserImportPreviewResponseFactory factory = new UserImportPreviewResponseFactory();
+
+		UserImportPreviewResponse unconfirmedResponse = factory.create(new UserImportPreviewView(unconfirmed, 41L));
+		UserImportPreviewResponse confirmedResponse = factory.create(new UserImportPreviewView(confirmed, 41L));
+
+		assertThat(unconfirmedResponse.confirmed()).isFalse();
+		assertThat(unconfirmedResponse.confirmable()).isTrue();
+		assertThat(confirmedResponse.confirmed()).isTrue();
+		assertThat(confirmedResponse.confirmable()).isFalse();
+		assertThat(confirmedResponse.etag()).isNotEqualTo(unconfirmedResponse.etag());
+		assertThat(confirmed).usingRecursiveComparison()
+				.ignoringFields("confirmed")
+				.isEqualTo(unconfirmed);
+		assertThat(confirmed.rows()).isEqualTo(unconfirmed.rows());
+		assertThat(confirmed.issues()).isEqualTo(unconfirmed.issues());
+		assertThat(confirmed.proposal()).isEqualTo(unconfirmed.proposal());
+		assertThat(confirmed.capturedOrganisationRevision()).isEqualTo(unconfirmed.capturedOrganisationRevision());
+	}
+
 	private static ParsedImportSource source(int rows) {
 		return new ParsedImportSource(FirstRow.HEADER, List.of("Name"), 1,
 				java.util.stream.LongStream.range(0, rows)

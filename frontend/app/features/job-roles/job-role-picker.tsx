@@ -31,7 +31,7 @@ export function JobRolePicker({
 
   return (
     <Stack spacing={1}>
-      <Autocomplete<JobRoleOption, false, true, false>
+      <Autocomplete<JobRoleOption, false, boolean, false>
         clearOnEscape={false}
         disableClearable
         disabled={disabled || jobRolesState.status !== "loaded"}
@@ -48,7 +48,7 @@ export function JobRolePicker({
         renderInput={(parameters) => (
           <TextField {...parameters} label="Job role" placeholder="Search job roles" required />
         )}
-        value={selectedJobRole ?? undefined}
+        value={selectedJobRole}
       />
 
       {unresolvedJobRole && (

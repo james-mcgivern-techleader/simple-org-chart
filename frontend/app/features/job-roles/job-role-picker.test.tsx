@@ -1,4 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
@@ -45,6 +46,35 @@ describe("JobRolePicker", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Designer" }));
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith("designer");
+  });
+
+  it("populates a preselected role when the catalogue finishes loading", () => {
+    const onJobRoleIdChange = vi.fn();
+
+    function Harness() {
+      const [jobRolesState, setJobRolesState] = useState<JobRoleOptionsState>({ status: "loading" });
+      return (
+        <>
+          <JobRolePicker
+            disabled={false}
+            jobRoleId={roles[0].id}
+            jobRolesState={jobRolesState}
+            onJobRoleIdChange={onJobRoleIdChange}
+          />
+          <button onClick={() => setJobRolesState({ status: "loaded", jobRoles: roles })} type="button">
+            Finish loading
+          </button>
+        </>
+      );
+    }
+
+    renderWithTheme(<Harness />);
+
+    expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Finish loading" }));
+
+    expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
+    expect(onJobRoleIdChange).not.toHaveBeenCalled();
   });
 
   it("does not clear a selected role through keyboard or adornment interactions", () => {

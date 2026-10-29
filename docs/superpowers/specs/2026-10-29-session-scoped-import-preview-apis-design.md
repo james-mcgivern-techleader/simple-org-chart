@@ -76,6 +76,8 @@ rules.
 `DATA` treats the first logical record as data. Its width establishes the table's column count, every
 following record must have the same width, and the first data record is record `1`. Header-specific
 blank and duplicate checks do not apply. An empty file and a file with no data records remain invalid.
+Rename the existing empty-file message to the mode-neutral `CSV file must contain at least one record`;
+`NO_DATA_ROWS` continues to describe a `HEADER` file containing only its header.
 
 The 1,000-record limit counts data records in both modes. In `HEADER` mode it excludes the header; in
 `DATA` mode it includes the first record.
@@ -268,9 +270,10 @@ Security and the servlet container continue to own session creation, `JSESSIONID
 invalidation, and request-to-session isolation. Do not introduce a custom session identifier, cookie,
 registry, expiry scheduler, or lifecycle implementation.
 
-Store one private, namespaced `HttpSession` attribute behind a small application service that only
-performs typed current-preview lookup and atomic replacement. This wrapper is not a session manager;
-it keeps servlet details out of the import orchestration code. Do not put preview fields into the
+Use a Spring `@SessionScope` component as the small application wrapper around one private, namespaced
+session attribute. It performs only typed current-preview lookup and atomic replacement; it is not a
+session manager, and Spring creates and destroys its scoped target with the standard `HttpSession`.
+This keeps servlet details out of the import orchestration code. Do not put preview fields into the
 authentication principal. The stored immutable value includes:
 
 - preview UUID;
@@ -346,11 +349,11 @@ preview as `201 Created` with its own ID, `Location`, ETag, and body. Atomically
 attribute only after evaluation succeeds at the server level. Validation issues are a successful
 revalidation result, not a server failure.
 
-Concurrent requests within one HTTP session use compare-and-replace semantics under the
-container/Spring session's stable mutex rather than a custom global lock registry. A revalidation
-replaces the preview only if the source preview is still current; otherwise it returns `409 Conflict`
-and cannot overwrite a newer upload or revalidation. A create request may always replace whichever
-preview is current when it commits its completed result.
+Concurrent requests within one HTTP session use synchronized compare-and-replace methods on that
+session-scoped component rather than a custom global lock registry. A revalidation replaces the
+preview only if the source preview is still current; otherwise it returns `409 Conflict` and cannot
+overwrite a newer upload or revalidation. A create request may always replace whichever preview is
+current when it commits its completed result.
 
 ## Preview Response
 

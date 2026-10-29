@@ -30,7 +30,7 @@ class ImportRowProcessorTests {
 
 	@Test
 	void normalizesEveryFieldWithItsPolicyAndDerivesCreateRoles() {
-		ParsedCsv csv = csv(
+		ParsedImportSource csv = csv(
 				row(2, "\u001c Ada  Lovelace \u001c", "\t ADA@EXAMPLE.COM \r", " Manager@Example.com ",
 						"\u001c Research  and  Development \u001c", "\u001c Principal  Engineer \u001c",
 						"\u00a0External\u00a0Partners\ufeff", " True "),
@@ -71,7 +71,7 @@ class ImportRowProcessorTests {
 
 	@Test
 	void reportsRequiredAndInvalidValuesInFixedFieldOrder() {
-		ParsedCsv csv = csv(row(7, " \u001c ", "not-an-email", "also-not-an-email", "x".repeat(201), " \u001c ",
+		ParsedImportSource csv = csv(row(7, " \u001c ", "not-an-email", "also-not-an-email", "x".repeat(201), " \u001c ",
 				"x".repeat(201), "yes"));
 
 		ProcessedImportRows result = process(csv, ExistingEmailStrategy.ERROR, emptySnapshot());
@@ -110,7 +110,7 @@ class ImportRowProcessorTests {
 	void acceptsTwoHundredUtf16CodeUnitsAndRejectsTwoHundredAndOneAfterNormalization() {
 		String atLimit = "😀".repeat(100);
 		String overLimit = atLimit + "x";
-		ParsedCsv csv = csv(
+		ParsedImportSource csv = csv(
 				row(2, " " + atLimit + " ", "limit@example.com", "", "\u001c" + atLimit + "\u001c",
 						"\u001c" + atLimit + "\u001c", "\u00a0" + atLimit + "\ufeff", "false"),
 				row(3, overLimit, "over@example.com", "", overLimit, overLimit, overLimit, "false"));
@@ -203,7 +203,7 @@ class ImportRowProcessorTests {
 
 	@Test
 	void replaceStrategyRequiresAFieldValidRowAndCarriesOnlyTheExistingId() {
-		ParsedCsv csv = csv(
+		ParsedImportSource csv = csv(
 				row(2, "Replacement", "existing@example.com", "", "Engineering", "Engineer", "", "true"),
 				row(3, "Broken", " second@example.com ", "", "", "", "", "false"),
 				row(4, "Created", "created@example.com", "", "", "Engineer", "", "false"));
@@ -224,7 +224,7 @@ class ImportRowProcessorTests {
 	@ParameterizedTest
 	@EnumSource(ExistingEmailStrategy.class)
 	void duplicateCsvIdentitiesTakePrecedenceOverEveryExistingEmailStrategy(ExistingEmailStrategy strategy) {
-		ParsedCsv csv = csv(
+		ParsedImportSource csv = csv(
 				row(2, "", " EXISTING@EXAMPLE.COM ", "bad", "x".repeat(201), "", "x".repeat(201), "yes"),
 				row(3, "", "existing@example.com", "bad", "x".repeat(201), "", "x".repeat(201), "yes"),
 				row(4, "Created", "created@example.com", "", "", "Engineer", "", "false"));
@@ -261,12 +261,12 @@ class ImportRowProcessorTests {
 				() -> candidate.roles().add(ADMIN));
 	}
 
-	private ProcessedImportRows process(ParsedCsv csv, ExistingEmailStrategy strategy, UserImportSnapshot snapshot) {
+	private ProcessedImportRows process(ParsedImportSource csv, ExistingEmailStrategy strategy, UserImportSnapshot snapshot) {
 		return processor.process(csv, compiledMappings(), strategy, snapshot);
 	}
 
-	private static ParsedCsv csv(CsvImportRow... rows) {
-		return new ParsedCsv(HEADERS, List.of(rows));
+	private static ParsedImportSource csv(CsvImportRow... rows) {
+		return new ParsedImportSource(FirstRow.HEADER, HEADERS, HEADERS.size(), List.of(rows));
 	}
 
 	private static CsvImportRow row(long recordNumber, String... values) {

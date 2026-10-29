@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,6 +31,7 @@ class UserImportBoundaryTests {
 
 	@Test
 	void exposesTheFixedImportEnumsAndIssueMessages() {
+		assertThat(FirstRow.values()).containsExactly(FirstRow.HEADER, FirstRow.DATA);
 		assertThat(ExistingEmailStrategy.values()).containsExactly(ExistingEmailStrategy.ERROR, ExistingEmailStrategy.REPLACE,
 				ExistingEmailStrategy.SKIP);
 		assertThat(UserImportIssuePhase.values()).containsExactly(UserImportIssuePhase.FILE, UserImportIssuePhase.MAPPING,
@@ -66,7 +68,7 @@ class UserImportBoundaryTests {
 		assertThat(UserImportIssueCode.values()).extracting(UserImportIssueCode::message).containsExactly(
 				"CSV file must not exceed 5 MB",
 				"CSV file must be UTF-8",
-				"CSV file must contain a header row",
+				"CSV file must contain at least one record",
 				"CSV file is malformed",
 				"CSV file must not contain more than 1,000 data rows",
 				"CSV file must contain at least one data row",
@@ -109,6 +111,36 @@ class UserImportBoundaryTests {
 		UserImportRequest second = requestWith("email\n".getBytes(UTF_8));
 
 		assertThat(first).isEqualTo(second).hasSameHashCodeAs(second);
+	}
+
+	@Test
+	void requestSupportsAnExplicitFirstRowModeAndLegacyConstructionDefaultsToHeader() {
+		byte[] bytes = "email\n".getBytes(UTF_8);
+		UserImportRequest legacy = requestWith(bytes);
+		UserImportRequest data = new UserImportRequest(bytes, FirstRow.DATA,
+				legacy.mappings(), legacy.existingEmailStrategy(), legacy.actorId(), legacy.snapshot());
+
+		assertThat(legacy.firstRow()).isEqualTo(FirstRow.HEADER);
+		assertThat(data.firstRow()).isEqualTo(FirstRow.DATA);
+		assertThat(data).isNotEqualTo(legacy);
+	}
+
+	@Test
+	void parsedSourcesRejectInvalidStructuralStates() {
+		CsvImportRow widthOne = new CsvImportRow(1L, List.of("Ada"));
+
+		assertThatNullPointerException().isThrownBy(() -> new ParsedImportSource(null, List.of(), 1, List.of(widthOne)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new ParsedImportSource(FirstRow.HEADER, List.of(), 1, List.of(widthOne)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new ParsedImportSource(FirstRow.DATA, List.of("Name"), 1, List.of(widthOne)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new ParsedImportSource(FirstRow.HEADER, List.of(" Name "), 1, List.of(widthOne)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new ParsedImportSource(FirstRow.HEADER, List.of("Name"), 0, List.of(widthOne)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new ParsedImportSource(FirstRow.HEADER, List.of("Name", "Email"), 2,
+						List.of(widthOne)));
 	}
 
 	@Test

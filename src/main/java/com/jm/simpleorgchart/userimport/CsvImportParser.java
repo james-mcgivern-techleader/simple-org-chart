@@ -35,49 +35,70 @@ final class CsvImportParser {
 			.get();
 
 	CsvParsingResult parse(byte[] csvBytes) {
+		return parse(csvBytes, FirstRow.HEADER);
+	}
+
+	CsvParsingResult parse(byte[] csvBytes, FirstRow firstRow) {
 		Objects.requireNonNull(csvBytes, "CSV bytes are required");
+		Objects.requireNonNull(firstRow, "First row mode is required");
 		if (csvBytes.length > MAX_BYTES) {
 			return rejected(UserImportIssueCode.FILE_TOO_LARGE);
 		}
 
-		String source;
 		try {
-			source = decodeUtf8(csvBytes);
+			return parseDecoded(decodeUtf8(csvBytes), firstRow);
 		} catch (CharacterCodingException exception) {
 			return rejected(UserImportIssueCode.INVALID_UTF8);
 		}
+	}
 
+	private static CsvParsingResult parseDecoded(String source, FirstRow firstRow) {
 		try (CSVParser parser = CSVParser.parse(new StringReader(source), FORMAT)) {
 			Iterator<CSVRecord> records = parser.iterator();
 			if (!records.hasNext()) {
 				return rejected(UserImportIssueCode.EMPTY_FILE);
 			}
 
-			CSVRecord headerRecord = records.next();
-			List<String> headers = normalizedHeaders(headerRecord);
-			if (headers == null) {
-				return rejected(UserImportIssueCode.BLANK_HEADER, headerRecord.getRecordNumber());
-			}
-			if (hasDuplicateIgnoringCase(headers)) {
-				return rejected(UserImportIssueCode.DUPLICATE_HEADER, headerRecord.getRecordNumber());
+			CSVRecord firstRecord = records.next();
+			List<String> headers;
+			int columnCount;
+			CSVRecord firstDataRecord;
+			if (firstRow == FirstRow.HEADER) {
+				headers = normalizedHeaders(firstRecord);
+				if (headers == null) {
+					return rejected(UserImportIssueCode.BLANK_HEADER, firstRecord.getRecordNumber());
+				}
+				if (hasDuplicateIgnoringCase(headers)) {
+					return rejected(UserImportIssueCode.DUPLICATE_HEADER, firstRecord.getRecordNumber());
+				}
+				columnCount = headers.size();
+				firstDataRecord = null;
+			} else {
+				headers = List.of();
+				columnCount = firstRecord.size();
+				firstDataRecord = firstRecord;
 			}
 
 			List<CsvImportRow> rows = new ArrayList<>();
-			while (records.hasNext()) {
-				CSVRecord record = records.next();
+			CSVRecord record = firstDataRecord;
+			while (record != null || records.hasNext()) {
+				if (record == null) {
+					record = records.next();
+				}
 				if (rows.size() == MAX_DATA_ROWS) {
 					return rejected(UserImportIssueCode.TOO_MANY_ROWS, record.getRecordNumber());
 				}
-				if (record.size() != headers.size()) {
+				if (record.size() != columnCount) {
 					return rejected(UserImportIssueCode.INCONSISTENT_COLUMN_COUNT, record.getRecordNumber());
 				}
 				rows.add(new CsvImportRow(record.getRecordNumber(), record.toList()));
+				record = null;
 			}
 
 			if (rows.isEmpty()) {
 				return rejected(UserImportIssueCode.NO_DATA_ROWS);
 			}
-			return new CsvParsingResult.Parsed(new ParsedCsv(headers, rows));
+			return new CsvParsingResult.Parsed(new ParsedImportSource(firstRow, headers, columnCount, rows));
 		} catch (IOException | UncheckedIOException | IllegalArgumentException exception) {
 			return rejected(UserImportIssueCode.MALFORMED_CSV);
 		}

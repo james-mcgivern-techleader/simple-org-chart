@@ -30,17 +30,17 @@ final class ImportRowProcessor {
 			new RenderedFieldPolicy(SupplierNames.MAX_LENGTH, SupplierNames::isNormalizationWhitespace);
 
 	ProcessedImportRows process(
-			ParsedCsv csv,
+			ParsedImportSource source,
 			CompiledImportMappings mappings,
 			ExistingEmailStrategy strategy,
 			UserImportSnapshot snapshot) {
-		Objects.requireNonNull(csv, "Parsed CSV is required");
+		Objects.requireNonNull(source, "Parsed import source is required");
 		Objects.requireNonNull(mappings, "Compiled mappings are required");
 		Objects.requireNonNull(strategy, "Existing email strategy is required");
 		Objects.requireNonNull(snapshot, "User import snapshot is required");
 
 		List<UserImportIssue> issues = new ArrayList<>();
-		List<RowIdentity> identities = renderEmailIdentities(csv.rows(), mappings.emailTemplate(), issues);
+		List<RowIdentity> identities = renderEmailIdentities(source.rows(), mappings.emailTemplate(), issues);
 		Set<Long> duplicateRecords = classifyDuplicateEmails(identities, issues);
 		Map<String, ImportUserSnapshot> existingUsers = existingUsersByEmail(snapshot);
 		List<ImportCandidate> candidates = new ArrayList<>();

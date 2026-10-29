@@ -3,7 +3,7 @@ package com.jm.simpleorgchart.userimport;
 public enum UserImportIssueCode {
 	FILE_TOO_LARGE("CSV file must not exceed 5 MB"),
 	INVALID_UTF8("CSV file must be UTF-8"),
-	EMPTY_FILE("CSV file must contain a header row"),
+	EMPTY_FILE("CSV file must contain at least one record"),
 	MALFORMED_CSV("CSV file is malformed"),
 	TOO_MANY_ROWS("CSV file must not contain more than 1,000 data rows"),
 	NO_DATA_ROWS("CSV file must contain at least one data row"),

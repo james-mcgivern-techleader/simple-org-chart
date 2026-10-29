@@ -37,6 +37,16 @@ class UserImportEngineTests {
 	private static final JobRoleImportReference.Existing ENGINEER = new JobRoleImportReference.Existing(id(101));
 
 	@Test
+	void parsesRequestsUsingTheirConfiguredFirstRowMode() {
+		UserImportMappings literals = new UserImportMappings(
+				"Ada", "ada@example.com", "Engineer", null, null, null, "missing");
+		UserImportRequest request = new UserImportRequest(
+				"value\n".getBytes(StandardCharsets.UTF_8), FirstRow.DATA, literals, ERROR, ACTOR, snapshot());
+
+		assertThat(rejected(request)).allSatisfy(issue -> assertThat(issue.phase()).isEqualTo(MAPPING));
+	}
+
+	@Test
 	void acceptsMappedTemplatesForwardManagerAndFirstApplicableCatalogueSpelling() {
 		String csv = "First,Last,Login,Role,Manager,Team,Supplier,Admin\n"
 				+ "Ada,Lovelace,ADA, Scientist ,grace@example.com, Research ,Acme,false\n"

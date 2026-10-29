@@ -7,6 +7,7 @@ import java.util.UUID;
 public final class UserImportRequest {
 
 	private final byte[] csvBytes;
+	private final FirstRow firstRow;
 	private final UserImportMappings mappings;
 	private final ExistingEmailStrategy existingEmailStrategy;
 	private final UUID actorId;
@@ -14,7 +15,13 @@ public final class UserImportRequest {
 
 	public UserImportRequest(byte[] csvBytes, UserImportMappings mappings, ExistingEmailStrategy existingEmailStrategy,
 			UUID actorId, UserImportSnapshot snapshot) {
+		this(csvBytes, FirstRow.HEADER, mappings, existingEmailStrategy, actorId, snapshot);
+	}
+
+	public UserImportRequest(byte[] csvBytes, FirstRow firstRow, UserImportMappings mappings,
+			ExistingEmailStrategy existingEmailStrategy, UUID actorId, UserImportSnapshot snapshot) {
 		this.csvBytes = Arrays.copyOf(Objects.requireNonNull(csvBytes, "CSV bytes are required"), csvBytes.length);
+		this.firstRow = Objects.requireNonNull(firstRow, "First row mode is required");
 		this.mappings = Objects.requireNonNull(mappings, "Mappings are required");
 		this.existingEmailStrategy = Objects.requireNonNull(existingEmailStrategy, "Existing email strategy is required");
 		this.actorId = Objects.requireNonNull(actorId, "Actor ID is required");
@@ -26,6 +33,10 @@ public final class UserImportRequest {
 
 	public byte[] csvBytes() {
 		return Arrays.copyOf(csvBytes, csvBytes.length);
+	}
+
+	public FirstRow firstRow() {
+		return firstRow;
 	}
 
 	public UserImportMappings mappings() {
@@ -53,6 +64,7 @@ public final class UserImportRequest {
 			return false;
 		}
 		return Arrays.equals(csvBytes, request.csvBytes)
+				&& firstRow == request.firstRow
 				&& mappings.equals(request.mappings)
 				&& existingEmailStrategy == request.existingEmailStrategy
 				&& actorId.equals(request.actorId)
@@ -61,6 +73,6 @@ public final class UserImportRequest {
 
 	@Override
 	public int hashCode() {
-		return 31 * Objects.hash(mappings, existingEmailStrategy, actorId, snapshot) + Arrays.hashCode(csvBytes);
+		return 31 * Objects.hash(firstRow, mappings, existingEmailStrategy, actorId, snapshot) + Arrays.hashCode(csvBytes);
 	}
 }

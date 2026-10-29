@@ -9,18 +9,18 @@ import java.util.List;
 public final class UserImportEngine {
 
 	public ImportEvaluation evaluate(UserImportRequest request) {
-		CsvParsingResult parsing = new CsvImportParser().parse(request.csvBytes());
+		CsvParsingResult parsing = new CsvImportParser().parse(request.csvBytes(), request.firstRow());
 		if (parsing instanceof CsvParsingResult.Rejected(List<UserImportIssue> issues2)) {
 			return new ImportEvaluation.Rejected(issues2);
 		}
-		ParsedCsv csv = ((CsvParsingResult.Parsed) parsing).csv();
-		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), csv.headers());
+		ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
+		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), source.headers());
 		if (compilation instanceof MappingCompilationResult.Rejected(List<UserImportIssue> issues1)) {
 			return new ImportEvaluation.Rejected(issues1);
 		}
 		CompiledImportMappings mappings = ((MappingCompilationResult.Compiled) compilation).mappings();
 		ProcessedImportRows rows = new ImportRowProcessor().process(
-				csv, mappings, request.existingEmailStrategy(), request.snapshot());
+				source, mappings, request.existingEmailStrategy(), request.snapshot());
 		ResolvedImportCatalogues catalogues = new ImportCatalogueResolver().resolve(rows.candidates(), request.snapshot());
 		ReportingResolution reporting = new ProposedStateAssembler().assemble(catalogues, request.snapshot());
 

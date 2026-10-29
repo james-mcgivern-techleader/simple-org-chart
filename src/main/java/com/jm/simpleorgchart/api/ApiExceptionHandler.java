@@ -12,6 +12,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
 import com.jm.simpleorgchart.user.ReportingCycleException;
@@ -29,6 +31,9 @@ import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
+import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
+import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
+import com.jm.simpleorgchart.userimport.UserImportPreviewNotRevalidatableException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -204,10 +209,33 @@ public class ApiExceptionHandler {
 		throw exception;
 	}
 
+	@ExceptionHandler(UserImportPreviewNotFoundException.class)
+	ResponseEntity<ApiError> handleUserImportPreviewNotFound(
+			UserImportPreviewNotFoundException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserImportPreviewNotRevalidatableException.class)
+	ResponseEntity<ApiError> handleUserImportPreviewNotRevalidatable(
+			UserImportPreviewNotRevalidatableException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "USER_IMPORT_PREVIEW_NOT_REVALIDATABLE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserImportPreviewChangedException.class)
+	ResponseEntity<ApiError> handleUserImportPreviewChanged(
+			UserImportPreviewChangedException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "USER_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
+	}
+
 	@ExceptionHandler({
 			IllegalArgumentException.class,
 			MethodArgumentNotValidException.class,
 			MissingServletRequestParameterException.class,
+			MissingServletRequestPartException.class,
+			MultipartException.class,
 			HttpMessageNotReadableException.class,
 			MethodArgumentTypeMismatchException.class
 	})

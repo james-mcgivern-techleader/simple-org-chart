@@ -6,8 +6,29 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ApplicationSetupTests {
+
+	@Test
+	void newSingletonStartsAtRevisionZeroAndAdvancesMonotonically() {
+		ApplicationSetup setup = ApplicationSetup.unclaimed();
+
+		assertThat(setup.getOrganisationRevision()).isZero();
+		setup.advanceOrganisationRevision();
+		assertThat(setup.getOrganisationRevision()).isEqualTo(1);
+		setup.advanceOrganisationRevision();
+		assertThat(setup.getOrganisationRevision()).isEqualTo(2);
+	}
+
+	@Test
+	void revisionOverflowFailsInsteadOfWrapping() {
+		ApplicationSetup setup = ApplicationSetup.unclaimed();
+		ReflectionTestUtils.setField(setup, "organisationRevision", Long.MAX_VALUE);
+
+		assertThatThrownBy(setup::advanceOrganisationRevision).isInstanceOf(ArithmeticException.class);
+		assertThat(setup.getOrganisationRevision()).isEqualTo(Long.MAX_VALUE).isNotNegative();
+	}
 
 	@Test
 	void claimsOnlyAnUnclaimedSetup() {

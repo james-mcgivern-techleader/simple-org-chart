@@ -20,6 +20,9 @@ public class ApplicationSetup {
 	@Column(nullable = false, updatable = false)
 	private Integer id;
 
+	@Column(name = "organisation_revision", nullable = false)
+	private long organisationRevision;
+
 	@Column(name = "owner_user_id")
 	private UUID ownerUserId;
 
@@ -83,6 +86,14 @@ public class ApplicationSetup {
 
 	public UUID getOwnerUserId() {
 		return ownerUserId;
+	}
+
+	public long getOrganisationRevision() {
+		return organisationRevision;
+	}
+
+	void advanceOrganisationRevision() {
+		organisationRevision = Math.incrementExact(organisationRevision);
 	}
 
 	public SetupStep getStep() {

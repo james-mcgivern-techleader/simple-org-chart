@@ -66,6 +66,7 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 		assertThat(repository.count()).isEqualTo(1);
 		assertThat(setup.getId()).isEqualTo(1);
 		assertThat(setup.getStep()).isEqualTo(SetupStep.UNCLAIMED);
+		assertThat(setup.getOrganisationRevision()).isZero();
 		assertThat(setup.getOwnerUserId()).isNull();
 		assertThat(setup.getJobRoleId()).isNull();
 		assertThat(setup.getTeamId()).isNull();
@@ -92,6 +93,13 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	void databaseRejectsUnknownStep() {
 		assertThatThrownBy(() -> entityManager.createNativeQuery(
 				"UPDATE application_setup SET step = 'UNKNOWN' WHERE id = 1").executeUpdate())
+				.isInstanceOf(RuntimeException.class);
+	}
+
+	@Test
+	void databaseRejectsNegativeOrganisationRevision() {
+		assertThatThrownBy(() -> entityManager.createNativeQuery(
+				"UPDATE application_setup SET organisation_revision = -1 WHERE id = 1").executeUpdate())
 				.isInstanceOf(RuntimeException.class);
 	}
 
@@ -156,6 +164,9 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 			assertThat(jdbc.queryForObject(
 					"SELECT step FROM " + schema + ".application_setup WHERE id = 1", String.class))
 					.isEqualTo("COMPLETE");
+			assertThat(jdbc.queryForObject(
+					"SELECT organisation_revision FROM " + schema + ".application_setup WHERE id = 1", Long.class))
+					.isZero();
 		}
 		finally {
 			jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");

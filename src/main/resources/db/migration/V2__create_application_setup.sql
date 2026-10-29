@@ -1,10 +1,13 @@
 CREATE TABLE application_setup (
     id INTEGER PRIMARY KEY,
+    organisation_revision BIGINT NOT NULL DEFAULT 0,
     owner_user_id UUID,
     step VARCHAR(32) NOT NULL,
     job_role_id UUID,
     team_id UUID,
     CONSTRAINT ck_application_setup_singleton CHECK (id = 1),
+    CONSTRAINT ck_application_setup_organisation_revision
+        CHECK (organisation_revision >= 0),
     CONSTRAINT ck_application_setup_step CHECK (
         step IN ('UNCLAIMED', 'JOB_ROLE', 'TEAM', 'PROFILE', 'COMPLETE')
     ),

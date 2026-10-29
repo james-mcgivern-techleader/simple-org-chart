@@ -1,7 +1,6 @@
 package com.jm.simpleorgchart.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.Set;
@@ -71,11 +70,12 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 	void repeatLoginAndScalarEditCommitWithoutDeadlock(String loginEmail) throws Exception {
 		User actor = saveAdministrator();
 		User linked = saveLinkedUser();
+		long revisionBefore = committedRevision();
 
 		User loggedIn = raceWithRepeatLogin(() -> userService.replace(actor.getId(), linked.getId(),
 				new UserCommand("Edited Name", "linked@example.com", null, null,
 						linked.getJobRole().getId(), Set.of(UserRole.USER))),
-				loginEmail, false);
+				loginEmail);
 
 		User persisted = userRepository.findById(linked.getId()).orElseThrow();
 		for (User user : java.util.List.of(loggedIn, persisted)) {
@@ -86,23 +86,30 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 		}
 		assertThat(identityRepository.count()).isEqualTo(1);
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
+		assertThat(committedRevision()).isEqualTo(revisionBefore
+				+ (loginEmail.equals("changed@example.com") ? 2 : 1));
 	}
 
 	@Test
-	void deletionCommitsAndRepeatLoginRejectsTheDeletedUserWithoutDeadlock() throws Exception {
+	void deletionAndRepeatLoginReprovisionWithoutDeadlock() throws Exception {
 		User actor = saveAdministrator();
 		User linked = saveLinkedUser();
+		long revisionBefore = committedRevision();
 
-		raceWithRepeatLogin(() -> userService.delete(actor.getId(), linked.getId()), "linked@example.com", true);
+		User loggedIn = raceWithRepeatLogin(
+				() -> userService.delete(actor.getId(), linked.getId()), "linked@example.com");
 
 		assertThat(userRepository.findById(linked.getId())).isEmpty();
-		assertThat(identityRepository.count()).isZero();
-		assertThat(userRepository.findAll()).extracting(User::getId).containsExactly(actor.getId());
+		assertThat(loggedIn.getId()).isNotEqualTo(linked.getId());
+		assertThat(identityRepository.count()).isEqualTo(1);
+		assertThat(userRepository.findAll()).extracting(User::getId)
+				.containsExactlyInAnyOrder(actor.getId(), loggedIn.getId());
 		assertThat(userRepository.findById(actor.getId()).orElseThrow().getRoles()).contains(UserRole.ADMIN);
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
+		assertThat(committedRevision()).isEqualTo(revisionBefore + 2);
 	}
 
-	private User raceWithRepeatLogin(Runnable mutation, String loginEmail, boolean deleted) throws Exception {
+	private User raceWithRepeatLogin(Runnable mutation, String loginEmail) throws Exception {
 		CountDownLatch setupLocked = new CountDownLatch(1);
 		CountDownLatch applyMutation = new CountDownLatch(1);
 		CountDownLatch loginStarted = new CountDownLatch(1);
@@ -137,11 +144,6 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 			// If login already holds the user row, releasing this latch creates the lock-order cycle.
 			applyMutation.countDown();
 			mutationTransaction.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-			if (deleted) {
-				assertThatThrownBy(() -> loginTransaction.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-						.hasRootCauseInstanceOf(IdentityLinkConflictException.class);
-				return null;
-			}
 			return loginTransaction.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 		}
 		finally {
@@ -184,6 +186,11 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 				null, null, role, Set.of(UserRole.USER)));
 		identityRepository.saveAndFlush(UserIdentity.link(user, "https://issuer.example.com", "linked-subject"));
 		return user;
+	}
+
+	private long committedRevision() {
+		return jdbcTemplate.queryForObject(
+				"SELECT organisation_revision FROM application_setup WHERE id = 1", Long.class);
 	}
 
 	private static void await(CountDownLatch latch, String description) {

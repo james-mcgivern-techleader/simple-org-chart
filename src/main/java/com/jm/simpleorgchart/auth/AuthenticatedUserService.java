@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -17,24 +19,28 @@ public class AuthenticatedUserService {
 	private final UserRepository userRepository;
 	private final UserIdentityRepository identityRepository;
 	private final ApplicationSetupService applicationSetupService;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
 	public AuthenticatedUserService(
 			UserRepository userRepository,
 			UserIdentityRepository identityRepository,
-			ApplicationSetupService applicationSetupService) {
+			ApplicationSetupService applicationSetupService,
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.userRepository = userRepository;
 		this.identityRepository = identityRepository;
 		this.applicationSetupService = applicationSetupService;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	@Transactional
 	public User provision(OidcIdentity oidcIdentity) {
 		IdentityClaims claims = validateIdentity(oidcIdentity);
+		OrganisationWrite write = organisationWriteGuard.lock();
 		Optional<UserIdentity> linkedIdentity = identityRepository.findByIssuerAndSubject(claims.issuer(), claims.subject());
 		if (linkedIdentity.isPresent()) {
 			// Match user edits/deletions: lock setup before the targeted update locks the user row.
 			User user = applicationSetupService.claimFirstLogin(linkedIdentity.get().getUser());
-			return synchronizeEmail(user, claims.email());
+			return synchronizeEmail(write, user, claims.email());
 		}
 
 		Optional<User> existingUser = userRepository.findByEmail(claims.email());
@@ -46,6 +52,7 @@ public class AuthenticatedUserService {
 			}
 		}
 		else {
+			write.markChanged();
 			user = userRepository.save(User.provision(
 					fullName(oidcIdentity), claims.email(), java.util.Set.of(UserRole.USER)));
 		}
@@ -55,12 +62,16 @@ public class AuthenticatedUserService {
 		return user;
 	}
 
-	private User synchronizeEmail(User user, EmailAddress email) {
+	private User synchronizeEmail(OrganisationWrite write, User user, EmailAddress email) {
+		if (email.equals(user.getEmail())) {
+			return user;
+		}
 		if (userRepository.existsByEmailAndIdNot(email, user.getId())) {
 			throw new IdentityLinkConflictException("the synchronized email belongs to another local user");
 		}
 		// A targeted update cannot flush a stale profile over a concurrent application edit.
 		// Clearing the persistence context also makes the returned user reflect committed local edits.
+		write.markChanged();
 		if (userRepository.synchronizeEmail(user.getId(), email) != 1) {
 			throw new IdentityLinkConflictException("the linked local user no longer exists");
 		}

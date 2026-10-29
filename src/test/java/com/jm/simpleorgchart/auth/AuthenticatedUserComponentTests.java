@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -66,6 +67,48 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	void newFirstLoginAdvancesRevisionOnceForProvisioningAndInitialAdministratorGrant() {
+		long revisionBefore = revision();
+
+		User provisioned = authenticatedUserService.provision(identity("new@example.com"));
+
+		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+		assertThat(revision()).isEqualTo(revisionBefore + 1);
+	}
+
+	@Test
+	void changedThenUnchangedLinkedEmailAdvancesOnlyForTheChangedLogin() {
+		authenticatedUserService.provision(identity("before@example.com"));
+		long revisionBeforeChange = revision();
+
+		authenticatedUserService.provision(identity("after@example.com"));
+
+		assertThat(revision()).isEqualTo(revisionBeforeChange + 1);
+		long revisionBeforeNoOp = revision();
+
+		authenticatedUserService.provision(identity(" AFTER@EXAMPLE.COM "));
+
+		assertThat(revision()).isEqualTo(revisionBeforeNoOp);
+	}
+
+	@Test
+	void linkingMatchingUserAfterSetupCompletionDoesNotAdvanceRevision() {
+		jdbcTemplate.update("UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1");
+		User existing = userRepository.saveAndFlush(User.provision(
+				"Existing User", EmailAddress.of("existing@example.com"), Set.of(UserRole.USER)));
+		long revisionBefore = revision();
+
+		User linked = authenticatedUserService.provision(identity("existing@example.com"));
+
+		assertThat(linked.getId()).isEqualTo(existing.getId());
+		assertThat(identityRepository.count()).isEqualTo(1);
+		assertThat(revision()).isEqualTo(revisionBefore);
+	}
 
 	@Test
 	void linkedLoginClaimsUnclaimedSetupAndRetainsAdministratorAfterEmailSynchronization() {
@@ -237,5 +280,9 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 		catch (ExecutionException expectedLosingAttempt) {
 			assertThat(expectedLosingAttempt.getCause()).isNotNull();
 		}
+	}
+
+	private long revision() {
+		return applicationSetupRepository.findSingleton().orElseThrow().getOrganisationRevision();
 	}
 }

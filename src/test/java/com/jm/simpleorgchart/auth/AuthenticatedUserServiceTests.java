@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -24,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserOnboardingState;
@@ -43,11 +49,102 @@ class AuthenticatedUserServiceTests {
 	@Mock
 	private ApplicationSetupService applicationSetupService;
 
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
 	private AuthenticatedUserService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new AuthenticatedUserService(userRepository, identityRepository, applicationSetupService);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		service = new AuthenticatedUserService(
+				userRepository, identityRepository, applicationSetupService, organisationWriteGuard);
+	}
+
+	@Test
+	void rejectsInvalidIdentityBeforeLockingOrReadingOrganisationState() {
+		assertThatThrownBy(() -> service.provision(new OidcIdentity(
+				"https://issuer.example.com", "subject", "not-an-email", true,
+				"Ada", null, null)))
+				.isInstanceOf(InvalidOidcIdentityException.class);
+
+		verifyNoInteractions(organisationWriteGuard, identityRepository, userRepository, applicationSetupService);
+	}
+
+	@Test
+	void locksAfterClaimValidationAndBeforeIdentityUserAndSetupReads() {
+		EmailAddress email = EmailAddress.of("existing@example.com");
+		User existing = user("Existing User", "existing@example.com", Set.of(UserRole.USER));
+		when(userRepository.findByEmail(email)).thenReturn(Optional.of(existing));
+		when(identityRepository.existsByUserId(existing.getId())).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(existing)).thenReturn(existing);
+
+		service.provision(identity("Provider Name", "Provider", "Name", "existing@example.com"));
+
+		InOrder ordered = inOrder(organisationWriteGuard, identityRepository, userRepository, applicationSetupService);
+		ordered.verify(organisationWriteGuard).lock();
+		ordered.verify(identityRepository).findByIssuerAndSubject("https://issuer.example.com", "subject-123");
+		ordered.verify(userRepository).findByEmail(email);
+		ordered.verify(applicationSetupService).claimFirstLogin(existing);
+	}
+
+	@Test
+	void marksNewlyProvisionedUserAsChanged() {
+		when(userRepository.findByEmail(EmailAddress.of("ada@example.com"))).thenReturn(Optional.empty());
+		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		service.provision(identity("Ada Lovelace", "Ada", "Lovelace", "ada@example.com"));
+
+		verify(organisationWrite).markChanged();
+	}
+
+	@Test
+	void linkingExistingMatchingUserDoesNotItselfMarkChanged() {
+		User existing = user("Existing User", "existing@example.com", Set.of(UserRole.USER));
+		when(userRepository.findByEmail(EmailAddress.of("existing@example.com"))).thenReturn(Optional.of(existing));
+		when(identityRepository.existsByUserId(existing.getId())).thenReturn(false);
+		when(applicationSetupService.claimFirstLogin(existing)).thenReturn(existing);
+
+		service.provision(identity("Provider Name", "Provider", "Name", "existing@example.com"));
+
+		verify(identityRepository).save(any(UserIdentity.class));
+		verify(organisationWrite, never()).markChanged();
+	}
+
+	@Test
+	void marksDifferentSynchronizedEmailBeforeTargetedUpdate() {
+		User linked = user("Local Name", "before@example.com", Set.of(UserRole.USER));
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
+		when(userRepository.existsByEmailAndIdNot(EmailAddress.of("after@example.com"), linked.getId())).thenReturn(false);
+		stubEmailSynchronization(linked, "after@example.com");
+
+		service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
+
+		InOrder ordered = inOrder(organisationWrite, userRepository);
+		ordered.verify(organisationWrite).markChanged();
+		ordered.verify(userRepository).synchronizeEmail(linked.getId(), EmailAddress.of("after@example.com"));
+	}
+
+	@Test
+	void unchangedLinkedEmailSkipsSynchronizationAndDoesNotMarkChanged() {
+		User linked = user("Local Name", "same@example.com", Set.of(UserRole.USER));
+		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
+				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
+		when(applicationSetupService.claimFirstLogin(linked)).thenReturn(linked);
+
+		User provisioned = service.provision(identity("Provider Name", "Provider", "Name", " SAME@EXAMPLE.COM "));
+
+		assertThat(provisioned).isSameAs(linked);
+		verify(userRepository, never()).existsByEmailAndIdNot(any(), any());
+		verify(userRepository, never()).synchronizeEmail(any(), any());
+		verify(userRepository, never()).findById(any());
+		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test

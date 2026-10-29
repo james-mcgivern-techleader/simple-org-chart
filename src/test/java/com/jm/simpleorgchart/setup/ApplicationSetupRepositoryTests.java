@@ -82,6 +82,16 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void singletonSnapshotLookupDeclaresAPessimisticReadLock() throws Exception {
+		Method method = ApplicationSetupRepository.class.getMethod("findSingletonForSnapshot");
+		Lock lock = AnnotatedElementUtils.findMergedAnnotation(method, Lock.class);
+
+		assertThat(lock).isNotNull();
+		assertThat(lock.value()).isEqualTo(jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+		assertThat(repository.findSingletonForSnapshot()).isPresent();
+	}
+
+	@Test
 	void databaseRejectsAnotherSingleton() {
 		assertThatThrownBy(() -> entityManager.createNativeQuery(
 				"INSERT INTO application_setup (id, step) VALUES (2, 'UNCLAIMED')").executeUpdate())

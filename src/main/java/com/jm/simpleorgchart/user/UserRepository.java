@@ -39,6 +39,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 			SELECT u
 			FROM User u
 			LEFT JOIN FETCH u.jobRole
+			ORDER BY u.id
+			""")
+	List<User> findAllForImportSnapshot();
+
+	@Query("""
+			SELECT u
+			FROM User u
+			LEFT JOIN FETCH u.jobRole
 			WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :escapedQuery, '%')) ESCAPE '!'
 			ORDER BY LOWER(u.fullName), LOWER(u.email), u.id
 			""")

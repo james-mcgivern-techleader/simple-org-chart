@@ -13,6 +13,10 @@ public interface ApplicationSetupRepository extends JpaRepository<ApplicationSet
 	@Query("select setup from ApplicationSetup setup where setup.id = 1")
 	Optional<ApplicationSetup> findSingleton();
 
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select setup from ApplicationSetup setup where setup.id = 1")
+	Optional<ApplicationSetup> findSingletonForSnapshot();
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select setup from ApplicationSetup setup where setup.id = 1")
 	Optional<ApplicationSetup> findSingletonForUpdate();

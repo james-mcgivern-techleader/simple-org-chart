@@ -17,17 +17,17 @@ import com.jm.simpleorgchart.user.UserProfileService;
 @Service
 public class SetupWorkflowService {
 
-	private final ApplicationSetupRepository repository;
+	private final OrganisationWriteGuard organisationWriteGuard;
 	private final JobRoleService jobRoleService;
 	private final TeamService teamService;
 	private final UserProfileService profileService;
 
 	public SetupWorkflowService(
-			ApplicationSetupRepository repository,
+			OrganisationWriteGuard organisationWriteGuard,
 			JobRoleService jobRoleService,
 			TeamService teamService,
 			UserProfileService profileService) {
-		this.repository = repository;
+		this.organisationWriteGuard = organisationWriteGuard;
 		this.jobRoleService = jobRoleService;
 		this.teamService = teamService;
 		this.profileService = profileService;
@@ -65,8 +65,7 @@ public class SetupWorkflowService {
 	}
 
 	private ApplicationSetup ownedAt(UUID userId, SetupStep expected) {
-		ApplicationSetup setup = repository.findSingletonForUpdate()
-				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
+		ApplicationSetup setup = organisationWriteGuard.lock().setup();
 		if (!userId.equals(setup.getOwnerUserId())) {
 			throw new SetupOwnerRequiredException();
 		}

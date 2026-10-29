@@ -38,6 +38,7 @@ import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -65,6 +66,8 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private TeamRepository teamRepository;
 	@Autowired
+	private ApplicationSetupRepository setupRepository;
+	@Autowired
 	private JobRoleRepository jobRoleRepository;
 
 	private User administrator;
@@ -86,23 +89,28 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				Set.of(UserRole.USER));
 		org.springframework.test.util.ReflectionTestUtils.setField(assigned, "teamId", teamId);
 		assigned = userRepository.saveAndFlush(assigned);
+		long revisionBeforeRejectedDelete = revision();
 
 		perform(delete("/api/teams/{id}", teamId))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"));
 		assertThat(teamRepository.existsById(teamId)).isTrue();
 		assertThat(userRepository.existsById(assigned.getId())).isTrue();
+		assertThat(revision()).isEqualTo(revisionBeforeRejectedDelete);
 
 		assigned.replaceDetails(
 				assigned.getFullName(), assigned.getEmail(), null, null,
 				jobRoleRepository.saveAndFlush(JobRole.create("Assigned Role")), assigned.getRoles());
 		userRepository.saveAndFlush(assigned);
+		long revisionBeforeDelete = revision();
 		perform(delete("/api/teams/{id}", teamId)).andExpect(status().isNoContent());
 		assertThat(teamRepository.existsById(teamId)).isFalse();
+		assertThat(revision()).isEqualTo(revisionBeforeDelete + 1);
 	}
 
 	@Test
 	void createsReadsListsReplacesAndDeletesTeams() throws Exception {
+		long expectedRevision = revision();
 		MvcResult createResult = perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Platform", "#12ABef")))
@@ -114,6 +122,7 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				.andReturn();
 		UUID id = responseId(createResult);
 		assertThat(id.version()).isEqualTo(7);
+		assertThat(revision()).isEqualTo(++expectedRevision);
 
 		perform(get("/api/teams/{id}", id))
 				.andExpect(status().isOk())
@@ -128,8 +137,10 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.id").value(id.toString()))
 				.andExpect(jsonPath("$.name").value("Core Platform"))
 				.andExpect(jsonPath("$.colour").value("#abcdef"));
+		assertThat(revision()).isEqualTo(++expectedRevision);
 
 		perform(delete("/api/teams/{id}", id)).andExpect(status().isNoContent());
+		assertThat(revision()).isEqualTo(++expectedRevision);
 		perform(get("/api/teams/{id}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
@@ -200,29 +211,37 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 		UUID firstId = create("Engineering");
 		UUID secondId = create("Operations");
 
+		long revisionBeforeRequest = revision();
 		perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("engineering", "#ffffff")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
 
+		revisionBeforeRequest = revision();
 		perform(put("/api/teams/{id}", secondId)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("ENGINEERING", "#ffffff")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
 
+		revisionBeforeRequest = revision();
 		perform(put("/api/teams/{id}", firstId)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(" ENGINEERING ", "#abcdef")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("ENGINEERING"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest + 1);
 
+		revisionBeforeRequest = revision();
 		perform(post("/api/teams")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(" Operations ", "#ffffff")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_TEAM_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
 
 		perform(get("/api/teams/{id}", firstId))
 				.andExpect(jsonPath("$.name").value("ENGINEERING"));
@@ -316,6 +335,10 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 
 	private UUID responseId(MvcResult result) throws Exception {
 		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
+	}
+
+	private long revision() {
+		return setupRepository.findSingleton().orElseThrow().getOrganisationRevision();
 	}
 
 	private static String requestJson(String name, String colour) {

@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -60,6 +61,9 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
 
+	@Autowired
+	private ApplicationSetupRepository setupRepository;
+
 	private User administrator;
 
 	@BeforeEach
@@ -74,6 +78,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void createsReadsListsReplacesAndDeletesJobRoles() throws Exception {
+		long expectedRevision = revision();
 		MvcResult createResult = perform(post("/api/job-roles")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Engineer")))
@@ -84,6 +89,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				.andReturn();
 		UUID id = responseId(createResult);
 		assertThat(id.version()).isEqualTo(7);
+		assertThat(revision()).isEqualTo(++expectedRevision);
 
 		perform(get("/api/job-roles/{id}", id))
 				.andExpect(status().isOk())
@@ -96,8 +102,10 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id.toString()))
 				.andExpect(jsonPath("$.name").value("Principal Engineer"));
+		assertThat(revision()).isEqualTo(++expectedRevision);
 
 		perform(delete("/api/job-roles/{id}", id)).andExpect(status().isNoContent());
+		assertThat(revision()).isEqualTo(++expectedRevision);
 		perform(get("/api/job-roles/{id}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("JOB_ROLE_NOT_FOUND"));
@@ -127,22 +135,30 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 		UUID designerId = create("Designer");
 		create("CTO");
 
+		long revisionBeforeRequest = revision();
 		perform(post("/api/job-roles").contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("engineer")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
+		revisionBeforeRequest = revision();
 		perform(put("/api/job-roles/{id}", designerId).contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("ENGINEER")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
+		revisionBeforeRequest = revision();
 		perform(put("/api/job-roles/{id}", engineerId).contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(" ENGINEER ")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("ENGINEER"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest + 1);
+		revisionBeforeRequest = revision();
 		perform(post("/api/job-roles").contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson(" CTO ")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"));
+		assertThat(revision()).isEqualTo(revisionBeforeRequest);
 	}
 
 	@Test
@@ -192,12 +208,14 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 				null,
 				role,
 				Set.of(UserRole.USER)));
+		long revisionBeforeRejectedDelete = revision();
 
 		perform(delete("/api/job-roles/{id}", roleId))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("JOB_ROLE_IN_USE"));
 
 		assertThat(jobRoleRepository.existsById(roleId)).isTrue();
+		assertThat(revision()).isEqualTo(revisionBeforeRejectedDelete);
 	}
 
 	private UUID create(String name) throws Exception {
@@ -225,6 +243,10 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 
 	private UUID responseId(MvcResult result) throws Exception {
 		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
+	}
+
+	private long revision() {
+		return setupRepository.findSingleton().orElseThrow().getOrganisationRevision();
 	}
 
 	private static String requestJson(String name) {

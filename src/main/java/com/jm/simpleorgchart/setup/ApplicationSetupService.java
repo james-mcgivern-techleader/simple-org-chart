@@ -13,16 +13,21 @@ import com.jm.simpleorgchart.user.UserRole;
 public class ApplicationSetupService {
 
 	private final ApplicationSetupRepository repository;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
-	public ApplicationSetupService(ApplicationSetupRepository repository) {
+	public ApplicationSetupService(
+			ApplicationSetupRepository repository,
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	@Transactional
 	public User claimFirstLogin(User user) {
-		ApplicationSetup setup = repository.findSingletonForUpdate()
-				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
+		OrganisationWrite write = organisationWriteGuard.lock();
+		ApplicationSetup setup = write.setup();
 		if (setup.getStep() == SetupStep.UNCLAIMED) {
+			write.markChanged();
 			user.grantRole(UserRole.ADMIN);
 			setup.claim(user.getId());
 		}

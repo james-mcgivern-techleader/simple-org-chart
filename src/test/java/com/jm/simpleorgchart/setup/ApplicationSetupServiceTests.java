@@ -1,6 +1,8 @@
 package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -23,18 +25,26 @@ class ApplicationSetupServiceTests {
 	@Mock
 	private ApplicationSetupRepository repository;
 
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
 	@Test
 	void firstLoginClaimsSetupAndGrantsAdministratorRole() {
 		ApplicationSetup setup = ApplicationSetup.unclaimed();
 		User user = user(Set.of(UserRole.USER));
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		when(organisationWrite.setup()).thenReturn(setup);
 
-		User claimed = new ApplicationSetupService(repository).claimFirstLogin(user);
+		User claimed = new ApplicationSetupService(repository, organisationWriteGuard).claimFirstLogin(user);
 
 		assertThat(claimed).isSameAs(user);
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(setup.getOwnerUserId()).isEqualTo(user.getId());
 		assertThat(setup.getStep()).isEqualTo(SetupStep.JOB_ROLE);
+		verify(organisationWrite).markChanged();
 	}
 
 	@Test
@@ -42,12 +52,14 @@ class ApplicationSetupServiceTests {
 		ApplicationSetup setup = ApplicationSetup.unclaimed();
 		setup.claim(user(Set.of(UserRole.USER)).getId());
 		User laterUser = user(Set.of(UserRole.USER));
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		when(organisationWrite.setup()).thenReturn(setup);
 
-		new ApplicationSetupService(repository).claimFirstLogin(laterUser);
+		new ApplicationSetupService(repository, organisationWriteGuard).claimFirstLogin(laterUser);
 
 		assertThat(laterUser.getRoles()).containsExactly(UserRole.USER);
 		assertThat(setup.getOwnerUserId()).isNotEqualTo(laterUser.getId());
+		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -71,7 +83,7 @@ class ApplicationSetupServiceTests {
 		setup.claim(owner);
 		setup.recordJobRole(UUID.randomUUID());
 		when(repository.findSingleton()).thenReturn(Optional.of(setup));
-		ApplicationSetupService service = new ApplicationSetupService(repository);
+		ApplicationSetupService service = new ApplicationSetupService(repository, organisationWriteGuard);
 
 		SetupStatus ownerStatus = service.statusFor(owner).orElseThrow();
 		assertThat(ownerStatus.access()).isEqualTo(SetupAccess.OWNER);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,8 +16,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
 @ExtendWith(MockitoExtension.class)
 class JobRoleServiceTests {
@@ -23,11 +29,18 @@ class JobRoleServiceTests {
 	@Mock
 	private JobRoleRepository repository;
 
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
 	private JobRoleService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new JobRoleService(repository);
+		service = new JobRoleService(repository, organisationWriteGuard);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
 	@Test
@@ -50,6 +63,10 @@ class JobRoleServiceTests {
 		assertThat(created.getName()).isEqualTo("CTO");
 		verify(repository).existsByNameIgnoreCase("CTO");
 		verify(repository).save(created);
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).existsByNameIgnoreCase("CTO");
 	}
 
 	@Test
@@ -80,6 +97,10 @@ class JobRoleServiceTests {
 
 		assertThat(renamed).isSameAs(role);
 		assertThat(renamed.getName()).isEqualTo("ENGINEER");
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).findById(role.getId());
 	}
 
 	@Test
@@ -118,5 +139,9 @@ class JobRoleServiceTests {
 
 		verify(repository).delete(role);
 		verify(repository).flush();
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).findById(role.getId());
 	}
 }

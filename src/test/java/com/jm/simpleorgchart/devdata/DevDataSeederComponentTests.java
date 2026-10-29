@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.auth.UserIdentityRepository;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
@@ -44,8 +45,12 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 	@Autowired
 	private UserIdentityRepository userIdentityRepository;
 
+	@Autowired
+	private ApplicationSetupRepository setupRepository;
+
 	@Test
 	void seedsApprovedDevelopmentOrganisation() {
+		assertThat(revision()).isEqualTo(1);
 		assertThat(teamSnapshots()).containsExactly(
 				new TeamSnapshot(team("Team A").getId(), "Team A", "#2563eb"),
 				new TeamSnapshot(team("Team B").getId(), "Team B", "#16a34a"),
@@ -168,10 +173,16 @@ class DevDataSeederComponentTests extends PostgresIntegrationTest {
 	@Test
 	void secondRunSkipsWithoutChangingData() throws Exception {
 		SeedSnapshot before = snapshot();
+		long revisionBeforeSecondRun = revision();
 
 		seeder.run(new DefaultApplicationArguments());
 
 		assertThat(snapshot()).isEqualTo(before);
+		assertThat(revision()).isEqualTo(revisionBeforeSecondRun);
+	}
+
+	private long revision() {
+		return setupRepository.findSingleton().orElseThrow().getOrganisationRevision();
 	}
 
 	private SeedSnapshot snapshot() {

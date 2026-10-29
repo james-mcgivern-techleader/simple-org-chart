@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,12 +18,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
 @ExtendWith(MockitoExtension.class)
 class TeamServiceTests {
@@ -32,11 +37,18 @@ class TeamServiceTests {
 	@Mock
 	private UserRepository userRepository;
 
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
 	private TeamService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new TeamService(repository, userRepository);
+		service = new TeamService(repository, userRepository, organisationWriteGuard);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
 	@Test
@@ -48,6 +60,10 @@ class TeamServiceTests {
 		assertThat(created.getName()).isEqualTo("Platform");
 		verify(repository).existsByNameIgnoreCase("Platform");
 		verify(repository).save(created);
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).existsByNameIgnoreCase("Platform");
 	}
 
 	@Test
@@ -69,6 +85,10 @@ class TeamServiceTests {
 
 		assertThat(renamed).isSameAs(team);
 		assertThat(renamed.getName()).isEqualTo("PLATFORM");
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).findById(team.getId());
 	}
 
 	@Test
@@ -100,6 +120,10 @@ class TeamServiceTests {
 
 		verify(repository).delete(team);
 		verify(repository).flush();
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository, userRepository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).findById(team.getId());
 	}
 
 	@Test

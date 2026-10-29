@@ -2,11 +2,12 @@ package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +29,8 @@ import com.jm.simpleorgchart.user.ReportingCycleException;
 @ExtendWith(MockitoExtension.class)
 class SetupWorkflowServiceTests {
 
-	@Mock ApplicationSetupRepository repository;
+	@Mock OrganisationWriteGuard organisationWriteGuard;
+	@Mock OrganisationWrite organisationWrite;
 	@Mock JobRoleService jobRoleService;
 	@Mock TeamService teamService;
 	@Mock UserProfileService profileService;
@@ -36,7 +38,8 @@ class SetupWorkflowServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new SetupWorkflowService(repository, jobRoleService, teamService, profileService);
+		service = new SetupWorkflowService(organisationWriteGuard, jobRoleService, teamService, profileService);
+		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
 	@Test
@@ -44,7 +47,7 @@ class SetupWorkflowServiceTests {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = claimed(owner);
 		JobRole role = JobRole.create("Engineer");
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 		when(jobRoleService.create("Engineer")).thenReturn(role);
 
 		SetupStatus status = service.createJobRole(owner, new JobRoleRequest("Engineer"));
@@ -52,25 +55,35 @@ class SetupWorkflowServiceTests {
 		assertThat(status.step()).isEqualTo(SetupStep.TEAM);
 		assertThat(status.jobRoleId()).isEqualTo(role.getId());
 		assertThat(setup.getJobRoleId()).isEqualTo(role.getId());
+		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
-	void createsOrSkipsOptionalTeamAndAdvancesToProfile() {
+	void createsOptionalTeamAndAdvancesToProfile() {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = atTeam(owner);
 		Team team = Team.create("Platform", "#123ABC");
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 		when(teamService.create("Platform", "#123ABC")).thenReturn(team);
 
 		SetupStatus created = service.createTeam(owner, new TeamRequest("Platform", "#123ABC"));
 		assertThat(created.step()).isEqualTo(SetupStep.PROFILE);
 		assertThat(created.teamId()).isEqualTo(team.getId());
+		verify(organisationWrite, never()).markChanged();
+	}
 
+	@Test
+	void skipsOptionalTeamWithoutMarkingOrganisationChanged() {
+		UUID owner = UUID.randomUUID();
 		ApplicationSetup skippedSetup = atTeam(owner);
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(skippedSetup));
+		when(organisationWrite.setup()).thenReturn(skippedSetup);
+
 		SetupStatus skipped = service.skipTeam(owner);
+
 		assertThat(skipped.step()).isEqualTo(SetupStep.PROFILE);
 		assertThat(skipped.teamId()).isNull();
+		verify(organisationWriteGuard).lock();
+		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -79,19 +92,20 @@ class SetupWorkflowServiceTests {
 		ApplicationSetup setup = atTeam(owner);
 		setup.skipTeam();
 		UserProfileCommand command = new UserProfileCommand("Ada", null, null, setup.getJobRoleId(), null);
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 
 		SetupStatus status = service.completeProfile(owner, command);
 
 		assertThat(status.step()).isEqualTo(SetupStep.COMPLETE);
-		org.mockito.Mockito.verify(profileService).update(owner, command);
+		verify(profileService).update(owner, command);
+		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
 	void rejectsNonOwnerAndOutOfOrderRetriesBeforeCallingDomainServices() {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = claimed(owner);
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 
 		assertThatThrownBy(() -> service.createJobRole(UUID.randomUUID(), new JobRoleRequest("Engineer")))
 				.isInstanceOf(SetupOwnerRequiredException.class);
@@ -104,7 +118,7 @@ class SetupWorkflowServiceTests {
 	void downstreamFailureDoesNotAdvanceSetup() {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = claimed(owner);
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 		when(jobRoleService.create("Engineer")).thenThrow(new IllegalStateException("failed"));
 
 		assertThatThrownBy(() -> service.createJobRole(owner, new JobRoleRequest("Engineer")))
@@ -120,7 +134,7 @@ class SetupWorkflowServiceTests {
 		setup.skipTeam();
 		UserProfileCommand command = new UserProfileCommand(
 				"Ada", UUID.randomUUID(), null, setup.getJobRoleId(), null);
-		when(repository.findSingletonForUpdate()).thenReturn(Optional.of(setup));
+		when(organisationWrite.setup()).thenReturn(setup);
 		doThrow(new ReportingCycleException()).when(profileService).update(owner, command);
 
 		assertThatThrownBy(() -> service.completeProfile(owner, command))

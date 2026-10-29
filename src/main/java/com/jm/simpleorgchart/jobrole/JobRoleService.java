@@ -7,18 +7,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+
 @Service
 @Transactional(readOnly = true)
 public class JobRoleService {
 
 	private final JobRoleRepository repository;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
-	public JobRoleService(JobRoleRepository repository) {
+	public JobRoleService(JobRoleRepository repository, OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	@Transactional
 	public JobRole create(String name) {
+		organisationWriteGuard.lock().markChanged();
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCase(normalizedName)) {
 			throw new DuplicateJobRoleNameException(normalizedName);
@@ -36,6 +41,7 @@ public class JobRoleService {
 
 	@Transactional
 	public JobRole replace(UUID id, String name) {
+		organisationWriteGuard.lock().markChanged();
 		JobRole role = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
@@ -47,6 +53,7 @@ public class JobRoleService {
 
 	@Transactional
 	public void delete(UUID id) {
+		organisationWriteGuard.lock().markChanged();
 		JobRole role = get(id);
 		try {
 			repository.delete(role);

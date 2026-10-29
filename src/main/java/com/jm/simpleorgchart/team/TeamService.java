@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
 @Service
 @Transactional(readOnly = true)
@@ -15,14 +16,20 @@ public class TeamService {
 
 	private final TeamRepository repository;
 	private final UserRepository userRepository;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
-	public TeamService(TeamRepository repository, UserRepository userRepository) {
+	public TeamService(
+			TeamRepository repository,
+			UserRepository userRepository,
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
 		this.userRepository = userRepository;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	@Transactional
 	public Team create(String name, String colour) {
+		organisationWriteGuard.lock().markChanged();
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCase(normalizedName)) {
 			throw new DuplicateTeamNameException(normalizedName);
@@ -44,6 +51,7 @@ public class TeamService {
 
 	@Transactional
 	public Team replace(UUID id, String name, String colour) {
+		organisationWriteGuard.lock().markChanged();
 		Team team = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
@@ -55,6 +63,7 @@ public class TeamService {
 
 	@Transactional
 	public void delete(UUID id) {
+		organisationWriteGuard.lock().markChanged();
 		Team team = get(id);
 		if (userRepository.existsByTeamId(id)) {
 			throw new TeamInUseException(id);

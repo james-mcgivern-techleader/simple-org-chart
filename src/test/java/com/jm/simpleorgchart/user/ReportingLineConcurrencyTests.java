@@ -88,8 +88,7 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 				return null;
 			});
 			assertThat(secondTransactionStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-			// Profile updates do not take the setup lock, so they independently test the advisory lock.
-			awaitWriteLockWait(secondBackendPid.get(), firstBackendPid.get(), throughProfile);
+			awaitSetupLockWait(secondBackendPid.get(), firstBackendPid.get());
 			assertThat(secondTransaction).isNotDone();
 
 			releaseFirstTransaction.countDown();
@@ -109,28 +108,27 @@ class ReportingLineConcurrencyTests extends PostgresIntegrationTest {
 		}
 	}
 
-	private void awaitWriteLockWait(int backendPid, int blockingBackendPid, boolean throughProfile) {
+	private void awaitSetupLockWait(int backendPid, int blockingBackendPid) {
 		long deadline = System.nanoTime() + TIMEOUT.toNanos();
 		do {
 			Boolean waiting = jdbcTemplate.queryForObject("""
 					SELECT EXISTS (
 					  SELECT 1
-					  FROM pg_locks lock
-					  JOIN pg_stat_activity activity ON activity.pid = lock.pid
-					  WHERE lock.pid = ?
+					  FROM pg_stat_activity activity
+					  JOIN pg_locks lock ON lock.pid = activity.pid
+					  WHERE activity.pid = ?
+					    AND activity.wait_event_type = 'Lock'
+					    AND activity.query LIKE '%application_setup%'
 					    AND NOT lock.granted
 					    AND ? = ANY(pg_blocking_pids(activity.pid))
-					    AND CASE WHEN ? THEN lock.locktype = 'advisory'
-					        ELSE activity.query LIKE '%application_setup%' END
 					)
-					""", Boolean.class, backendPid, blockingBackendPid, throughProfile);
+					""", Boolean.class, backendPid, blockingBackendPid);
 			if (Boolean.TRUE.equals(waiting)) {
 				return;
 			}
 		}
 		while (System.nanoTime() < deadline);
-		throw new AssertionError("Transaction two did not wait on the first transaction's "
-				+ (throughProfile ? "reporting advisory lock" : "setup-row lock"));
+		throw new AssertionError("Transaction two did not wait on the first transaction's setup-row lock");
 	}
 
 	private User saveRoot(String name, String email) {

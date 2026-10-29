@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamService;
@@ -47,6 +49,12 @@ class UserProfileServiceTests {
 	@Mock
 	private ReportingLineValidator reportingLineValidator;
 
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
 	private UserProfileService service;
 
 	@BeforeEach
@@ -55,8 +63,10 @@ class UserProfileServiceTests {
 				userRepository,
 				teamService,
 				jobRoleService,
-				reportingLineValidator);
+				reportingLineValidator,
+				organisationWriteGuard);
 		lenient().when(jobRoleService.get(TEST_ROLE.getId())).thenReturn(TEST_ROLE);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
 	@Test
@@ -92,6 +102,10 @@ class UserProfileServiceTests {
 		validationOrder.verify(reportingLineValidator).validate(user.getId(), manager.getId());
 		validationOrder.verify(teamService).get(team.getId());
 		validationOrder.verify(jobRoleService).get(jobRole.getId());
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, userRepository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(userRepository).findById(user.getId());
 	}
 
 	@Test

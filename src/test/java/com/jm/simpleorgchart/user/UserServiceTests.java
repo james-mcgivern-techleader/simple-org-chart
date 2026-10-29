@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamService;
@@ -54,7 +56,10 @@ class UserServiceTests {
 	private ReportingLineValidator reportingLineValidator;
 
 	@Mock
-	private AdministratorWriteLock administratorWriteLock;
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
 
 	@InjectMocks
 	private UserService service;
@@ -62,6 +67,7 @@ class UserServiceTests {
 	@BeforeEach
 	void setUpRole() {
 		lenient().when(jobRoleService.get(TEST_ROLE.getId())).thenReturn(TEST_ROLE);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
 	@Test
@@ -81,6 +87,10 @@ class UserServiceTests {
 		assertThat(created.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(repository).save(created);
 		verifyNoInteractions(reportingLineValidator);
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(repository).existsByEmail(EmailAddress.of(command.email()));
 	}
 
 	@Test
@@ -260,8 +270,9 @@ class UserServiceTests {
 		assertThat(replaced.getSupplierName()).isEqualTo("External Partners Ltd");
 		verify(reportingLineValidator).validate(id, manager.getId());
 		verify(repository).existsByEmailAndIdNot(EmailAddress.of(command.email()), id);
-		InOrder lockOrder = inOrder(administratorWriteLock, repository);
-		lockOrder.verify(administratorWriteLock).acquire();
+		InOrder lockOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		lockOrder.verify(organisationWriteGuard).lock();
+		lockOrder.verify(organisationWrite).markChanged();
 		lockOrder.verify(repository).findById(id);
 		InOrder validationOrder = inOrder(reportingLineValidator, repository, teamService, jobRoleService);
 		validationOrder.verify(reportingLineValidator).validate(id, manager.getId());
@@ -547,8 +558,9 @@ class UserServiceTests {
 
 		verify(repository).delete(user);
 		verify(repository).flush();
-		InOrder lockOrder = inOrder(administratorWriteLock, repository);
-		lockOrder.verify(administratorWriteLock).acquire();
+		InOrder lockOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
+		lockOrder.verify(organisationWriteGuard).lock();
+		lockOrder.verify(organisationWrite).markChanged();
 		lockOrder.verify(repository).findById(id);
 	}
 
@@ -605,11 +617,14 @@ class UserServiceTests {
 	}
 
 	@Test
-	void replaceAndDeleteFailBeforeMutationWhenSetupStateIsMissing() {
+	void mutationsFailBeforeQueriesWhenSetupStateIsMissing() {
 		UUID id = UUID.randomUUID();
 		doThrow(new IllegalStateException("Application setup state is missing"))
-				.when(administratorWriteLock).acquire();
+				.when(organisationWriteGuard).lock();
 
+		assertThatThrownBy(() -> service.create(command("created@example.com")))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Application setup state is missing");
 		assertThatThrownBy(() -> service.replace(actorId(), id, command("replacement@example.com")))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("Application setup state is missing");
@@ -617,6 +632,7 @@ class UserServiceTests {
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("Application setup state is missing");
 
+		verify(repository, never()).existsByEmail(any());
 		verify(repository, never()).findById(any());
 		verify(repository, never()).delete(any());
 		verify(repository, never()).flush();

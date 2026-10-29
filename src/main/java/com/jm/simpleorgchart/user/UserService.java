@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.TeamService;
 
 @Service
@@ -21,23 +22,24 @@ public class UserService {
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 	private final ReportingLineValidator reportingLineValidator;
-	private final AdministratorWriteLock administratorWriteLock;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
 	public UserService(
 			UserRepository repository,
 			TeamService teamService,
 			JobRoleService jobRoleService,
 			ReportingLineValidator reportingLineValidator,
-			AdministratorWriteLock administratorWriteLock) {
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 		this.reportingLineValidator = reportingLineValidator;
-		this.administratorWriteLock = administratorWriteLock;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	@Transactional
 	public User create(UserCommand command) {
+		organisationWriteGuard.lock().markChanged();
 		EmailAddress email = EmailAddress.of(command.email());
 		if (repository.existsByEmail(email)) {
 			throw new DuplicateEmailException(email);
@@ -90,7 +92,7 @@ public class UserService {
 
 	@Transactional
 	public User replace(UUID actorId, UUID targetId, UserCommand command) {
-		administratorWriteLock.acquire();
+		organisationWriteGuard.lock().markChanged();
 		User user = get(targetId);
 		if (removesAdministrator(user, command)) {
 			if (actorId.equals(targetId)) {
@@ -121,7 +123,7 @@ public class UserService {
 
 	@Transactional
 	public void delete(UUID actorId, UUID targetId) {
-		administratorWriteLock.acquire();
+		organisationWriteGuard.lock().markChanged();
 		User user = get(targetId);
 		if (actorId.equals(targetId)) {
 			throw new SelfAdminChangeNotAllowedException();

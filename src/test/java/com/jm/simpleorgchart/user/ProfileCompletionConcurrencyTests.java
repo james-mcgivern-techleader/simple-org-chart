@@ -10,11 +10,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,22 +42,25 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
 	@Test
-	void concurrentProfileSavesCannotReplaceTheFirstCompletionInstant() throws Exception {
+	void concurrentProfileSavesSerializeAndPreserveCompletedState() throws Exception {
 		User user = saveUser();
 		CountDownLatch firstUpdated = new CountDownLatch(1);
-		CountDownLatch secondUpdated = new CountDownLatch(1);
-		CountDownLatch commitFirst = new CountDownLatch(1);
-		CountDownLatch commitSecond = new CountDownLatch(1);
-		AtomicReference<UserOnboardingState> firstCompletion = new AtomicReference<>();
+		CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
+		CountDownLatch secondTransactionStarted = new CountDownLatch(1);
+		AtomicInteger firstBackendPid = new AtomicInteger();
+		AtomicInteger secondBackendPid = new AtomicInteger();
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
 			Future<Void> first = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-					User updated = profileService.update(user.getId(), unchanged(user));
-					firstCompletion.set(updated.getOnboardingState());
+					firstBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+					profileService.update(user.getId(), unchanged(user));
 					firstUpdated.countDown();
-					await(commitFirst, "commit the first profile save");
+					await(releaseFirstTransaction, "release the first profile save");
 				});
 				return null;
 			});
@@ -64,29 +68,51 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 			Future<Void> second = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+					secondBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+					secondTransactionStarted.countDown();
 					profileService.update(user.getId(), unchanged(user));
-					secondUpdated.countDown();
-					await(commitSecond, "commit the second profile save");
 				});
 				return null;
 			});
-			assertThat(secondUpdated.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			assertThat(secondTransactionStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			awaitSetupLockWait(secondBackendPid.get(), firstBackendPid.get());
+			assertThat(second).isNotDone();
 
-			commitFirst.countDown();
+			releaseFirstTransaction.countDown();
 			first.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-			commitSecond.countDown();
-			assertThatThrownBy(() -> second.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
+			second.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 
 			assertThat(userRepository.findById(user.getId()).orElseThrow().getOnboardingState())
-					.isEqualTo(firstCompletion.get());
+					.isEqualTo(UserOnboardingState.COMPLETE);
 		}
 		finally {
-			commitFirst.countDown();
-			commitSecond.countDown();
+			releaseFirstTransaction.countDown();
 			executor.shutdownNow();
 			assertThat(executor.awaitTermination(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 		}
+	}
+
+	private void awaitSetupLockWait(int waitingBackendPid, int blockingBackendPid) {
+		long deadline = System.nanoTime() + TIMEOUT.toNanos();
+		do {
+			Boolean waiting = jdbcTemplate.queryForObject("""
+					SELECT EXISTS (
+					  SELECT 1
+					  FROM pg_stat_activity activity
+					  JOIN pg_locks lock ON lock.pid = activity.pid
+					  WHERE activity.pid = ?
+					    AND activity.wait_event_type = 'Lock'
+					    AND activity.query LIKE '%application_setup%'
+					    AND NOT lock.granted
+					    AND ? = ANY(pg_blocking_pids(activity.pid))
+					)
+					""", Boolean.class, waitingBackendPid, blockingBackendPid);
+			if (Boolean.TRUE.equals(waiting)) {
+				return;
+			}
+		}
+		while (System.nanoTime() < deadline);
+		throw new AssertionError("Second profile save did not wait on the first transaction's setup-row lock");
 	}
 
 	@Test

@@ -79,6 +79,7 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private void assertOnlyFirstTransactionCommits(Runnable firstChange, Runnable secondChange) throws Exception {
+		long revisionBefore = committedRevision();
 		CountDownLatch firstChangeReturned = new CountDownLatch(1);
 		CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
 		CountDownLatch secondTransactionStarted = new CountDownLatch(1);
@@ -115,9 +116,11 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 			releaseFirstTransaction.countDown();
 			firstTransaction.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 			assertThat(committedAdministratorCount()).isEqualTo(1);
+			assertThat(committedRevision()).isEqualTo(revisionBefore + 1);
 			assertThatThrownBy(() -> secondTransaction.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
 					.hasRootCauseInstanceOf(AdministratorRequiredException.class);
 			assertThat(committedAdministratorCount()).isEqualTo(1);
+			assertThat(committedRevision()).isEqualTo(revisionBefore + 1);
 		}
 		finally {
 			releaseFirstTransaction.countDown();
@@ -151,6 +154,11 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 
 	private long committedAdministratorCount() {
 		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_user_role WHERE role = 'ADMIN'", Long.class);
+	}
+
+	private long committedRevision() {
+		return jdbcTemplate.queryForObject(
+				"SELECT organisation_revision FROM application_setup WHERE id = 1", Long.class);
 	}
 
 	private User saveAdministrator(String name, String email) {

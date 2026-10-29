@@ -25,34 +25,30 @@ import com.jm.simpleorgchart.jobrole.JobRole;
 class ReportingLineValidatorTests {
 
 	@Mock
-	private ReportingLineWriteLock writeLock;
-
-	@Mock
 	private UserRepository repository;
 
 	private ReportingLineValidator validator;
 
 	@BeforeEach
 	void setUp() {
-		validator = new ReportingLineValidator(writeLock, repository);
+		validator = new ReportingLineValidator(repository);
 	}
 
 	@Test
-	void nullManagerReturnsWithoutLockingOrLookingUpUsers() {
+	void nullManagerReturnsWithoutLookingUpUsers() {
 		validator.validate(UUID.randomUUID(), null);
 
-		verifyNoInteractions(writeLock, repository);
+		verifyNoInteractions(repository);
 	}
 
 	@Test
-	void rootManagerAcquiresLockAndPasses() {
+	void rootManagerPasses() {
 		User rootManager = user("root@example.com", null);
 		when(repository.findById(rootManager.getId())).thenReturn(Optional.of(rootManager));
 
 		assertThatCode(() -> validator.validate(UUID.randomUUID(), rootManager.getId()))
 				.doesNotThrowAnyException();
 
-		verify(writeLock).acquire();
 		verify(repository).findById(rootManager.getId());
 	}
 
@@ -119,18 +115,6 @@ class ReportingLineValidatorTests {
 		assertThatThrownBy(() -> validator.validate(UUID.randomUUID(), proposedManager.getId()))
 				.isInstanceOf(UserNotFoundException.class)
 				.hasMessage("User not found: " + missingAncestorId);
-	}
-
-	@Test
-	void lockIsAcquiredBeforeTheFirstAncestorLookup() {
-		User proposedManager = user("manager@example.com", null);
-		when(repository.findById(proposedManager.getId())).thenReturn(Optional.of(proposedManager));
-
-		validator.validate(UUID.randomUUID(), proposedManager.getId());
-
-		InOrder boundary = inOrder(writeLock, repository);
-		boundary.verify(writeLock).acquire();
-		boundary.verify(repository).findById(proposedManager.getId());
 	}
 
 	private static User user(String email, UUID managerId) {

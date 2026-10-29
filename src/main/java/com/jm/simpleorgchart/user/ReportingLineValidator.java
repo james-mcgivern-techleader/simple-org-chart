@@ -9,11 +9,9 @@ import org.springframework.stereotype.Component;
 @Component
 class ReportingLineValidator {
 
-	private final ReportingLineWriteLock writeLock;
 	private final UserRepository repository;
 
-	ReportingLineValidator(ReportingLineWriteLock writeLock, UserRepository repository) {
-		this.writeLock = writeLock;
+	ReportingLineValidator(UserRepository repository) {
 		this.repository = repository;
 	}
 
@@ -22,7 +20,6 @@ class ReportingLineValidator {
 			return;
 		}
 
-		writeLock.acquire();
 		Set<UUID> visited = new HashSet<>();
 		UUID ancestorId = proposedManagerId;
 		while (ancestorId != null) {

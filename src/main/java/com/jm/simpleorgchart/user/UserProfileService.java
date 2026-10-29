@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.TeamService;
 
 @Service
@@ -17,16 +18,19 @@ public class UserProfileService {
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 	private final ReportingLineValidator reportingLineValidator;
+	private final OrganisationWriteGuard organisationWriteGuard;
 
 	public UserProfileService(
 			UserRepository userRepository,
 			TeamService teamService,
 			JobRoleService jobRoleService,
-			ReportingLineValidator reportingLineValidator) {
+			ReportingLineValidator reportingLineValidator,
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.userRepository = userRepository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 		this.reportingLineValidator = reportingLineValidator;
+		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
 	public User get(UUID userId) {
@@ -35,6 +39,7 @@ public class UserProfileService {
 
 	@Transactional
 	public User update(UUID userId, UserProfileCommand command) {
+		organisationWriteGuard.lock().markChanged();
 		User user = get(userId);
 		if (userId.equals(command.managerId())) {
 			throw new IllegalArgumentException("A user cannot be their own manager");

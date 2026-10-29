@@ -4,6 +4,8 @@ import static java.util.Comparator.comparing;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /** Evaluates an import against an immutable snapshot without applying any changes. */
 public final class UserImportEngine {
@@ -14,27 +16,52 @@ public final class UserImportEngine {
 			return new ImportEvaluation.Rejected(issues2);
 		}
 		ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
-		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(request.mappings(), source);
+		UserImportPreviewEvaluation preview = evaluate(source, request.mappings(), request.existingEmailStrategy(),
+				request.actorId(), request.snapshot());
+		return preview.proposal()
+				.<ImportEvaluation>map(ImportEvaluation.Accepted::new)
+				.orElseGet(() -> new ImportEvaluation.Rejected(preview.issues()));
+	}
+
+	UserImportPreviewEvaluation evaluate(
+			ParsedImportSource source,
+			UserImportMappings mappings,
+			ExistingEmailStrategy strategy,
+			UUID actorId,
+			UserImportSnapshot snapshot) {
+		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(mappings, source);
 		if (compilation instanceof MappingCompilationResult.Rejected(List<UserImportIssue> issues1)) {
-			return new ImportEvaluation.Rejected(issues1);
+			return new UserImportPreviewEvaluation(
+					List.of(), issues1, List.of(), List.of(), Optional.empty());
 		}
-		CompiledImportMappings mappings = ((MappingCompilationResult.Compiled) compilation).mappings();
+		CompiledImportMappings compiledMappings = ((MappingCompilationResult.Compiled) compilation).mappings();
 		ProcessedImportRows rows = new ImportRowProcessor().process(
-				source, mappings, request.existingEmailStrategy(), request.snapshot());
-		ResolvedImportCatalogues catalogues = new ImportCatalogueResolver().resolve(rows.candidates(), request.snapshot());
-		ReportingResolution reporting = new ProposedStateAssembler().assemble(catalogues, request.snapshot());
+				source, compiledMappings, strategy, snapshot);
+		ResolvedImportCatalogues catalogues = new ImportCatalogueResolver().resolve(rows.candidates(), snapshot);
+		ReportingResolution reporting = new ProposedStateAssembler().assemble(catalogues, snapshot);
 
 		List<UserImportIssue> issues = new ArrayList<>(rows.issues());
-		if (reporting instanceof ReportingResolution.Rejected(List<UserImportIssue> issues1)) {
-			issues.addAll(issues1);
+		ProposedOrganisation organisation;
+		if (reporting instanceof ReportingResolution.Rejected rejected) {
+			issues.addAll(rejected.issues());
+			organisation = rejected.organisation();
+		} else {
+			organisation = ((ReportingResolution.Resolved) reporting).organisation();
 		}
-		issues.addAll(new AdministratorImportPolicy().validate(request.actorId(), request.snapshot(), catalogues.candidates()));
-		if (!issues.isEmpty()) {
-			return new ImportEvaluation.Rejected(issues);
-		}
+		issues.addAll(new AdministratorImportPolicy().validate(actorId, snapshot, catalogues.candidates()));
+		issues.sort(UserImportIssue.ORDER);
+		Optional<UserImportProposal> proposal = issues.isEmpty()
+				? Optional.of(proposal(organisation, catalogues))
+				: Optional.empty();
+		List<UserImportRowResult> rowResults = new ImportPreviewRowAssembler().assemble(
+				rows.rows(), organisation, snapshot, issues);
+		return new UserImportPreviewEvaluation(rowResults, issues, catalogues.proposedTeams(),
+				catalogues.proposedJobRoles(), proposal);
+	}
 
-        assert reporting instanceof ReportingResolution.Resolved;
-        ProposedOrganisation organisation = ((ReportingResolution.Resolved) reporting).organisation();
+	private static UserImportProposal proposal(
+			ProposedOrganisation organisation,
+			ResolvedImportCatalogues catalogues) {
 		List<ProposedUser> changed = organisation.users().stream()
 				.filter(user -> user.sourceRecord() != null)
 				.sorted(comparing(ProposedUser::sourceRecord))
@@ -43,7 +70,7 @@ public final class UserImportEngine {
 				.filter(user -> user.reference() instanceof UserImportReference.Proposed).toList();
 		List<ProposedUser> replacements = changed.stream()
 				.filter(user -> user.reference() instanceof UserImportReference.Existing).toList();
-		return new ImportEvaluation.Accepted(new UserImportProposal(organisation, catalogues.proposedJobRoles(),
-				catalogues.proposedTeams(), newUsers, replacements));
+		return new UserImportProposal(organisation, catalogues.proposedJobRoles(),
+				catalogues.proposedTeams(), newUsers, replacements);
 	}
 }

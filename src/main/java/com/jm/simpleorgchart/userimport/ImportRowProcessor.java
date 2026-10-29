@@ -43,10 +43,12 @@ final class ImportRowProcessor {
 		List<RowIdentity> identities = renderEmailIdentities(source.rows(), mappings.emailTemplate(), issues);
 		Set<Long> duplicateRecords = classifyDuplicateEmails(identities, issues);
 		Map<String, ImportUserSnapshot> existingUsers = existingUsersByEmail(snapshot);
+		List<ProcessedImportRow> rows = new ArrayList<>();
 		List<ImportCandidate> candidates = new ArrayList<>();
 
 		for (RowIdentity identity : identities) {
 			if (duplicateRecords.contains(identity.row().recordNumber())) {
+				rows.add(shortCircuitedRow(identity, UserImportRowAction.INVALID, null));
 				continue;
 			}
 			ImportUserSnapshot existingUser = identity.email() == null
@@ -55,17 +57,27 @@ final class ImportRowProcessor {
 			if (existingUser != null && strategy == ExistingEmailStrategy.ERROR) {
 				issues.add(issue(identity.row(), UserImportField.EMAIL,
 						UserImportIssueCode.EXISTING_EMAIL_CONFLICT, null));
+				rows.add(shortCircuitedRow(identity, UserImportRowAction.INVALID, existingUser.id()));
 				continue;
 			}
 			if (existingUser != null && strategy == ExistingEmailStrategy.SKIP) {
+				rows.add(shortCircuitedRow(identity, UserImportRowAction.SKIP, existingUser.id()));
 				continue;
 			}
 			UUID existingUserId = existingUser == null ? null : existingUser.id();
-			processApplicableRow(identity, mappings, existingUserId, issues, candidates);
+			rows.add(processApplicableRow(identity, mappings, existingUserId, issues, candidates));
 		}
 
 		issues.sort(UserImportIssue.ORDER);
-		return new ProcessedImportRows(candidates, issues);
+		return new ProcessedImportRows(rows, candidates, issues);
+	}
+
+	private static ProcessedImportRow shortCircuitedRow(
+			RowIdentity identity,
+			UserImportRowAction action,
+			UUID existingUserId) {
+		return new ProcessedImportRow(identity.row().recordNumber(), action, existingUserId,
+				new UserImportRowValues(null, emailValue(identity.email()), null, null, null, null, null));
 	}
 
 	private static List<RowIdentity> renderEmailIdentities(
@@ -112,7 +124,7 @@ final class ImportRowProcessor {
 		return users;
 	}
 
-	private static void processApplicableRow(
+	private static ProcessedImportRow processApplicableRow(
 			RowIdentity identity,
 			CompiledImportMappings mappings,
 			UUID existingUserId,
@@ -130,14 +142,24 @@ final class ImportRowProcessor {
 		String supplierName = renderSupplierName(mappings.supplierNameTemplate(), row, issues);
 		Boolean isAdmin = renderIsAdmin(row, mappings, issues);
 
-		if (identity.email() == null || issues.size() != issueCountBeforeFields) {
-			return;
+		UserImportRowAction applicableAction = existingUserId == null
+				? UserImportRowAction.CREATE
+				: UserImportRowAction.REPLACE;
+		boolean valid = identity.email() != null && issues.size() == issueCountBeforeFields;
+		if (valid) {
+			Set<UserRole> roles = isAdmin
+					? Set.of(USER, ADMIN)
+					: Set.of(USER);
+			candidates.add(new ImportCandidate(row.recordNumber(), existingUserId, fullName, identity.email(), managerEmail,
+					teamName, jobRoleName, supplierName, roles));
 		}
-		Set<UserRole> roles = isAdmin
-				? Set.of(USER, ADMIN)
-				: Set.of(USER);
-		candidates.add(new ImportCandidate(row.recordNumber(), existingUserId, fullName, identity.email(), managerEmail,
-				teamName, jobRoleName, supplierName, roles));
+		return new ProcessedImportRow(row.recordNumber(), valid ? applicableAction : UserImportRowAction.INVALID,
+				existingUserId, new UserImportRowValues(fullName, emailValue(identity.email()), emailValue(managerEmail),
+						teamName, jobRoleName, supplierName, isAdmin));
+	}
+
+	private static String emailValue(EmailAddress email) {
+		return email == null ? null : email.value();
 	}
 
 	private static String renderName(

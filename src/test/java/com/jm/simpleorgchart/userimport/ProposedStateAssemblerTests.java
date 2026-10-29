@@ -124,9 +124,13 @@ class ProposedStateAssemblerTests {
 	}
 
 	@Test
-	void missingManagerRejectsWithoutExposingPartialOrganisation() {
-		assertThat(rejected(List.of(candidate(2, null, "new", "missing")), snapshot()))
+	void missingManagerRejectsWithTheSafelyAssembledPartialOrganisation() {
+		ReportingResolution.Rejected result = rejectedResolution(
+				List.of(candidate(2, null, "new", "missing")), snapshot());
+		assertThat(result.issues())
 				.containsExactly(issue(MANAGER_NOT_FOUND, 2L));
+		assertThat(result.organisation().findByEmail(email("new"))).get()
+				.extracting(ProposedUser::manager).isNull();
 	}
 
 	@Test
@@ -229,7 +233,7 @@ class ProposedStateAssemblerTests {
 	@Test
 	void rejectedIssuesAreSortedDefensiveImmutableCopies() {
 		List<UserImportIssue> issues = new ArrayList<>(List.of(issue(SELF_MANAGER, 5L), issue(MANAGER_NOT_FOUND, 2L)));
-		ReportingResolution.Rejected result = new ReportingResolution.Rejected(issues);
+		ReportingResolution.Rejected result = new ReportingResolution.Rejected(new ProposedOrganisation(List.of()), issues);
 		issues.clear();
 		assertThat(result.issues()).containsExactly(issue(MANAGER_NOT_FOUND, 2L), issue(SELF_MANAGER, 5L));
 		assertThatThrownBy(() -> result.issues().clear()).isInstanceOf(UnsupportedOperationException.class);
@@ -242,9 +246,14 @@ class ProposedStateAssemblerTests {
 	}
 
 	private List<UserImportIssue> rejected(List<ResolvedImportCandidate> candidates, UserImportSnapshot snapshot) {
+		return rejectedResolution(candidates, snapshot).issues();
+	}
+
+	private ReportingResolution.Rejected rejectedResolution(
+			List<ResolvedImportCandidate> candidates, UserImportSnapshot snapshot) {
 		ReportingResolution result = assembler.assemble(catalogues(candidates), snapshot);
 		assertThat(result).isInstanceOf(ReportingResolution.Rejected.class);
-		return ((ReportingResolution.Rejected) result).issues();
+		return (ReportingResolution.Rejected) result;
 	}
 
 	private static UserImportIssue issue(UserImportIssueCode code, Long record) {

@@ -46,9 +46,10 @@ final class ProposedStateAssembler {
 			resolvedUsers.add(candidate == null ? user : withManager(user, resolveManager(candidate, byEmail, issues)));
 		}
 		validateReportingGraph(resolvedUsers, issues);
+		ProposedOrganisation organisation = new ProposedOrganisation(resolvedUsers);
 		return issues.isEmpty()
-				? new ReportingResolution.Resolved(new ProposedOrganisation(resolvedUsers))
-				: new ReportingResolution.Rejected(issues);
+				? new ReportingResolution.Resolved(organisation)
+				: new ReportingResolution.Rejected(organisation, issues);
 	}
 
 	private static UserImportReference reference(ResolvedImportCandidate candidate) {

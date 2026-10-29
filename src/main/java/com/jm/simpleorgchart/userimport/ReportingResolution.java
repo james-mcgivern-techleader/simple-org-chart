@@ -7,7 +7,7 @@ sealed interface ReportingResolution {
 	record Resolved(ProposedOrganisation organisation) implements ReportingResolution {
 	}
 
-	record Rejected(List<UserImportIssue> issues) implements ReportingResolution {
+	record Rejected(ProposedOrganisation organisation, List<UserImportIssue> issues) implements ReportingResolution {
 		public Rejected {
 			issues = issues.stream().sorted(UserImportIssue.ORDER).toList();
 		}

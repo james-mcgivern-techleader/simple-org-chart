@@ -45,6 +45,8 @@ class ImportRowProcessorTests {
 						"External\u00a0Partners", Set.of(USER, ADMIN)),
 				new ImportCandidate(3, null, "Grace Hopper", EmailAddress.of("grace@example.com"), null, null,
 						"Admiral", null, Set.of(USER)));
+		assertThat(result.rows()).extracting(ProcessedImportRow::action)
+				.containsExactly(UserImportRowAction.CREATE, UserImportRowAction.CREATE);
 	}
 
 	@Test
@@ -246,14 +248,18 @@ class ImportRowProcessorTests {
 				null, "Engineer", null, roles);
 		List<ImportCandidate> candidates = new ArrayList<>(List.of(candidate));
 		List<UserImportIssue> issues = new ArrayList<>();
-		ProcessedImportRows result = new ProcessedImportRows(candidates, issues);
+		List<ProcessedImportRow> rows = new ArrayList<>();
+		ProcessedImportRows result = new ProcessedImportRows(rows, candidates, issues);
 
 		roles.add(ADMIN);
 		candidates.clear();
+		rows.add(new ProcessedImportRow(2, UserImportRowAction.CREATE, null,
+				new UserImportRowValues("Ada", "ada@example.com", null, null, "Engineer", null, false)));
 		issues.add(issue(2, UserImportField.EMAIL, UserImportIssueCode.INVALID_EMAIL, null));
 
 		assertThat(candidate.roles()).containsExactly(USER);
 		assertThat(result.candidates()).containsExactly(candidate);
+		assertThat(result.rows()).isEmpty();
 		assertThat(result.issues()).isEmpty();
 		org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
 				() -> result.candidates().add(candidate));

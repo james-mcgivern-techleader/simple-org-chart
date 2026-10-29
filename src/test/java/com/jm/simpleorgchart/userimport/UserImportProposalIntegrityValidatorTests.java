@@ -93,6 +93,15 @@ class UserImportProposalIntegrityValidatorTests {
 	}
 
 	@Test
+	void rejectsProposedUsersWithoutSourceRecordsEvenWhenAbsentFromChangedLists() {
+		ProposedUser actor = admin();
+		ProposedUser sourceLess = user(proposed("new"), null, "New", "new", existing(1), null, ENGINEER,
+				Set.of(USER), PROFILE_PENDING);
+
+		assertInvalid(proposal(List.of(actor, sourceLess), List.of(), List.of(), List.of(), List.of()));
+	}
+
+	@Test
 	void rejectsUnchangedUsersIncludedInAChangedList() {
 		ProposedUser actor = admin();
 

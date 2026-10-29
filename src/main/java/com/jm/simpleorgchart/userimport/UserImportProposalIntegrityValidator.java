@@ -78,6 +78,9 @@ public final class UserImportProposalIntegrityValidator {
 		Set<Long> sourceRecords = new HashSet<>();
 		for (ProposedUser user : users.values()) {
 			if (user.sourceRecord() == null) {
+				if (user.reference() instanceof UserImportReference.Proposed) {
+					throw invalid();
+				}
 				continue;
 			}
 			if (!sourceRecords.add(user.sourceRecord())) {

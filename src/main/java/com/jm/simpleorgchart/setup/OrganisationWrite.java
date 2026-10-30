@@ -15,15 +15,24 @@ public final class OrganisationWrite {
 	}
 
 	public void markChanged() {
-		if (!TransactionSynchronizationManager.isSynchronizationActive()
-				|| TransactionSynchronizationManager.getResource(transactionResourceKey) != state) {
-			throw new IllegalStateException("Organisation write is no longer bound to the current transaction");
-		}
+		requireBoundTransaction();
 		if (state.advanced) {
 			return;
 		}
 		setup.advanceOrganisationRevision();
 		state.advanced = true;
+	}
+
+	public long currentRevision() {
+		requireBoundTransaction();
+		return setup.getOrganisationRevision();
+	}
+
+	private void requireBoundTransaction() {
+		if (!TransactionSynchronizationManager.isSynchronizationActive()
+				|| TransactionSynchronizationManager.getResource(transactionResourceKey) != state) {
+			throw new IllegalStateException("Organisation write is no longer bound to the current transaction");
+		}
 	}
 
 	ApplicationSetup setup() {

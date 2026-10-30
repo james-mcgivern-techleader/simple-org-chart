@@ -52,6 +52,30 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void currentRevisionReflectsTheLockedSetupWhileTheTransactionIsActive() {
+		transaction().executeWithoutResult(status -> {
+			OrganisationWrite write = guard.lock();
+			assertThat(write.currentRevision()).isZero();
+
+			write.markChanged();
+
+			assertThat(write.currentRevision()).isEqualTo(1);
+		});
+
+		assertThat(committedRevision()).isEqualTo(1);
+	}
+
+	@Test
+	void currentRevisionAfterTransactionCompletionIsRejected() {
+		AtomicReference<OrganisationWrite> write = new AtomicReference<>();
+		transaction().executeWithoutResult(status -> write.set(guard.lock()));
+
+		assertThatThrownBy(() -> write.get().currentRevision())
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Organisation write is no longer bound to the current transaction");
+	}
+
+	@Test
 	void repeatedMarksAndNestedLocksAdvanceOnceInOneTransaction() {
 		transaction().executeWithoutResult(status -> {
 			OrganisationWrite first = guard.lock();

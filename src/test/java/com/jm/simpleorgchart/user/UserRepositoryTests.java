@@ -356,6 +356,59 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void effectiveDetailsCompareEveryReplaceableFieldWithoutMutation() {
+		User manager = repository.saveAndFlush(user("manager@example.com"));
+		User otherManager = repository.saveAndFlush(user("other-manager@example.com"));
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		Team otherTeam = teamRepository.saveAndFlush(Team.create("Product", "#654321"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
+		JobRole otherRole = jobRoleRepository.saveAndFlush(JobRole.create("Architect"));
+		User user = User.create("Ada Lovelace", EmailAddress.of("ada@example.com"), manager.getId(), team.getId(),
+				role, "External Partners", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		assertThat(user.hasEffectiveDetails("Ada Lovelace", EmailAddress.of("ada@example.com"), manager.getId(),
+				team.getId(), role, "  External Partners  ", Set.of(UserRole.ADMIN, UserRole.USER))).isTrue();
+		assertThat(user.hasEffectiveDetails("Changed", user.getEmail(), manager.getId(), team.getId(), role,
+				user.getSupplierName(), user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), EmailAddress.of("changed@example.com"), manager.getId(),
+				team.getId(), role, user.getSupplierName(), user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), user.getEmail(), otherManager.getId(), team.getId(), role,
+				user.getSupplierName(), user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), user.getEmail(), manager.getId(), otherTeam.getId(), role,
+				user.getSupplierName(), user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), user.getEmail(), manager.getId(), team.getId(), otherRole,
+				user.getSupplierName(), user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), user.getEmail(), manager.getId(), team.getId(), role,
+				"Different Supplier", user.getRoles())).isFalse();
+		assertThat(user.hasEffectiveDetails(user.getFullName(), user.getEmail(), manager.getId(), team.getId(), role,
+				user.getSupplierName(), Set.of(UserRole.USER))).isFalse();
+
+		assertThat(user.getFullName()).isEqualTo("Ada Lovelace");
+		assertThat(user.getManagerId()).isEqualTo(manager.getId());
+		assertThat(user.getTeamId()).isEqualTo(team.getId());
+		assertThat(user.getJobRole()).isSameAs(role);
+		assertThat(user.getSupplierName()).isEqualTo("External Partners");
+		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
+	}
+
+	@Test
+	void effectiveDetailsTreatAMissingCurrentJobRoleAsADifference() {
+		User provisioned = User.provision("Provisioned", EmailAddress.of("provisioned@example.com"),
+				Set.of(UserRole.USER));
+		JobRole importedRole = jobRoleRepository.saveAndFlush(JobRole.create("Imported Role"));
+
+		assertThat(provisioned.hasEffectiveDetails(
+				provisioned.getFullName(),
+				provisioned.getEmail(),
+				null,
+				null,
+				importedRole,
+				null,
+				provisioned.getRoles())).isFalse();
+		assertThat(provisioned.getJobRole()).isNull();
+	}
+
+	@Test
 	void databaseRejectsCaseInsensitiveDuplicateEmail() {
 		repository.saveAndFlush(user("duplicate@example.com"));
 

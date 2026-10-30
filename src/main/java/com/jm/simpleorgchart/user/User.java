@@ -143,6 +143,25 @@ public class User {
 		this.roles = validatedRoles(roles);
 	}
 
+	public boolean hasEffectiveDetails(
+			String fullName,
+			EmailAddress email,
+			UUID managerId,
+			UUID teamId,
+			JobRole jobRole,
+			String supplierName,
+			Set<UserRole> roles) {
+		JobRole requiredJobRole = Objects.requireNonNull(jobRole, "Job role is required");
+		UUID currentJobRoleId = this.jobRole == null ? null : this.jobRole.getId();
+		return Objects.equals(this.fullName, fullName)
+				&& Objects.equals(this.email, email)
+				&& Objects.equals(this.managerId, managerId)
+				&& Objects.equals(this.teamId, teamId)
+				&& Objects.equals(currentJobRoleId, requiredJobRole.getId())
+				&& Objects.equals(this.supplierName, SupplierNames.normalize(supplierName))
+				&& Objects.equals(this.roles, roles);
+	}
+
 	public void replaceProfile(
 			String fullName,
 			UUID managerId,

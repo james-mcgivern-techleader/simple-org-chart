@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
@@ -33,6 +34,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -259,7 +261,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	}
 
 	@Test
-	void realReceiptConstraintFailureEmitsOnlyTheSanitizedConfirmationOutcome() throws Exception {
+	void confirmationFailureSuppressesPrivateJdbcDiagnosticsWithoutDisablingUnrelatedDiagnostics() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		MvcResult preview = mockMvc.perform(privateCreate(session))
 				.andExpect(status().isCreated())
@@ -276,6 +278,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 		try {
 			try (GlobalLogCapture logs = new GlobalLogCapture()) {
+					String callThread = Thread.currentThread().getName();
 				mockMvc.perform(withRawCsrfHeader(confirmation(previewId)
 						.session(session))
 						.header("If-Match", etag)
@@ -297,6 +300,18 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 						PRIVATE_RECEIPT_CONSTRAINT);
 				assertThat(logs.events())
 						.noneMatch(event -> event.getLoggerName().equals("org.hibernate.orm.jdbc.error"));
+					assertThat(logs.events())
+							.filteredOn(event -> event.getFormattedMessage().startsWith(LOG_PREFIX))
+							.singleElement()
+							.satisfies(event -> assertThat(event.getThreadName()).isEqualTo(callThread));
+
+					logs.clear();
+					assertThatThrownBy(() -> jobRoleRepository.saveAndFlush(JobRole.create("Boundary Role")))
+							.isInstanceOf(DataIntegrityViolationException.class);
+					assertThat(logs.events())
+							.filteredOn(event -> event.getLoggerName().equals("org.hibernate.orm.jdbc.error"))
+							.isNotEmpty()
+							.allSatisfy(event -> assertThat(event.getThreadName()).isEqualTo(callThread));
 			}
 			assertThat(jdbcTemplate.queryForObject(
 					"SELECT count(*) FROM app_user WHERE email = ?", Long.class, PRIVATE_EMAIL)).isZero();
@@ -446,6 +461,10 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 		private List<ILoggingEvent> events() {
 			return List.copyOf(appender.list);
+		}
+
+		private void clear() {
+			appender.list.clear();
 		}
 
 		@Override

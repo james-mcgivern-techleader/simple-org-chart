@@ -96,8 +96,10 @@ class UserImportConfirmationServiceTests {
 
 	@ParameterizedTest(name = "{0}")
 	@EnumSource(UnavailablePreview.class)
-	void missingForeignAndReplacedPreviewsAreIndistinguishablyNotFound(UnavailablePreview unavailable) {
-		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
+	void missingForeignAndReplacedPreviewsRecheckTheReceiptThenRemainIndistinguishablyNotFound(
+			UnavailablePreview unavailable) {
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.empty(), Optional.empty());
 		when(session.current(ACTOR_ID)).thenReturn(unavailable.current());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
@@ -107,7 +109,47 @@ class UserImportConfirmationServiceTests {
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
 		order.verify(session).current(ACTOR_ID);
+		order.verify(receiptRepository).findById(receiptId());
 		verify(session, never()).confirmIfCurrent(any(), any());
+		verifyNoMoreInteractions(receiptRepository, session);
+		verifyNoInteractions(applier);
+	}
+
+	@Test
+	void receiptCommittedBeforeReplacedPreviewIsObservedReplaysInsteadOfReturningNotFound() {
+		StoredUserImportPreview replacement = confirmablePreview(STORED_PREVIEW_ID);
+		UserImportConfirmationResult persisted =
+				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.empty(), Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
+		when(session.current(ACTOR_ID)).thenReturn(Optional.of(replacement));
+
+		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
+
+		InOrder order = inOrder(receiptRepository, session);
+		order.verify(receiptRepository).findById(receiptId());
+		order.verify(session).current(ACTOR_ID);
+		order.verify(receiptRepository).findById(receiptId());
+		verifyNoMoreInteractions(receiptRepository, session);
+		verifyNoInteractions(applier);
+	}
+
+	@Test
+	void receiptCommittedWithAnotherFingerprintBeforeMissingPreviewIsObservedRejectsKeyReuse() {
+		UserImportConfirmationResult persisted =
+				new UserImportConfirmationResult(STORED_PREVIEW_ID, 91, 82, 73, 64, 55);
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.empty(), Optional.of(receipt(STORED_PREVIEW_ID, STORED_ETAG, persisted)));
+		when(session.current(ACTOR_ID)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
+				.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class)
+				.hasMessage("User import idempotency key has already been used");
+
+		InOrder order = inOrder(receiptRepository, session);
+		order.verify(receiptRepository).findById(receiptId());
+		order.verify(session).current(ACTOR_ID);
+		order.verify(receiptRepository).findById(receiptId());
 		verifyNoMoreInteractions(receiptRepository, session);
 		verifyNoInteractions(applier);
 	}

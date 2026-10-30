@@ -165,6 +165,49 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void requestPausedAfterEmptyFastReceiptLookupReplaysAfterTheSessionPreviewIsReplaced() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview preview = createPreview(session);
+		CountDownLatch loserMissedReceipt = new CountDownLatch(1);
+		CountDownLatch releaseLoser = new CountDownLatch(1);
+		AtomicReference<Thread> loserThread = new AtomicReference<>();
+		receiptLookupProbe.pauseNextEmptyLookupOn(
+				loserThread, loserMissedReceipt, releaseLoser);
+		CsrfExchange loserCsrf = csrfExchange();
+		CsrfExchange winnerCsrf = csrfExchange();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+
+		try {
+			Future<MvcResult> loser = executor.submit(() -> {
+				loserThread.set(Thread.currentThread());
+				return mockMvc.perform(
+						confirmationRequest(session, preview, FIRST_KEY, loserCsrf)).andReturn();
+			});
+			await(loserMissedReceipt, "losing request to miss the fast receipt lookup");
+
+			Future<MvcResult> winner = executor.submit(() -> mockMvc.perform(
+					confirmationRequest(session, preview, FIRST_KEY, winnerCsrf)).andReturn());
+			MvcResult winnerResult = winner.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			Preview replacement = createPreview(session);
+
+			releaseLoser.countDown();
+			MvcResult loserResult = loser.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+			RaceResult race = new RaceResult(winnerResult, loserResult);
+			assertEqualSuccessfulResults(race, preview);
+			assertExactSingleApplication(preview, Set.of(UUID.fromString(FIRST_KEY)));
+			assertCurrentUnconfirmedPreview(session, replacement);
+		}
+		finally {
+			releaseLoser.countDown();
+			executor.shutdownNow();
+			assertThat(executor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+					.as("replacement-race executor terminates")
+					.isTrue();
+		}
+	}
+
+	@Test
 	void requestHoldingTheOldPreviewWhileTheWinnerCommitsReplaysTheWinner() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		Preview preview = createPreview(session);
@@ -314,9 +357,22 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 				.andExpect(status().isCreated())
 				.andReturn();
 		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		assertThat(body.get("confirmed").booleanValue()).isFalse();
 		return new Preview(
 				UUID.fromString(body.get("id").stringValue()),
 				result.getResponse().getHeader(HttpHeaders.ETAG));
+	}
+
+	private void assertCurrentUnconfirmedPreview(MockHttpSession session, Preview preview) throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/user-import-previews/{previewId}", preview.id())
+				.session(session)
+				.with(localLogin(administrator.getId())))
+				.andExpect(status().isOk())
+				.andReturn();
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		assertThat(body.get("id").stringValue()).isEqualTo(preview.id().toString());
+		assertThat(body.get("confirmed").booleanValue()).isFalse();
+		assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(preview.etag());
 	}
 
 	private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder confirmationRequest(

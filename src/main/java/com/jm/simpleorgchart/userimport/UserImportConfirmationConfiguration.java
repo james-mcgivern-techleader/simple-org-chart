@@ -14,4 +14,9 @@ public class UserImportConfirmationConfiguration {
 	Clock userImportConfirmationClock() {
 		return Clock.systemUTC();
 	}
+
+	@Bean(destroyMethod = "close")
+	UserImportConfirmationJdbcErrorSuppression.Registration confirmationJdbcErrorSuppression() {
+		return new UserImportConfirmationJdbcErrorSuppression.Registration();
+	}
 }

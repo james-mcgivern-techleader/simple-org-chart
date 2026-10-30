@@ -29,7 +29,9 @@ public class UserImportConfirmationService {
 			UserImportStrongEtag ifMatch) {
 		long startedAt = UserImportConfirmationAudit.start();
 		try {
-			UserImportConfirmationOutcome outcome = confirmOutcome(actorId, previewId, key, ifMatch);
+			UserImportConfirmationOutcome outcome =
+					UserImportConfirmationJdbcErrorSuppression.withinConfirmationPersistence(
+							() -> confirmOutcome(actorId, previewId, key, ifMatch));
 			UserImportConfirmationAudit.logSuccess(outcome, startedAt);
 			return outcome.result();
 		} catch (UserImportConfirmationPreconditionException exception) {
@@ -63,10 +65,15 @@ public class UserImportConfirmationService {
 			return replay(receipt.orElseThrow(), fingerprint);
 		}
 
-		StoredUserImportPreview preview = session.current(actorId)
+		Optional<StoredUserImportPreview> currentPreview = session.current(actorId)
 				.filter(current -> current.actorId().equals(actorId))
-				.filter(current -> current.id().equals(previewId))
-				.orElseThrow(UserImportPreviewNotFoundException::new);
+				.filter(current -> current.id().equals(previewId));
+		if (currentPreview.isEmpty()) {
+			return receiptRepository.findById(receiptId)
+					.map(found -> replay(found, fingerprint))
+					.orElseThrow(UserImportPreviewNotFoundException::new);
+		}
+		StoredUserImportPreview preview = currentPreview.orElseThrow();
 		if (preview.proposal().isEmpty()) {
 			throw new UserImportPreviewNotConfirmableException();
 		}

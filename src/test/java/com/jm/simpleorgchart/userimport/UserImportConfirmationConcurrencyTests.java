@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -27,10 +28,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.http.Cookie;
 
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,6 +107,8 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	@Autowired private JobRoleRepository jobRoleRepository;
 	@Autowired private TeamRepository teamRepository;
 	@Autowired private PlatformTransactionManager transactionManager;
+	@Autowired private PreviewLookupProbe previewLookupProbe;
+	@Autowired private ReceiptLookupProbe receiptLookupProbe;
 	@MockitoSpyBean private OrganisationWriteGuard organisationWriteGuard;
 
 	private JobRole currentRole;
@@ -110,6 +117,8 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
+		previewLookupProbe.reset();
+		receiptLookupProbe.reset();
 		currentRole = jobRoleRepository.saveAndFlush(JobRole.create("Current Role"));
 		currentTeam = teamRepository.saveAndFlush(Team.create("Current Team", "#112233"));
 		administrator = User.create(
@@ -135,6 +144,40 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 		assertThat(race.first().getResponse().getContentAsString())
 				.isEqualTo(race.second().getResponse().getContentAsString());
 		assertConfirmationBody(race.first(), preview.id());
+		assertExactSingleApplication(preview, Set.of(UUID.fromString(FIRST_KEY)));
+	}
+
+	@Test
+	void requestPausedAfterEmptyFastReceiptLookupReplaysTheFinishedWinner() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview preview = createPreview(session);
+		CountDownLatch loserMissedReceipt = new CountDownLatch(1);
+		CountDownLatch releaseLoser = new CountDownLatch(1);
+		AtomicReference<Thread> loserThread = new AtomicReference<>();
+		receiptLookupProbe.pauseNextEmptyLookupOn(
+				loserThread, loserMissedReceipt, releaseLoser);
+
+		RaceResult race = finishWinnerWhileLoserIsPaused(
+				session, preview, loserThread, loserMissedReceipt, releaseLoser);
+
+		assertEqualSuccessfulResults(race, preview);
+		assertExactSingleApplication(preview, Set.of(UUID.fromString(FIRST_KEY)));
+	}
+
+	@Test
+	void requestHoldingTheOldPreviewWhileTheWinnerCommitsReplaysTheWinner() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview preview = createPreview(session);
+		CountDownLatch loserCapturedPreview = new CountDownLatch(1);
+		CountDownLatch releaseLoser = new CountDownLatch(1);
+		AtomicReference<Thread> loserThread = new AtomicReference<>();
+		previewLookupProbe.pauseNextLookupOn(
+				loserThread, preview.id(), loserCapturedPreview, releaseLoser);
+
+		RaceResult race = finishWinnerWhileLoserIsPaused(
+				session, preview, loserThread, loserCapturedPreview, releaseLoser);
+
+		assertEqualSuccessfulResults(race, preview);
 		assertExactSingleApplication(preview, Set.of(UUID.fromString(FIRST_KEY)));
 	}
 
@@ -217,6 +260,44 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 					.as("concurrency executor terminates")
 					.isTrue();
 		}
+	}
+
+	private RaceResult finishWinnerWhileLoserIsPaused(
+			MockHttpSession session,
+			Preview preview,
+			AtomicReference<Thread> loserThread,
+			CountDownLatch loserPaused,
+			CountDownLatch releaseLoser) throws Exception {
+		CsrfExchange loserCsrf = csrfExchange();
+		CsrfExchange winnerCsrf = csrfExchange();
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<MvcResult> loser = executor.submit(() -> {
+				loserThread.set(Thread.currentThread());
+				return mockMvc.perform(confirmationRequest(session, preview, FIRST_KEY, loserCsrf)).andReturn();
+			});
+			await(loserPaused, "losing request to reach the controlled race point");
+			Future<MvcResult> winner = executor.submit(() -> mockMvc.perform(
+					confirmationRequest(session, preview, FIRST_KEY, winnerCsrf)).andReturn());
+			MvcResult winnerResult = winner.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			releaseLoser.countDown();
+			return new RaceResult(winnerResult, loser.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		}
+		finally {
+			releaseLoser.countDown();
+			executor.shutdownNow();
+			assertThat(executor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+					.as("controlled concurrency executor terminates")
+					.isTrue();
+		}
+	}
+
+	private void assertEqualSuccessfulResults(RaceResult race, Preview preview) throws Exception {
+		assertThat(race.first().getResponse().getStatus()).isEqualTo(200);
+		assertThat(race.second().getResponse().getStatus()).isEqualTo(200);
+		assertThat(race.first().getResponse().getContentAsString())
+				.isEqualTo(race.second().getResponse().getContentAsString());
+		assertConfirmationBody(race.first(), preview.id());
 	}
 
 	private Preview createPreview(MockHttpSession session) throws Exception {
@@ -419,6 +500,135 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 		Clock confirmationClock() {
 			return Clock.fixed(RECEIPT_TIME, ZoneOffset.UTC);
 		}
+
+		@Bean
+		PreviewLookupProbe previewLookupProbe() {
+			return new PreviewLookupProbe();
+		}
+
+		@Bean
+		PreviewLookupAspect previewLookupAspect(PreviewLookupProbe probe) {
+			return new PreviewLookupAspect(probe);
+		}
+
+		@Bean
+		ReceiptLookupProbe receiptLookupProbe() {
+			return new ReceiptLookupProbe();
+		}
+
+		@Bean
+		ReceiptLookupAspect receiptLookupAspect(ReceiptLookupProbe probe) {
+			return new ReceiptLookupAspect(probe);
+		}
+	}
+
+	static final class PreviewLookupProbe {
+
+		private final AtomicReference<PreviewLookupPause> pause = new AtomicReference<>();
+
+		void pauseNextLookupOn(
+				AtomicReference<Thread> thread,
+				UUID previewId,
+				CountDownLatch captured,
+				CountDownLatch release) {
+			pause.set(new PreviewLookupPause(
+					thread, previewId, captured, release, new AtomicBoolean(true)));
+		}
+
+		void afterLookup(Object found) {
+			PreviewLookupPause current = pause.get();
+			if (current == null
+					|| Thread.currentThread() != current.thread().get()
+					|| !current.first().compareAndSet(true, false)) {
+				return;
+			}
+			StoredUserImportPreview captured = (StoredUserImportPreview) ((Optional<?>) found).orElseThrow();
+			assertThat(captured.id()).isEqualTo(current.previewId());
+			assertThat(captured.confirmed()).isFalse();
+			current.captured().countDown();
+			await(current.release(), "release after the winner commits");
+		}
+
+		void reset() {
+			pause.set(null);
+		}
+	}
+
+	static final class ReceiptLookupProbe {
+
+		private final AtomicReference<ReceiptLookupPause> pause = new AtomicReference<>();
+
+		void pauseNextEmptyLookupOn(
+				AtomicReference<Thread> thread,
+				CountDownLatch missed,
+				CountDownLatch release) {
+			pause.set(new ReceiptLookupPause(thread, missed, release, new AtomicBoolean(true)));
+		}
+
+		void afterLookup(Object found) {
+			ReceiptLookupPause current = pause.get();
+			if (current == null
+					|| Thread.currentThread() != current.thread().get()
+					|| !current.first().compareAndSet(true, false)) {
+				return;
+			}
+			assertThat(found).isEqualTo(Optional.empty());
+			current.missed().countDown();
+			await(current.release(), "release after the winner finishes");
+		}
+
+		void reset() {
+			pause.set(null);
+		}
+	}
+
+	@Aspect
+	static final class PreviewLookupAspect {
+
+		private final PreviewLookupProbe probe;
+
+		PreviewLookupAspect(PreviewLookupProbe probe) {
+			this.probe = probe;
+		}
+
+		@Around("execution(* com.jm.simpleorgchart.userimport.UserImportPreviewSession.current(..))")
+		Object captureLookup(ProceedingJoinPoint invocation) throws Throwable {
+			Object found = invocation.proceed();
+			probe.afterLookup(found);
+			return found;
+		}
+	}
+
+	@Aspect
+	static final class ReceiptLookupAspect {
+
+		private final ReceiptLookupProbe probe;
+
+		ReceiptLookupAspect(ReceiptLookupProbe probe) {
+			this.probe = probe;
+		}
+
+		@Around("bean(userImportConfirmationReceiptRepository) && execution(* findById(..))")
+		Object captureLookup(ProceedingJoinPoint invocation) throws Throwable {
+			Object found = invocation.proceed();
+			probe.afterLookup(found);
+			return found;
+		}
+	}
+
+	private record PreviewLookupPause(
+			AtomicReference<Thread> thread,
+			UUID previewId,
+			CountDownLatch captured,
+			CountDownLatch release,
+			AtomicBoolean first) {
+	}
+
+	private record ReceiptLookupPause(
+			AtomicReference<Thread> thread,
+			CountDownLatch missed,
+			CountDownLatch release,
+			AtomicBoolean first) {
 	}
 
 	private record Preview(UUID id, String etag) {

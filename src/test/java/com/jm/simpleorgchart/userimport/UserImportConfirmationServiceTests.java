@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -55,7 +56,6 @@ class UserImportConfirmationServiceTests {
 
 	@Mock private UserImportConfirmationReceiptRepository receiptRepository;
 	@Mock private UserImportPreviewSession session;
-	@Mock private UserImportSnapshotReader snapshotReader;
 	@Mock private UserImportConfirmationApplier applier;
 
 	@Test
@@ -69,7 +69,7 @@ class UserImportConfirmationServiceTests {
 
 		assertThat(result).isEqualTo(persisted);
 		verify(receiptRepository).findById(receiptId());
-		verifyNoInteractions(session, snapshotReader, applier);
+		verifyNoInteractions(session, applier);
 	}
 
 	@Test
@@ -91,7 +91,7 @@ class UserImportConfirmationServiceTests {
 				.hasMessageNotContaining("64")
 				.hasMessageNotContaining("55");
 		verify(receiptRepository).findById(receiptId());
-		verifyNoInteractions(session, snapshotReader, applier);
+		verifyNoInteractions(session, applier);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -109,7 +109,7 @@ class UserImportConfirmationServiceTests {
 		order.verify(session).current(ACTOR_ID);
 		verify(session, never()).confirmIfCurrent(any(), any());
 		verifyNoMoreInteractions(receiptRepository, session);
-		verifyNoInteractions(snapshotReader, applier);
+		verifyNoInteractions(applier);
 	}
 
 	@Test
@@ -122,7 +122,7 @@ class UserImportConfirmationServiceTests {
 				.hasMessage("User import preview is not confirmable");
 		verify(session).current(ACTOR_ID);
 		verify(session, never()).confirmIfCurrent(any(), any());
-		verifyNoInteractions(snapshotReader, applier);
+		verifyNoInteractions(applier);
 	}
 
 	@Test
@@ -134,33 +134,24 @@ class UserImportConfirmationServiceTests {
 				.isExactlyInstanceOf(UserImportAlreadyConfirmedException.class)
 				.hasMessage("User import preview is already confirmed");
 		verify(session).current(ACTOR_ID);
-		verify(session, never()).confirmIfCurrent(any(), any());
-		verifyNoInteractions(snapshotReader, applier);
-	}
-
-	@Test
-	void staleAdvisoryRevisionRejectsBeforeEtagValidationOrApplierAccess() {
-		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		givenNoReceiptAndCurrent(preview);
-		when(snapshotReader.currentRevision()).thenReturn(CAPTURED_REVISION + 1);
-
-		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class)
-				.hasMessage("User import confirmation precondition failed");
-		verify(snapshotReader).currentRevision();
+		verify(receiptRepository, times(2)).findById(receiptId());
 		verify(session, never()).confirmIfCurrent(any(), any());
 		verifyNoInteractions(applier);
 	}
 
 	@Test
-	void nonmatchingAdvisoryEtagRejectsBeforeApplierAccess() {
-		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		givenInitialRequest(preview, CAPTURED_REVISION);
+	void receiptCommittedBeforeConfirmedSessionStateIsObservedReplaysInsteadOfConflicting() {
+		StoredUserImportPreview preview = preview(PREVIEW_ID, ACTOR_ID, Optional.of(PROPOSAL), true);
+		UserImportConfirmationResult persisted =
+				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.empty(), Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
+		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
 
-		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class)
-				.hasMessage("User import confirmation precondition failed");
-		verify(session, never()).confirmIfCurrent(any(), any());
+		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
+
+		verify(receiptRepository, times(2)).findById(receiptId());
+		verify(session).current(ACTOR_ID);
 		verifyNoInteractions(applier);
 	}
 
@@ -170,7 +161,7 @@ class UserImportConfirmationServiceTests {
 		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult committed =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
-		givenInitialRequest(preview, CAPTURED_REVISION);
+		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(committed, true));
 		when(session.confirmIfCurrent(ACTOR_ID, PREVIEW_ID)).thenReturn(true);
 
@@ -180,10 +171,9 @@ class UserImportConfirmationServiceTests {
 		assertThat(result).isEqualTo(committed);
 		ArgumentCaptor<UserImportConfirmationCommand> command =
 				ArgumentCaptor.forClass(UserImportConfirmationCommand.class);
-		InOrder order = inOrder(receiptRepository, session, snapshotReader, applier);
+		InOrder order = inOrder(receiptRepository, session, applier);
 		order.verify(receiptRepository).findById(receiptId());
 		order.verify(session).current(ACTOR_ID);
-		order.verify(snapshotReader).currentRevision();
 		order.verify(applier).confirm(command.capture());
 		order.verify(session).confirmIfCurrent(ACTOR_ID, PREVIEW_ID);
 		assertThat(command.getValue()).isEqualTo(new UserImportConfirmationCommand(
@@ -192,7 +182,7 @@ class UserImportConfirmationServiceTests {
 				UserImportConfirmationFingerprint.from(PREVIEW_ID, acceptedEtag),
 				acceptedEtag,
 				preview));
-		verifyNoMoreInteractions(receiptRepository, session, snapshotReader, applier);
+		verifyNoMoreInteractions(receiptRepository, session, applier);
 	}
 
 	@Test
@@ -201,7 +191,7 @@ class UserImportConfirmationServiceTests {
 		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationPreconditionException failure =
 				new UserImportConfirmationPreconditionException();
-		givenInitialRequest(preview, CAPTURED_REVISION);
+		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenThrow(failure);
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
@@ -216,7 +206,7 @@ class UserImportConfirmationServiceTests {
 		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult persisted =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
-		givenInitialRequest(preview, CAPTURED_REVISION);
+		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(persisted, false));
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag)).isEqualTo(persisted);
@@ -233,7 +223,6 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		realSession.replace(original);
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
-		when(snapshotReader.currentRevision()).thenReturn(CAPTURED_REVISION);
 		when(applier.confirm(any())).thenAnswer(invocation -> {
 			realSession.replace(replacement);
 			return new UserImportConfirmationOutcome(committed, true);
@@ -253,7 +242,7 @@ class UserImportConfirmationServiceTests {
 		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult committed =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
-		givenInitialRequest(preview, CAPTURED_REVISION);
+		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(committed, true));
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
@@ -284,7 +273,7 @@ class UserImportConfirmationServiceTests {
 	void logsPreconditionFailureWithoutRequestOrImportData() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
 		givenNoReceiptAndCurrent(preview);
-		when(snapshotReader.currentRevision()).thenReturn(CAPTURED_REVISION + 1);
+		when(applier.confirm(any())).thenThrow(new UserImportConfirmationPreconditionException());
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
@@ -317,7 +306,7 @@ class UserImportConfirmationServiceTests {
 		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		RuntimeException failure = new IllegalStateException(
 				"private-user-name private@example.test private-team private-role persistence-projection-secret");
-		givenInitialRequest(preview, CAPTURED_REVISION);
+		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenThrow(failure);
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
@@ -378,17 +367,12 @@ class UserImportConfirmationServiceTests {
 	}
 
 	private UserImportConfirmationService service(UserImportPreviewSession previewSession) {
-		return new UserImportConfirmationService(receiptRepository, previewSession, snapshotReader, applier);
+		return new UserImportConfirmationService(receiptRepository, previewSession, applier);
 	}
 
 	private void givenNoReceiptAndCurrent(StoredUserImportPreview preview) {
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
 		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
-	}
-
-	private void givenInitialRequest(StoredUserImportPreview preview, long currentRevision) {
-		givenNoReceiptAndCurrent(preview);
-		when(snapshotReader.currentRevision()).thenReturn(currentRevision);
 	}
 
 	private static UserImportConfirmationReceipt receipt(

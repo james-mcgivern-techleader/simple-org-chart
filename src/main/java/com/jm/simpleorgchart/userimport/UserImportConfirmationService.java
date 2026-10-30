@@ -11,17 +11,14 @@ public class UserImportConfirmationService {
 
 	private final UserImportConfirmationReceiptRepository receiptRepository;
 	private final UserImportPreviewSession session;
-	private final UserImportSnapshotReader snapshotReader;
 	private final UserImportConfirmationApplier applier;
 
 	public UserImportConfirmationService(
 			UserImportConfirmationReceiptRepository receiptRepository,
 			UserImportPreviewSession session,
-			UserImportSnapshotReader snapshotReader,
 			UserImportConfirmationApplier applier) {
 		this.receiptRepository = Objects.requireNonNull(receiptRepository, "Receipt repository is required");
 		this.session = Objects.requireNonNull(session, "Preview session is required");
-		this.snapshotReader = Objects.requireNonNull(snapshotReader, "Snapshot reader is required");
 		this.applier = Objects.requireNonNull(applier, "Confirmation applier is required");
 	}
 
@@ -60,8 +57,8 @@ public class UserImportConfirmationService {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(key, "Idempotency key is required");
 		UserImportConfirmationFingerprint fingerprint = UserImportConfirmationFingerprint.from(previewId, ifMatch);
-		Optional<UserImportConfirmationReceipt> receipt = receiptRepository.findById(
-				new UserImportConfirmationReceiptId(actorId, key.value()));
+		UserImportConfirmationReceiptId receiptId = new UserImportConfirmationReceiptId(actorId, key.value());
+		Optional<UserImportConfirmationReceipt> receipt = receiptRepository.findById(receiptId);
 		if (receipt.isPresent()) {
 			return replay(receipt.orElseThrow(), fingerprint);
 		}
@@ -74,17 +71,9 @@ public class UserImportConfirmationService {
 			throw new UserImportPreviewNotConfirmableException();
 		}
 		if (preview.confirmed()) {
-			throw new UserImportAlreadyConfirmedException();
-		}
-
-		long currentRevision = snapshotReader.currentRevision();
-		if (!Long.valueOf(currentRevision).equals(preview.capturedOrganisationRevision())) {
-			throw new UserImportConfirmationPreconditionException();
-		}
-		UserImportStrongEtag expected = UserImportStrongEtag.parse(
-				UserImportPreviewEtag.from(new UserImportPreviewView(preview, currentRevision)));
-		if (!expected.equals(ifMatch)) {
-			throw new UserImportConfirmationPreconditionException();
+			return receiptRepository.findById(receiptId)
+					.map(found -> replay(found, fingerprint))
+					.orElseThrow(UserImportAlreadyConfirmedException::new);
 		}
 
 		UserImportConfirmationOutcome outcome = applier.confirm(new UserImportConfirmationCommand(

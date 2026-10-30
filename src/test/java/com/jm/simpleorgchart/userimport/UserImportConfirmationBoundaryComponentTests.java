@@ -3,10 +3,10 @@ package com.jm.simpleorgchart.userimport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -41,7 +43,6 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -83,15 +84,21 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 	private static final UUID PREVIEW_ID = UUID.fromString("00000000-0000-0000-0000-000000000011");
 	private static final String IDEMPOTENCY_KEY = "00000000-0000-0000-0000-000000000021";
+	private static final String PRIVATE_IDEMPOTENCY_KEY = "c0ffee00-0000-4000-8000-000000000021";
 	private static final String IF_MATCH = "\"preview-etag\"";
 	private static final String LOG_PREFIX = "operation=user_import_confirmation ";
+	private static final String PRIVATE_NAME = "Private Confirmation Person 7f3a";
+	private static final String PRIVATE_EMAIL = "private-confirmation-7f3a@example.test";
+	private static final String PRIVATE_ROLE = "Private Confirmation Role 7f3a";
+	private static final String PRIVATE_RECEIPT_CONSTRAINT = "test_reject_private_confirmation_receipt";
 
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
 	@Autowired UserRepository userRepository;
 	@Autowired JobRoleRepository jobRoleRepository;
+	@Autowired JdbcTemplate jdbcTemplate;
 	@MockitoSpyBean UserImportConfirmationService confirmationService;
-	@MockitoBean UserImportConfirmationApplier applier;
+	@MockitoSpyBean UserImportConfirmationApplier applier;
 
 	private User administrator;
 	private JobRole boundaryRole;
@@ -232,8 +239,8 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		String etag = preview.getResponse().getHeader("ETag");
 		String messageSecret = "unexpected-confirmation-secret-2b9d";
 		String causeSecret = "unexpected-confirmation-cause-secret-74af";
-		when(applier.confirm(any())).thenThrow(
-				new IllegalStateException(messageSecret, new RuntimeException(causeSecret)));
+		doThrow(new IllegalStateException(messageSecret, new RuntimeException(causeSecret)))
+				.when(applier).confirm(any());
 		clearInvocations(confirmationService);
 
 		try (GlobalLogCapture logs = new GlobalLogCapture()) {
@@ -248,6 +255,59 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 			assertSingleFailedEvent(logs, previewId, etag, IDEMPOTENCY_KEY, messageSecret, causeSecret);
 			assertThat(logs.allOutput()).doesNotContain(messageSecret, causeSecret);
+		}
+	}
+
+	@Test
+	void realReceiptConstraintFailureEmitsOnlyTheSanitizedConfirmationOutcome() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult preview = mockMvc.perform(privateCreate(session))
+				.andExpect(status().isCreated())
+				.andReturn();
+		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
+		String previewId = previewBody.get("id").stringValue();
+		String etag = preview.getResponse().getHeader("ETag");
+		String fingerprint = HexFormat.of().formatHex(UserImportConfirmationFingerprint.from(
+				UUID.fromString(previewId), UserImportStrongEtag.parse(etag)).bytes());
+		jdbcTemplate.execute("ALTER TABLE user_import_confirmation_receipt ADD CONSTRAINT "
+				+ PRIVATE_RECEIPT_CONSTRAINT + " CHECK (idempotency_key <> '"
+				+ PRIVATE_IDEMPOTENCY_KEY + "') NOT VALID");
+		clearInvocations(confirmationService, applier);
+
+		try {
+			try (GlobalLogCapture logs = new GlobalLogCapture()) {
+				mockMvc.perform(withRawCsrfHeader(confirmation(previewId)
+						.session(session))
+						.header("If-Match", etag)
+						.header("Idempotency-Key", PRIVATE_IDEMPOTENCY_KEY))
+						.andExpect(status().isInternalServerError())
+						.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+						.andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+						.andExpect(jsonPath("$.message").value("User import confirmation failed"));
+
+				assertSingleFailedEvent(logs,
+						PRIVATE_NAME,
+						PRIVATE_EMAIL,
+						PRIVATE_ROLE,
+						administrator.getId().toString(),
+						previewId,
+						etag,
+						PRIVATE_IDEMPOTENCY_KEY,
+						fingerprint,
+						PRIVATE_RECEIPT_CONSTRAINT);
+				assertThat(logs.events())
+						.noneMatch(event -> event.getLoggerName().equals("org.hibernate.orm.jdbc.error"));
+			}
+			assertThat(jdbcTemplate.queryForObject(
+					"SELECT count(*) FROM app_user WHERE email = ?", Long.class, PRIVATE_EMAIL)).isZero();
+			assertThat(jdbcTemplate.queryForObject(
+					"SELECT count(*) FROM user_import_confirmation_receipt", Long.class)).isZero();
+			assertThat(jdbcTemplate.queryForObject(
+					"SELECT organisation_revision FROM application_setup WHERE id = 1", Long.class)).isZero();
+		}
+		finally {
+			jdbcTemplate.execute("ALTER TABLE user_import_confirmation_receipt DROP CONSTRAINT IF EXISTS "
+					+ PRIVATE_RECEIPT_CONSTRAINT);
 		}
 	}
 
@@ -283,6 +343,25 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		MockMultipartFile file = new MockMultipartFile("file", "users.csv", "text/csv",
 				"Name,Email,Role,Admin\nImported,imported-boundary@example.com,Imported Role,false\n"
 						.getBytes(StandardCharsets.UTF_8));
+		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
+				("""
+						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
+						"emailTemplate":"{Email}","jobRoleNameTemplate":"{Role}",
+						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
+						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
+						""").getBytes(StandardCharsets.UTF_8));
+		return withRawCsrfHeader(multipart("/api/user-import-previews")
+				.file(file)
+				.file(settings)
+				.session(session)
+				.with(localLogin(administrator)));
+	}
+
+	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder privateCreate(
+			MockHttpSession session) throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "private-users.csv", "text/csv",
+				("Name,Email,Role,Admin\n" + PRIVATE_NAME + "," + PRIVATE_EMAIL + ","
+						+ PRIVATE_ROLE + ",false\n").getBytes(StandardCharsets.UTF_8));
 		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
 				("""
 						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
@@ -360,9 +439,13 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 		private String allOutput() {
 			return appender.list.stream()
-					.map(event -> event.getFormattedMessage() + System.lineSeparator()
+					.map(event -> event.getLoggerName() + " " + event.getFormattedMessage() + System.lineSeparator()
 							+ ThrowableProxyUtil.asString(event.getThrowableProxy()))
 					.collect(Collectors.joining(System.lineSeparator()));
+		}
+
+		private List<ILoggingEvent> events() {
+			return List.copyOf(appender.list);
 		}
 
 		@Override

@@ -184,6 +184,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				settings("HEADER", "{Name}", "{Email}", "{Role}", "Admin", "ERROR")))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.confirmed").value(false))
 				.andExpect(jsonPath("$.capturedOrganisationRevision").isEmpty())
 				.andExpect(jsonPath("$.currentOrganisationRevision").isEmpty())
 				.andExpect(jsonPath("$.revalidatable").value(false))

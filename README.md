@@ -43,7 +43,7 @@ The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boo
 
 ## Database migration
 
-Flyway creates the complete user and setup schema from `V1`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. Fresh databases start unclaimed and enter the first-login setup flow.
+Flyway creates the complete user, setup, and import-confirmation schema from the consolidated `V1`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. The confirmation receipt table changed the `V1` checksum, so local databases created from the earlier baseline must be discarded and recreated. Fresh databases start unclaimed and enter the first-login setup flow.
 
 Persistence distinguishes automatically provisioned users from manually created users awaiting their first profile save. Provisioned users may temporarily have no job role; manual users must always have one. Successful profile or setup completion moves either incomplete state to complete, and completion is idempotent. The public session contract remains the `profileComplete` boolean rather than exposing these persistence states.
 
@@ -167,15 +167,16 @@ The issuer comparison is exact, including the trailing slash. Browser-facing end
 
 ## User Import Preview API
 
-Administrators can parse and validate a CSV import without changing the organisation. The preview API is session-scoped and provides three endpoints:
+Administrators can parse and validate a CSV import without changing the organisation, then confirm a valid preview as one atomic database transaction. Previews are session-scoped, and the API provides four endpoints:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/api/user-import-previews` | Create a preview from a CSV file and settings |
 | `GET` | `/api/user-import-previews/{previewId}` | Read the current preview representation |
 | `POST` | `/api/user-import-previews/{previewId}/revalidations` | Re-evaluate a parsed preview against the latest organisation |
+| `POST` | `/api/user-import-previews/{previewId}/confirmation` | Apply the current valid preview atomically |
 
-All three endpoints require a known local administrator. Both `POST` endpoints also require a valid CSRF token. Create requests must be `multipart/form-data` with exactly one `file` part and one `settings` part; `settings` must use `application/json`. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
+All four endpoints require a known local administrator. All three `POST` endpoints also require a valid CSRF token. Confirmation accepts the token only in the `X-XSRF-TOKEN` header and requires an empty request body; do not submit the CSRF token as form data. Create requests must be `multipart/form-data` with exactly one `file` part and one `settings` part; `settings` must use `application/json`. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
 
 For example:
 
@@ -213,7 +214,48 @@ Only one preview exists per HTTP session. A second create or successful revalida
 
 `valid` means evaluation produced a complete proposal. `stale` means the current organisation revision differs from the captured revision, and a stale preview is not `confirmable`. `revalidatable` means parsing succeeded and the parsed source is available: mapping and row errors can be revalidated, but structural CSV rejection cannot and returns `409 USER_IMPORT_PREVIEW_NOT_REVALIDATABLE`. Structural rejections have null captured/current revisions. Revalidation uses the latest snapshot and returns a new, session-replacing preview.
 
-The ETag represents both preview data and the current organisation revision. `If-None-Match` returns `304 Not Modified` only for the current representation; after an organisation mutation, `GET` returns `200`, a new ETag, `stale=true`, and the original row data. Confirmation is not yet implemented: `confirmable=true` describes readiness only and no endpoint applies the preview.
+The ETag represents preview data, confirmed state, and the current organisation revision. `If-None-Match` returns `304 Not Modified` only for the current representation; after an organisation mutation, `GET` returns `200`, a new ETag, `stale=true`, and the original row data.
+
+Confirmation requires the preview's current strong ETag in `If-Match` and a client-generated `Idempotency-Key` in lowercase, hyphenated canonical UUID form. The preview ID in the path must use the same canonical UUID form. UUIDv4, UUIDv7, and other standards-compliant UUID versions are accepted. For example, an initial confirmation request is:
+
+```shell
+curl -X POST http://localhost:8080/api/user-import-previews/019a2c5e-7d41-7b83-9c54-2f198e37d6a1/confirmation \
+  -H 'X-XSRF-TOKEN: <token>' \
+  -H 'If-Match: "<opaque-preview-etag>"' \
+  -H 'Idempotency-Key: 4d643c27-5b9e-4c12-845d-6fba7318aa20' \
+  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>'
+```
+
+A successful initial request returns `200 OK` with exactly these fields; a successful replay returns the identical status and body:
+
+```json
+{
+  "previewId": "019a2c5e-7d41-7b83-9c54-2f198e37d6a1",
+  "createdUsers": 12,
+  "updatedUsers": 4,
+  "createdJobRoles": 2,
+  "createdTeams": 1,
+  "organisationRevision": 43
+}
+```
+
+`updatedUsers` counts only replacements whose effective persisted fields changed. An identical replacement is not dirtied or counted. `createdUsers`, `createdJobRoles`, and `createdTeams` count rows created by the import, and `organisationRevision` is the committed revision returned by the transaction. A true no-op returns zero counts and leaves the revision unchanged.
+
+Before sending confirmation, clients must durably preserve the preview ID, the exact accepted ETag, and the idempotency key. If the network outcome is ambiguous, retry the identical request, including the original ETag even if a later `GET` reports a new confirmed-state ETag:
+
+```shell
+curl -X POST http://localhost:8080/api/user-import-previews/019a2c5e-7d41-7b83-9c54-2f198e37d6a1/confirmation \
+  -H 'X-XSRF-TOKEN: <token>' \
+  -H 'If-Match: "<opaque-preview-etag>"' \
+  -H 'Idempotency-Key: 4d643c27-5b9e-4c12-845d-6fba7318aa20' \
+  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>'
+```
+
+The same authenticated actor can replay that request after session loss or application restart because receipt lookup happens before preview-session lookup. Reusing the same actor/key with a different preview ID or ETag returns `409 IDEMPOTENCY_KEY_REUSED` and changes nothing. If the ETag no longer represents the current preview, or the organisation revision changed after preview evaluation, confirmation returns `412 USER_IMPORT_PREVIEW_PRECONDITION_FAILED` with no import or receipt committed. Missing `If-Match` returns `428 IF_MATCH_REQUIRED`; malformed, repeated, or noncanonical request values and any nonempty body return `400 INVALID_REQUEST`. Missing or foreign previews return `404 USER_IMPORT_PREVIEW_NOT_FOUND`, and previews without an accepted proposal or already confirmed under another key return `409 USER_IMPORT_PREVIEW_NOT_CONFIRMABLE`. Unexpected confirmation failures return the fixed `500 USER_IMPORT_CONFIRMATION_FAILED` envelope and roll back the import and receipt together.
+
+After an initial success, the retained session preview reports `confirmed=true` and `confirmable=false`, and its ETag changes even for a no-op. A changing import also makes that preview stale because the organisation revision advanced. The original confirmation response or an identical durable replay remains authoritative if the transaction committed but the response or session-state update was interrupted.
+
+Confirmation receipts are durable, actor-scoped, minimal metadata: actor and request identifiers, a request fingerprint, committed counts, resulting revision, and creation time. They contain no imported names, email addresses, mappings, row values, parsed CSV, or proposal. They are not import history, have no listing or retrieval API, and are retained indefinitely because this version has no receipt-expiry or cleanup process.
 
 ## User API
 

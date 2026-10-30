@@ -3,11 +3,16 @@ package com.jm.simpleorgchart.userimport;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class UserImportConfirmationService {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(UserImportConfirmationService.class);
 
 	private final UserImportConfirmationReceiptRepository receiptRepository;
 	private final UserImportPreviewSession session;
@@ -26,6 +31,28 @@ public class UserImportConfirmationService {
 	}
 
 	public UserImportConfirmationResult confirm(
+			UUID actorId,
+			UUID previewId,
+			UserImportIdempotencyKey key,
+			UserImportStrongEtag ifMatch) {
+		long startedAt = System.nanoTime();
+		try {
+			UserImportConfirmationOutcome outcome = confirmOutcome(actorId, previewId, key, ifMatch);
+			logSuccess(outcome, elapsedMillis(startedAt));
+			return outcome.result();
+		} catch (UserImportConfirmationPreconditionException exception) {
+			logFailure("precondition_failed", startedAt);
+			throw exception;
+		} catch (UserImportIdempotencyKeyReusedException exception) {
+			logFailure("idempotency_conflict", startedAt);
+			throw exception;
+		} catch (RuntimeException exception) {
+			logFailure("failed", startedAt);
+			throw exception;
+		}
+	}
+
+	private UserImportConfirmationOutcome confirmOutcome(
 			UUID actorId,
 			UUID previewId,
 			UserImportIdempotencyKey key,
@@ -65,15 +92,42 @@ public class UserImportConfirmationService {
 		if (outcome.applied()) {
 			session.confirmIfCurrent(actorId, previewId);
 		}
-		return outcome.result();
+		return outcome;
 	}
 
-	private static UserImportConfirmationResult replay(
+	private static UserImportConfirmationOutcome replay(
 			UserImportConfirmationReceipt receipt,
 			UserImportConfirmationFingerprint fingerprint) {
 		if (receipt.matches(fingerprint)) {
-			return receipt.result();
+			return new UserImportConfirmationOutcome(receipt.result(), false);
 		}
 		throw new UserImportIdempotencyKeyReusedException();
+	}
+
+	private static void logSuccess(UserImportConfirmationOutcome outcome, long elapsedMillis) {
+		UserImportConfirmationResult result = outcome.result();
+		boolean changed = result.createdUsers() > 0
+				|| result.updatedUsers() > 0
+				|| result.createdJobRoles() > 0
+				|| result.createdTeams() > 0;
+		LOGGER.info(
+				"operation=user_import_confirmation outcome={} createdUsers={} updatedUsers={} "
+						+ "createdJobRoles={} createdTeams={} changed={} elapsedMs={}",
+				outcome.applied() ? "applied" : "replayed",
+				result.createdUsers(),
+				result.updatedUsers(),
+				result.createdJobRoles(),
+				result.createdTeams(),
+				changed,
+				elapsedMillis);
+	}
+
+	private static void logFailure(String outcome, long startedAt) {
+		LOGGER.info("operation=user_import_confirmation outcome={} elapsedMs={}",
+				outcome, elapsedMillis(startedAt));
+	}
+
+	private static long elapsedMillis(long startedAt) {
+		return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
 	}
 }

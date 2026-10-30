@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 @ExtendWith(MockitoExtension.class)
 class UserImportConfirmationServiceTests {
@@ -239,6 +245,130 @@ class UserImportConfirmationServiceTests {
 		assertThat(result).isEqualTo(committed);
 		assertThat(realSession.current(ACTOR_ID)).containsSame(replacement);
 		assertThat(replacement.confirmed()).isFalse();
+	}
+
+	@Test
+	void logsAppliedOutcomeWithCountsChangeFlagAndElapsedTimeOnly() {
+		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
+		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		UserImportConfirmationResult committed =
+				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
+		givenInitialRequest(preview, CAPTURED_REVISION);
+		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(committed, true));
+
+		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
+			service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
+
+			assertSanitized(logs.single(),
+					"operation=user_import_confirmation outcome=applied createdUsers=3 updatedUsers=2 "
+							+ "createdJobRoles=1 createdTeams=1 changed=true elapsedMs=\\d+");
+		}
+	}
+
+	@Test
+	void logsReplayedNoOpOutcomeWithStoredCountsChangeFlagAndElapsedTimeOnly() {
+		UserImportConfirmationResult persisted =
+				new UserImportConfirmationResult(PREVIEW_ID, 0, 0, 0, 0, 43);
+		when(receiptRepository.findById(receiptId())).thenReturn(Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
+
+		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
+			service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH);
+
+			assertSanitized(logs.single(),
+					"operation=user_import_confirmation outcome=replayed createdUsers=0 updatedUsers=0 "
+							+ "createdJobRoles=0 createdTeams=0 changed=false elapsedMs=\\d+");
+		}
+	}
+
+	@Test
+	void logsPreconditionFailureWithoutRequestOrImportData() {
+		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
+		givenNoReceiptAndCurrent(preview);
+		when(snapshotReader.currentRevision()).thenReturn(CAPTURED_REVISION + 1);
+
+		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
+			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
+					.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class);
+
+			assertSanitized(logs.single(),
+					"operation=user_import_confirmation outcome=precondition_failed elapsedMs=\\d+");
+		}
+	}
+
+	@Test
+	void logsIdempotencyConflictWithoutStoredOrRequestedData() {
+		UserImportConfirmationResult persisted =
+				new UserImportConfirmationResult(STORED_PREVIEW_ID, 91, 82, 73, 64, 55);
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.of(receipt(STORED_PREVIEW_ID, STORED_ETAG, persisted)));
+
+		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
+			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
+					.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class);
+
+			assertSanitized(logs.single(),
+					"operation=user_import_confirmation outcome=idempotency_conflict elapsedMs=\\d+");
+		}
+	}
+
+	@Test
+	void logsUnexpectedFailureWithoutExceptionOrImportData() {
+		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
+		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		RuntimeException failure = new IllegalStateException(
+				"private-user-name private@example.test private-team private-role persistence-projection-secret");
+		givenInitialRequest(preview, CAPTURED_REVISION);
+		when(applier.confirm(any())).thenThrow(failure);
+
+		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
+			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
+					.isSameAs(failure);
+
+			assertSanitized(logs.single(),
+					"operation=user_import_confirmation outcome=failed elapsedMs=\\d+");
+		}
+	}
+
+	private static void assertSanitized(ILoggingEvent event, String expectedPattern) {
+		String message = event.getFormattedMessage();
+		String fingerprint = HexFormat.of().formatHex(
+				UserImportConfirmationFingerprint.from(PREVIEW_ID, IF_MATCH).bytes());
+		assertThat(message).matches(expectedPattern)
+				.doesNotContain(
+						ACTOR_ID.toString(),
+						PREVIEW_ID.toString(),
+						STORED_PREVIEW_ID.toString(),
+						KEY.value().toString(),
+						IF_MATCH.value(),
+						STORED_ETAG.value(),
+						fingerprint,
+						"UserImportConfirmationFingerprint",
+						"{0}", "{1}", "{2}",
+						"private-user-name", "private@example.test", "private-team", "private-role",
+						"persistence-projection-secret");
+		assertThat(event.getThrowableProxy()).isNull();
+	}
+
+	private static final class ConfirmationLogCapture implements AutoCloseable {
+
+		private final Logger logger = (Logger) LoggerFactory.getLogger(UserImportConfirmationService.class);
+		private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+
+		private ConfirmationLogCapture() {
+			appender.start();
+			logger.addAppender(appender);
+		}
+
+		private ILoggingEvent single() {
+			assertThat(appender.list).hasSize(1);
+			return appender.list.getFirst();
+		}
+
+		@Override
+		public void close() {
+			logger.detachAppender(appender);
+			appender.stop();
+		}
 	}
 
 	private UserImportConfirmationService service() {

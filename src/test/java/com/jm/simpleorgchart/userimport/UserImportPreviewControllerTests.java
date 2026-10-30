@@ -51,6 +51,7 @@ class UserImportPreviewControllerTests {
 
 	@Autowired MockMvc mockMvc;
 	@MockitoBean UserImportPreviewService service;
+	@MockitoBean UserImportConfirmationService confirmationService;
 
 	@Test
 	void createsAResourceWithLocationEtagAndNoMultipartMetadataEcho() throws Exception {

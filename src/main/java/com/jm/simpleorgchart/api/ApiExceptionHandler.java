@@ -33,6 +33,11 @@ import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
+import com.jm.simpleorgchart.userimport.UserImportAlreadyConfirmedException;
+import com.jm.simpleorgchart.userimport.UserImportConfirmationPreconditionException;
+import com.jm.simpleorgchart.userimport.UserImportIdempotencyKeyReusedException;
+import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
+import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotRevalidatableException;
 
@@ -229,6 +234,42 @@ public class ApiExceptionHandler {
 			UserImportPreviewChangedException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "USER_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler({UserImportPreviewNotConfirmableException.class, UserImportAlreadyConfirmedException.class})
+	ResponseEntity<ApiError> handleUserImportPreviewNotConfirmable(
+			RuntimeException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.CONFLICT,
+				"USER_IMPORT_PREVIEW_NOT_CONFIRMABLE",
+				"User import preview is not confirmable",
+				request);
+	}
+
+	@ExceptionHandler(UserImportIdempotencyKeyReusedException.class)
+	ResponseEntity<ApiError> handleUserImportIdempotencyKeyReused(
+			UserImportIdempotencyKeyReusedException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserImportConfirmationPreconditionException.class)
+	ResponseEntity<ApiError> handleUserImportConfirmationPrecondition(
+			UserImportConfirmationPreconditionException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.PRECONDITION_FAILED,
+				"USER_IMPORT_PREVIEW_PRECONDITION_FAILED",
+				exception.getMessage(),
+				request);
+	}
+
+	@ExceptionHandler(UserImportIfMatchRequiredException.class)
+	ResponseEntity<ApiError> handleUserImportIfMatchRequired(
+			UserImportIfMatchRequiredException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler({

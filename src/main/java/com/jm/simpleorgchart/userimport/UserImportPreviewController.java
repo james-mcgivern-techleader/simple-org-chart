@@ -9,6 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 import jakarta.validation.Valid;
 
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
@@ -40,12 +42,15 @@ public class UserImportPreviewController {
 
 	private final UserImportPreviewService service;
 	private final UserImportPreviewResponseFactory responseFactory;
+	private final UserImportConfirmationService confirmationService;
 
 	public UserImportPreviewController(
 			UserImportPreviewService service,
-			UserImportPreviewResponseFactory responseFactory) {
+			UserImportPreviewResponseFactory responseFactory,
+			UserImportConfirmationService confirmationService) {
 		this.service = service;
 		this.responseFactory = responseFactory;
+		this.confirmationService = confirmationService;
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -84,6 +89,26 @@ public class UserImportPreviewController {
 		return created(responseFactory.create(view));
 	}
 
+	@PostMapping("/{previewId}/confirmation")
+	@PreAuthorize(ADMIN_AUTHORIZATION)
+	public ResponseEntity<UserImportConfirmationResponse> confirm(
+			Authentication authentication,
+			@PathVariable String previewId,
+			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+			HttpServletRequest request) throws IOException {
+		UUID parsedPreviewId = parseCanonicalPreviewId(previewId);
+		if (ifMatch == null) {
+			throw new UserImportIfMatchRequiredException();
+		}
+		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
+		UserImportIdempotencyKey parsedKey = UserImportIdempotencyKey.parse(idempotencyKey);
+		requireEmptyBody(request);
+		UserImportConfirmationResult result = confirmationService.confirm(
+				localUserId(authentication), parsedPreviewId, parsedKey, parsedIfMatch);
+		return ResponseEntity.ok(UserImportConfirmationResponse.from(result));
+	}
+
 	private static ResponseEntity<UserImportPreviewResponse> created(UserImportPreviewResponse response) {
 		URI location = URI.create("/api/user-import-previews/" + response.id());
 		return ResponseEntity.created(location)
@@ -112,6 +137,28 @@ public class UserImportPreviewController {
 		return request.getMultiFileMap().entrySet().stream().collect(Collectors.toMap(
 				Map.Entry::getKey,
 				entry -> (long) entry.getValue().size()));
+	}
+
+	private static UUID parseCanonicalPreviewId(String value) {
+		if (value == null || value.length() != 36) {
+			throw new IllegalArgumentException("Preview ID must be a canonical UUID");
+		}
+		UUID parsed;
+		try {
+			parsed = UUID.fromString(value);
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalArgumentException("Preview ID must be a canonical UUID");
+		}
+		if (!parsed.toString().equals(value)) {
+			throw new IllegalArgumentException("Preview ID must be a canonical UUID");
+		}
+		return parsed;
+	}
+
+	private static void requireEmptyBody(HttpServletRequest request) throws IOException {
+		if (request.getInputStream().read() != -1) {
+			throw new IllegalArgumentException("User import confirmation request body must be empty");
+		}
 	}
 
 	private static UUID localUserId(Authentication authentication) {

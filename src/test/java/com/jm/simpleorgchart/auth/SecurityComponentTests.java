@@ -346,6 +346,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isUnauthorized());
 		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId))
 				.andExpect(status().isUnauthorized());
+		mockMvc.perform(confirmation(previewId))
+				.andExpect(status().isUnauthorized());
 
 		mockMvc.perform(previewCreate().with(localLogin(unknownUserId))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
@@ -356,6 +358,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.with(localLogin(unknownUserId))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
+		mockMvc.perform(confirmation(previewId).with(localLogin(unknownUserId))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
 
 		mockMvc.perform(previewCreate().with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
@@ -364,6 +369,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isForbidden());
 		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
 				.with(localLogin(user))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(confirmation(previewId).with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
 	}
@@ -390,6 +398,17 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(confirmation(previewId).with(localLogin(admin)))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(confirmation(previewId).with(localLogin(admin))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(confirmation(previewId).with(localLogin(admin))
+				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
 	}
 
 	@Test
@@ -454,6 +473,12 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
 						""").getBytes(StandardCharsets.UTF_8));
 		return multipart("/api/user-import-previews").file(file).file(settings);
+	}
+
+	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder confirmation(UUID previewId) {
+		return post("/api/user-import-previews/{id}/confirmation", previewId)
+				.header("If-Match", "\"security-preview-etag\"")
+				.header("Idempotency-Key", "00000000-0000-0000-0000-000000000021");
 	}
 
 	private User saveUser(String email, Set<UserRole> roles) {

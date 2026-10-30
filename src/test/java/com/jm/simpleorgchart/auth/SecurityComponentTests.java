@@ -29,6 +29,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -124,13 +125,20 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void publishesConventionalCsrfTokenWithoutAuthentication() throws Exception {
-		mockMvc.perform(get("/api/csrf"))
+		MvcResult result = mockMvc.perform(get("/api/csrf"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.parameterName").value("_csrf"))
 				.andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN"))
 				.andExpect(jsonPath("$.token").isNotEmpty())
 				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie()
-						.exists("XSRF-TOKEN"));
+						.exists("XSRF-TOKEN"))
+				.andReturn();
+		CsrfResponse response = jsonMapper.readValue(
+				result.getResponse().getContentAsByteArray(), CsrfResponse.class);
+		org.assertj.core.api.Assertions.assertThat(result.getResponse().getCookies())
+				.singleElement()
+				.extracting(Cookie::getValue)
+				.isEqualTo(response.token());
 	}
 
 	@Test
@@ -145,6 +153,38 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(userJson("round-trip-created@example.com")))
 				.andExpect(status().isCreated());
+	}
+
+	@Test
+	void spaCsrfMasksRequestAttributeWhileRawHeaderAndMaskedFormRemainAccepted() throws Exception {
+		User admin = saveUser("spa-csrf-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		MockHttpSession session = new MockHttpSession();
+		MvcResult exposure = mockMvc.perform(get("/api/session")
+				.session(session)
+				.with(localLogin(admin)))
+				.andExpect(status().isOk())
+				.andReturn();
+		CsrfToken exposedToken = (CsrfToken) exposure.getRequest()
+				.getAttribute(CsrfToken.class.getName());
+		String maskedToken = exposedToken.getToken();
+		Cookie rawCookie = exposure.getResponse().getCookie("XSRF-TOKEN");
+
+		org.assertj.core.api.Assertions.assertThat(rawCookie).isNotNull();
+		org.assertj.core.api.Assertions.assertThat(maskedToken)
+				.isNotBlank()
+				.isNotEqualTo(rawCookie.getValue());
+		mockMvc.perform(previewCreate()
+				.session(session)
+				.with(localLogin(admin))
+				.cookie(rawCookie)
+				.header(exposedToken.getHeaderName(), rawCookie.getValue()))
+				.andExpect(status().isCreated());
+		mockMvc.perform(post("/logout")
+				.session(session)
+				.with(localLogin(admin))
+				.cookie(rawCookie)
+				.param(exposedToken.getParameterName(), maskedToken))
+				.andExpect(status().is3xxRedirection());
 	}
 
 	@Test

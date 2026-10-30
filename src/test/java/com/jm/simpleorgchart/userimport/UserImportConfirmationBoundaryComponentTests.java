@@ -7,7 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -47,6 +46,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -123,9 +123,9 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		mockMvc.perform(post("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
 				.content("anonymous-body"))
 				.andExpect(status().isUnauthorized());
-		mockMvc.perform(post("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
-				.with(localLogin(nonAdministrator))
-				.with(csrf().asHeader())
+		mockMvc.perform(withRawCsrfHeader(
+				post("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
+						.with(localLogin(nonAdministrator)))
 				.header("If-Match", IF_MATCH)
 				.header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.content("non-admin-body"))
@@ -198,8 +198,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	@Test
 	void missingIfMatchLogsOneSanitizedFailedBoundaryEvent() throws Exception {
 		try (GlobalLogCapture logs = new GlobalLogCapture()) {
-			mockMvc.perform(confirmation(PREVIEW_ID.toString())
-					.with(csrf().asHeader())
+			mockMvc.perform(withRawCsrfHeader(confirmation(PREVIEW_ID.toString()))
 					.header("Idempotency-Key", IDEMPOTENCY_KEY))
 					.andExpect(status().isPreconditionRequired());
 
@@ -211,8 +210,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	@Test
 	void malformedHeadersLogOneSanitizedFailedBoundaryEvent() throws Exception {
 		try (GlobalLogCapture logs = new GlobalLogCapture()) {
-			mockMvc.perform(confirmation(PREVIEW_ID.toString())
-					.with(csrf().asHeader())
+			mockMvc.perform(withRawCsrfHeader(confirmation(PREVIEW_ID.toString()))
 					.header("If-Match", "W/\"private-etag\"")
 					.header("Idempotency-Key", "private-idempotency-key"))
 					.andExpect(status().isBadRequest());
@@ -239,9 +237,8 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		clearInvocations(confirmationService);
 
 		try (GlobalLogCapture logs = new GlobalLogCapture()) {
-			mockMvc.perform(confirmation(previewId)
-					.session(session)
-					.with(csrf().asHeader())
+			mockMvc.perform(withRawCsrfHeader(confirmation(previewId)
+					.session(session))
 					.header("If-Match", etag)
 					.header("Idempotency-Key", IDEMPOTENCY_KEY))
 					.andExpect(status().isInternalServerError())
@@ -254,20 +251,26 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		}
 	}
 
-	private MockHttpServletRequestBuilder validConfirmation(String previewId) {
-		return confirmation(previewId)
-				.with(csrf().asHeader())
+	private MockHttpServletRequestBuilder validConfirmation(String previewId) throws Exception {
+		return withRawCsrfHeader(confirmation(previewId))
 				.header("If-Match", IF_MATCH)
 				.header("Idempotency-Key", IDEMPOTENCY_KEY);
 	}
 
 	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder
-			validMultipartConfirmation() {
-		return multipart("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
-				.with(localLogin(administrator))
-				.with(csrf().asHeader())
+			validMultipartConfirmation() throws Exception {
+		return withRawCsrfHeader(
+				multipart("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
+						.with(localLogin(administrator)))
 				.header("If-Match", IF_MATCH)
 				.header("Idempotency-Key", IDEMPOTENCY_KEY);
+	}
+
+	private <T extends AbstractMockHttpServletRequestBuilder<T>> T withRawCsrfHeader(T request) throws Exception {
+		CsrfExchange csrf = csrfExchange();
+		request.cookie(csrf.cookie());
+		request.header(csrf.response().headerName(), csrf.response().token());
+		return request;
 	}
 
 	private MockHttpServletRequestBuilder confirmation(String previewId) {
@@ -276,7 +279,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	}
 
 	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder validCreate(
-			MockHttpSession session) {
+			MockHttpSession session) throws Exception {
 		MockMultipartFile file = new MockMultipartFile("file", "users.csv", "text/csv",
 				"Name,Email,Role,Admin\nImported,imported-boundary@example.com,Imported Role,false\n"
 						.getBytes(StandardCharsets.UTF_8));
@@ -287,12 +290,11 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
 						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
 						""").getBytes(StandardCharsets.UTF_8));
-		return multipart("/api/user-import-previews")
+		return withRawCsrfHeader(multipart("/api/user-import-previews")
 				.file(file)
 				.file(settings)
 				.session(session)
-				.with(localLogin(administrator))
-				.with(csrf());
+				.with(localLogin(administrator)));
 	}
 
 	private CsrfExchange csrfExchange() throws Exception {

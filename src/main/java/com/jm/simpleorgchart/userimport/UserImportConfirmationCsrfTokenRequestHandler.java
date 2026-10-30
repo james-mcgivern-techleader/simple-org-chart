@@ -9,7 +9,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.util.StringUtils;
 
 public final class UserImportConfirmationCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
 
@@ -17,14 +19,19 @@ public final class UserImportConfirmationCsrfTokenRequestHandler implements Csrf
 			PathPatternRequestMatcher.pathPattern(
 					HttpMethod.POST, "/api/user-import-previews/{previewId}/confirmation");
 
-	private final CsrfTokenRequestHandler delegate = new CsrfTokenRequestAttributeHandler();
+	private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
+	private final CsrfTokenRequestAttributeHandler xor = new XorCsrfTokenRequestAttributeHandler();
+
+	public UserImportConfirmationCsrfTokenRequestHandler() {
+		xor.setCsrfRequestAttributeName(null);
+	}
 
 	@Override
 	public void handle(
 			HttpServletRequest request,
 			HttpServletResponse response,
 			Supplier<CsrfToken> deferredCsrfToken) {
-		delegate.handle(request, response, deferredCsrfToken);
+		xor.handle(request, response, deferredCsrfToken);
 	}
 
 	@Override
@@ -32,6 +39,13 @@ public final class UserImportConfirmationCsrfTokenRequestHandler implements Csrf
 		if (CONFIRMATION_REQUEST.matches(request)) {
 			return request.getHeader(csrfToken.getHeaderName());
 		}
-		return delegate.resolveCsrfTokenValue(request, csrfToken);
+		if (StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))) {
+			return plain.resolveCsrfTokenValue(request, csrfToken);
+		}
+		String parameterValue = request.getParameter(csrfToken.getParameterName());
+		if (csrfToken.getToken().equals(parameterValue)) {
+			return parameterValue;
+		}
+		return xor.resolveCsrfTokenValue(request, csrfToken);
 	}
 }

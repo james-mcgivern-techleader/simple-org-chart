@@ -2,6 +2,7 @@ package com.jm.simpleorgchart.auth;
 
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.DeferredCsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,6 +19,10 @@ public class CsrfController {
 
 	@GetMapping("/api/csrf")
 	public CsrfResponse csrf(HttpServletRequest request, HttpServletResponse response) {
+		Object existing = request.getAttribute(DeferredCsrfToken.class.getName());
+		if (existing instanceof DeferredCsrfToken deferredCsrfToken) {
+			return csrf(deferredCsrfToken.get());
+		}
 		return csrf(csrfTokenRepository.loadDeferredToken(request, response).get());
 	}
 

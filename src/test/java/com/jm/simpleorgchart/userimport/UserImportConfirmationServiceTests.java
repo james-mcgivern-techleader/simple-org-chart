@@ -322,7 +322,9 @@ class UserImportConfirmationServiceTests {
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
-					.isSameAs(failure);
+					.isNotSameAs(failure)
+					.hasMessage("User import confirmation failed")
+					.hasNoCause();
 
 			assertSanitized(logs.single(),
 					"operation=user_import_confirmation outcome=failed elapsedMs=\\d+");

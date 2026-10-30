@@ -25,17 +25,19 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
 import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.setup.ApplicationSetupAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.userimport.UserImportConfirmationBoundaryFilter;
+import com.jm.simpleorgchart.userimport.UserImportConfirmationCsrfTokenRequestHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -159,7 +161,7 @@ public class SecurityConfiguration {
 						.accessDeniedHandler(csrfAccessDeniedHandler))
 				.csrf(csrf -> csrf.spa()
 						.csrfTokenRepository(csrfTokenRepository)
-						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+						.csrfTokenRequestHandler(new UserImportConfirmationCsrfTokenRequestHandler()))
 				.oauth2Login(oauth2 -> oauth2
 						.userInfoEndpoint(userInfo -> userInfo.oidcUserService(localOidcUserService))
 						.failureHandler(new OidcAuthenticationFailureHandler()))
@@ -167,7 +169,10 @@ public class SecurityConfiguration {
 						.logoutSuccessHandler(logoutSuccessHandler)
 						.invalidateHttpSession(true)
 						.clearAuthentication(true)
-						.deleteCookies("JSESSIONID", "XSRF-TOKEN"));
+						.deleteCookies("JSESSIONID", "XSRF-TOKEN"))
+				.addFilterAfter(
+						new UserImportConfirmationBoundaryFilter(localUserAuthorization, jsonMapper),
+						AuthorizationFilter.class);
 		return http.build();
 	}
 }

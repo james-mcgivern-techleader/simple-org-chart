@@ -35,6 +35,7 @@ import com.jm.simpleorgchart.setup.SetupStepConflictException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
 import com.jm.simpleorgchart.userimport.UserImportAlreadyConfirmedException;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationPreconditionException;
+import com.jm.simpleorgchart.userimport.UserImportConfirmationFailedException;
 import com.jm.simpleorgchart.userimport.UserImportIdempotencyKeyReusedException;
 import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
@@ -270,6 +271,17 @@ public class ApiExceptionHandler {
 			UserImportIfMatchRequiredException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserImportConfirmationFailedException.class)
+	ResponseEntity<ApiError> handleUserImportConfirmationFailed(
+			UserImportConfirmationFailedException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.INTERNAL_SERVER_ERROR,
+				"USER_IMPORT_CONFIRMATION_FAILED",
+				"User import confirmation failed",
+				request);
 	}
 
 	@ExceptionHandler({

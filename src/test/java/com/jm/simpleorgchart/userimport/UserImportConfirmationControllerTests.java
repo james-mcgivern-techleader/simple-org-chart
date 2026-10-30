@@ -207,7 +207,7 @@ class UserImportConfirmationControllerTests {
 	private static MockHttpServletRequestBuilder confirmation(String previewId) {
 		return post("/api/user-import-previews/{previewId}/confirmation", previewId)
 				.with(localLogin(ACTOR_ID))
-				.with(csrf());
+				.with(csrf().asHeader());
 	}
 
 	private static RequestPostProcessor localLogin(UUID userId) {

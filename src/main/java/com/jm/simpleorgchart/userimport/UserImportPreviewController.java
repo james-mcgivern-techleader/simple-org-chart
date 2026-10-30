@@ -104,6 +104,7 @@ public class UserImportPreviewController {
 		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
 		UserImportIdempotencyKey parsedKey = UserImportIdempotencyKey.parse(idempotencyKey);
 		requireEmptyBody(request);
+		UserImportConfirmationAudit.markServiceInvoked(request);
 		UserImportConfirmationResult result = confirmationService.confirm(
 				localUserId(authentication), parsedPreviewId, parsedKey, parsedIfMatch);
 		return ResponseEntity.ok(UserImportConfirmationResponse.from(result));

@@ -1,0 +1,283 @@
+package com.jm.simpleorgchart.userimport;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import com.jm.simpleorgchart.ConfiguredApplicationTest;
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ConfiguredApplicationTest
+@Sql(statements = {"DELETE FROM app_user", "DELETE FROM team", "DELETE FROM job_role",
+		"UPDATE application_setup SET organisation_revision = 0 WHERE id = 1"},
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
+
+	private static final String CSV = "Name,Email\nPrivate Person,private@example.com\n";
+	private static final String BLANK_SETTINGS = "{\"mappings\":{},\"existingEmailStrategy\":\"ERROR\"}";
+
+	@Autowired MockMvc mockMvc;
+	@Autowired JsonMapper jsonMapper;
+	@Autowired UserRepository users;
+	@Autowired JobRoleRepository roles;
+	private JobRole role;
+	private User administrator;
+
+	@BeforeEach
+	void setUp() {
+		role = roles.saveAndFlush(JobRole.create("Engineer"));
+		administrator = user("admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+	}
+
+	@Test
+	void everyDraftAndDiscoveryEndpointRequiresAnAuthenticatedLocalAdministrator() throws Exception {
+		User ordinary = user("ordinary@example.com", Set.of(UserRole.USER));
+		String location = "/api/user-import-drafts/00000000-0000-0000-0000-000000000001";
+		for (boolean authenticated : List.of(false, true)) {
+			List<AbstractMockHttpServletRequestBuilder<?>> requests = List.of(
+					upload(CSV.getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}"),
+					get(location), get("/api/user-import-workflow"),
+					put(location + "/settings").contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS)
+							.header("If-Match", "\"draft:00000000-0000-0000-0000-000000000001:0\""));
+			for (AbstractMockHttpServletRequestBuilder<?> request : requests) {
+				request.with(csrf());
+				if (authenticated) {
+					request.with(localLogin(ordinary));
+				}
+				MvcResult result = mockMvc.perform(request).andExpect(status().is(authenticated ? 403 : 401)).andReturn();
+				assertThat(result.getResponse().getContentAsString()).doesNotContain("private@example.com", "Private Person");
+			}
+		}
+	}
+
+	@Test
+	void writesRequireCsrfAndRejectedWritesLeaveDiscoveryUnchanged() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = create(session, CSV, "{\"firstRow\":\"HEADER\"}");
+		String before = discover(session);
+		mockMvc.perform(upload("Other\nReplacement\n".getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}")
+				.session(session).with(localLogin(administrator)))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(put(created.getResponse().getHeader("Location") + "/settings")
+				.session(session).with(localLogin(administrator)).header("If-Match", created.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS))
+				.andExpect(status().isForbidden());
+		assertThat(discover(session)).isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"HEADER", "DATA"})
+	void acceptsExactlyOneThousandDataRowsAndRejectsTheNextWithoutReplacingDiscovery(String firstRow) throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		String prefix = firstRow.equals("HEADER") ? "Name\n" : "";
+		create(session, prefix + "Private\n".repeat(1_000), "{\"firstRow\":\"" + firstRow + "\"}");
+		String before = discover(session);
+		assertThat(jsonMapper.readTree(before).get("draft").get("parsedRowCount").intValue()).isEqualTo(1_000);
+		mockMvc.perform(upload((prefix + "Private\n".repeat(1_001)).getBytes(StandardCharsets.UTF_8),
+				"{\"firstRow\":\"" + firstRow + "\"}").session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.issues[0].code").value("TOO_MANY_ROWS"));
+		assertThat(discover(session)).isEqualTo(before);
+	}
+
+	@Test
+	void acceptsExactlyFiveMillionBytesAndRejectsOneMoreWithoutReplacingDiscovery() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		// Two bytes for the header, then one data cell: exact byte count without extra rows.
+		String exact = "N\n" + "x".repeat(4_999_998);
+		create(session, exact, "{\"firstRow\":\"HEADER\"}");
+		String before = discover(session);
+		mockMvc.perform(upload((exact + "x").getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}")
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.issues[0].code").value("FILE_TOO_LARGE"));
+		assertThat(discover(session)).isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"EMPTY_FILE,''", "NO_DATA_ROWS,'Name'", "DUPLICATE_HEADER,'Private,Private'",
+			"BLANK_HEADER,',Private'", "MALFORMED_CSV,'\"private@example.com'"})
+	void structuralFailuresExposeOnlySafeStructuredIssuesAndPreserveDiscovery(String code, String csv) throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		create(session, CSV, "{\"firstRow\":\"HEADER\"}");
+		String before = discover(session);
+		MvcResult result = mockMvc.perform(upload(csv.getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}")
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.status").value(422))
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_INVALID"))
+				.andExpect(jsonPath("$.issues", hasSize(1))).andExpect(jsonPath("$.issues[0].code").value(code))
+				.andExpect(jsonPath("$.issues[0].phase").value("FILE"))
+				.andExpect(jsonPath("$.issues[0].sourceHeader").isEmpty()).andReturn();
+		assertThat(result.getResponse().getContentAsString()).doesNotContain("private@example.com", "Private", "CSVParser");
+		assertThat(discover(session)).isEqualTo(before);
+	}
+
+	@Test
+	void inconsistentColumnsAndInvalidUtf8AreStructuredRejections() throws Exception {
+		for (byte[] bytes : List.of("Name,Email\nprivate@example.com\n".getBytes(StandardCharsets.UTF_8),
+				new byte[] {(byte) 0xff})) {
+			MockHttpSession session = new MockHttpSession();
+			mockMvc.perform(upload(bytes, "{\"firstRow\":\"HEADER\"}").session(session)
+					.with(localLogin(administrator)).with(csrf()))
+					.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.issues", hasSize(1)));
+			mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(administrator)))
+					.andExpect(status().isNoContent());
+		}
+	}
+
+	@Test
+	void anotherSessionOrActorCannotReadUpdateInheritOrDiscoverPrivateSamples() throws Exception {
+		MockHttpSession ownerSession = new MockHttpSession();
+		MvcResult created = create(ownerSession, CSV, "{\"firstRow\":\"HEADER\"}");
+		String location = created.getResponse().getHeader("Location");
+		String etag = created.getResponse().getHeader("ETag");
+		String id = body(created).get("id").stringValue();
+		User other = user("other-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		for (boolean sameSession : List.of(false, true)) {
+			MockHttpSession session = sameSession ? ownerSession : new MockHttpSession();
+			User actor = sameSession ? other : administrator;
+			for (AbstractMockHttpServletRequestBuilder<?> request : List.of(
+					get(location).header("If-None-Match", etag),
+					put(location + "/settings").header("If-Match", etag).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS),
+					upload("Other\nNew\n".getBytes(StandardCharsets.UTF_8),
+							"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + id + "\"}"))) {
+				MvcResult rejected = mockMvc.perform(request.session(session).with(localLogin(actor)).with(csrf()))
+						.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"))
+						.andExpect(header().doesNotExist("ETag")).andReturn();
+				assertThat(rejected.getResponse().getContentAsString()).doesNotContain("private@example.com", "Private Person");
+			}
+			mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(actor)))
+					.andExpect(status().isNoContent()).andExpect(content().string(""));
+		}
+		mockMvc.perform(get(location).session(ownerSession).with(localLogin(administrator)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.columns[1].samples[0]").value("private@example.com"));
+	}
+
+	@Test
+	void correctedDraftUploadPreservesCompatibleMappingsAndReportsClearedMappingsOnlyOnCreation() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult first = create(session, CSV, "{\"firstRow\":\"HEADER\"}");
+		String location = first.getResponse().getHeader("Location");
+		mockMvc.perform(put(location + "/settings").session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", first.getResponse().getHeader("ETag")).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",\"fixedIsAdmin\":false},\"existingEmailStrategy\":\"REPLACE\"}"))
+				.andExpect(status().isOk());
+		MvcResult replacement = mockMvc.perform(upload("Name\nReplacement\n".getBytes(StandardCharsets.UTF_8),
+				"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + body(first).get("id").stringValue() + "\"}")
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.clearedMappings[0]").value("EMAIL"))
+				.andExpect(jsonPath("$.settings.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.settings.mappings.emailTemplate").isEmpty())
+				.andExpect(jsonPath("$.settings.mappings.fixedIsAdmin").value(false))
+				.andExpect(jsonPath("$.settings.existingEmailStrategy").value("REPLACE")).andReturn();
+		mockMvc.perform(get(replacement.getResponse().getHeader("Location")).session(session).with(localLogin(administrator)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.clearedMappings").isEmpty());
+		mockMvc.perform(get(location).session(session).with(localLogin(administrator)))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"));
+		assertThat(jsonMapper.readTree(discover(session)).get("draft").get("id")).isEqualTo(body(replacement).get("id"));
+	}
+
+	@Test
+	void correctedUploadCanInheritFromTheCurrentPreviewAndInvalidatesItsId() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
+				.file(file(CSV.getBytes(StandardCharsets.UTF_8))).file(settings("""
+				{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
+				"jobRoleNameTemplate":"Engineer","fixedIsAdmin":false},"existingEmailStrategy":"SKIP"}
+				""")).session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated()).andReturn();
+		mockMvc.perform(upload(CSV.getBytes(StandardCharsets.UTF_8),
+				"{\"firstRow\":\"HEADER\",\"inheritFromPreviewId\":\"" + body(preview).get("id").stringValue() + "\"}")
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.settings.existingEmailStrategy").value("SKIP"))
+				.andExpect(jsonPath("$.settings.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.clearedMappings").isEmpty());
+		mockMvc.perform(get(preview.getResponse().getHeader("Location")).session(session).with(localLogin(administrator)))
+				.andExpect(status().isNotFound());
+	}
+
+	private String discover(MockHttpSession session) throws Exception {
+		return mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(administrator)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("DRAFT"))
+				.andReturn().getResponse().getContentAsString();
+	}
+
+	private MvcResult create(MockHttpSession session, String csv, String json) throws Exception {
+		return mockMvc.perform(upload(csv.getBytes(StandardCharsets.UTF_8), json).session(session)
+				.with(localLogin(administrator)).with(csrf())).andExpect(status().isCreated()).andReturn();
+	}
+
+	private static MockMultipartHttpServletRequestBuilder upload(byte[] csv, String json) {
+		return multipart("/api/user-import-drafts").file(file(csv)).file(settings(json));
+	}
+
+	private static MockMultipartFile file(byte[] value) {
+		return new MockMultipartFile("file", "private-name.csv", "text/csv", value);
+	}
+
+	private static MockMultipartFile settings(String value) {
+		return new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE, value.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private JsonNode body(MvcResult result) throws Exception {
+		return jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+	}
+
+	private User user(String email, Set<UserRole> userRoles) {
+		User user = User.create("Local User", EmailAddress.of(email), null, null, role, userRoles);
+		user.completeProfile();
+		return users.saveAndFlush(user);
+	}
+
+	private static RequestPostProcessor localLogin(User user) {
+		Instant now = Instant.parse("2026-11-01T10:00:00Z");
+		OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(300),
+				Map.of("iss", "https://issuer.example.test", "sub", user.getId().toString()));
+		return oidcLogin().oidcUser(new LocalOidcUser(user.getId(), new DefaultOidcUser(Set.of(), token)));
+	}
+}

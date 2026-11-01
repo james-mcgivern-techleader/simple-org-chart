@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.api;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,6 +42,7 @@ import com.jm.simpleorgchart.userimport.UserImportDraftNotFoundException;
 import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
 import com.jm.simpleorgchart.userimport.UserImportIdempotencyKeyReusedException;
 import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
+import com.jm.simpleorgchart.userimport.UserImportIssue;
 import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
@@ -241,14 +244,18 @@ public class ApiExceptionHandler {
 	}
 
 	@ExceptionHandler(InvalidDraftException.class)
-	ResponseEntity<ApiError> handleInvalidUserImportDraft(
+	ResponseEntity<UserImportDraftError> handleInvalidUserImportDraft(
 			InvalidDraftException exception,
 			HttpServletRequest request) {
-		return error(
-				HttpStatus.UNPROCESSABLE_CONTENT,
-				"USER_IMPORT_DRAFT_INVALID",
-				"User import draft is invalid",
-				request);
+		List<UserImportIssue> issues = exception.issues().stream()
+				.map(issue -> new UserImportIssue(issue.code(), issue.phase(), issue.recordNumber(), issue.field(),
+						null, issue.sourceColumn(), issue.code().message()))
+				.toList();
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new UserImportDraftError(
+				422, "USER_IMPORT_DRAFT_INVALID", "User import draft is invalid", request.getRequestURI(), issues));
+	}
+
+	private record UserImportDraftError(int status, String code, String message, String path, List<UserImportIssue> issues) {
 	}
 
 	@ExceptionHandler(UserImportPreviewNotRevalidatableException.class)

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -106,10 +107,12 @@ class UserImportDraftResponseFactoryTests {
 		java.util.EnumMap<UserImportField, List<String>> samples = new java.util.EnumMap<>(UserImportField.class);
 		samples.put(UserImportField.FULL_NAME, new ArrayList<>(List.of("Ada")));
 		ArrayList<UserImportDraftResponse.MappingError> errors = new ArrayList<>();
+		Set<UserImportField> clearedMappings = java.util.EnumSet.of(UserImportField.EMAIL);
 		UserImportDraftResponse response = new UserImportDraftResponse(
 				DRAFT_ID, "\"draft:00000000-0000-0000-0000-000000000011:0\"", FirstRow.HEADER, 1,
-				columns, UserImportDraftSettings.blank(), samples, errors);
+				columns, UserImportDraftSettings.blank(), samples, errors, clearedMappings);
 
+		clearedMappings.clear();
 		columnSamples.clear();
 		columns.clear();
 		samples.get(UserImportField.FULL_NAME).clear();
@@ -122,6 +125,7 @@ class UserImportDraftResponseFactoryTests {
 				assertThat(column.samples()).containsExactly("Ada"));
 		assertThat(response.mappingSamples()).containsEntry(UserImportField.FULL_NAME, List.of("Ada"));
 		assertThat(response.mappingErrors()).isEmpty();
+		assertThat(response.clearedMappings()).containsExactly(UserImportField.EMAIL);
 		org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
 				() -> response.columns().clear());
 		org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
@@ -132,6 +136,8 @@ class UserImportDraftResponseFactoryTests {
 				() -> response.mappingSamples().get(UserImportField.FULL_NAME).clear());
 		org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
 				() -> response.mappingErrors().clear());
+		org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
+				() -> response.clearedMappings().clear());
 	}
 
 	private static CsvImportRow row(long recordNumber, String... values) {

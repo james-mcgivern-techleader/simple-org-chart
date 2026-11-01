@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 public record UserImportDraftResponse(
@@ -15,7 +16,8 @@ public record UserImportDraftResponse(
 		List<Column> columns,
 		UserImportDraftSettings settings,
 		Map<UserImportField, List<String>> mappingSamples,
-		List<MappingError> mappingErrors) {
+		List<MappingError> mappingErrors,
+		Set<UserImportField> clearedMappings) {
 
 	public UserImportDraftResponse {
 		Objects.requireNonNull(id, "Draft ID is required");
@@ -28,6 +30,7 @@ public record UserImportDraftResponse(
 		Objects.requireNonNull(settings, "Draft settings are required");
 		mappingSamples = copySamples(mappingSamples);
 		mappingErrors = List.copyOf(Objects.requireNonNull(mappingErrors, "Mapping errors are required"));
+		clearedMappings = Set.copyOf(Objects.requireNonNull(clearedMappings, "Cleared mappings are required"));
 	}
 
 	private static Map<UserImportField, List<String>> copySamples(Map<UserImportField, List<String>> samples) {

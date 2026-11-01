@@ -23,7 +23,8 @@ public class UserImportDraftResponseFactory {
 				view.mappingPreview().samples(),
 				view.mappingPreview().issues().stream()
 						.map(UserImportDraftResponseFactory::mappingError)
-						.toList());
+						.toList(),
+				view.clearedMappings());
 	}
 
 	private static List<UserImportDraftResponse.Column> columns(ParsedImportSource source) {

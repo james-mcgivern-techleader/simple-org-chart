@@ -59,21 +59,31 @@ public class UserImportPreviewService {
 			result = new UserImportPreviewView(preview, null);
 		} else {
 			ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
-			RevisionedUserImportSnapshot revisionedSnapshot = snapshotReader.read();
-			UserImportPreviewEvaluation evaluation = evaluator.evaluate(
-					source,
-					settings.mappings(),
-					settings.existingEmailStrategy(),
-					actorId,
-					revisionedSnapshot.snapshot());
-			StoredUserImportPreview preview = stored(
-					actorId, settings, source, revisionedSnapshot.organisationRevision(), evaluation);
-			result = new UserImportPreviewView(preview, snapshotReader.currentRevision());
+			result = evaluate(actorId, source, settings);
 		}
 
 		session.replace(result.preview());
 		logCompleted("create", result, startedAt);
 		return result;
+	}
+
+	UserImportPreviewView evaluate(
+			UUID actorId,
+			ParsedImportSource source,
+			UserImportPreviewSettings settings) {
+		Objects.requireNonNull(actorId, "Actor ID is required");
+		Objects.requireNonNull(source, "Parsed import source is required");
+		Objects.requireNonNull(settings, "Preview settings are required");
+		RevisionedUserImportSnapshot revisionedSnapshot = snapshotReader.read();
+		UserImportPreviewEvaluation evaluation = evaluator.evaluate(
+				source,
+				settings.mappings(),
+				settings.existingEmailStrategy(),
+				actorId,
+				revisionedSnapshot.snapshot());
+		StoredUserImportPreview preview = stored(
+				actorId, settings, source, revisionedSnapshot.organisationRevision(), evaluation);
+		return new UserImportPreviewView(preview, snapshotReader.currentRevision());
 	}
 
 	public UserImportPreviewView get(UUID actorId, UUID previewId) {

@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -109,7 +110,98 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.session(session).with(localLogin(administrator)).header("If-Match", created.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS))
 				.andExpect(status().isForbidden());
+		mockMvc.perform(post(created.getResponse().getHeader("Location") + "/previews")
+				.session(session).with(localLogin(administrator))
+				.header("If-Match", created.getResponse().getHeader("ETag")))
+				.andExpect(status().isForbidden());
 		assertThat(discover(session)).isEqualTo(before);
+	}
+
+	@Test
+	void currentDraftGeneratesANewImmutablePreviewAndAbandonsTheDraftId() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = create(session,
+				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
+				"{\"firstRow\":\"HEADER\"}");
+		String draftLocation = created.getResponse().getHeader("Location");
+		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+				.session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", created.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
+						"jobRoleNameTemplate":"{Job}","fixedIsAdmin":true},"existingEmailStrategy":"ERROR"}
+						"""))
+				.andExpect(status().isOk()).andReturn();
+
+		MvcResult generated = mockMvc.perform(post(draftLocation + "/previews")
+				.session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", saved.getResponse().getHeader("ETag")))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/user-import-previews/")))
+				.andExpect(header().string("ETag", org.hamcrest.Matchers.startsWith("\"")))
+				.andExpect(jsonPath("$.valid").value(true))
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").value(true))
+				.andExpect(jsonPath("$.capturedOrganisationRevision").isNumber())
+				.andExpect(jsonPath("$.currentOrganisationRevision").isNumber())
+				.andReturn();
+		assertThat(generated.getResponse().getHeader("ETag"))
+				.isEqualTo(body(generated).get("etag").stringValue());
+		assertThat(body(generated).get("id").stringValue())
+				.isNotEqualTo(body(created).get("id").stringValue());
+		mockMvc.perform(get(draftLocation).session(session).with(localLogin(administrator)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"));
+	}
+
+	@Test
+	void mappingRejectionReturnsFreshDiagnosticsAndRetainsTheExactDraftVersionAndRepresentation() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = create(session, CSV, "{\"firstRow\":\"HEADER\"}");
+		String location = created.getResponse().getHeader("Location");
+		String etag = created.getResponse().getHeader("ETag");
+
+		MvcResult rejected = mockMvc.perform(post(location + "/previews")
+				.session(session).with(localLogin(administrator)).with(csrf()).header("If-Match", etag))
+				.andExpect(status().isUnprocessableEntity())
+				.andExpect(header().string("ETag", etag))
+				.andExpect(header().doesNotExist("Location"))
+				.andExpect(jsonPath("$.id").value(body(created).get("id").stringValue()))
+				.andExpect(jsonPath("$.etag").value(etag))
+				.andExpect(jsonPath("$.mappingErrors", hasSize(4)))
+				.andExpect(jsonPath("$.mappingErrors[0].phase").value("MAPPING"))
+				.andReturn();
+		MvcResult current = mockMvc.perform(get(location).session(session).with(localLogin(administrator)))
+				.andExpect(status().isOk()).andExpect(header().string("ETag", etag)).andReturn();
+		assertThat(body(current)).isEqualTo(body(rejected));
+		assertThat(jsonMapper.readTree(discover(session)).get("draft")).isEqualTo(body(rejected));
+	}
+
+	@Test
+	void rowAndWholeOrganisationFailuresStillCreateInspectableImmutablePreviews() throws Exception {
+		for (String row : List.of(
+				"Ada,not-an-email,Engineer,true",
+				"Local User,admin@example.com,Engineer,false")) {
+			MockHttpSession session = new MockHttpSession();
+			MvcResult created = create(session, "Name,Email,Job,Admin\n" + row + "\n", "{\"firstRow\":\"HEADER\"}");
+			MvcResult saved = mockMvc.perform(put(created.getResponse().getHeader("Location") + "/settings")
+					.session(session).with(localLogin(administrator)).with(csrf())
+					.header("If-Match", created.getResponse().getHeader("ETag"))
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
+							"jobRoleNameTemplate":"{Job}","isAdminColumn":"Admin"},"existingEmailStrategy":"REPLACE"}
+							"""))
+					.andExpect(status().isOk()).andReturn();
+
+			mockMvc.perform(post(created.getResponse().getHeader("Location") + "/previews")
+					.session(session).with(localLogin(administrator)).with(csrf())
+					.header("If-Match", saved.getResponse().getHeader("ETag")))
+					.andExpect(status().isCreated())
+					.andExpect(jsonPath("$.valid").value(false))
+					.andExpect(jsonPath("$.errors[0].phase").value(
+							row.contains("not-an-email") ? "ROW" : "PROPOSED_STATE"));
+		}
 	}
 
 	@ParameterizedTest
@@ -184,6 +276,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 			for (AbstractMockHttpServletRequestBuilder<?> request : List.of(
 					get(location).header("If-None-Match", etag),
 					put(location + "/settings").header("If-Match", etag).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS),
+					post(location + "/previews").header("If-Match", etag),
 					upload("Other\nNew\n".getBytes(StandardCharsets.UTF_8),
 							"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + id + "\"}"))) {
 				MvcResult rejected = mockMvc.perform(request.session(session).with(localLogin(actor)).with(csrf()))

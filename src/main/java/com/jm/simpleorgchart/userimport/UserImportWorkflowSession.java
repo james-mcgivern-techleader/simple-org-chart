@@ -45,10 +45,10 @@ public class UserImportWorkflowSession {
 			UUID actorId,
 			UUID expectedId,
 			long expectedVersion,
-			StoredUserImportDraft replacement) {
+			StoredUserImportWorkflow replacement) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(expectedId, "Expected draft ID is required");
-		Objects.requireNonNull(replacement, "Replacement draft is required");
+		Objects.requireNonNull(replacement, "Replacement workflow is required");
 		if (!(current instanceof StoredUserImportDraft draft)
 				|| !draft.actorId().equals(actorId)
 				|| !draft.id().equals(expectedId)
@@ -56,7 +56,7 @@ public class UserImportWorkflowSession {
 			return false;
 		}
 		if (!replacement.actorId().equals(actorId)) {
-			throw new IllegalArgumentException("Replacement draft must belong to the current actor");
+			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
 		}
 		current = replacement;
 		return true;

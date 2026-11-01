@@ -29,13 +29,28 @@ final class ImportTemplateCompiler {
 				source, headerIndices, issues);
 		CompiledImportTemplate supplierName = compileOptional(mappings.supplierNameTemplate(), UserImportField.SUPPLIER_NAME,
 				source, headerIndices, issues);
-		DirectColumn isAdminColumn = compileDirectColumn(mappings.isAdminColumn(), source, headerIndices, issues);
+		CompiledAdministratorMapping administratorMapping = compileAdministratorMapping(mappings, source, headerIndices,
+				issues);
 
 		if (!issues.isEmpty()) {
 			return new MappingCompilationResult.Rejected(issues);
 		}
 		return new MappingCompilationResult.Compiled(new CompiledImportMappings(fullName, email, jobRoleName, managerEmail,
-				teamName, supplierName, isAdminColumn.index(), isAdminColumn.header(), isAdminColumn.sourceColumn()));
+				teamName, supplierName, administratorMapping));
+	}
+
+	private static CompiledAdministratorMapping compileAdministratorMapping(UserImportMappings mappings,
+			ParsedImportSource source, Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
+		if (mappings.isAdminColumn() != null && mappings.fixedIsAdmin() != null) {
+			issues.add(issue(UserImportIssueCode.MULTIPLE_ADMINISTRATOR_MAPPINGS, UserImportField.IS_ADMIN, null, null));
+			return null;
+		}
+		if (mappings.fixedIsAdmin() != null) {
+			return new CompiledAdministratorMapping.Fixed(mappings.fixedIsAdmin());
+		}
+		DirectColumn column = compileDirectColumn(mappings.isAdminColumn(), source, headerIndices, issues);
+		return column == null ? null
+				: new CompiledAdministratorMapping.Column(column.index(), column.header(), column.sourceColumn());
 	}
 
 	private static Map<String, Integer> headerIndices(List<String> headers) {

@@ -7,7 +7,21 @@ record CompiledImportMappings(
 		CompiledImportTemplate managerEmailTemplate,
 		CompiledImportTemplate teamNameTemplate,
 		CompiledImportTemplate supplierNameTemplate,
-		int isAdminColumnIndex,
-		String isAdminHeader,
-		Integer isAdminSourceColumn) {
+		CompiledAdministratorMapping administratorMapping) {
+
+	int isAdminColumnIndex() {
+		return administratorColumn().index();
+	}
+
+	String isAdminHeader() {
+		return administratorColumn().header();
+	}
+
+	Integer isAdminSourceColumn() {
+		return administratorColumn().sourceColumn();
+	}
+
+	private CompiledAdministratorMapping.Column administratorColumn() {
+		return (CompiledAdministratorMapping.Column) administratorMapping;
+	}
 }

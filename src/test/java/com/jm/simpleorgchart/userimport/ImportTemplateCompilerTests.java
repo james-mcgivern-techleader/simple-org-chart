@@ -49,8 +49,57 @@ class ImportTemplateCompilerTests {
 		assertThat(mappings.managerEmailTemplate()).isNull();
 		assertThat(mappings.teamNameTemplate()).isNull();
 		assertThat(mappings.supplierNameTemplate()).isNull();
-		assertThat(mappings.isAdminColumnIndex()).isEqualTo(3);
-		assertThat(mappings.isAdminHeader()).isEqualTo("Admin");
+		assertThat(mappings.administratorMapping())
+				.isEqualTo(new CompiledAdministratorMapping.Column(3, "Admin", null));
+	}
+
+	@Test
+	void compilesAFixedAdministratorValueWithoutAColumn() {
+		CompiledImportMappings mappings = mappings(
+				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, null, false),
+				headerSource(headers("Name", "Email", "Role")));
+
+		assertThat(mappings.administratorMapping()).isEqualTo(new CompiledAdministratorMapping.Fixed(false));
+	}
+
+	@Test
+	void retainsDirectHeaderAndPositionalAdministratorColumns() {
+		CompiledImportMappings headerMappings = mappings(
+				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "Admin"),
+				headerSource(headers("Name", "Email", "Role", "Admin")));
+		CompiledImportMappings positionalMappings = mappings(
+				new UserImportMappings("#{1}", "#{2}", "#{3}", null, null, null, "#{4}"), dataSource(4));
+
+		assertThat(headerMappings.administratorMapping())
+				.isEqualTo(new CompiledAdministratorMapping.Column(3, "Admin", null));
+		assertThat(positionalMappings.administratorMapping())
+				.isEqualTo(new CompiledAdministratorMapping.Column(3, null, 4));
+	}
+
+	@Test
+	void rejectsBothAdministratorMappingModes() {
+		MappingCompilationResult result = compiler.compile(
+				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "Admin", true),
+				headerSource(headers("Name", "Email", "Role", "Admin")));
+
+		assertThat(rejected(result)).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(UserImportIssueCode.MULTIPLE_ADMINISTRATOR_MAPPINGS);
+			assertThat(issue.field()).isEqualTo(UserImportField.IS_ADMIN);
+			assertThat(issue.message())
+					.isEqualTo("Administrator mapping must use either a source column or a fixed value");
+		});
+	}
+
+	@Test
+	void reportsMissingWhenNeitherModeIsPresent() {
+		MappingCompilationResult result = compiler.compile(
+				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, null, null),
+				headerSource(headers("Name", "Email", "Role")));
+
+		assertThat(rejected(result)).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(UserImportIssueCode.MISSING_MAPPING);
+			assertThat(issue.field()).isEqualTo(UserImportField.IS_ADMIN);
+		});
 	}
 
 	@Test
@@ -227,9 +276,8 @@ class ImportTemplateCompilerTests {
 		CompiledImportMappings mappings = mappings(
 				new UserImportMappings("#{1}", "#{2}", "#{3}", null, null, null, "#{4}"), dataSource(4));
 
-		assertThat(mappings.isAdminColumnIndex()).isEqualTo(3);
-		assertThat(mappings.isAdminHeader()).isNull();
-		assertThat(mappings.isAdminSourceColumn()).isEqualTo(4);
+		assertThat(mappings.administratorMapping())
+				.isEqualTo(new CompiledAdministratorMapping.Column(3, null, 4));
 
 		List<UserImportIssue> issues = rejected(compiler.compile(
 				new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "prefix #{2}"),

@@ -11,6 +11,7 @@ public enum UserImportIssueCode {
 	DUPLICATE_HEADER("CSV headers must be unique ignoring case"),
 	INCONSISTENT_COLUMN_COUNT("CSV rows must match the header column count"),
 	MISSING_MAPPING("Required import mapping is missing"),
+	MULTIPLE_ADMINISTRATOR_MAPPINGS("Administrator mapping must use either a source column or a fixed value"),
 	INVALID_TEMPLATE("Import mapping template is invalid"),
 	MAPPING_TOO_COMPLEX("Import mapping template is too complex"),
 	UNKNOWN_TEMPLATE_HEADER("Import mapping references an unknown header"),

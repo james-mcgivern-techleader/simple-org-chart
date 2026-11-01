@@ -50,6 +50,7 @@ class UserImportBoundaryTests {
 				UserImportIssueCode.DUPLICATE_HEADER,
 				UserImportIssueCode.INCONSISTENT_COLUMN_COUNT,
 				UserImportIssueCode.MISSING_MAPPING,
+				UserImportIssueCode.MULTIPLE_ADMINISTRATOR_MAPPINGS,
 				UserImportIssueCode.INVALID_TEMPLATE,
 				UserImportIssueCode.MAPPING_TOO_COMPLEX,
 				UserImportIssueCode.UNKNOWN_TEMPLATE_HEADER,
@@ -79,6 +80,7 @@ class UserImportBoundaryTests {
 				"CSV headers must be unique ignoring case",
 				"CSV rows must match the header column count",
 				"Required import mapping is missing",
+				"Administrator mapping must use either a source column or a fixed value",
 				"Import mapping template is invalid",
 				"Import mapping template is too complex",
 				"Import mapping references an unknown header",
@@ -180,6 +182,14 @@ class UserImportBoundaryTests {
 				.isEqualTo(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233"));
 		assertThat(new UserImportMappings("{{full_name}}", "{{email}}", "{{job_role}}", null, null, null, null))
 				.isEqualTo(new UserImportMappings("{{full_name}}", "{{email}}", "{{job_role}}", null, null, null, null));
+	}
+
+	@Test
+	void legacySevenArgumentMappingsDefaultFixedValueToNull() {
+		UserImportMappings mappings = new UserImportMappings("{Name}", "{Email}", "{Role}", null, null, null, "Admin");
+
+		assertThat(mappings.fixedIsAdmin()).isNull();
+		assertThat(mappings.isAdminColumn()).isEqualTo("Admin");
 	}
 
 	@Test

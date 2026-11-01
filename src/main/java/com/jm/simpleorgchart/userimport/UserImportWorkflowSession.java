@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.userimport;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.SessionScope;
@@ -77,6 +78,21 @@ public class UserImportWorkflowSession {
 		}
 		current = replacement;
 		return true;
+	}
+
+	public synchronized <T> Optional<T> withCurrentPreview(
+			UUID actorId,
+			UUID expectedId,
+			Function<StoredUserImportPreview, T> operation) {
+		Objects.requireNonNull(actorId, "Actor ID is required");
+		Objects.requireNonNull(expectedId, "Expected preview ID is required");
+		Objects.requireNonNull(operation, "Preview operation is required");
+		if (!(current instanceof StoredUserImportPreview preview)
+				|| !preview.id().equals(expectedId)
+				|| !preview.actorId().equals(actorId)) {
+			return Optional.empty();
+		}
+		return Optional.of(Objects.requireNonNull(operation.apply(preview), "Preview operation result is required"));
 	}
 
 	public synchronized boolean confirmIfCurrent(UUID actorId, UUID expectedId) {

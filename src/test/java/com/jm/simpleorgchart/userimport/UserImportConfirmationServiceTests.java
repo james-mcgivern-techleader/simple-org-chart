@@ -3,6 +3,8 @@ package com.jm.simpleorgchart.userimport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,6 +18,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -209,6 +212,7 @@ class UserImportConfirmationServiceTests {
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
 		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
+		givenCurrentClaimSucceeds(preview);
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
 
@@ -236,6 +240,7 @@ class UserImportConfirmationServiceTests {
 		InOrder order = inOrder(receiptRepository, session, applier);
 		order.verify(receiptRepository).findById(receiptId());
 		order.verify(session).current(ACTOR_ID);
+		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(applier).confirm(command.capture());
 		order.verify(session).confirmIfCurrent(ACTOR_ID, PREVIEW_ID);
 		assertThat(command.getValue()).isEqualTo(new UserImportConfirmationCommand(
@@ -276,26 +281,18 @@ class UserImportConfirmationServiceTests {
 	}
 
 	@Test
-	void sessionReplacementAfterDatabaseCommitRemainsCurrentWhileTheCommittedResultIsReturned() {
-		UserImportWorkflowSession realSession = new UserImportWorkflowSession();
+	void sessionReplacementBeforeConfirmationIsClaimedPreventsTheApply() {
 		StoredUserImportPreview original = confirmablePreview(PREVIEW_ID);
-		StoredUserImportPreview replacement = confirmablePreview(id(99));
 		UserImportStrongEtag acceptedEtag = etag(original, CAPTURED_REVISION);
-		UserImportConfirmationResult committed =
-				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
-		realSession.replace(original);
-		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
-		when(applier.confirm(any())).thenAnswer(invocation -> {
-			realSession.replace(replacement);
-			return new UserImportConfirmationOutcome(committed, true);
-		});
+		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty(), Optional.empty());
+		when(session.current(ACTOR_ID)).thenReturn(Optional.of(original));
+		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
-		UserImportConfirmationResult result =
-				service(realSession).confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
+		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
+				.isExactlyInstanceOf(UserImportPreviewNotFoundException.class);
 
-		assertThat(result).isEqualTo(committed);
-		assertThat(realSession.current(ACTOR_ID)).containsSame(replacement);
-		assertThat(replacement.confirmed()).isFalse();
+		verify(receiptRepository, times(2)).findById(receiptId());
+		verifyNoInteractions(applier);
 	}
 
 	@Test
@@ -435,6 +432,14 @@ class UserImportConfirmationServiceTests {
 	private void givenNoReceiptAndCurrent(StoredUserImportPreview preview) {
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
 		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
+		givenCurrentClaimSucceeds(preview);
+	}
+
+	private void givenCurrentClaimSucceeds(StoredUserImportPreview preview) {
+		doAnswer(invocation -> {
+			Function<StoredUserImportPreview, ?> operation = invocation.getArgument(2);
+			return Optional.of(operation.apply(preview));
+		}).when(session).withCurrentPreview(eq(ACTOR_ID), eq(preview.id()), any());
 	}
 
 	private static UserImportConfirmationReceipt receipt(

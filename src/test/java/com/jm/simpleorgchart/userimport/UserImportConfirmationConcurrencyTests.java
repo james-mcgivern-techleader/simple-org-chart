@@ -259,14 +259,14 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 			String secondKey) throws Exception {
 		CountDownLatch holderHasLock = new CountDownLatch(1);
 		CountDownLatch releaseHolder = new CountDownLatch(1);
-		CountDownLatch requestsAtLock = new CountDownLatch(2);
+		CountDownLatch requestAtLock = new CountDownLatch(1);
 		AtomicReference<Thread> holderThread = new AtomicReference<>();
 		CsrfExchange firstCsrf = csrfExchange();
 		CsrfExchange secondCsrf = csrfExchange();
 		OrganisationWriteGuard spyTarget = AopTestUtils.getUltimateTargetObject(organisationWriteGuard);
 		doAnswer(invocation -> {
 			if (Thread.currentThread() != holderThread.get()) {
-				requestsAtLock.countDown();
+				requestAtLock.countDown();
 			}
 			return invocation.callRealMethod();
 		}).when(spyTarget).lock();
@@ -287,8 +287,8 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 					confirmationRequest(session, preview, firstKey, firstCsrf)).andReturn());
 			Future<MvcResult> second = executor.submit(() -> mockMvc.perform(
 					confirmationRequest(session, preview, secondKey, secondCsrf)).andReturn());
-			await(requestsAtLock,
-					"both HTTP confirmations to finish fast receipt lookup and reach organisation locking");
+			await(requestAtLock,
+					"one HTTP confirmation to claim the session preview and reach organisation locking");
 			releaseHolder.countDown();
 
 			holder.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);

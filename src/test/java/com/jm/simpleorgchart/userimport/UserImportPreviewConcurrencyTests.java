@@ -2,17 +2,23 @@ package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +88,42 @@ class UserImportPreviewConcurrencyTests {
 	}
 
 	@Test
+	void revalidationCannotReplaceAConfirmationCompletedWhileEvaluationIsInFlight() throws Exception {
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
+		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
+		CountDownLatch releaseRevalidation = new CountDownLatch(1);
+		AtomicInteger evaluations = new AtomicInteger();
+		UserImportPreviewService service = new UserImportPreviewService(
+				session,
+				new FixedSnapshotReader(),
+				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
+				(source, mappings, strategy, actorId, snapshot) -> {
+					if (evaluations.incrementAndGet() == 2) {
+						revalidationEvaluating.countDown();
+						await(releaseRevalidation, "release revalidation after confirmation");
+					}
+					return EVALUATION;
+				});
+		UserImportPreviewView preview = service.create(ACTOR, new byte[] {1}, SETTINGS);
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<UserImportPreviewView> revalidation = executor.submit(
+					() -> service.revalidate(ACTOR, preview.preview().id()));
+			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			assertThat(session.confirmIfCurrent(ACTOR, preview.preview().id())).isTrue();
+			releaseRevalidation.countDown();
+
+			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+			assertThat(session.current(ACTOR)).hasValueSatisfying(current ->
+					assertThat(((StoredUserImportPreview) current).confirmed()).isTrue());
+		}
+		finally {
+			releaseRevalidation.countDown();
+		}
+	}
+
+	@Test
 	void previewToDraftCannotOverwriteConcurrentRevalidationOrNewUpload() throws Exception {
 		for (boolean replacementIsPreview : List.of(true, false)) {
 			ControlledWorkflowSession session = new ControlledWorkflowSession();
@@ -138,6 +180,49 @@ class UserImportPreviewConcurrencyTests {
 		}
 	}
 
+	@Test
+	void appliedConfirmationCannotFinishWithThePreviewReopenedAsADraft() throws Exception {
+		ConfirmationRaceSession session = new ConfirmationRaceSession();
+		StoredUserImportPreview original = confirmablePreview(new UUID(0, 31));
+		session.replace(original);
+		UserImportConfirmationReceiptRepository receipts = mock(UserImportConfirmationReceiptRepository.class);
+		UserImportConfirmationApplier applier = mock(UserImportConfirmationApplier.class);
+		UserImportConfirmationResult applied = new UserImportConfirmationResult(
+				original.id(), 1, 0, 1, 0, 8);
+		when(receipts.findById(any())).thenReturn(Optional.empty());
+		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(applied, true));
+		UserImportConfirmationService confirmation = new UserImportConfirmationService(receipts, session, applier);
+		UserImportPreviewDraftService drafts = new UserImportPreviewDraftService(
+				session, new FixedSnapshotReader(), new UserImportDraftMappingPreviewer());
+		UserImportStrongEtag etag = UserImportStrongEtag.parse(
+				UserImportPreviewEtag.from(new UserImportPreviewView(original, 7L)));
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<UserImportConfirmationResult> confirming = executor.submit(() -> confirmation.confirm(
+					ACTOR, original.id(), new UserImportIdempotencyKey(new UUID(0, 41)), etag));
+			assertThat(session.confirmationAboutToMark.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			Future<UserImportDraftView> returningToMap = executor.submit(() -> {
+				session.transitionThread.set(Thread.currentThread());
+				return drafts.resume(ACTOR, original.id(), etag);
+			});
+			assertThat(session.transitionAttempting.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			CompletableFuture.anyOf(session.confirmationSerialized, session.transitionFinished)
+					.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+			session.releaseConfirmation.countDown();
+
+			assertThat(confirming.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(applied);
+			assertThatThrownBy(() -> returningToMap.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+					.hasRootCauseInstanceOf(UserImportAlreadyConfirmedException.class);
+			assertThat(session.current(ACTOR)).hasValueSatisfying(current -> {
+				assertThat(current).isInstanceOf(StoredUserImportPreview.class);
+				assertThat(((StoredUserImportPreview) current).confirmed()).isTrue();
+			});
+		}
+		finally {
+			session.releaseConfirmation.countDown();
+		}
+	}
+
 	private static void await(CountDownLatch latch, String description) {
 		try {
 			if (!latch.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
@@ -156,6 +241,14 @@ class UserImportPreviewConcurrencyTests {
 				List.of(), List.of(), List.of(), List.of(), 0, Optional.empty());
 	}
 
+	private static StoredUserImportPreview confirmablePreview(UUID id) {
+		UserImportProposal proposal = new UserImportProposal(
+				new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of());
+		return new StoredUserImportPreview(
+				id, ACTOR, SETTINGS, SOURCE, 7L,
+				List.of(), List.of(), List.of(), List.of(), 0, Optional.of(proposal));
+	}
+
 	private static final class ControlledWorkflowSession extends UserImportWorkflowSession {
 
 		private final CountDownLatch transitionReady = new CountDownLatch(1);
@@ -169,6 +262,52 @@ class UserImportPreviewConcurrencyTests {
 			transitionReady.countDown();
 			await(releaseTransition, "release preview-to-draft transition");
 			return super.replacePreviewIfCurrent(actorId, expected, replacement);
+		}
+	}
+
+	private static final class ConfirmationRaceSession extends UserImportWorkflowSession {
+
+		private final CountDownLatch confirmationAboutToMark = new CountDownLatch(1);
+		private final CountDownLatch releaseConfirmation = new CountDownLatch(1);
+		private final CountDownLatch transitionAttempting = new CountDownLatch(1);
+		private final CompletableFuture<Void> confirmationSerialized = new CompletableFuture<>();
+		private final CompletableFuture<Void> transitionFinished = new CompletableFuture<>();
+		private final AtomicReference<Thread> transitionThread = new AtomicReference<>();
+
+		@Override
+		public Optional<StoredUserImportWorkflow> current(UUID actorId) {
+			if (Thread.currentThread() == transitionThread.get()) {
+				transitionAttempting.countDown();
+			}
+			return super.current(actorId);
+		}
+
+		@Override
+		public <T> Optional<T> withCurrentPreview(
+				UUID actorId,
+				UUID expectedId,
+				Function<StoredUserImportPreview, T> operation) {
+			return super.withCurrentPreview(actorId, expectedId, preview -> {
+				confirmationSerialized.complete(null);
+				return operation.apply(preview);
+			});
+		}
+
+		@Override
+		public boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
+			confirmationAboutToMark.countDown();
+			await(releaseConfirmation, "release confirmation session update");
+			return super.confirmIfCurrent(actorId, expectedId);
+		}
+
+		@Override
+		public boolean replacePreviewIfCurrent(
+				UUID actorId,
+				StoredUserImportPreview expected,
+				StoredUserImportWorkflow replacement) {
+			boolean replaced = super.replacePreviewIfCurrent(actorId, expected, replacement);
+			transitionFinished.complete(null);
+			return replaced;
 		}
 	}
 

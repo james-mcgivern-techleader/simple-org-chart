@@ -113,7 +113,7 @@ public class UserImportPreviewService {
 				actorId, settings, current.source(), revisionedSnapshot.organisationRevision(), evaluation);
 		UserImportPreviewView result = new UserImportPreviewView(replacement, snapshotReader.currentRevision());
 
-		if (!session.replaceIfCurrent(actorId, previewId, replacement)) {
+		if (!session.replacePreviewIfCurrent(actorId, current, replacement)) {
 			throw new UserImportPreviewChangedException();
 		}
 		logCompleted("revalidate", result, startedAt);

@@ -75,22 +75,24 @@ public class UserImportConfirmationService {
 					.map(found -> replay(found, fingerprint))
 					.orElseThrow(UserImportPreviewNotFoundException::new);
 		}
-		StoredUserImportPreview preview = currentPreview.orElseThrow();
-		if (preview.proposal().isEmpty()) {
-			throw new UserImportPreviewNotConfirmableException();
-		}
-		if (preview.confirmed()) {
-			return receiptRepository.findById(receiptId)
-					.map(found -> replay(found, fingerprint))
-					.orElseThrow(UserImportAlreadyConfirmedException::new);
-		}
-
-		UserImportConfirmationOutcome outcome = applier.confirm(new UserImportConfirmationCommand(
-				actorId, key, fingerprint, ifMatch, preview));
-		if (outcome.applied()) {
-			session.confirmIfCurrent(actorId, previewId);
-		}
-		return outcome;
+		return session.withCurrentPreview(actorId, previewId, preview -> {
+			if (preview.proposal().isEmpty()) {
+				throw new UserImportPreviewNotConfirmableException();
+			}
+			if (preview.confirmed()) {
+				return receiptRepository.findById(receiptId)
+						.map(found -> replay(found, fingerprint))
+						.orElseThrow(UserImportAlreadyConfirmedException::new);
+			}
+			UserImportConfirmationOutcome outcome = applier.confirm(new UserImportConfirmationCommand(
+					actorId, key, fingerprint, ifMatch, preview));
+			if (outcome.applied()) {
+				session.confirmIfCurrent(actorId, previewId);
+			}
+			return outcome;
+		}).orElseGet(() -> receiptRepository.findById(receiptId)
+				.map(found -> replay(found, fingerprint))
+				.orElseThrow(UserImportPreviewNotFoundException::new));
 	}
 
 	private static UserImportConfirmationOutcome replay(

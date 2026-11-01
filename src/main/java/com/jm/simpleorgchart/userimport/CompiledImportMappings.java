@@ -8,20 +8,4 @@ record CompiledImportMappings(
 		CompiledImportTemplate teamNameTemplate,
 		CompiledImportTemplate supplierNameTemplate,
 		CompiledAdministratorMapping administratorMapping) {
-
-	int isAdminColumnIndex() {
-		return administratorColumn().index();
-	}
-
-	String isAdminHeader() {
-		return administratorColumn().header();
-	}
-
-	Integer isAdminSourceColumn() {
-		return administratorColumn().sourceColumn();
-	}
-
-	private CompiledAdministratorMapping.Column administratorColumn() {
-		return (CompiledAdministratorMapping.Column) administratorMapping;
-	}
 }

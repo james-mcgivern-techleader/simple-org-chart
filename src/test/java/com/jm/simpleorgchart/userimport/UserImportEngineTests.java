@@ -31,8 +31,13 @@ import com.jm.simpleorgchart.user.UserRole;
 class UserImportEngineTests {
 
 	private static final String HEADER = "Name,Email,Job,Manager,Team,Supplier,Admin\n";
+	private static final String FIXED_HEADER = "Name,Email,Job,Manager,Team,Supplier\n";
 	private static final UserImportMappings MAPPINGS = new UserImportMappings(
 			"{Name}", "{Email}", "{Job}", "{Manager}", "{Team}", "{Supplier}", "Admin");
+	private static final UserImportMappings FIXED_TRUE_MAPPINGS = new UserImportMappings(
+			"{Name}", "{Email}", "{Job}", "{Manager}", "{Team}", "{Supplier}", null, true);
+	private static final UserImportMappings FIXED_FALSE_MAPPINGS = new UserImportMappings(
+			"{Name}", "{Email}", "{Job}", "{Manager}", "{Team}", "{Supplier}", null, false);
 	private static final UUID ACTOR = id(1);
 	private static final JobRoleImportReference.Existing ENGINEER = new JobRoleImportReference.Existing(id(101));
 
@@ -94,6 +99,16 @@ class UserImportEngineTests {
 				new ProposedJobRole(mathematician, "Mathematician", 5));
 		assertThat(proposal.newTeams()).containsExactly(new ProposedTeam(research, "Research", "#ffffff", 2),
 				new ProposedTeam(platform, "Platform", "#ffffff", 4));
+	}
+
+	@Test
+	void fixedTrueCreatesAdministratorsForEveryApplicableRow() {
+		UserImportProposal proposal = accepted(request(FIXED_HEADER
+				+ "Ada,ada@example.com,Engineer,,,\n"
+				+ "Grace,grace@example.com,Engineer,,,\n", FIXED_TRUE_MAPPINGS, ERROR, snapshot()));
+
+		assertThat(proposal.newUsers()).hasSize(2).allSatisfy(user ->
+				assertThat(user.roles()).containsExactlyInAnyOrder(USER, ADMIN));
 	}
 
 	@Test
@@ -163,6 +178,13 @@ class UserImportEngineTests {
 	void rejectsSelfDemotionEvenWithAnotherAdministrator() {
 		assertThat(rejected(request(HEADER + "Actor,actor@example.com,Engineer,,,,false\n", MAPPINGS, REPLACE,
 				snapshot(stored(2, "other", true)))))
+				.containsExactly(issue(SELF_ADMIN_CHANGE_NOT_ALLOWED, PROPOSED_STATE, 2L, IS_ADMIN));
+	}
+
+	@Test
+	void fixedFalseStillRejectsActingAdministratorSelfDemotion() {
+		assertThat(rejected(request(FIXED_HEADER + "Actor,actor@example.com,Engineer,,,\n",
+				FIXED_FALSE_MAPPINGS, REPLACE, snapshot(stored(2, "other", true)))))
 				.containsExactly(issue(SELF_ADMIN_CHANGE_NOT_ALLOWED, PROPOSED_STATE, 2L, IS_ADMIN));
 	}
 

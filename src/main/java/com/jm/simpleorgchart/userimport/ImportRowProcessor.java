@@ -140,7 +140,7 @@ final class ImportRowProcessor {
 		String jobRoleName = renderName(
 				mappings.jobRoleNameTemplate(), row, UserImportField.JOB_ROLE_NAME, true, issues);
 		String supplierName = renderSupplierName(mappings.supplierNameTemplate(), row, issues);
-		Boolean isAdmin = renderIsAdmin(row, mappings, issues);
+		Boolean isAdmin = renderAdministrator(mappings.administratorMapping(), row, issues);
 
 		UserImportRowAction applicableAction = existingUserId == null
 				? UserImportRowAction.CREATE
@@ -221,14 +221,18 @@ final class ImportRowProcessor {
 		return value;
 	}
 
-	private static Boolean renderIsAdmin(
+	static Boolean renderAdministrator(
+			CompiledAdministratorMapping mapping,
 			CsvImportRow row,
-			CompiledImportMappings mappings,
 			List<UserImportIssue> issues) {
-		String value = row.values().get(mappings.isAdminColumnIndex()).strip();
+		if (mapping instanceof CompiledAdministratorMapping.Fixed fixed) {
+			return fixed.value();
+		}
+		CompiledAdministratorMapping.Column column = (CompiledAdministratorMapping.Column) mapping;
+		String value = row.values().get(column.index()).strip();
 		if (value.isEmpty()) {
 			issues.add(issue(row, UserImportField.IS_ADMIN, UserImportIssueCode.REQUIRED_VALUE,
-					mappings.isAdminHeader(), mappings.isAdminSourceColumn()));
+					column.header(), column.sourceColumn()));
 			return null;
 		}
 		if (value.equalsIgnoreCase("true")) {
@@ -238,7 +242,7 @@ final class ImportRowProcessor {
 			return false;
 		}
 		issues.add(issue(row, UserImportField.IS_ADMIN, UserImportIssueCode.INVALID_BOOLEAN,
-				mappings.isAdminHeader(), mappings.isAdminSourceColumn()));
+				column.header(), column.sourceColumn()));
 		return null;
 	}
 

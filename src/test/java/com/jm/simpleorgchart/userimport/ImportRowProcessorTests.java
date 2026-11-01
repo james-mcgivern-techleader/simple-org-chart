@@ -50,6 +50,26 @@ class ImportRowProcessorTests {
 	}
 
 	@Test
+	void fixedFalseCreatesOrdinaryUsersWithoutReadingACell() {
+		List<String> headers = HEADERS.subList(0, HEADERS.size() - 1);
+		ParsedImportSource csv = new ParsedImportSource(FirstRow.HEADER, headers, headers.size(), List.of(
+				row(2, "Ada", "ada@example.com", "", "", "Engineer", "")));
+		UserImportMappings requested = new UserImportMappings(
+				"{Full name}", "{Email}", "{Role}", "{Manager email}", "{Team}", "{Supplier}", null, false);
+		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(requested,
+				new ParsedImportSource(FirstRow.HEADER, headers, headers.size(), List.of()));
+		assertThat(compilation).isInstanceOf(MappingCompilationResult.Compiled.class);
+
+		ProcessedImportRows result = processor.process(csv,
+				((MappingCompilationResult.Compiled) compilation).mappings(), ExistingEmailStrategy.ERROR, emptySnapshot());
+
+		assertThat(result.issues()).isEmpty();
+		assertThat(result.rows()).singleElement().extracting(row -> row.values().isAdmin()).isEqualTo(false);
+		assertThat(result.candidates()).singleElement().satisfies(candidate ->
+				assertThat(candidate.roles()).containsExactly(USER));
+	}
+
+	@Test
 	void normalizesUnicodeWhitespaceOnlyManagerEmailToAbsent() {
 		ProcessedImportRows result = process(csv(
 				row(2, "Ada", "ada@example.com", "\u2003", "", "Engineer", "", "false")),

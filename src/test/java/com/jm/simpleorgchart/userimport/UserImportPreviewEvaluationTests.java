@@ -10,6 +10,7 @@ import static com.jm.simpleorgchart.userimport.UserImportIssueCode.ADMINISTRATOR
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.DUPLICATE_CSV_EMAIL;
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.EXISTING_EMAIL_CONFLICT;
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.INVALID_EMAIL;
+import static com.jm.simpleorgchart.userimport.UserImportIssueCode.INVALID_BOOLEAN;
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.MANAGER_NOT_FOUND;
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.MISSING_MAPPING;
 import static com.jm.simpleorgchart.userimport.UserImportIssueCode.REQUIRED_VALUE;
@@ -137,6 +138,23 @@ class UserImportPreviewEvaluationTests {
 				List.of(), List.of(INVALID_EMAIL)));
 		assertThat(result.newTeams()).isEmpty();
 		assertThat(result.newJobRoles()).isEmpty();
+	}
+
+	@Test
+	void columnModeStillRejectsNonBooleanText() {
+		UserImportPreviewEvaluation result = evaluate(ERROR,
+				"New Person,new@example.com,Scientist,,Research,Acme,yes\n");
+
+		assertThat(result.rows()).singleElement().satisfies(row -> {
+			assertThat(row.action()).isEqualTo(UserImportRowAction.INVALID);
+			assertThat(row.values().isAdmin()).isNull();
+			assertThat(row.errorCodes()).containsExactly(INVALID_BOOLEAN);
+		});
+		assertThat(result.issues()).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(INVALID_BOOLEAN);
+			assertThat(issue.sourceHeader()).isEqualTo("Admin");
+			assertThat(issue.sourceColumn()).isNull();
+		});
 	}
 
 	@Test

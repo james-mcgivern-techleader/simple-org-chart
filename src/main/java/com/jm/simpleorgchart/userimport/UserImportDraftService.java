@@ -70,7 +70,7 @@ public class UserImportDraftService {
 		Objects.requireNonNull(ifMatch, "Draft ETag is required");
 		Objects.requireNonNull(settings, "Draft settings are required");
 		StoredUserImportDraft current = current(actorId, draftId);
-		if (!ifMatch.draftId().equals(draftId)) {
+		if (!ifMatch.draftId().equals(draftId) || ifMatch.version() != current.version()) {
 			throw new UserImportDraftChangedException();
 		}
 		requireBounded(settings);

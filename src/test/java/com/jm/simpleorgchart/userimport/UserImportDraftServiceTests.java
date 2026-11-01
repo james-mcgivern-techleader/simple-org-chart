@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.multipart.MultipartFile;
@@ -92,6 +96,54 @@ class UserImportDraftServiceTests {
 							.isInstanceOf(UnsupportedOperationException.class);
 				});
 		assertThat(session.current(ACTOR)).containsSame(existing.draft());
+	}
+
+	@Test
+	void parseRejectionPreservesEveryFieldOfTheExactCurrentConfirmedPreview() {
+		ParsedImportSource source = parsedSource(
+				"Name,Email,Job,Admin\nAda,ada@example.com,Engineer,true\n");
+		UserImportPreviewSettings settings = new UserImportPreviewSettings(
+				FirstRow.HEADER,
+				new UserImportMappings("{Name}", "{Email}", "{Job}", null, null, null, "Admin", null),
+				ExistingEmailStrategy.REPLACE);
+		UserImportIssue issue = new UserImportIssue(
+				UserImportIssueCode.ADMINISTRATOR_REQUIRED,
+				UserImportIssuePhase.PROPOSED_STATE,
+				null,
+				null,
+				null,
+				UserImportIssueCode.ADMINISTRATOR_REQUIRED.message());
+		StoredUserImportPreview preview = new StoredUserImportPreview(
+				id(21),
+				ACTOR,
+				settings,
+				source,
+				17L,
+				List.of(),
+				List.of(issue),
+				List.of(),
+				List.of(),
+				Optional.empty(),
+				true);
+		session.replace(preview);
+
+		assertThatThrownBy(() -> service.create(
+				ACTOR, new byte[] {(byte) 0xff}, FirstRow.HEADER, Optional.of(preview.id())))
+				.isInstanceOf(UserImportDraftService.InvalidDraftException.class);
+
+		StoredUserImportPreview current = (StoredUserImportPreview) session.current(ACTOR).orElseThrow();
+		assertThat(current).isSameAs(preview);
+		assertThat(current.id()).isEqualTo(id(21));
+		assertThat(current.actorId()).isEqualTo(ACTOR);
+		assertThat(current.settings()).isSameAs(settings);
+		assertThat(current.source()).isSameAs(source);
+		assertThat(current.capturedOrganisationRevision()).isEqualTo(17L);
+		assertThat(current.rows()).isEmpty();
+		assertThat(current.issues()).containsExactly(issue);
+		assertThat(current.newTeams()).isEmpty();
+		assertThat(current.newJobRoles()).isEmpty();
+		assertThat(current.proposal()).isEmpty();
+		assertThat(current.confirmed()).isTrue();
 	}
 
 	@Test
@@ -255,6 +307,62 @@ class UserImportDraftServiceTests {
 				.isInstanceOf(UserImportDraftChangedException.class)
 				.hasMessage("User import draft changed during update");
 		assertThat(session.current(ACTOR)).containsSame(updated.draft());
+	}
+
+	@Test
+	void futureVersionEtagLoadedAgainstOlderSnapshotCannotOverwriteConcurrentUpdateOrReuseItsVersion()
+			throws Exception {
+		UserImportDraftView initial = service.create(
+				ACTOR, csv("Name\nAda\n"), FirstRow.HEADER, Optional.empty());
+		UserImportDraftSettings futureSettings = new UserImportDraftSettings(
+				new UserImportMappings("Future", null, null, null, null, null, null, false),
+				ExistingEmailStrategy.ERROR);
+		UserImportDraftSettings concurrentSettings = new UserImportDraftSettings(
+				new UserImportMappings("Concurrent", null, null, null, null, null, null, false),
+				ExistingEmailStrategy.SKIP);
+		CompletableFuture<Void> previewEntered = new CompletableFuture<>();
+		CompletableFuture<Void> releasePreview = new CompletableFuture<>();
+		UserImportDraftService delayedService = new UserImportDraftService(
+				session,
+				new UserImportDraftMappingPreviewer() {
+					@Override
+					public UserImportDraftMappingPreview preview(
+							ParsedImportSource source,
+							UserImportDraftSettings settings) {
+						previewEntered.complete(null);
+						releasePreview.orTimeout(5, TimeUnit.SECONDS).join();
+						return super.preview(source, settings);
+					}
+				});
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			CompletableFuture<Throwable> attemptedFutureUpdate = CompletableFuture.supplyAsync(() -> {
+				try {
+					delayedService.updateSettings(
+							ACTOR,
+							initial.draft().id(),
+							new UserImportDraftEtag(initial.draft().id(), 1),
+							futureSettings);
+					return null;
+				} catch (Throwable exception) {
+					return exception;
+				}
+			}, executor);
+			CompletableFuture.anyOf(previewEntered, attemptedFutureUpdate).get(5, TimeUnit.SECONDS);
+
+			UserImportDraftView concurrent = service.updateSettings(
+					ACTOR,
+					initial.draft().id(),
+					new UserImportDraftEtag(initial.draft().id(), 0),
+					concurrentSettings);
+			releasePreview.complete(null);
+
+			assertThat(attemptedFutureUpdate.get(5, TimeUnit.SECONDS))
+					.isInstanceOf(UserImportDraftChangedException.class);
+			assertThat(session.current(ACTOR)).containsSame(concurrent.draft());
+			assertThat(concurrent.draft().version()).isEqualTo(1);
+			assertThat(concurrent.draft().settings()).isEqualTo(concurrentSettings);
+		}
 	}
 
 	@Test

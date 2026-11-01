@@ -56,7 +56,7 @@ public final class UserImportEngine {
 				: Optional.empty();
 		List<UserImportRowResult> rowResults = new ImportPreviewRowAssembler().assemble(
 				rows.rows(), organisation, snapshot, issues);
-		UserImportCatalogueReview catalogueReview = new UserImportCatalogueReviewFactory().create(catalogues);
+		UserImportCatalogueReview catalogueReview = new UserImportCatalogueReviewFactory().create(catalogues, rowResults);
 		int proposedAdministratorCount = (int) organisation.users().stream()
 				.filter(user -> user.roles().contains(ADMIN))
 				.count();

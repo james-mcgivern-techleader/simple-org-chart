@@ -219,22 +219,26 @@ class UserImportPreviewEvaluationTests {
 		assertThat(result.rows().getFirst().errorCodes()).containsExactly(MANAGER_NOT_FOUND);
 		assertThat(result.rows().getLast().errorCodes()).isEmpty();
 		assertThat(result.newTeams()).containsExactly(
-				new UserImportTeamReview("New Team", "#ffffff", 1));
+				new UserImportTeamReview("New Team", "#ffffff", 0));
 		assertThat(result.newJobRoles()).containsExactly(
-				new UserImportJobRoleReview("New Role", 1));
+				new UserImportJobRoleReview("New Role", 0));
 		assertThat(result.proposal()).isEmpty();
 	}
 
 	@Test
 	void globalAdministratorErrorLeavesRowActionsIntactButInvalidatesPreview() {
 		UserImportPreviewEvaluation result = engine.evaluate(source(
-				"New,new@example.com,Old Role,,Old Team,,false\n"), MAPPINGS, ERROR, ACTOR_ID, snapshotWithoutAdmin());
+				"New,new@example.com,New Role,,New Team,,false\n"), MAPPINGS, ERROR, ACTOR_ID, snapshotWithoutAdmin());
 
 		assertThat(result.rows()).singleElement().satisfies(row -> {
 			assertThat(row.action()).isEqualTo(UserImportRowAction.CREATE);
 			assertThat(row.errorCodes()).isEmpty();
 		});
 		assertThat(result.issues()).extracting(UserImportIssue::code).containsExactly(ADMINISTRATOR_REQUIRED);
+		assertThat(result.newTeams()).containsExactly(
+				new UserImportTeamReview("New Team", "#ffffff", 1));
+		assertThat(result.newJobRoles()).containsExactly(
+				new UserImportJobRoleReview("New Role", 1));
 		assertThat(result.proposedAdministratorCount()).isZero();
 		assertThat(result.valid()).isFalse();
 		assertThat(result.proposal()).isEmpty();

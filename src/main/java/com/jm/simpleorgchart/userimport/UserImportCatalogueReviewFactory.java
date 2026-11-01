@@ -1,17 +1,31 @@
 package com.jm.simpleorgchart.userimport;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 final class UserImportCatalogueReviewFactory {
 
-	UserImportCatalogueReview create(ResolvedImportCatalogues catalogues) {
+	UserImportCatalogueReview create(
+			ResolvedImportCatalogues catalogues,
+			List<UserImportRowResult> rows) {
 		Objects.requireNonNull(catalogues, "Resolved catalogues are required");
+		Objects.requireNonNull(rows, "Preview rows are required");
+		Set<Long> applicableRecords = new HashSet<>();
+		for (UserImportRowResult row : rows) {
+			if (row.action() == UserImportRowAction.CREATE || row.action() == UserImportRowAction.REPLACE) {
+				applicableRecords.add(row.recordNumber());
+			}
+		}
 		Map<TeamImportReference.Proposed, Integer> teamReferences = new HashMap<>();
 		Map<JobRoleImportReference.Proposed, Integer> jobRoleReferences = new HashMap<>();
 		for (ResolvedImportCandidate candidate : catalogues.candidates()) {
+			if (!applicableRecords.contains(candidate.recordNumber())) {
+				continue;
+			}
 			if (candidate.team() instanceof TeamImportReference.Proposed proposedTeam) {
 				teamReferences.merge(proposedTeam, 1, Integer::sum);
 			}

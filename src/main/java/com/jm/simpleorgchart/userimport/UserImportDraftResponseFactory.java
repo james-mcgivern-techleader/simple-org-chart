@@ -44,7 +44,10 @@ public class UserImportDraftResponseFactory {
 	}
 
 	private static String token(String header, int position) {
-		if (header == null || header.indexOf('{') >= 0 || header.indexOf('}') >= 0) {
+		if (header == null
+				|| header.indexOf('{') >= 0
+				|| header.indexOf('}') >= 0
+				|| header.length() + 2 > ImportTemplateCompiler.MAX_TEMPLATE_CODE_UNITS) {
 			return "#{" + position + '}';
 		}
 		return '{' + header + '}';

@@ -100,6 +100,44 @@ class UserImportDraftResponseFactoryTests {
 	}
 
 	@Test
+	void emitsNamedTokenWhenHeaderMakesTokenExactlyOneThousandCodeUnits() {
+		String header = "A".repeat(998);
+		ParsedImportSource source = new ParsedImportSource(
+				FirstRow.HEADER, List.of(header), 1, List.of(row(2, "exact limit")));
+		StoredUserImportDraft draft = new StoredUserImportDraft(
+				DRAFT_ID, ACTOR_ID, source, UserImportDraftSettings.blank(), 0);
+		UserImportDraftMappingPreview mapping = new UserImportDraftMappingPreviewer()
+				.preview(source, draft.settings());
+
+		UserImportDraftResponse response = new UserImportDraftResponseFactory()
+				.create(new UserImportDraftView(draft, mapping));
+		String emittedToken = response.columns().getFirst().token();
+
+		assertThat(header).hasSize(998);
+		assertThat(emittedToken).isEqualTo('{' + header + '}').hasSize(1_000);
+		assertTokenRenders(source, emittedToken, "exact limit");
+	}
+
+	@Test
+	void emitsPositionalTokenWhenNamedTokenWouldExceedOneThousandCodeUnits() {
+		String header = "B".repeat(999);
+		ParsedImportSource source = new ParsedImportSource(
+				FirstRow.HEADER, List.of(header), 1, List.of(row(2, "over limit")));
+		StoredUserImportDraft draft = new StoredUserImportDraft(
+				DRAFT_ID, ACTOR_ID, source, UserImportDraftSettings.blank(), 0);
+		UserImportDraftMappingPreview mapping = new UserImportDraftMappingPreviewer()
+				.preview(source, draft.settings());
+
+		UserImportDraftResponse response = new UserImportDraftResponseFactory()
+				.create(new UserImportDraftView(draft, mapping));
+		String emittedToken = response.columns().getFirst().token();
+
+		assertThat(header).hasSize(999);
+		assertThat(emittedToken).isEqualTo("#{1}");
+		assertTokenRenders(source, emittedToken, "over limit");
+	}
+
+	@Test
 	void responseCollectionsAreDeeplyImmutableAndDetachedFromInputs() {
 		ArrayList<String> columnSamples = new ArrayList<>(List.of("Ada"));
 		ArrayList<UserImportDraftResponse.Column> columns = new ArrayList<>(List.of(

@@ -16,7 +16,7 @@ public record StoredUserImportPreview(
 		List<ProposedTeam> newTeams,
 		List<ProposedJobRole> newJobRoles,
 		Optional<UserImportProposal> proposal,
-		boolean confirmed) {
+		boolean confirmed) implements StoredUserImportWorkflow {
 
 	public StoredUserImportPreview {
 		Objects.requireNonNull(id, "Preview ID is required");

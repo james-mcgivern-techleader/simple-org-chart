@@ -10,15 +10,15 @@ import org.springframework.stereotype.Service;
 public class UserImportConfirmationService {
 
 	private final UserImportConfirmationReceiptRepository receiptRepository;
-	private final UserImportPreviewSession session;
+	private final UserImportWorkflowSession session;
 	private final UserImportConfirmationApplier applier;
 
 	public UserImportConfirmationService(
 			UserImportConfirmationReceiptRepository receiptRepository,
-			UserImportPreviewSession session,
+			UserImportWorkflowSession session,
 			UserImportConfirmationApplier applier) {
 		this.receiptRepository = Objects.requireNonNull(receiptRepository, "Receipt repository is required");
-		this.session = Objects.requireNonNull(session, "Preview session is required");
+		this.session = Objects.requireNonNull(session, "Workflow session is required");
 		this.applier = Objects.requireNonNull(applier, "Confirmation applier is required");
 	}
 
@@ -66,6 +66,8 @@ public class UserImportConfirmationService {
 		}
 
 		Optional<StoredUserImportPreview> currentPreview = session.current(actorId)
+				.filter(StoredUserImportPreview.class::isInstance)
+				.map(StoredUserImportPreview.class::cast)
 				.filter(current -> current.actorId().equals(actorId))
 				.filter(current -> current.id().equals(previewId));
 		if (currentPreview.isEmpty()) {

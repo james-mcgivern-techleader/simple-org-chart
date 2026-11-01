@@ -55,7 +55,7 @@ class UserImportConfirmationServiceTests {
 			new ParsedImportSource(FirstRow.DATA, List.of(), 1, List.of());
 
 	@Mock private UserImportConfirmationReceiptRepository receiptRepository;
-	@Mock private UserImportPreviewSession session;
+	@Mock private UserImportWorkflowSession session;
 	@Mock private UserImportConfirmationApplier applier;
 
 	@Test
@@ -125,6 +125,26 @@ class UserImportConfirmationServiceTests {
 		when(session.current(ACTOR_ID)).thenReturn(Optional.of(replacement));
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
+
+		InOrder order = inOrder(receiptRepository, session);
+		order.verify(receiptRepository).findById(receiptId());
+		order.verify(session).current(ACTOR_ID);
+		order.verify(receiptRepository).findById(receiptId());
+		verifyNoMoreInteractions(receiptRepository, session);
+		verifyNoInteractions(applier);
+	}
+
+	@Test
+	void currentDraftRechecksTheReceiptThenRemainsIndistinguishablyNotFound() {
+		StoredUserImportDraft draft = new StoredUserImportDraft(
+				PREVIEW_ID, ACTOR_ID, SOURCE, UserImportDraftSettings.blank(), 0);
+		when(receiptRepository.findById(receiptId()))
+				.thenReturn(Optional.empty(), Optional.empty());
+		when(session.current(ACTOR_ID)).thenReturn(Optional.of(draft));
+
+		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
+				.isExactlyInstanceOf(UserImportPreviewNotFoundException.class)
+				.hasMessage("User import preview was not found");
 
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
@@ -257,7 +277,7 @@ class UserImportConfirmationServiceTests {
 
 	@Test
 	void sessionReplacementAfterDatabaseCommitRemainsCurrentWhileTheCommittedResultIsReturned() {
-		UserImportPreviewSession realSession = new UserImportPreviewSession();
+		UserImportWorkflowSession realSession = new UserImportWorkflowSession();
 		StoredUserImportPreview original = confirmablePreview(PREVIEW_ID);
 		StoredUserImportPreview replacement = confirmablePreview(id(99));
 		UserImportStrongEtag acceptedEtag = etag(original, CAPTURED_REVISION);
@@ -408,7 +428,7 @@ class UserImportConfirmationServiceTests {
 		return service(session);
 	}
 
-	private UserImportConfirmationService service(UserImportPreviewSession previewSession) {
+	private UserImportConfirmationService service(UserImportWorkflowSession previewSession) {
 		return new UserImportConfirmationService(receiptRepository, previewSession, applier);
 	}
 
@@ -468,23 +488,23 @@ class UserImportConfirmationServiceTests {
 	private enum UnavailablePreview {
 		MISSING {
 			@Override
-			Optional<StoredUserImportPreview> current() {
+			Optional<StoredUserImportWorkflow> current() {
 				return Optional.empty();
 			}
 		},
 		FOREIGN {
 			@Override
-			Optional<StoredUserImportPreview> current() {
+			Optional<StoredUserImportWorkflow> current() {
 				return Optional.of(preview(PREVIEW_ID, id(2), Optional.of(PROPOSAL), false));
 			}
 		},
 		REPLACED {
 			@Override
-			Optional<StoredUserImportPreview> current() {
+			Optional<StoredUserImportWorkflow> current() {
 				return Optional.of(confirmablePreview(id(98)));
 			}
 		};
 
-		abstract Optional<StoredUserImportPreview> current();
+		abstract Optional<StoredUserImportWorkflow> current();
 	}
 }

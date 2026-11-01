@@ -647,7 +647,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 			this.probe = probe;
 		}
 
-		@Around("execution(* com.jm.simpleorgchart.userimport.UserImportPreviewSession.current(..))")
+		@Around("execution(* com.jm.simpleorgchart.userimport.UserImportWorkflowSession.current(..))")
 		Object captureLookup(ProceedingJoinPoint invocation) throws Throwable {
 			Object found = invocation.proceed();
 			probe.afterLookup(found);

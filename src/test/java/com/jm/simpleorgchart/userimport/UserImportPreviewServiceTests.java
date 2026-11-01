@@ -40,7 +40,7 @@ class UserImportPreviewServiceTests {
 				UserImportIssuePhase.FILE, null, null, null, UserImportIssueCode.EMPTY_FILE.message());
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(8, 8);
 		RecordingEvaluator evaluator = new RecordingEvaluator(REJECTED_EVALUATION);
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		UserImportPreviewService service = service(session, snapshots,
 				(bytes, firstRow) -> new CsvParsingResult.Rejected(List.of(fileIssue)), evaluator);
 
@@ -62,7 +62,7 @@ class UserImportPreviewServiceTests {
 	void parsedMappingRejectionStoresTheSourceAndCapturedSnapshotRevision() {
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(8, 9);
 		RecordingEvaluator evaluator = new RecordingEvaluator(REJECTED_EVALUATION);
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		UserImportPreviewService service = service(session, snapshots,
 				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE), evaluator);
 
@@ -85,7 +85,7 @@ class UserImportPreviewServiceTests {
 
 	@Test
 	void failedEvaluationLeavesTheExistingPreviewCurrent() {
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		StoredUserImportPreview existing = structuralPreview(id(11), ACTOR);
 		session.replace(existing);
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(8, 8);
@@ -104,7 +104,7 @@ class UserImportPreviewServiceTests {
 
 	@Test
 	void getReadsCurrentRevisionWithoutReevaluatingTheStoredPreview() {
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		StoredUserImportPreview stored = parsedPreview(id(11), ACTOR, 8, SOURCE, SETTINGS, REJECTED_EVALUATION);
 		session.replace(stored);
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(8, 9);
@@ -129,8 +129,27 @@ class UserImportPreviewServiceTests {
 	}
 
 	@Test
+	void getTreatsACurrentDraftAsAMissingPreview() {
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
+		StoredUserImportDraft draft = new StoredUserImportDraft(
+				id(11), ACTOR, SOURCE, UserImportDraftSettings.blank(), 0);
+		session.replace(draft);
+		UserImportPreviewService service = service(
+				session,
+				new FakeSnapshotReader(8, 8),
+				(bytes, firstRow) -> { throw new AssertionError("get must not parse"); },
+				(source, mappings, strategy, actorId, snapshot) -> {
+					throw new AssertionError("get must not evaluate");
+				});
+
+		assertThatThrownBy(() -> service.get(ACTOR, draft.id()))
+				.isInstanceOf(UserImportPreviewNotFoundException.class)
+				.hasMessage("User import preview was not found");
+	}
+
+	@Test
 	void revalidationReusesTheExactSourceAndSettingsAndCreatesAUuidV7Replacement() {
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		StoredUserImportPreview original = parsedPreview(id(11), ACTOR, 8, SOURCE, SETTINGS, REJECTED_EVALUATION);
 		session.replace(original);
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(10, 10);
@@ -156,7 +175,7 @@ class UserImportPreviewServiceTests {
 	@Test
 	void revalidationRejectsMissingUnparsedAndChangedPreviewsWithoutReplacingANewerValue() {
 		FakeSnapshotReader snapshots = new FakeSnapshotReader(10, 10);
-		UserImportPreviewSession emptySession = new UserImportPreviewSession();
+		UserImportWorkflowSession emptySession = new UserImportWorkflowSession();
 		UserImportPreviewService emptyService = service(emptySession, snapshots,
 				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
 				(source, mappings, strategy, actorId, snapshot) -> REJECTED_EVALUATION);
@@ -164,7 +183,7 @@ class UserImportPreviewServiceTests {
 				.isInstanceOf(UserImportPreviewNotFoundException.class)
 				.hasMessage("User import preview was not found");
 
-		UserImportPreviewSession structuralSession = new UserImportPreviewSession();
+		UserImportWorkflowSession structuralSession = new UserImportWorkflowSession();
 		StoredUserImportPreview structural = structuralPreview(id(12), ACTOR);
 		structuralSession.replace(structural);
 		UserImportPreviewService structuralService = service(structuralSession, snapshots,
@@ -175,7 +194,7 @@ class UserImportPreviewServiceTests {
 				.hasMessage("User import preview cannot be revalidated; upload the file again");
 		assertThat(structuralSession.current(ACTOR)).containsSame(structural);
 
-		UserImportPreviewSession racingSession = new UserImportPreviewSession();
+		UserImportWorkflowSession racingSession = new UserImportWorkflowSession();
 		StoredUserImportPreview original = parsedPreview(id(13), ACTOR, 8, SOURCE, SETTINGS, REJECTED_EVALUATION);
 		StoredUserImportPreview newer = parsedPreview(id(14), ACTOR, 9, SOURCE, SETTINGS, REJECTED_EVALUATION);
 		racingSession.replace(original);
@@ -211,7 +230,7 @@ class UserImportPreviewServiceTests {
 	}
 
 	private static UserImportPreviewService service(
-			UserImportPreviewSession session,
+			UserImportWorkflowSession session,
 			FakeSnapshotReader snapshots,
 			UserImportPreviewService.Parser parser,
 			UserImportPreviewService.Evaluator evaluator) {

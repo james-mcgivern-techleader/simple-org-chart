@@ -18,24 +18,24 @@ public class UserImportPreviewService {
 	private static final Logger LOGGER = LoggerFactory.getLogger(UserImportPreviewService.class);
 	private static final String COMPLETED_EVENT = "user_import_preview_completed";
 
-	private final UserImportPreviewSession session;
+	private final UserImportWorkflowSession session;
 	private final UserImportSnapshotReader snapshotReader;
 	private final Parser parser;
 	private final Evaluator evaluator;
 
 	@Autowired
 	public UserImportPreviewService(
-			UserImportPreviewSession session,
+			UserImportWorkflowSession session,
 			UserImportSnapshotReader snapshotReader) {
 		this(session, snapshotReader, new CsvImportParser()::parse, new UserImportEngine()::evaluate);
 	}
 
 	UserImportPreviewService(
-			UserImportPreviewSession session,
+			UserImportWorkflowSession session,
 			UserImportSnapshotReader snapshotReader,
 			Parser parser,
 			Evaluator evaluator) {
-		this.session = Objects.requireNonNull(session, "Preview session is required");
+		this.session = Objects.requireNonNull(session, "Workflow session is required");
 		this.snapshotReader = Objects.requireNonNull(snapshotReader, "Snapshot reader is required");
 		this.parser = Objects.requireNonNull(parser, "Import parser is required");
 		this.evaluator = Objects.requireNonNull(evaluator, "Import evaluator is required");
@@ -114,6 +114,8 @@ public class UserImportPreviewService {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(previewId, "Preview ID is required");
 		return session.current(actorId)
+				.filter(StoredUserImportPreview.class::isInstance)
+				.map(StoredUserImportPreview.class::cast)
 				.filter(preview -> preview.id().equals(previewId))
 				.orElseThrow(UserImportPreviewNotFoundException::new);
 	}

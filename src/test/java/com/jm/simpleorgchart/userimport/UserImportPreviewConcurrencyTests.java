@@ -40,7 +40,7 @@ class UserImportPreviewConcurrencyTests {
 
 	@Test
 	void revalidationCannotReplaceANewerPreviewCreatedWhileEvaluationIsInFlight() throws Exception {
-		UserImportPreviewSession session = new UserImportPreviewSession();
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
 		CountDownLatch releaseRevalidation = new CountDownLatch(1);
 		AtomicInteger evaluations = new AtomicInteger();

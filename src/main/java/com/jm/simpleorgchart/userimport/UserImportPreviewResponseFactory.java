@@ -20,6 +20,7 @@ public class UserImportPreviewResponseFactory {
 				UserImportPreviewEtag.from(view),
 				preview.settings().firstRow(),
 				preview.settings().existingEmailStrategy(),
+				preview.settings().mappings(),
 				preview.capturedOrganisationRevision(),
 				view.currentOrganisationRevision(),
 				view.valid(),

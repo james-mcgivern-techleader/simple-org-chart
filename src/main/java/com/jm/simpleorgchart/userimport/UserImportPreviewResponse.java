@@ -8,6 +8,7 @@ public record UserImportPreviewResponse(
 		String etag,
 		FirstRow firstRow,
 		ExistingEmailStrategy existingEmailStrategy,
+		UserImportMappings mappings,
 		Long capturedOrganisationRevision,
 		Long currentOrganisationRevision,
 		boolean valid,

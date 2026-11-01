@@ -102,6 +102,8 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/user-import-previews/")))
 				.andExpect(header().exists("ETag"))
 				.andExpect(jsonPath("$.firstRow").value("HEADER"))
+				.andExpect(jsonPath("$.mappings.isAdminColumn").value("Admin"))
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").isEmpty())
 				.andExpect(jsonPath("$.valid").value(true))
 				.andExpect(jsonPath("$.confirmable").value(true))
 				.andExpect(jsonPath("$.rows", hasSize(1)))
@@ -124,6 +126,42 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.rows[0].recordNumber").value(1))
 				.andExpect(jsonPath("$.rows[0].values.fullName").value("Grace Hopper"))
 				.andExpect(jsonPath("$.rows[0].values.email").value("grace@example.com"));
+	}
+
+	@Test
+	void supportsFixedAdministratorModesAndSanitizesMappingConflicts() throws Exception {
+		mockMvc.perform(create(new MockHttpSession(),
+				"Name,Email,Role\nAda,ada@example.com,Engineer\n",
+				settingsWithFixed("HEADER", "{Name}", "{Email}", "{Role}", null, true, "ERROR")))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(true))
+				.andExpect(jsonPath("$.rows[0].values.isAdmin").value(true))
+				.andExpect(jsonPath("$.mappings.isAdminColumn").isEmpty())
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").value(true));
+
+		mockMvc.perform(create(new MockHttpSession(),
+				"Name,Email,Role,Admin\nAda,ada@example.com,Engineer,true\n",
+				settingsWithFixed("HEADER", "{Name}", "{Email}", "{Role}", "Admin", false, "ERROR")))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.errors", hasSize(1)))
+				.andExpect(jsonPath("$.errors[0].code").value("MULTIPLE_ADMINISTRATOR_MAPPINGS"))
+				.andExpect(jsonPath("$.errors[0].message")
+						.value("Administrator mapping must use either a source column or a fixed value"))
+				.andExpect(jsonPath("$.errors[0].sourceHeader").isEmpty())
+				.andExpect(jsonPath("$.errors[0].sourceColumn").isEmpty())
+				.andExpect(jsonPath("$.mappings.isAdminColumn").value("Admin"))
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").value(false));
+
+		mockMvc.perform(create(new MockHttpSession(),
+				"Name,Email,Role\nAda,ada@example.com,Engineer\n",
+				settings("HEADER", "{Name}", "{Email}", "{Role}", null, "ERROR")))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.errors", hasSize(1)))
+				.andExpect(jsonPath("$.errors[0].code").value("MISSING_MAPPING"))
+				.andExpect(jsonPath("$.mappings.isAdminColumn").isEmpty())
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").isEmpty());
 	}
 
 	@Test
@@ -446,6 +484,33 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				}
 				""".formatted(firstRow, jsonString(fullName), jsonString(email), jsonString(jobRole),
 				jsonString(isAdmin), strategy);
+	}
+
+	private static String settingsWithFixed(
+			String firstRow,
+			String fullName,
+			String email,
+			String jobRole,
+			String isAdmin,
+			Boolean fixedIsAdmin,
+			String strategy) {
+		return """
+				{
+				  "firstRow": "%s",
+				  "mappings": {
+				    "fullNameTemplate": %s,
+				    "emailTemplate": %s,
+				    "jobRoleNameTemplate": %s,
+				    "managerEmailTemplate": null,
+				    "teamNameTemplate": null,
+				    "supplierNameTemplate": null,
+				    "isAdminColumn": %s,
+				    "fixedIsAdmin": %s
+				  },
+				  "existingEmailStrategy": "%s"
+				}
+				""".formatted(firstRow, jsonString(fullName), jsonString(email), jsonString(jobRole),
+				jsonString(isAdmin), fixedIsAdmin, strategy);
 	}
 
 	private static String jsonString(String value) {

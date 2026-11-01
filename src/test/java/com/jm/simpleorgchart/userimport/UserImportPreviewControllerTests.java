@@ -67,7 +67,8 @@ class UserImportPreviewControllerTests {
 				.andExpect(jsonPath("$.existingEmailStrategy").value("REPLACE"))
 				.andExpect(jsonPath("$.filename").doesNotExist())
 				.andExpect(jsonPath("$.contentType").doesNotExist())
-				.andExpect(jsonPath("$.mappings").doesNotExist());
+				.andExpect(jsonPath("$.mappings.isAdminColumn").value("Admin"))
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").isEmpty());
 
 		ArgumentCaptor<byte[]> bytes = ArgumentCaptor.forClass(byte[].class);
 		ArgumentCaptor<UserImportPreviewSettings> settings = ArgumentCaptor.forClass(UserImportPreviewSettings.class);
@@ -76,6 +77,30 @@ class UserImportPreviewControllerTests {
 		assertThat(settings.getValue().firstRow()).isEqualTo(FirstRow.HEADER);
 		assertThat(settings.getValue().existingEmailStrategy()).isEqualTo(ExistingEmailStrategy.REPLACE);
 		assertThat(settings.getValue().mappings().emailTemplate()).isEqualTo("{Email}");
+		assertThat(settings.getValue().mappings().fixedIsAdmin()).isNull();
+	}
+
+	@Test
+	void acceptsFixedFalseSettingsAndEchoesTheSelectedMode() throws Exception {
+		UserImportMappings fixedMappings = new UserImportMappings(
+				"{Name}", "{Email}", "{Job}", null, null, null, null, false);
+		when(service.create(eq(ACTOR_ID), any(), any()))
+				.thenReturn(view(PREVIEW_ID, true, 7L, 7L, fixedMappings));
+		MockMultipartFile fixedSettings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE, ("""
+				{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
+				"jobRoleNameTemplate":"{Job}","managerEmailTemplate":null,"teamNameTemplate":null,
+				"supplierNameTemplate":null,"isAdminColumn":null,"fixedIsAdmin":false},"existingEmailStrategy":"REPLACE"}
+				""").getBytes(StandardCharsets.UTF_8));
+
+		mockMvc.perform(multipart("/api/user-import-previews").file(file()).file(fixedSettings)
+				.with(localLogin(ACTOR_ID)).with(csrf()))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.mappings.isAdminColumn").isEmpty())
+				.andExpect(jsonPath("$.mappings.fixedIsAdmin").value(false));
+
+		ArgumentCaptor<UserImportPreviewSettings> settings = ArgumentCaptor.forClass(UserImportPreviewSettings.class);
+		verify(service).create(eq(ACTOR_ID), any(), settings.capture());
+		assertThat(settings.getValue().mappings().fixedIsAdmin()).isFalse();
 	}
 
 	@Test
@@ -187,13 +212,19 @@ class UserImportPreviewControllerTests {
 		return new MockMultipartFile("settings", "", contentType, ("""
 				{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
 				"jobRoleNameTemplate":"{Job}","managerEmailTemplate":null,"teamNameTemplate":null,
-				"supplierNameTemplate":null,"isAdminColumn":null},"existingEmailStrategy":"REPLACE"}
+				"supplierNameTemplate":null,"isAdminColumn":"Admin"},"existingEmailStrategy":"REPLACE"}
 				""").getBytes(StandardCharsets.UTF_8));
 	}
 
 	private static UserImportPreviewView view(UUID id, boolean valid, Long captured, Long current) {
+		return view(id, valid, captured, current,
+				new UserImportMappings("{Name}", "{Email}", "{Job}", null, null, null, "Admin"));
+	}
+
+	private static UserImportPreviewView view(UUID id, boolean valid, Long captured, Long current,
+			UserImportMappings mappings) {
 		UserImportPreviewSettings settings = new UserImportPreviewSettings(FirstRow.HEADER,
-				new UserImportMappings("{Name}", "{Email}", "{Job}", null, null, null, null),
+				mappings,
 				ExistingEmailStrategy.REPLACE);
 		ParsedImportSource source = captured == null ? null
 				: new ParsedImportSource(FirstRow.HEADER, List.of("Name"), 1, List.of());

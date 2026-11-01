@@ -51,6 +51,8 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(response.etag()).startsWith("\"").endsWith("\"").doesNotContain("=");
 		assertThat(response.firstRow()).isEqualTo(FirstRow.HEADER);
 		assertThat(response.existingEmailStrategy()).isEqualTo(ExistingEmailStrategy.REPLACE);
+		assertThat(response.mappings()).isEqualTo(SETTINGS.mappings());
+		assertThat(response.mappings().fixedIsAdmin()).isNull();
 		assertThat(response.capturedOrganisationRevision()).isEqualTo(41L);
 		assertThat(response.currentOrganisationRevision()).isEqualTo(41L);
 		assertThat(response.valid()).isTrue();

@@ -32,12 +32,15 @@ import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
-import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
 import com.jm.simpleorgchart.userimport.UserImportAlreadyConfirmedException;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationPreconditionException;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationFailedException;
+import com.jm.simpleorgchart.userimport.UserImportDraftChangedException;
+import com.jm.simpleorgchart.userimport.UserImportDraftNotFoundException;
+import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
 import com.jm.simpleorgchart.userimport.UserImportIdempotencyKeyReusedException;
 import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
+import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotRevalidatableException;
@@ -221,6 +224,31 @@ public class ApiExceptionHandler {
 			UserImportPreviewNotFoundException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(UserImportDraftNotFoundException.class)
+	ResponseEntity<ApiError> handleUserImportDraftNotFound(
+			UserImportDraftNotFoundException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_DRAFT_NOT_FOUND", "User import draft was not found", request);
+	}
+
+	@ExceptionHandler(UserImportDraftChangedException.class)
+	ResponseEntity<ApiError> handleUserImportDraftChanged(
+			UserImportDraftChangedException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "USER_IMPORT_DRAFT_CHANGED", "User import draft changed", request);
+	}
+
+	@ExceptionHandler(InvalidDraftException.class)
+	ResponseEntity<ApiError> handleInvalidUserImportDraft(
+			InvalidDraftException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.UNPROCESSABLE_CONTENT,
+				"USER_IMPORT_DRAFT_INVALID",
+				"User import draft is invalid",
+				request);
 	}
 
 	@ExceptionHandler(UserImportPreviewNotRevalidatableException.class)

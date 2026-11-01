@@ -8,7 +8,7 @@ import java.util.TreeMap;
 
 final class ImportTemplateCompiler {
 
-	private static final int MAX_TEMPLATE_CODE_UNITS = 1_000;
+	static final int MAX_TEMPLATE_CODE_UNITS = 1_000;
 	private static final int MAX_TEMPLATE_TOKENS = 100;
 
 	MappingCompilationResult compile(UserImportMappings mappings, ParsedImportSource source) {

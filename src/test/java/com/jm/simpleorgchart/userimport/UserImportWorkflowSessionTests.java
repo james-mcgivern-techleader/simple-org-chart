@@ -137,6 +137,20 @@ class UserImportWorkflowSessionTests {
 	}
 
 	@Test
+	void draftCompareAndReplaceAllowsOnlyOneUpdateFromTheSameIdAndVersion() {
+		StoredUserImportDraft original = draft(id(11), ACTOR, 0);
+		StoredUserImportDraft firstReplacement = draft(id(11), ACTOR, 1);
+		StoredUserImportDraft staleReplacement = draft(id(11), ACTOR, 1);
+		session.replace(original);
+
+		assertThat(session.replaceDraftIfCurrent(
+				ACTOR, original.id(), original.version(), firstReplacement)).isTrue();
+		assertThat(session.replaceDraftIfCurrent(
+				ACTOR, original.id(), original.version(), staleReplacement)).isFalse();
+		assertThat(session.current(ACTOR)).containsSame(firstReplacement);
+	}
+
+	@Test
 	void confirmIfCurrentMarksOnlyTheExpectedActorPreviewConfirmed() {
 		StoredUserImportPreview preview = preview(id(11), ACTOR);
 		session.replace(preview);
@@ -175,7 +189,12 @@ class UserImportWorkflowSessionTests {
 	}
 
 	private static StoredUserImportDraft draft(UUID draftId, UUID actorId) {
-		return new StoredUserImportDraft(draftId, actorId, SOURCE, UserImportDraftSettings.blank(), 0);
+		return draft(draftId, actorId, 0);
+	}
+
+	private static StoredUserImportDraft draft(UUID draftId, UUID actorId, long version) {
+		return new StoredUserImportDraft(
+				draftId, actorId, SOURCE, UserImportDraftSettings.blank(), version);
 	}
 
 	private static StoredUserImportPreview preview(UUID previewId, UUID actorId) {

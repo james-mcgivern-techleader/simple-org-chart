@@ -41,6 +41,27 @@ public class UserImportWorkflowSession {
 		return true;
 	}
 
+	public synchronized boolean replaceDraftIfCurrent(
+			UUID actorId,
+			UUID expectedId,
+			long expectedVersion,
+			StoredUserImportDraft replacement) {
+		Objects.requireNonNull(actorId, "Actor ID is required");
+		Objects.requireNonNull(expectedId, "Expected draft ID is required");
+		Objects.requireNonNull(replacement, "Replacement draft is required");
+		if (!(current instanceof StoredUserImportDraft draft)
+				|| !draft.actorId().equals(actorId)
+				|| !draft.id().equals(expectedId)
+				|| draft.version() != expectedVersion) {
+			return false;
+		}
+		if (!replacement.actorId().equals(actorId)) {
+			throw new IllegalArgumentException("Replacement draft must belong to the current actor");
+		}
+		current = replacement;
+		return true;
+	}
+
 	public synchronized boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(expectedId, "Expected preview ID is required");

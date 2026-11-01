@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 
@@ -84,6 +86,44 @@ class UserImportDraftMappingPreviewerTests {
 			assertThat(issue.message()).isEqualTo(issue.code().message());
 			assertThat(issue.message()).doesNotContain("Missing");
 		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"'{First', INVALID_TEMPLATE",
+			"'#{', INVALID_COLUMN_REFERENCE",
+			"'#{abc}', INVALID_COLUMN_REFERENCE"
+	})
+	void malformedDraftExpressionsReturnSanitizedIssuesWithoutSuppressingSiblingSamples(
+			String malformedExpression,
+			UserImportIssueCode expectedCode) {
+		ParsedImportSource source = headedSource(List.of(
+				row(2, "Ada", "Lovelace", "ada", "Engineer", "Acme")));
+		ParsedImportSource expectedSource = headedSource(List.of(
+				row(2, "Ada", "Lovelace", "ada", "Engineer", "Acme")));
+		UserImportMappings mappings = new UserImportMappings(
+				malformedExpression, "{Login}@example.com", "{Role}", null, null, null, null, false);
+		UserImportDraftSettings settings = new UserImportDraftSettings(mappings, ExistingEmailStrategy.SKIP);
+		UserImportDraftSettings expectedSettings = new UserImportDraftSettings(mappings, ExistingEmailStrategy.SKIP);
+
+		UserImportDraftMappingPreview preview = previewer.preview(source, settings);
+
+		assertThat(preview.samples().get(UserImportField.FULL_NAME)).isEmpty();
+		assertThat(preview.samples().get(UserImportField.EMAIL)).containsExactly("ada@example.com");
+		assertThat(preview.samples().get(UserImportField.JOB_ROLE_NAME)).containsExactly("Engineer");
+		assertThat(preview.samples().get(UserImportField.IS_ADMIN)).containsExactly("false");
+		assertThat(preview.issues()).singleElement().satisfies(issue -> {
+			assertThat(issue.code()).isEqualTo(expectedCode);
+			assertThat(issue.phase()).isEqualTo(UserImportIssuePhase.MAPPING);
+			assertThat(issue.recordNumber()).isNull();
+			assertThat(issue.field()).isEqualTo(UserImportField.FULL_NAME);
+			assertThat(issue.sourceHeader()).isNull();
+			assertThat(issue.sourceColumn()).isNull();
+			assertThat(issue.message()).isEqualTo(expectedCode.message());
+			assertThat(issue.message()).doesNotContain(malformedExpression);
+		});
+		assertThat(source).isEqualTo(expectedSource);
+		assertThat(settings).isEqualTo(expectedSettings);
 	}
 
 	@Test

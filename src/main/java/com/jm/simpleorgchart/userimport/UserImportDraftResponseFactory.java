@@ -31,7 +31,7 @@ public class UserImportDraftResponseFactory {
 		for (int index = 0; index < source.columnCount(); index++) {
 			int position = index + 1;
 			String header = source.firstRow() == FirstRow.HEADER ? source.headers().get(index) : null;
-			String token = header == null ? "#{" + position + '}' : '{' + header + '}';
+			String token = token(header, position);
 			int columnIndex = index;
 			List<String> samples = source.rows().stream()
 					.limit(SAMPLE_LIMIT)
@@ -40,6 +40,13 @@ public class UserImportDraftResponseFactory {
 			columns.add(new UserImportDraftResponse.Column(position, header, token, samples));
 		}
 		return List.copyOf(columns);
+	}
+
+	private static String token(String header, int position) {
+		if (header == null || header.indexOf('{') >= 0 || header.indexOf('}') >= 0) {
+			return "#{" + position + '}';
+		}
+		return '{' + header + '}';
 	}
 
 	private static UserImportDraftResponse.MappingError mappingError(UserImportIssue issue) {

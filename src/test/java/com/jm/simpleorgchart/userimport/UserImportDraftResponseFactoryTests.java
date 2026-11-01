@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +73,32 @@ class UserImportDraftResponseFactoryTests {
 	}
 
 	@Test
+	void emittedTokensRoundTripHeadersContainingNamedGrammarMetacharacters() {
+		ParsedImportSource source = new ParsedImportSource(
+				FirstRow.HEADER, List.of("{Name}", "Left{brace", "Right}brace", "Plain"), 4,
+				List.of(row(2, "wrapped", "left", "right", "plain")));
+		StoredUserImportDraft draft = new StoredUserImportDraft(
+				DRAFT_ID, ACTOR_ID, source, UserImportDraftSettings.blank(), 0);
+		UserImportDraftMappingPreview mapping = new UserImportDraftMappingPreviewer()
+				.preview(source, draft.settings());
+
+		UserImportDraftResponse response = new UserImportDraftResponseFactory()
+				.create(new UserImportDraftView(draft, mapping));
+
+		assertThat(response.columns())
+				.extracting(UserImportDraftResponse.Column::header, UserImportDraftResponse.Column::token)
+				.containsExactly(
+						tuple("{Name}", "#{1}"),
+						tuple("Left{brace", "#{2}"),
+						tuple("Right}brace", "#{3}"),
+						tuple("Plain", "{Plain}"));
+		assertTokenRenders(source, "#{1}", "wrapped");
+		assertTokenRenders(source, "#{2}", "left");
+		assertTokenRenders(source, "#{3}", "right");
+		assertTokenRenders(source, "{Plain}", "plain");
+	}
+
+	@Test
 	void responseCollectionsAreDeeplyImmutableAndDetachedFromInputs() {
 		ArrayList<String> columnSamples = new ArrayList<>(List.of("Ada"));
 		ArrayList<UserImportDraftResponse.Column> columns = new ArrayList<>(List.of(
@@ -109,5 +136,15 @@ class UserImportDraftResponseFactoryTests {
 
 	private static CsvImportRow row(long recordNumber, String... values) {
 		return new CsvImportRow(recordNumber, List.of(values));
+	}
+
+	private static void assertTokenRenders(ParsedImportSource source, String token, String expected) {
+		List<UserImportIssue> issues = new ArrayList<>();
+		CompiledImportTemplate compiled = new ImportTemplateCompiler()
+				.compileField(token, UserImportField.FULL_NAME, source, issues);
+
+		assertThat(issues).isEmpty();
+		assertThat(ImportRowProcessor.renderField(compiled, source.rows().getFirst(), UserImportField.FULL_NAME))
+				.isEqualTo(new TemplateRenderResult.Rendered(expected));
 	}
 }

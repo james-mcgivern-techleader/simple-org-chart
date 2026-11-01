@@ -58,6 +58,13 @@ public class UserImportDraftService {
 		return result;
 	}
 
+	public Optional<UserImportDraftView> currentDraft(UUID actorId) {
+		return session.current(actorId)
+				.filter(StoredUserImportDraft.class::isInstance)
+				.map(StoredUserImportDraft.class::cast)
+				.map(draft -> view(draft, Set.of()));
+	}
+
 	public UserImportDraftView get(UUID actorId, UUID draftId) {
 		return view(current(actorId, draftId), Set.of());
 	}

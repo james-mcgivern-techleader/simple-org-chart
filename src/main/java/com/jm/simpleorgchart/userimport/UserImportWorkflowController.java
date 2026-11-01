@@ -20,15 +20,12 @@ public class UserImportWorkflowController {
 	private static final String ADMIN_AUTHORIZATION =
 			"@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)";
 
-	private final UserImportWorkflowSession session;
 	private final UserImportDraftService draftService;
 	private final UserImportDraftResponseFactory responseFactory;
 
 	public UserImportWorkflowController(
-			UserImportWorkflowSession session,
 			UserImportDraftService draftService,
 			UserImportDraftResponseFactory responseFactory) {
-		this.session = session;
 		this.draftService = draftService;
 		this.responseFactory = responseFactory;
 	}
@@ -37,13 +34,11 @@ public class UserImportWorkflowController {
 	@PreAuthorize(ADMIN_AUTHORIZATION)
 	public ResponseEntity<UserImportWorkflowResponse> get(Authentication authentication) {
 		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();
-		Optional<StoredUserImportDraft> draft = session.current(actorId)
-				.filter(StoredUserImportDraft.class::isInstance)
-				.map(StoredUserImportDraft.class::cast);
+		Optional<UserImportDraftView> draft = draftService.currentDraft(actorId);
 		if (draft.isEmpty()) {
 			return ResponseEntity.noContent().build();
 		}
-		UserImportDraftResponse response = responseFactory.create(draftService.get(actorId, draft.orElseThrow().id()));
+		UserImportDraftResponse response = responseFactory.create(draft.orElseThrow());
 		return ResponseEntity.ok(new UserImportWorkflowResponse(UserImportWorkflowResponse.Kind.DRAFT, response));
 	}
 }

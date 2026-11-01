@@ -197,17 +197,18 @@ class UserImportDraftPreviewServiceTests {
 						List.of(invalidRow),
 						List.of(issue(UserImportIssueCode.INVALID_EMAIL, UserImportIssuePhase.ROW, 2L,
 								UserImportField.EMAIL)),
-						List.of(), List.of(), Optional.empty()),
+						List.of(), List.of(), 0, Optional.empty()),
 				new UserImportPreviewEvaluation(
 						List.of(),
 						List.of(issue(UserImportIssueCode.ADMINISTRATOR_REQUIRED,
 								UserImportIssuePhase.PROPOSED_STATE, null, null)),
-						List.of(), List.of(), Optional.empty()));
+						List.of(), List.of(), 0, Optional.empty()));
 	}
 
 	private static UserImportPreviewEvaluation validEvaluation() {
 		return new UserImportPreviewEvaluation(
 				List.of(), List.of(), List.of(), List.of(),
+				0,
 				Optional.of(new UserImportProposal(
 						new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of())));
 	}

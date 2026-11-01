@@ -36,6 +36,7 @@ class UserImportPreviewConcurrencyTests {
 					null, UserImportField.FULL_NAME, null, UserImportIssueCode.MISSING_MAPPING.message())),
 			List.of(),
 			List.of(),
+			0,
 			Optional.empty());
 
 	@Test

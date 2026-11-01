@@ -9,8 +9,9 @@ import java.util.Optional;
 public record UserImportPreviewEvaluation(
 		List<UserImportRowResult> rows,
 		List<UserImportIssue> issues,
-		List<ProposedTeam> newTeams,
-		List<ProposedJobRole> newJobRoles,
+		List<UserImportTeamReview> newTeams,
+		List<UserImportJobRoleReview> newJobRoles,
+		int proposedAdministratorCount,
 		Optional<UserImportProposal> proposal) {
 
 	public UserImportPreviewEvaluation {
@@ -18,6 +19,9 @@ public record UserImportPreviewEvaluation(
 		issues = issues.stream().sorted(UserImportIssue.ORDER).toList();
 		newTeams = List.copyOf(newTeams);
 		newJobRoles = List.copyOf(newJobRoles);
+		if (proposedAdministratorCount < 0) {
+			throw new IllegalArgumentException("Proposed administrator count must not be negative");
+		}
 		proposal = Objects.requireNonNull(proposal, "Proposal is required");
 	}
 

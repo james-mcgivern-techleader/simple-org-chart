@@ -92,7 +92,8 @@ class UserImportWorkflowControllerTests {
 							ExistingEmailStrategy.ERROR),
 					new ParsedImportSource(FirstRow.HEADER, List.of("Name", "Email"), 2,
 							List.of(new CsvImportRow(2, List.of("Private", "private@example.com")))),
-					0L, List.of(), List.of(), List.of(), List.of(), Optional.empty()));
+					0L, List.of(), List.of(), List.of(), List.of(),
+					0, Optional.empty()));
 		} finally {
 			RequestContextHolder.resetRequestAttributes();
 		}

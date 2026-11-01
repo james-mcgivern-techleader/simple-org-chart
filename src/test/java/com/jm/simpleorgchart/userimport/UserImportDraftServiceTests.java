@@ -123,6 +123,7 @@ class UserImportDraftServiceTests {
 				List.of(issue),
 				List.of(),
 				List.of(),
+				0,
 				Optional.empty(),
 				true);
 		session.replace(preview);
@@ -234,7 +235,8 @@ class UserImportDraftServiceTests {
 				ExistingEmailStrategy.REPLACE);
 		StoredUserImportPreview preview = new StoredUserImportPreview(
 				id(20), ACTOR, previewSettings, source, 7L,
-				List.of(), List.of(), List.of(), List.of(), Optional.empty());
+				List.of(), List.of(), List.of(), List.of(),
+				0, Optional.empty());
 		session.replace(preview);
 
 		UserImportDraftView replacement = service.create(ACTOR, csv(

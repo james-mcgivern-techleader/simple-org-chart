@@ -55,7 +55,7 @@ public class UserImportPreviewService {
 		if (parsing instanceof CsvParsingResult.Rejected(List<UserImportIssue> issues)) {
 			StoredUserImportPreview preview = new StoredUserImportPreview(
 					UuidV7Generator.generate(), actorId, settings, null, null,
-					List.of(), issues, List.of(), List.of(), Optional.empty());
+					List.of(), issues, List.of(), List.of(), 0, Optional.empty());
 			result = new UserImportPreviewView(preview, null);
 		} else {
 			ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
@@ -146,6 +146,7 @@ public class UserImportPreviewService {
 				evaluation.issues(),
 				evaluation.newTeams(),
 				evaluation.newJobRoles(),
+				evaluation.proposedAdministratorCount(),
 				evaluation.proposal());
 	}
 

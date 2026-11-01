@@ -132,6 +132,7 @@ class UserImportDraftPreviewControllerTests {
 				ExistingEmailStrategy.ERROR);
 		StoredUserImportPreview preview = new StoredUserImportPreview(
 				PREVIEW_ID, ACTOR, settings, source(), 7L, List.of(), List.of(), List.of(), List.of(),
+				0,
 				Optional.of(new UserImportProposal(
 						new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of())));
 		return new UserImportPreviewView(preview, 8L);

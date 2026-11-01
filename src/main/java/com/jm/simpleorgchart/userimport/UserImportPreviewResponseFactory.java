@@ -15,6 +15,14 @@ public class UserImportPreviewResponseFactory {
 		List<UserImportPreviewResponse.Error> errors = preview.issues().stream()
 				.map(UserImportPreviewResponseFactory::error)
 				.toList();
+		List<UserImportPreviewResponse.NewTeam> newTeams = preview.newTeams().stream()
+				.map(team -> new UserImportPreviewResponse.NewTeam(
+						team.name(), team.colour(), team.referencedRowCount()))
+				.toList();
+		List<UserImportPreviewResponse.NewJobRole> newJobRoles = preview.newJobRoles().stream()
+				.map(jobRole -> new UserImportPreviewResponse.NewJobRole(
+						jobRole.name(), jobRole.referencedRowCount()))
+				.toList();
 		return new UserImportPreviewResponse(
 				preview.id(),
 				UserImportPreviewEtag.from(view),
@@ -30,6 +38,8 @@ public class UserImportPreviewResponseFactory {
 				view.revalidatable(),
 				rows,
 				errors,
+				newTeams,
+				newJobRoles,
 				summary(preview));
 	}
 
@@ -75,7 +85,8 @@ public class UserImportPreviewResponseFactory {
 						.filter(row -> !row.overwriteFields().isEmpty())
 						.count(),
 				preview.newTeams().size(),
-				preview.newJobRoles().size());
+				preview.newJobRoles().size(),
+				preview.proposedAdministratorCount());
 	}
 
 	private static int count(List<UserImportRowResult> rows, UserImportRowAction action) {

@@ -13,8 +13,9 @@ public record StoredUserImportPreview(
 		Long capturedOrganisationRevision,
 		List<UserImportRowResult> rows,
 		List<UserImportIssue> issues,
-		List<ProposedTeam> newTeams,
-		List<ProposedJobRole> newJobRoles,
+		List<UserImportTeamReview> newTeams,
+		List<UserImportJobRoleReview> newJobRoles,
+		int proposedAdministratorCount,
 		Optional<UserImportProposal> proposal,
 		boolean confirmed) implements StoredUserImportWorkflow {
 
@@ -32,6 +33,9 @@ public record StoredUserImportPreview(
 		issues = List.copyOf(Objects.requireNonNull(issues, "Issues are required"));
 		newTeams = List.copyOf(Objects.requireNonNull(newTeams, "New teams are required"));
 		newJobRoles = List.copyOf(Objects.requireNonNull(newJobRoles, "New job roles are required"));
+		if (proposedAdministratorCount < 0) {
+			throw new IllegalArgumentException("Proposed administrator count must not be negative");
+		}
 		proposal = Objects.requireNonNull(proposal, "Proposal is required");
 	}
 
@@ -43,16 +47,17 @@ public record StoredUserImportPreview(
 			Long capturedOrganisationRevision,
 			List<UserImportRowResult> rows,
 			List<UserImportIssue> issues,
-			List<ProposedTeam> newTeams,
-			List<ProposedJobRole> newJobRoles,
+			List<UserImportTeamReview> newTeams,
+			List<UserImportJobRoleReview> newJobRoles,
+			int proposedAdministratorCount,
 			Optional<UserImportProposal> proposal) {
 		this(id, actorId, settings, source, capturedOrganisationRevision, rows, issues,
-				newTeams, newJobRoles, proposal, false);
+				newTeams, newJobRoles, proposedAdministratorCount, proposal, false);
 	}
 
 	public StoredUserImportPreview withConfirmed() {
 		return new StoredUserImportPreview(id, actorId, settings, source, capturedOrganisationRevision,
-				rows, issues, newTeams, newJobRoles, proposal, true);
+				rows, issues, newTeams, newJobRoles, proposedAdministratorCount, proposal, true);
 	}
 
 	public boolean valid() {

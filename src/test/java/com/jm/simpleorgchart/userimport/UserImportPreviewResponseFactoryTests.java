@@ -27,22 +27,29 @@ class UserImportPreviewResponseFactoryTests {
 				new UserImportRowValues("Grace Hopper", "grace@example.com", "ada@example.com", "Platform",
 						"Principal Engineer", "Navy", false),
 				List.of(UserImportOverwriteField.FULL_NAME, UserImportOverwriteField.JOB_ROLE), List.of());
-		UserImportRowResult skip = new UserImportRowResult(4, UserImportRowAction.SKIP, EXISTING_USER_ID,
+		UserImportRowResult noChangeReplacement = new UserImportRowResult(4, UserImportRowAction.REPLACE,
+				EXISTING_USER_ID,
+				new UserImportRowValues("Unchanged", "unchanged@example.com", null, "Core", "Engineer", null, false),
+				List.of(), List.of());
+		UserImportRowResult skip = new UserImportRowResult(5, UserImportRowAction.SKIP, EXISTING_USER_ID,
 				new UserImportRowValues("Retained", "retained@example.com", null, "Core", "Engineer", null, false),
 				List.of(), List.of());
-		UserImportRowResult invalid = new UserImportRowResult(5, UserImportRowAction.INVALID, null,
+		UserImportRowResult invalid = new UserImportRowResult(6, UserImportRowAction.INVALID, null,
 				new UserImportRowValues(null, "broken", null, null, null, null, null),
 				List.of(), List.of(UserImportIssueCode.REQUIRED_VALUE, UserImportIssueCode.INVALID_EMAIL));
 		UserImportIssue namedIssue = new UserImportIssue(UserImportIssueCode.REQUIRED_VALUE,
-				UserImportIssuePhase.ROW, 5L, UserImportField.FULL_NAME, "Name", null,
+				UserImportIssuePhase.ROW, 6L, UserImportField.FULL_NAME, "Name", null,
 				UserImportIssueCode.REQUIRED_VALUE.message());
 		UserImportIssue positionalIssue = new UserImportIssue(UserImportIssueCode.COLUMN_OUT_OF_RANGE,
 				UserImportIssuePhase.MAPPING, null, UserImportField.EMAIL, null, 7,
 				UserImportIssueCode.COLUMN_OUT_OF_RANGE.message());
 		StoredUserImportPreview stored = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
-				source(4), 41L, List.of(create, replace, skip, invalid), List.of(positionalIssue, namedIssue),
-				List.of(team("platform"), team("core")), List.of(jobRole("engineer")),
-				Optional.of(emptyProposal()));
+				source(5), 41L, List.of(create, replace, noChangeReplacement, skip, invalid),
+				List.of(positionalIssue, namedIssue),
+				List.of(new UserImportTeamReview("Platform", "#ffffff", 2),
+						new UserImportTeamReview("Core", "#ffffff", 1)),
+				List.of(new UserImportJobRoleReview("Engineer", 3)),
+				2, Optional.of(emptyProposal()));
 
 		UserImportPreviewResponse response = new UserImportPreviewResponseFactory()
 				.create(new UserImportPreviewView(stored, 41L));
@@ -67,10 +74,13 @@ class UserImportPreviewResponseFactoryTests {
 						new UserImportPreviewResponse.Values("Grace Hopper", "grace@example.com", "ada@example.com",
 								"Platform", "Principal Engineer", "Navy", false),
 						List.of(UserImportOverwriteField.FULL_NAME, UserImportOverwriteField.JOB_ROLE), List.of()),
-				new UserImportPreviewResponse.Row(4, UserImportRowAction.SKIP, EXISTING_USER_ID,
+				new UserImportPreviewResponse.Row(4, UserImportRowAction.REPLACE, EXISTING_USER_ID,
+						new UserImportPreviewResponse.Values("Unchanged", "unchanged@example.com", null,
+								"Core", "Engineer", null, false), List.of(), List.of()),
+				new UserImportPreviewResponse.Row(5, UserImportRowAction.SKIP, EXISTING_USER_ID,
 						new UserImportPreviewResponse.Values("Retained", "retained@example.com", null,
 								"Core", "Engineer", null, false), List.of(), List.of()),
-				new UserImportPreviewResponse.Row(5, UserImportRowAction.INVALID, null,
+				new UserImportPreviewResponse.Row(6, UserImportRowAction.INVALID, null,
 						new UserImportPreviewResponse.Values(null, "broken", null, null, null, null, null),
 						List.of(), List.of(UserImportIssueCode.REQUIRED_VALUE, UserImportIssueCode.INVALID_EMAIL)));
 		assertThat(response.errors()).containsExactly(
@@ -78,10 +88,15 @@ class UserImportPreviewResponseFactoryTests {
 						UserImportIssuePhase.MAPPING, null, UserImportField.EMAIL, null, 7,
 						UserImportIssueCode.COLUMN_OUT_OF_RANGE.message()),
 				new UserImportPreviewResponse.Error(UserImportIssueCode.REQUIRED_VALUE,
-						UserImportIssuePhase.ROW, 5L, UserImportField.FULL_NAME, "Name", null,
+						UserImportIssuePhase.ROW, 6L, UserImportField.FULL_NAME, "Name", null,
 						UserImportIssueCode.REQUIRED_VALUE.message()));
+		assertThat(response.newTeams()).containsExactly(
+				new UserImportPreviewResponse.NewTeam("Platform", "#ffffff", 2),
+				new UserImportPreviewResponse.NewTeam("Core", "#ffffff", 1));
+		assertThat(response.newJobRoles()).containsExactly(
+				new UserImportPreviewResponse.NewJobRole("Engineer", 3));
 		assertThat(response.summary()).isEqualTo(new UserImportPreviewResponse.Summary(
-				4, 1, 1, 1, 1, 2, 1, 2, 1));
+				5, 1, 2, 1, 1, 2, 1, 2, 1, 2));
 	}
 
 	@Test
@@ -89,7 +104,8 @@ class UserImportPreviewResponseFactoryTests {
 		UserImportIssue issue = new UserImportIssue(UserImportIssueCode.EMPTY_FILE,
 				UserImportIssuePhase.FILE, null, null, null, UserImportIssueCode.EMPTY_FILE.message());
 		StoredUserImportPreview stored = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
-				null, null, List.of(), List.of(issue), List.of(), List.of(), Optional.empty());
+				null, null, List.of(), List.of(issue), List.of(), List.of(),
+				0, Optional.empty());
 
 		UserImportPreviewResponse response = new UserImportPreviewResponseFactory()
 				.create(new UserImportPreviewView(stored, null));
@@ -101,13 +117,14 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(response.confirmable()).isFalse();
 		assertThat(response.revalidatable()).isFalse();
 		assertThat(response.summary()).isEqualTo(new UserImportPreviewResponse.Summary(
-				0, 0, 0, 0, 0, 1, 0, 0, 0));
+				0, 0, 0, 0, 0, 1, 0, 0, 0, 0));
 	}
 
 	@Test
 	void equalViewsHaveStableStrongEtagsAndARevisionChangeChangesTheRepresentationValidator() {
 		StoredUserImportPreview stored = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
-				source(0), 41L, List.of(), List.of(), List.of(), List.of(), Optional.of(emptyProposal()));
+				source(0), 41L, List.of(), List.of(), List.of(), List.of(),
+				0, Optional.of(emptyProposal()));
 		UserImportPreviewResponseFactory factory = new UserImportPreviewResponseFactory();
 
 		UserImportPreviewResponse current = factory.create(new UserImportPreviewView(stored, 41L));
@@ -125,7 +142,8 @@ class UserImportPreviewResponseFactoryTests {
 	@Test
 	void confirmedNoOpPreviewIsNotConfirmableAndHasANewEtag() {
 		StoredUserImportPreview unconfirmed = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
-				source(0), 41L, List.of(), List.of(), List.of(), List.of(), Optional.of(emptyProposal()), false);
+				source(0), 41L, List.of(), List.of(), List.of(), List.of(),
+				0, Optional.of(emptyProposal()), false);
 		StoredUserImportPreview confirmed = unconfirmed.withConfirmed();
 		UserImportPreviewResponseFactory factory = new UserImportPreviewResponseFactory();
 
@@ -151,14 +169,6 @@ class UserImportPreviewResponseFactoryTests {
 				java.util.stream.LongStream.range(0, rows)
 						.mapToObj(index -> new CsvImportRow(index + 2, List.of("Name " + index)))
 						.toList());
-	}
-
-	private static ProposedTeam team(String key) {
-		return new ProposedTeam(new TeamImportReference.Proposed(key), key, "#000000", 2);
-	}
-
-	private static ProposedJobRole jobRole(String key) {
-		return new ProposedJobRole(new JobRoleImportReference.Proposed(key), key, 2);
 	}
 
 	private static UserImportProposal emptyProposal() {

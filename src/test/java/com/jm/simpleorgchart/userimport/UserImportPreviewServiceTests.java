@@ -32,7 +32,8 @@ class UserImportPreviewServiceTests {
 	private static final UserImportIssue MAPPING_ISSUE = new UserImportIssue(
 			MISSING_MAPPING, MAPPING, null, UserImportField.FULL_NAME, null, MISSING_MAPPING.message());
 	private static final UserImportPreviewEvaluation REJECTED_EVALUATION = new UserImportPreviewEvaluation(
-			List.of(), List.of(MAPPING_ISSUE), List.of(), List.of(), Optional.empty());
+			List.of(), List.of(MAPPING_ISSUE), List.of(), List.of(),
+			0, Optional.empty());
 
 	@Test
 	void structuralRejectionSkipsSnapshotReadingAndStoresNoSourceOrRevision() {
@@ -239,7 +240,8 @@ class UserImportPreviewServiceTests {
 
 	private static StoredUserImportPreview structuralPreview(UUID id, UUID actorId) {
 		return new StoredUserImportPreview(id, actorId, SETTINGS, null, null,
-				List.of(), List.of(), List.of(), List.of(), Optional.empty());
+				List.of(), List.of(), List.of(), List.of(),
+				0, Optional.empty());
 	}
 
 	private static StoredUserImportPreview parsedPreview(
@@ -251,7 +253,7 @@ class UserImportPreviewServiceTests {
 			UserImportPreviewEvaluation evaluation) {
 		return new StoredUserImportPreview(id, actorId, settings, source, revision,
 				evaluation.rows(), evaluation.issues(), evaluation.newTeams(), evaluation.newJobRoles(),
-				evaluation.proposal());
+				evaluation.proposedAdministratorCount(), evaluation.proposal());
 	}
 
 	private static UUID id(int value) {

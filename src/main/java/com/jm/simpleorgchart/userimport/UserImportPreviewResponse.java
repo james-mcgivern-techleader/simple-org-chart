@@ -18,6 +18,8 @@ public record UserImportPreviewResponse(
 		boolean revalidatable,
 		List<Row> rows,
 		List<Error> errors,
+		List<NewTeam> newTeams,
+		List<NewJobRole> newJobRoles,
 		Summary summary) {
 
 	public record Row(
@@ -49,6 +51,17 @@ public record UserImportPreviewResponse(
 			String message) {
 	}
 
+	public record NewTeam(
+			String name,
+			String colour,
+			int referencedRowCount) {
+	}
+
+	public record NewJobRole(
+			String name,
+			int referencedRowCount) {
+	}
+
 	public record Summary(
 			int totalRows,
 			int createRows,
@@ -58,6 +71,7 @@ public record UserImportPreviewResponse(
 			int errorCount,
 			int overwriteRows,
 			int newTeams,
-			int newJobRoles) {
+			int newJobRoles,
+			int proposedAdministratorCount) {
 	}
 }

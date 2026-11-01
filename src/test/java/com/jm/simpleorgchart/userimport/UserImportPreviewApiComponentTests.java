@@ -114,7 +114,11 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.rows[0].values.jobRoleName").value("Engineer"))
 				.andExpect(jsonPath("$.summary.totalRows").value(1))
 				.andExpect(jsonPath("$.summary.createRows").value(1))
-				.andExpect(jsonPath("$.summary.newJobRoles").value(1));
+				.andExpect(jsonPath("$.summary.newJobRoles").value(1))
+				.andExpect(jsonPath("$.summary.proposedAdministratorCount").value(1))
+				.andExpect(jsonPath("$.newTeams").isEmpty())
+				.andExpect(jsonPath("$.newJobRoles[0].name").value("Engineer"))
+				.andExpect(jsonPath("$.newJobRoles[0].referencedRowCount").value(1));
 
 		MockHttpSession dataSession = new MockHttpSession();
 		mockMvc.perform(create(dataSession,
@@ -126,6 +130,49 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.rows[0].recordNumber").value(1))
 				.andExpect(jsonPath("$.rows[0].values.fullName").value("Grace Hopper"))
 				.andExpect(jsonPath("$.rows[0].values.email").value("grace@example.com"));
+	}
+
+	@Test
+	void projectsDeterministicCatalogueReviewsAndRetainsThemForGlobalInvalidPreviews() throws Exception {
+		String settings = """
+				{
+				  "firstRow": "HEADER",
+				  "mappings": {
+				    "fullNameTemplate": "{Name}",
+				    "emailTemplate": "{Email}",
+				    "jobRoleNameTemplate": "{Role}",
+				    "managerEmailTemplate": "{Manager}",
+				    "teamNameTemplate": "{Team}",
+				    "supplierNameTemplate": null,
+				    "isAdminColumn": "Admin"
+				  },
+				  "existingEmailStrategy": "ERROR"
+				}
+				""";
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = mockMvc.perform(create(session, """
+				Name,Email,Role,Manager,Team,Admin
+				First,first@example.com,New Role,missing@example.com,New Team,false
+				Second,second@example.com,new role,, new team ,true
+				""", settings))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.newTeams", hasSize(1)))
+				.andExpect(jsonPath("$.newTeams[0].name").value("New Team"))
+				.andExpect(jsonPath("$.newTeams[0].colour").value("#ffffff"))
+				.andExpect(jsonPath("$.newTeams[0].referencedRowCount").value(2))
+				.andExpect(jsonPath("$.newJobRoles", hasSize(1)))
+				.andExpect(jsonPath("$.newJobRoles[0].name").value("New Role"))
+				.andExpect(jsonPath("$.newJobRoles[0].referencedRowCount").value(2))
+				.andExpect(jsonPath("$.summary.proposedAdministratorCount").value(2))
+				.andReturn();
+
+		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", responseId(created))
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.newTeams[0].referencedRowCount").value(2))
+				.andExpect(jsonPath("$.newJobRoles[0].referencedRowCount").value(2))
+				.andExpect(jsonPath("$.summary.proposedAdministratorCount").value(2));
 	}
 
 	@Test

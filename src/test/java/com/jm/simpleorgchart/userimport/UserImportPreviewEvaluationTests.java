@@ -141,6 +141,42 @@ class UserImportPreviewEvaluationTests {
 	}
 
 	@Test
+	void catalogueReviewCountsCanonicalReferencesFromApplicableRowsInProposedOrder() {
+		UserImportPreviewEvaluation result = evaluate(ERROR,
+				"First,first@example.com,New Role,second@example.com, New Team ,,false\n"
+						+ "Second,second@example.com,new role,actor@example.com,new team,,true\n"
+						+ "Existing,third@example.com,Old Role,,Old Team,,false\n"
+						+ "Broken,not-an-email,Ignored Role,,Ignored Team,,false\n");
+
+		assertThat(result.newTeams()).containsExactly(
+				new UserImportTeamReview("New Team", "#ffffff", 2));
+		assertThat(result.newJobRoles()).containsExactly(
+				new UserImportJobRoleReview("New Role", 2));
+		assertThat(result.proposedAdministratorCount()).isEqualTo(3);
+	}
+
+	@Test
+	void skippedRowsDoNotCreateOrReferenceCatalogueReviewEntries() {
+		UserImportPreviewEvaluation result = evaluate(SKIP,
+				"Ignored,actor@example.com,Ignored Role,,Ignored Team,,false\n"
+						+ "Good,good@example.com,Old Role,,Old Team,,false\n");
+
+		assertThat(result.newTeams()).isEmpty();
+		assertThat(result.newJobRoles()).isEmpty();
+	}
+
+	@Test
+	void fixedAdministratorMappingCountsTheCompleteResolvedOrganisation() {
+		UserImportMappings fixedAdministrator = new UserImportMappings(
+				"{Name}", "{Email}", "{Job}", "{Manager}", "{Team}", "{Supplier}", null, true);
+
+		UserImportPreviewEvaluation result = engine.evaluate(source(
+				"New,new@example.com,Old Role,,Old Team,,\n"), fixedAdministrator, ERROR, ACTOR_ID, snapshot());
+
+		assertThat(result.proposedAdministratorCount()).isEqualTo(3);
+	}
+
+	@Test
 	void columnModeStillRejectsNonBooleanText() {
 		UserImportPreviewEvaluation result = evaluate(ERROR,
 				"New Person,new@example.com,Scientist,,Research,Acme,yes\n");
@@ -182,8 +218,10 @@ class UserImportPreviewEvaluationTests {
 				.containsExactly(UserImportRowAction.INVALID, UserImportRowAction.CREATE);
 		assertThat(result.rows().getFirst().errorCodes()).containsExactly(MANAGER_NOT_FOUND);
 		assertThat(result.rows().getLast().errorCodes()).isEmpty();
-		assertThat(result.newTeams()).extracting(ProposedTeam::name).containsExactly("New Team");
-		assertThat(result.newJobRoles()).extracting(ProposedJobRole::name).containsExactly("New Role");
+		assertThat(result.newTeams()).containsExactly(
+				new UserImportTeamReview("New Team", "#ffffff", 1));
+		assertThat(result.newJobRoles()).containsExactly(
+				new UserImportJobRoleReview("New Role", 1));
 		assertThat(result.proposal()).isEmpty();
 	}
 
@@ -197,6 +235,7 @@ class UserImportPreviewEvaluationTests {
 			assertThat(row.errorCodes()).isEmpty();
 		});
 		assertThat(result.issues()).extracting(UserImportIssue::code).containsExactly(ADMINISTRATOR_REQUIRED);
+		assertThat(result.proposedAdministratorCount()).isZero();
 		assertThat(result.valid()).isFalse();
 		assertThat(result.proposal()).isEmpty();
 	}
@@ -228,7 +267,8 @@ class UserImportPreviewEvaluationTests {
 				new ArrayList<>(), new ArrayList<>());
 		List<UserImportRowResult> rows = new ArrayList<>(List.of(row));
 		UserImportPreviewEvaluation evaluation = new UserImportPreviewEvaluation(
-				rows, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), java.util.Optional.empty());
+				rows, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+				0, java.util.Optional.empty());
 		rows.clear();
 
 		assertThat(evaluation.rows()).containsExactly(row);

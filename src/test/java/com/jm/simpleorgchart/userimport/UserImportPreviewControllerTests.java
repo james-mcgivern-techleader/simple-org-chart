@@ -236,7 +236,8 @@ class UserImportPreviewControllerTests {
 				UserImportIssueCode.EMPTY_FILE, UserImportIssuePhase.FILE, null, null, null,
 				UserImportIssueCode.EMPTY_FILE.message()));
 		return new UserImportPreviewView(new StoredUserImportPreview(id, ACTOR_ID, settings,
-				source, captured, List.of(), issues, List.of(), List.of(), proposal), current);
+				source, captured, List.of(), issues, List.of(), List.of(),
+				0, proposal), current);
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

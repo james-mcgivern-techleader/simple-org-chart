@@ -451,8 +451,11 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				revision,
 				List.of(),
 				List.of(),
-				proposal.newTeams(),
-				proposal.newJobRoles(),
+				proposal.newTeams().stream()
+						.map(team -> new UserImportTeamReview(team.name(), team.colour(), 0)).toList(),
+				proposal.newJobRoles().stream()
+						.map(jobRole -> new UserImportJobRoleReview(jobRole.name(), 0)).toList(),
+				0,
 				Optional.of(proposal));
 	}
 

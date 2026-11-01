@@ -472,6 +472,7 @@ class UserImportConfirmationServiceTests {
 				List.of(),
 				List.of(),
 				List.of(),
+				0,
 				proposal,
 				confirmed);
 	}

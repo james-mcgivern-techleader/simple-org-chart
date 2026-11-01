@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.userimport;
 
+import static com.jm.simpleorgchart.user.UserRole.ADMIN;
 import static java.util.Comparator.comparing;
 
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ public final class UserImportEngine {
 		MappingCompilationResult compilation = new ImportTemplateCompiler().compile(mappings, source);
 		if (compilation instanceof MappingCompilationResult.Rejected(List<UserImportIssue> issues1)) {
 			return new UserImportPreviewEvaluation(
-					List.of(), issues1, List.of(), List.of(), Optional.empty());
+					List.of(), issues1, List.of(), List.of(), 0, Optional.empty());
 		}
 		CompiledImportMappings compiledMappings = ((MappingCompilationResult.Compiled) compilation).mappings();
 		ProcessedImportRows rows = new ImportRowProcessor().process(
@@ -55,8 +56,12 @@ public final class UserImportEngine {
 				: Optional.empty();
 		List<UserImportRowResult> rowResults = new ImportPreviewRowAssembler().assemble(
 				rows.rows(), organisation, snapshot, issues);
-		return new UserImportPreviewEvaluation(rowResults, issues, catalogues.proposedTeams(),
-				catalogues.proposedJobRoles(), proposal);
+		UserImportCatalogueReview catalogueReview = new UserImportCatalogueReviewFactory().create(catalogues);
+		int proposedAdministratorCount = (int) organisation.users().stream()
+				.filter(user -> user.roles().contains(ADMIN))
+				.count();
+		return new UserImportPreviewEvaluation(rowResults, issues, catalogueReview.newTeams(),
+				catalogueReview.newJobRoles(), proposedAdministratorCount, proposal);
 	}
 
 	private static UserImportProposal proposal(

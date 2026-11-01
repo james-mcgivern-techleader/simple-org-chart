@@ -62,6 +62,23 @@ public class UserImportWorkflowSession {
 		return true;
 	}
 
+	public synchronized boolean replacePreviewIfCurrent(
+			UUID actorId,
+			StoredUserImportPreview expected,
+			StoredUserImportWorkflow replacement) {
+		Objects.requireNonNull(actorId, "Actor ID is required");
+		Objects.requireNonNull(expected, "Expected preview is required");
+		Objects.requireNonNull(replacement, "Replacement workflow is required");
+		if (current != expected || !expected.actorId().equals(actorId)) {
+			return false;
+		}
+		if (!replacement.actorId().equals(actorId)) {
+			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
+		}
+		current = replacement;
+		return true;
+	}
+
 	public synchronized boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(expectedId, "Expected preview ID is required");

@@ -59,10 +59,14 @@ public class UserImportDraftService {
 	}
 
 	public Optional<UserImportDraftView> currentDraft(UUID actorId) {
-		return session.current(actorId)
+		return currentWorkflow(actorId)
 				.filter(StoredUserImportDraft.class::isInstance)
 				.map(StoredUserImportDraft.class::cast)
-				.map(draft -> view(draft, Set.of()));
+				.map(this::view);
+	}
+
+	public Optional<StoredUserImportWorkflow> currentWorkflow(UUID actorId) {
+		return session.current(actorId);
 	}
 
 	public UserImportDraftView get(UUID actorId, UUID draftId) {
@@ -201,6 +205,10 @@ public class UserImportDraftService {
 	private UserImportDraftView view(StoredUserImportDraft draft, Set<UserImportField> clearedMappings) {
 		return new UserImportDraftView(
 				draft, mappingPreviewer.preview(draft.source(), draft.settings()), clearedMappings);
+	}
+
+	UserImportDraftView view(StoredUserImportDraft draft) {
+		return view(draft, Set.of());
 	}
 
 	public static final class InvalidDraftException extends RuntimeException {

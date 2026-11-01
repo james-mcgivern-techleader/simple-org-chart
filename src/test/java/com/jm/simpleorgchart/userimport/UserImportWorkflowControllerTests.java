@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -34,6 +35,7 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.context.annotation.SessionScope;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -43,6 +45,7 @@ import com.jm.simpleorgchart.auth.LocalOidcUser;
 @WebMvcTest(UserImportWorkflowController.class)
 @Import({UserImportDraftService.class,
 		UserImportDraftMappingPreviewer.class, UserImportDraftResponseFactory.class,
+		UserImportPreviewResponseFactory.class,
 		UserImportWorkflowControllerTests.ControlledSessionConfiguration.class})
 class UserImportWorkflowControllerTests {
 
@@ -52,6 +55,7 @@ class UserImportWorkflowControllerTests {
 	@Autowired UserImportDraftService service;
 	@Autowired UserImportWorkflowSession workflow;
 	@Autowired ControlledWorkflowSession controlledWorkflow;
+	@MockitoBean UserImportSnapshotReader snapshotReader;
 
 	@Test
 	void emptyWorkflowReturnsNoContent() throws Exception {
@@ -82,23 +86,53 @@ class UserImportWorkflowControllerTests {
 	}
 
 	@Test
-	void previewWorkflowReturnsNoContentUntilPreviewDiscoveryIsImplemented() throws Exception {
+	void discoversInvalidStaleAndConfirmedPreviewsThroughTheEnrichedPreviewProjection() throws Exception {
+		for (PreviewState state : List.of(
+				new PreviewState(false, false, 7),
+				new PreviewState(true, false, 8),
+				new PreviewState(true, true, 7))) {
 		MockHttpSession session = new MockHttpSession();
+		UUID previewId = UUID.randomUUID();
 		try {
 			bind(session);
-			workflow.replace(new StoredUserImportPreview(UUID.randomUUID(), ACTOR_ID,
+			workflow.replace(new StoredUserImportPreview(previewId, ACTOR_ID,
 					new UserImportPreviewSettings(FirstRow.HEADER,
 							new UserImportMappings("{Name}", "{Email}", "Engineer", null, null, null, null, false),
 							ExistingEmailStrategy.ERROR),
 					new ParsedImportSource(FirstRow.HEADER, List.of("Name", "Email"), 2,
 							List.of(new CsvImportRow(2, List.of("Private", "private@example.com")))),
-					0L, List.of(), List.of(), List.of(), List.of(),
-					0, Optional.empty()));
+					7L,
+					List.of(new UserImportRowResult(2, UserImportRowAction.INVALID, null,
+							new UserImportRowValues("Private", "private@example.com", null, null,
+									"Engineer", null, false),
+							List.of(), List.of(UserImportIssueCode.INVALID_EMAIL))),
+					List.of(new UserImportIssue(UserImportIssueCode.INVALID_EMAIL, UserImportIssuePhase.ROW,
+							2L, UserImportField.EMAIL, null, UserImportIssueCode.INVALID_EMAIL.message())),
+					List.of(new UserImportTeamReview("Platform", "#ffffff", 2)),
+					List.of(new UserImportJobRoleReview("Engineer", 3)),
+					1,
+					state.valid()
+							? Optional.of(new UserImportProposal(
+									new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of()))
+							: Optional.empty(),
+					state.confirmed()));
+			when(snapshotReader.currentRevision()).thenReturn((long) state.currentRevision());
 		} finally {
 			RequestContextHolder.resetRequestAttributes();
 		}
 		mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin()))
-				.andExpect(status().isNoContent()).andExpect(content().string(""));
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("PREVIEW"))
+				.andExpect(jsonPath("$.draft").doesNotExist())
+				.andExpect(jsonPath("$.preview.id").value(previewId.toString()))
+				.andExpect(jsonPath("$.preview.valid").value(state.valid()))
+				.andExpect(jsonPath("$.preview.stale").value(state.currentRevision() != 7))
+				.andExpect(jsonPath("$.preview.confirmed").value(state.confirmed()))
+				.andExpect(jsonPath("$.preview.rows[0].values.email").value("private@example.com"))
+				.andExpect(jsonPath("$.preview.newTeams[0].referencedRowCount").value(2))
+				.andExpect(jsonPath("$.preview.newJobRoles[0].referencedRowCount").value(3))
+				.andExpect(jsonPath("$.preview.summary.proposedAdministratorCount").value(1));
+		}
 	}
 
 	@Test
@@ -188,6 +222,9 @@ class UserImportWorkflowControllerTests {
 	}
 
 	private record CaptureGate(CountDownLatch captured, CountDownLatch resume) {
+	}
+
+	private record PreviewState(boolean valid, boolean confirmed, int currentRevision) {
 	}
 
 	private static void bind(MockHttpSession session) {

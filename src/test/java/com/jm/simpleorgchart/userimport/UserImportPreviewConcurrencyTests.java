@@ -81,6 +81,63 @@ class UserImportPreviewConcurrencyTests {
 		}
 	}
 
+	@Test
+	void previewToDraftCannotOverwriteConcurrentRevalidationOrNewUpload() throws Exception {
+		for (boolean replacementIsPreview : List.of(true, false)) {
+			ControlledWorkflowSession session = new ControlledWorkflowSession();
+			StoredUserImportPreview original = preview(new UUID(0, 11));
+			session.replace(original);
+			UserImportPreviewDraftService service = new UserImportPreviewDraftService(
+					session, new FixedSnapshotReader(), new UserImportDraftMappingPreviewer());
+			String etag = UserImportPreviewEtag.from(new UserImportPreviewView(original, 7L));
+
+			try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+				Future<UserImportDraftView> transition = executor.submit(() -> service.resume(
+						ACTOR, original.id(), UserImportStrongEtag.parse(etag)));
+				assertThat(session.transitionReady.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+				StoredUserImportWorkflow winner = replacementIsPreview
+						? preview(new UUID(0, 12))
+						: new StoredUserImportDraft(
+								new UUID(0, 13), ACTOR, SOURCE,
+								new UserImportDraftSettings(SETTINGS.mappings(), ExistingEmailStrategy.ERROR), 0);
+				session.replace(winner);
+				session.releaseTransition.countDown();
+
+				assertThatThrownBy(() -> transition.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+						.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+				assertThat(session.current(ACTOR)).containsSame(winner);
+			}
+			finally {
+				session.releaseTransition.countDown();
+			}
+		}
+	}
+
+	@Test
+	void previewToDraftCannotOverwriteConcurrentConfirmationOfTheSamePreviewId() throws Exception {
+		ControlledWorkflowSession session = new ControlledWorkflowSession();
+		StoredUserImportPreview original = preview(new UUID(0, 21));
+		session.replace(original);
+		UserImportPreviewDraftService service = new UserImportPreviewDraftService(
+				session, new FixedSnapshotReader(), new UserImportDraftMappingPreviewer());
+		String etag = UserImportPreviewEtag.from(new UserImportPreviewView(original, 7L));
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<UserImportDraftView> transition = executor.submit(() -> service.resume(
+					ACTOR, original.id(), UserImportStrongEtag.parse(etag)));
+			assertThat(session.transitionReady.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+			assertThat(session.confirmIfCurrent(ACTOR, original.id())).isTrue();
+			session.releaseTransition.countDown();
+
+			assertThatThrownBy(() -> transition.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+			assertThat(((StoredUserImportPreview) session.current(ACTOR).orElseThrow()).confirmed()).isTrue();
+		}
+		finally {
+			session.releaseTransition.countDown();
+		}
+	}
+
 	private static void await(CountDownLatch latch, String description) {
 		try {
 			if (!latch.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
@@ -90,6 +147,28 @@ class UserImportPreviewConcurrencyTests {
 		catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted while waiting to " + description, exception);
+		}
+	}
+
+	private static StoredUserImportPreview preview(UUID id) {
+		return new StoredUserImportPreview(
+				id, ACTOR, SETTINGS, SOURCE, 7L,
+				List.of(), List.of(), List.of(), List.of(), 0, Optional.empty());
+	}
+
+	private static final class ControlledWorkflowSession extends UserImportWorkflowSession {
+
+		private final CountDownLatch transitionReady = new CountDownLatch(1);
+		private final CountDownLatch releaseTransition = new CountDownLatch(1);
+
+		@Override
+		public boolean replacePreviewIfCurrent(
+				UUID actorId,
+				StoredUserImportPreview expected,
+				StoredUserImportWorkflow replacement) {
+			transitionReady.countDown();
+			await(releaseTransition, "release preview-to-draft transition");
+			return super.replacePreviewIfCurrent(actorId, expected, replacement);
 		}
 	}
 

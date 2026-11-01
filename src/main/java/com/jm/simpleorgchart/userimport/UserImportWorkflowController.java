@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.userimport;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.MediaType;
@@ -21,24 +20,40 @@ public class UserImportWorkflowController {
 			"@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)";
 
 	private final UserImportDraftService draftService;
-	private final UserImportDraftResponseFactory responseFactory;
+	private final UserImportDraftResponseFactory draftResponseFactory;
+	private final UserImportPreviewResponseFactory previewResponseFactory;
+	private final UserImportSnapshotReader snapshotReader;
 
 	public UserImportWorkflowController(
 			UserImportDraftService draftService,
-			UserImportDraftResponseFactory responseFactory) {
+			UserImportDraftResponseFactory draftResponseFactory,
+			UserImportPreviewResponseFactory previewResponseFactory,
+			UserImportSnapshotReader snapshotReader) {
 		this.draftService = draftService;
-		this.responseFactory = responseFactory;
+		this.draftResponseFactory = draftResponseFactory;
+		this.previewResponseFactory = previewResponseFactory;
+		this.snapshotReader = snapshotReader;
 	}
 
 	@GetMapping
 	@PreAuthorize(ADMIN_AUTHORIZATION)
 	public ResponseEntity<UserImportWorkflowResponse> get(Authentication authentication) {
 		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();
-		Optional<UserImportDraftView> draft = draftService.currentDraft(actorId);
-		if (draft.isEmpty()) {
+		StoredUserImportWorkflow workflow = draftService.currentWorkflow(actorId).orElse(null);
+		if (workflow == null) {
 			return ResponseEntity.noContent().build();
 		}
-		UserImportDraftResponse response = responseFactory.create(draft.orElseThrow());
-		return ResponseEntity.ok(new UserImportWorkflowResponse(UserImportWorkflowResponse.Kind.DRAFT, response));
+		UserImportWorkflowResponse response = switch (workflow) {
+			case StoredUserImportDraft draft -> UserImportWorkflowResponse.draft(
+					draftResponseFactory.create(draftService.view(draft)));
+			case StoredUserImportPreview preview -> {
+				Long currentRevision = preview.capturedOrganisationRevision() == null
+						? null
+						: snapshotReader.currentRevision();
+				yield UserImportWorkflowResponse.preview(previewResponseFactory.create(
+						new UserImportPreviewView(preview, currentRevision)));
+			}
+		};
+		return ResponseEntity.ok(response);
 	}
 }

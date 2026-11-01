@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpHeaders;
@@ -46,12 +47,13 @@ public class UserImportDraftPreviewController {
 			Authentication authentication,
 			@PathVariable UUID draftId,
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-			HttpServletRequest request) throws IOException {
+			HttpServletRequest request) throws IOException, ServletException {
 		if (ifMatch == null) {
 			throw new UserImportIfMatchRequiredException();
 		}
 		UserImportDraftEtag parsedIfMatch = UserImportDraftEtag.parse(ifMatch);
-		requireEmptyBody(request);
+		UserImportEmptyBodyRequest.requireEmpty(
+				request, "User import draft preview request body must be empty");
 		return switch (service.generate(localUserId(authentication), draftId, parsedIfMatch)) {
 			case UserImportDraftPreviewResult.Created created -> created(created.preview());
 			case UserImportDraftPreviewResult.MappingRejected rejected -> rejected(rejected.draft());
@@ -70,12 +72,6 @@ public class UserImportDraftPreviewController {
 		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
 				.header(HttpHeaders.ETAG, response.etag())
 				.body(response);
-	}
-
-	private static void requireEmptyBody(HttpServletRequest request) throws IOException {
-		if (request.getInputStream().read() != -1) {
-			throw new IllegalArgumentException("User import draft preview request body must be empty");
-		}
 	}
 
 	private static UUID localUserId(Authentication authentication) {

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpHeaders;
@@ -42,12 +43,13 @@ public class UserImportPreviewDraftController {
 			Authentication authentication,
 			@PathVariable UUID previewId,
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-			HttpServletRequest request) throws IOException {
+			HttpServletRequest request) throws IOException, ServletException {
 		if (ifMatch == null) {
 			throw new UserImportIfMatchRequiredException();
 		}
 		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
-		requireEmptyBody(request);
+		UserImportEmptyBodyRequest.requireEmpty(
+				request, "User import preview draft request body must be empty");
 		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();
 		UserImportDraftResponse response = responseFactory.create(
 				service.resume(actorId, previewId, parsedIfMatch));
@@ -56,9 +58,4 @@ public class UserImportPreviewDraftController {
 				.body(response);
 	}
 
-	private static void requireEmptyBody(HttpServletRequest request) throws IOException {
-		if (request.getInputStream().read() != -1) {
-			throw new IllegalArgumentException("User import preview draft request body must be empty");
-		}
-	}
 }

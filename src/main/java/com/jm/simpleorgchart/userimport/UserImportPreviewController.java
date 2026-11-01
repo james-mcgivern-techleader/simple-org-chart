@@ -96,14 +96,15 @@ public class UserImportPreviewController {
 			@PathVariable String previewId,
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
 			@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-			HttpServletRequest request) throws IOException {
+			HttpServletRequest request) throws IOException, ServletException {
 		UUID parsedPreviewId = parseCanonicalPreviewId(previewId);
 		if (ifMatch == null) {
 			throw new UserImportIfMatchRequiredException();
 		}
 		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
 		UserImportIdempotencyKey parsedKey = UserImportIdempotencyKey.parse(idempotencyKey);
-		requireEmptyBody(request);
+		UserImportEmptyBodyRequest.requireEmpty(
+				request, "User import confirmation request body must be empty");
 		UserImportConfirmationAudit.markServiceInvoked(request);
 		UserImportConfirmationResult result = confirmationService.confirm(
 				localUserId(authentication), parsedPreviewId, parsedKey, parsedIfMatch);
@@ -154,12 +155,6 @@ public class UserImportPreviewController {
 			throw new IllegalArgumentException("Preview ID must be a canonical UUID");
 		}
 		return parsed;
-	}
-
-	private static void requireEmptyBody(HttpServletRequest request) throws IOException {
-		if (request.getInputStream().read() != -1) {
-			throw new IllegalArgumentException("User import confirmation request body must be empty");
-		}
 	}
 
 	private static UUID localUserId(Authentication authentication) {

@@ -12,9 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.WebUtils;
 
 import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.auth.LocalUserAuthorization;
@@ -23,10 +21,6 @@ import com.jm.simpleorgchart.user.UserRole;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFilter {
-
-	private static final PathPatternRequestMatcher CONFIRMATION_REQUEST =
-			PathPatternRequestMatcher.pathPattern(
-					HttpMethod.POST, "/api/user-import-previews/{previewId}/confirmation");
 
 	private final LocalUserAuthorization localUserAuthorization;
 	private final JsonMapper jsonMapper;
@@ -43,17 +37,19 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			HttpServletRequest request,
 			HttpServletResponse response,
 			FilterChain filterChain) throws ServletException, IOException {
-		if (!CONFIRMATION_REQUEST.matches(request)
-				|| !localUserAuthorization.hasRole(
+		EmptyBodyRoute route = EmptyBodyRoute.match(request);
+		if (route == null || !localUserAuthorization.hasRole(
 						SecurityContextHolder.getContext().getAuthentication(), UserRole.ADMIN)) {
 			filterChain.doFilter(request, response);
 			return;
 		}
 
-		long startedAt = UserImportConfirmationAudit.start();
-		if (hasNonEmptyBody(request)) {
-			UserImportConfirmationAudit.logFailure("failed", startedAt);
-			writeInvalidBody(response, request);
+		long startedAt = route.audited() ? UserImportConfirmationAudit.start() : 0;
+		if (UserImportEmptyBodyRequest.hasNonEmptyBody(request)) {
+			if (route.audited()) {
+				UserImportConfirmationAudit.logFailure("failed", startedAt);
+			}
+			writeInvalidBody(response, request, route.message());
 			return;
 		}
 
@@ -61,34 +57,66 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			filterChain.doFilter(request, response);
 		}
 		finally {
-			if (!UserImportConfirmationAudit.serviceWasInvoked(request)
+			if (route.audited()
+					&& !UserImportConfirmationAudit.serviceWasInvoked(request)
 					&& response.getStatus() >= HttpStatus.BAD_REQUEST.value()) {
 				UserImportConfirmationAudit.logFailure("failed", startedAt);
 			}
 		}
 	}
 
-	private static boolean hasNonEmptyBody(HttpServletRequest request) throws IOException, ServletException {
-		if (request.getContentLengthLong() > 0 || request.getInputStream().read() != -1) {
-			return true;
-		}
-		if (request.getContentType() == null
-				|| !request.getContentType().toLowerCase(java.util.Locale.ROOT).startsWith("multipart/")) {
-			return false;
-		}
-		MultipartHttpServletRequest multipartRequest =
-				WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
-		return (multipartRequest != null && !multipartRequest.getMultiFileMap().isEmpty())
-				|| !request.getParts().isEmpty();
-	}
-
-	private void writeInvalidBody(HttpServletResponse response, HttpServletRequest request) throws IOException {
+	private void writeInvalidBody(
+			HttpServletResponse response,
+			HttpServletRequest request,
+			String message) throws IOException {
 		response.setStatus(HttpStatus.BAD_REQUEST.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		jsonMapper.writeValue(response.getOutputStream(), new ApiError(
 				HttpStatus.BAD_REQUEST.value(),
 				"INVALID_REQUEST",
-				"User import confirmation request body must be empty",
+				message,
 				request.getRequestURI()));
+	}
+
+	private enum EmptyBodyRoute {
+		CONFIRMATION(
+				"/api/user-import-previews/{previewId}/confirmation",
+				"User import confirmation request body must be empty",
+				true),
+		DRAFT_PREVIEW(
+				"/api/user-import-drafts/{draftId}/previews",
+				"User import draft preview request body must be empty",
+				false),
+		PREVIEW_DRAFT(
+				"/api/user-import-previews/{previewId}/drafts",
+				"User import preview draft request body must be empty",
+				false);
+
+		private final PathPatternRequestMatcher matcher;
+		private final String message;
+		private final boolean audited;
+
+		EmptyBodyRoute(String path, String message, boolean audited) {
+			this.matcher = PathPatternRequestMatcher.pathPattern(HttpMethod.POST, path);
+			this.message = message;
+			this.audited = audited;
+		}
+
+		private static EmptyBodyRoute match(HttpServletRequest request) {
+			for (EmptyBodyRoute route : values()) {
+				if (route.matcher.matches(request)) {
+					return route;
+				}
+			}
+			return null;
+		}
+
+		private String message() {
+			return message;
+		}
+
+		private boolean audited() {
+			return audited;
+		}
 	}
 }

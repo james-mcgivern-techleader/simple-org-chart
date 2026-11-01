@@ -2,6 +2,9 @@ package com.jm.simpleorgchart.userimport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,19 +23,24 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.servlet.ServletContext;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -68,6 +76,8 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	@Autowired JsonMapper jsonMapper;
 	@Autowired UserRepository users;
 	@Autowired JobRoleRepository roles;
+	@MockitoSpyBean UserImportDraftPreviewService draftPreviewService;
+	@MockitoSpyBean UserImportPreviewDraftService previewDraftService;
 	private JobRole role;
 	private User administrator;
 
@@ -202,6 +212,66 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 					.andExpect(jsonPath("$.errors[0].phase").value(
 							row.contains("not-an-email") ? "ROW" : "PROPOSED_STATE"));
 		}
+	}
+
+	@ParameterizedTest(name = "draft to preview rejects {0} before mutation")
+	@EnumSource(NonEmptyTransitionBody.class)
+	void draftPreviewTransitionRejectsEveryDetectableBodyBeforeServiceAndPreservesExactWorkflow(
+			NonEmptyTransitionBody bodyKind) throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = create(session,
+				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
+				"{\"firstRow\":\"HEADER\"}");
+		String draftLocation = created.getResponse().getHeader("Location");
+		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+				.session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", created.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
+						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
+						"""))
+				.andExpect(status().isOk()).andReturn();
+		String before = workflow(session);
+		clearInvocations(draftPreviewService, previewDraftService);
+
+		mockMvc.perform(nonEmptyTransition(
+				draftLocation + "/previews", saved.getResponse().getHeader("ETag"), session, bodyKind))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+				.andExpect(jsonPath("$.message").value("User import draft preview request body must be empty"));
+
+		verify(draftPreviewService, never()).generate(org.mockito.ArgumentMatchers.any(),
+				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+		assertThat(workflow(session)).isEqualTo(before);
+	}
+
+	@ParameterizedTest(name = "preview to draft rejects {0} before mutation")
+	@EnumSource(NonEmptyTransitionBody.class)
+	void previewDraftTransitionRejectsEveryDetectableBodyBeforeServiceAndPreservesExactWorkflow(
+			NonEmptyTransitionBody bodyKind) throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
+				.file(file("Name,Email,Job\nAda,ada@example.com,Engineer\n".getBytes(StandardCharsets.UTF_8)))
+				.file(settings("""
+						{\"firstRow\":\"HEADER\",\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
+						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
+						"""))
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated()).andReturn();
+		String before = workflow(session);
+		clearInvocations(draftPreviewService, previewDraftService);
+
+		mockMvc.perform(nonEmptyTransition(
+				preview.getResponse().getHeader("Location") + "/drafts",
+				preview.getResponse().getHeader("ETag"), session, bodyKind))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+				.andExpect(jsonPath("$.message").value("User import preview draft request body must be empty"));
+
+		verify(previewDraftService, never()).resume(org.mockito.ArgumentMatchers.any(),
+				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+		assertThat(workflow(session)).isEqualTo(before);
 	}
 
 	@ParameterizedTest
@@ -340,6 +410,35 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.andReturn().getResponse().getContentAsString();
 	}
 
+	private String workflow(MockHttpSession session) throws Exception {
+		return mockMvc.perform(get("/api/user-import-workflow")
+				.session(session).with(localLogin(administrator)))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+	}
+
+	private AbstractMockHttpServletRequestBuilder<?> nonEmptyTransition(
+			String path,
+			String etag,
+			MockHttpSession session,
+			NonEmptyTransitionBody bodyKind) throws Exception {
+		AbstractMockHttpServletRequestBuilder<?> request;
+		switch (bodyKind) {
+			case MULTIPART -> request = multipart(path)
+					.file(new MockMultipartFile("unexpected", "body.txt", MediaType.TEXT_PLAIN_VALUE,
+							"12345678".getBytes(StandardCharsets.UTF_8)))
+					.with(csrf());
+			case FORM_PARAMETER_CSRF -> request = new CsrfConsumingFormPostRequestBuilder(path)
+						.with(csrf())
+						.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+						.content("unexpected=12345678");
+			default -> throw new IllegalStateException("Unexpected body kind: " + bodyKind);
+		}
+		return request.session(session)
+				.with(localLogin(administrator))
+				.header("If-Match", etag);
+	}
+
 	private MvcResult create(MockHttpSession session, String csv, String json) throws Exception {
 		return mockMvc.perform(upload(csv.getBytes(StandardCharsets.UTF_8), json).session(session)
 				.with(localLogin(administrator)).with(csrf())).andExpect(status().isCreated()).andReturn();
@@ -372,5 +471,35 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(300),
 				Map.of("iss", "https://issuer.example.test", "sub", user.getId().toString()));
 		return oidcLogin().oidcUser(new LocalOidcUser(user.getId(), new DefaultOidcUser(Set.of(), token)));
+	}
+
+	private enum NonEmptyTransitionBody {
+		MULTIPART,
+		FORM_PARAMETER_CSRF
+	}
+
+	private static final class CsrfConsumingFormPostRequestBuilder
+			extends AbstractMockHttpServletRequestBuilder<CsrfConsumingFormPostRequestBuilder> {
+
+		private CsrfConsumingFormPostRequestBuilder(String path) {
+			super(org.springframework.http.HttpMethod.POST);
+			uri(path);
+		}
+
+		@Override
+		protected MockHttpServletRequest createServletRequest(ServletContext servletContext) {
+			return new MockHttpServletRequest(servletContext) {
+				@Override
+				public String getParameter(String name) {
+					try {
+						getInputStream().readAllBytes();
+					}
+					catch (java.io.IOException exception) {
+						throw new IllegalStateException(exception);
+					}
+					return super.getParameter(name);
+				}
+			};
+		}
 	}
 }

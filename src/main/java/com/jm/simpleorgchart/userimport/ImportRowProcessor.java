@@ -86,7 +86,9 @@ final class ImportRowProcessor {
 			List<UserImportIssue> issues) {
 		List<RowIdentity> identities = new ArrayList<>(rows.size());
 		for (CsvImportRow row : rows) {
-			EmailAddress email = renderEmail(emailTemplate, row, UserImportField.EMAIL, true, EMAIL_POLICY, issues);
+			String rendered = renderedValue(renderField(emailTemplate, row, UserImportField.EMAIL), row,
+					UserImportField.EMAIL, issues);
+			EmailAddress email = rendered == null ? null : EmailAddress.of(rendered);
 			identities.add(new RowIdentity(row, email));
 		}
 		return identities;
@@ -132,14 +134,20 @@ final class ImportRowProcessor {
 			List<ImportCandidate> candidates) {
 		CsvImportRow row = identity.row();
 		int issueCountBeforeFields = issues.size();
-		String fullName = renderName(mappings.fullNameTemplate(), row, UserImportField.FULL_NAME, true, issues);
-		EmailAddress managerEmail = renderEmail(
-				mappings.managerEmailTemplate(), row, UserImportField.MANAGER_EMAIL, false,
-				MANAGER_EMAIL_POLICY, issues);
-		String teamName = renderName(mappings.teamNameTemplate(), row, UserImportField.TEAM_NAME, false, issues);
-		String jobRoleName = renderName(
-				mappings.jobRoleNameTemplate(), row, UserImportField.JOB_ROLE_NAME, true, issues);
-		String supplierName = renderSupplierName(mappings.supplierNameTemplate(), row, issues);
+		String fullName = renderedValue(renderField(mappings.fullNameTemplate(), row, UserImportField.FULL_NAME),
+				row, UserImportField.FULL_NAME, issues);
+		String managerEmailValue = renderedValue(
+				renderField(mappings.managerEmailTemplate(), row, UserImportField.MANAGER_EMAIL),
+				row, UserImportField.MANAGER_EMAIL, issues);
+		EmailAddress managerEmail = managerEmailValue == null ? null : EmailAddress.of(managerEmailValue);
+		String teamName = renderedValue(renderField(mappings.teamNameTemplate(), row, UserImportField.TEAM_NAME),
+				row, UserImportField.TEAM_NAME, issues);
+		String jobRoleName = renderedValue(
+				renderField(mappings.jobRoleNameTemplate(), row, UserImportField.JOB_ROLE_NAME),
+				row, UserImportField.JOB_ROLE_NAME, issues);
+		String supplierName = renderedValue(
+				renderField(mappings.supplierNameTemplate(), row, UserImportField.SUPPLIER_NAME),
+				row, UserImportField.SUPPLIER_NAME, issues);
 		Boolean isAdmin = renderAdministrator(mappings.administratorMapping(), row, issues);
 
 		UserImportRowAction applicableAction = existingUserId == null
@@ -162,63 +170,65 @@ final class ImportRowProcessor {
 		return email == null ? null : email.value();
 	}
 
-	private static String renderName(
+	static TemplateRenderResult renderField(
 			CompiledImportTemplate template,
 			CsvImportRow row,
-			UserImportField field,
-			boolean required,
-			List<UserImportIssue> issues) {
-		String value = render(template, row, field, required, NAME_POLICY, issues);
-		return value == null || value.isEmpty() ? null : value;
-	}
-
-	private static String renderSupplierName(
-			CompiledImportTemplate template,
-			CsvImportRow row,
-			List<UserImportIssue> issues) {
-		String value = render(template, row, UserImportField.SUPPLIER_NAME, false, SUPPLIER_POLICY, issues);
-		return SupplierNames.normalize(value);
-	}
-
-	private static EmailAddress renderEmail(
-			CompiledImportTemplate template,
-			CsvImportRow row,
-			UserImportField field,
-			boolean required,
-			RenderedFieldPolicy policy,
-			List<UserImportIssue> issues) {
-		String value = render(template, row, field, required, policy, issues);
-		if (value == null || value.isEmpty()) {
-			return null;
-		}
-		try {
-			return EmailAddress.of(value);
-		} catch (IllegalArgumentException exception) {
-			issues.add(issue(row, field, UserImportIssueCode.INVALID_EMAIL, null));
-			return null;
-		}
-	}
-
-	private static String render(
-			CompiledImportTemplate template,
-			CsvImportRow row,
-			UserImportField field,
-			boolean required,
-			RenderedFieldPolicy policy,
-			List<UserImportIssue> issues) {
+			UserImportField field) {
 		if (template == null) {
-			return null;
+			return new TemplateRenderResult.Rendered("");
 		}
-		TemplateRenderResult result = template.render(row, policy);
+		RenderedFieldPolicy policy = switch (field) {
+			case FULL_NAME, TEAM_NAME, JOB_ROLE_NAME -> NAME_POLICY;
+			case EMAIL -> EMAIL_POLICY;
+			case MANAGER_EMAIL -> MANAGER_EMAIL_POLICY;
+			case SUPPLIER_NAME -> SUPPLIER_POLICY;
+			case IS_ADMIN -> throw new IllegalArgumentException("Administrator mapping is not a template");
+		};
+		TemplateRenderResult rendered = template.render(row, policy);
+		if (!(rendered instanceof TemplateRenderResult.Rendered result)) {
+			return rendered;
+		}
+		String value = result.value();
+		if (value.isEmpty() && isRequired(field)) {
+			return new TemplateRenderResult.Invalid(UserImportIssueCode.REQUIRED_VALUE);
+		}
+		if (field == UserImportField.EMAIL || field == UserImportField.MANAGER_EMAIL) {
+			if (value.isEmpty()) {
+				return result;
+			}
+			try {
+				return new TemplateRenderResult.Rendered(EmailAddress.of(value).value());
+			} catch (IllegalArgumentException exception) {
+				return new TemplateRenderResult.Invalid(UserImportIssueCode.INVALID_EMAIL);
+			}
+		}
+		if (field == UserImportField.SUPPLIER_NAME) {
+			String normalized = SupplierNames.normalize(value);
+			return new TemplateRenderResult.Rendered(normalized == null ? "" : normalized);
+		}
+		return result;
+	}
+
+	private static boolean isRequired(UserImportField field) {
+		return field == UserImportField.FULL_NAME || field == UserImportField.EMAIL
+				|| field == UserImportField.JOB_ROLE_NAME;
+	}
+
+	private static String renderedValue(
+			TemplateRenderResult result,
+			CsvImportRow row,
+			UserImportField field,
+			List<UserImportIssue> issues) {
 		if (result instanceof TemplateRenderResult.TooLong) {
 			issues.add(issue(row, field, UserImportIssueCode.VALUE_TOO_LONG, null));
 			return null;
 		}
-		String value = ((TemplateRenderResult.Rendered) result).value();
-		if (required && value.isEmpty()) {
-			issues.add(issue(row, field, UserImportIssueCode.REQUIRED_VALUE, null));
+		if (result instanceof TemplateRenderResult.Invalid invalid) {
+			issues.add(issue(row, field, invalid.code(), null));
+			return null;
 		}
-		return value;
+		String value = ((TemplateRenderResult.Rendered) result).value();
+		return value.isEmpty() ? null : value;
 	}
 
 	static Boolean renderAdministrator(

@@ -39,6 +39,32 @@ final class ImportTemplateCompiler {
 				teamName, supplierName, administratorMapping));
 	}
 
+	CompiledImportTemplate compileField(
+			String template,
+			UserImportField field,
+			ParsedImportSource source,
+			List<UserImportIssue> issues) {
+		Objects.requireNonNull(field, "Import field is required");
+		Objects.requireNonNull(source, "Parsed import source is required");
+		Objects.requireNonNull(issues, "Issues are required");
+		Map<String, Integer> headerIndices = headerIndices(source.headers());
+		return switch (field) {
+			case FULL_NAME, EMAIL, JOB_ROLE_NAME -> compileRequired(template, field, source, headerIndices, issues);
+			case MANAGER_EMAIL, TEAM_NAME, SUPPLIER_NAME -> compileOptional(template, field, source, headerIndices, issues);
+			case IS_ADMIN -> throw new IllegalArgumentException("Administrator mapping is not a template");
+		};
+	}
+
+	CompiledAdministratorMapping compileAdministratorMapping(
+			UserImportMappings mappings,
+			ParsedImportSource source,
+			List<UserImportIssue> issues) {
+		Objects.requireNonNull(mappings, "Mappings are required");
+		Objects.requireNonNull(source, "Parsed import source is required");
+		Objects.requireNonNull(issues, "Issues are required");
+		return compileAdministratorMapping(mappings, source, headerIndices(source.headers()), issues);
+	}
+
 	private static CompiledAdministratorMapping compileAdministratorMapping(UserImportMappings mappings,
 			ParsedImportSource source, Map<String, Integer> headerIndices, List<UserImportIssue> issues) {
 		if (mappings.isAdminColumn() != null && mappings.fixedIsAdmin() != null) {

@@ -169,6 +169,101 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.andReturn();
 		assertPreviewEtag(confirmedPreview, preview.id(), 0, 1, true);
 		assertThat(confirmedPreview.getResponse().getHeader(HttpHeaders.ETAG)).isNotEqualTo(preview.etag());
+		mockMvc.perform(get("/api/user-import-workflow")
+				.session(session)
+				.with(localLogin(administrator.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("PREVIEW"))
+				.andExpect(jsonPath("$.preview.id").value(preview.id().toString()))
+				.andExpect(jsonPath("$.preview.confirmed").value(true))
+				.andExpect(jsonPath("$.preview.confirmable").value(false));
+	}
+
+	@Test
+	void staleValidPreviewRegeneratesFromRetainedStateAndTheReplacementCanBeConfirmed() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview original = createPreview(
+				session, changingCsv("Regenerated User", "regenerated@example.com"), "ERROR");
+		teamService.create("Intervening Team", "#abcdef");
+
+		MvcResult regeneratedResult = mockMvc.perform(withCsrf(
+				post("/api/user-import-previews/{previewId}/revalidations", original.id())
+						.session(session)
+						.with(localLogin(administrator.getId()))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(true))
+				.andExpect(jsonPath("$.stale").value(false))
+				.andExpect(jsonPath("$.confirmable").value(true))
+				.andExpect(jsonPath("$.capturedOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.currentOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.rows[0].values.email").value("regenerated@example.com"))
+				.andReturn();
+		Preview regenerated = preview(regeneratedResult);
+		assertThat(regenerated.id()).isNotEqualTo(original.id());
+
+		MvcResult confirmation = confirm(session, regenerated, FIRST_KEY)
+				.andExpect(status().isOk())
+				.andReturn();
+		assertConfirmationBody(confirmation, regenerated.id(), 1, 0, 0, 0, 2);
+	}
+
+	@Test
+	void staleInvalidPreviewRegeneratesFromRetainedStateButRemainsUnconfirmable() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult originalResult = createPreviewResult(session, """
+				Name,Email,Job,Manager,Team,Supplier,Admin
+				Invalid User,not-an-email,Current Role,api-admin@example.com,Current Team,,false
+				""", "ERROR")
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.confirmable").value(false))
+				.andReturn();
+		Preview original = preview(originalResult);
+		teamService.create("Intervening Team", "#abcdef");
+
+		MvcResult regeneratedResult = mockMvc.perform(withCsrf(
+				post("/api/user-import-previews/{previewId}/revalidations", original.id())
+						.session(session)
+						.with(localLogin(administrator.getId()))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.valid").value(false))
+				.andExpect(jsonPath("$.stale").value(false))
+				.andExpect(jsonPath("$.confirmable").value(false))
+				.andExpect(jsonPath("$.capturedOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.currentOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.rows[0].action").value("INVALID"))
+				.andExpect(jsonPath("$.rows[0].errorCodes[0]").value("INVALID_EMAIL"))
+				.andReturn();
+		Preview regenerated = preview(regeneratedResult);
+		assertThat(regenerated.id()).isNotEqualTo(original.id());
+
+		mockMvc.perform(confirmationRequest(session, regenerated, FIRST_KEY))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_CONFIRMABLE"));
+		assertThat(receipts()).isEmpty();
+	}
+
+	@Test
+	void currentDraftAndReplacedPreviewIdsBothLookMissingAtConfirmation() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview replaced = createPreview(
+				session, changingCsv("Replaced User", "replaced@example.com"), "ERROR");
+		MvcResult draft = createDraft(session);
+		UUID draftId = UUID.fromString(
+				jsonMapper.readTree(draft.getResponse().getContentAsByteArray()).get("id").stringValue());
+
+		for (UUID unavailableId : List.of(replaced.id(), draftId)) {
+			mockMvc.perform(withCsrf(post("/api/user-import-previews/{previewId}/confirmation", unavailableId)
+					.session(session)
+					.with(localLogin(administrator.getId()))
+					.header(HttpHeaders.IF_MATCH, replaced.etag())
+					.header("Idempotency-Key", FIRST_KEY)))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
+		}
+		assertThat(receipts()).isEmpty();
 	}
 
 	@Test
@@ -309,7 +404,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void replayWithANewHttpSessionReturnsTheIdenticalBodyWithoutAnyDatabaseWrite() throws Exception {
+	void sameKeyReplaysAfterThePreviewIsReplacedAndAfterTheSessionIsLost() throws Exception {
 		MockHttpSession originalSession = new MockHttpSession();
 		Preview preview = createPreview(
 				originalSession, changingCsv("Session Replay", "session-replay@example.com"), "ERROR");
@@ -317,15 +412,39 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andReturn();
 		assertConfirmationBody(initial, preview.id(), 1, 0, 0, 0, 1);
+		createDraft(originalSession);
 		DatabaseSnapshot beforeReplay = databaseSnapshot();
 
-		MvcResult replay = mockMvc.perform(confirmationRequest(new MockHttpSession(), preview, FIRST_KEY))
+		MvcResult replacedPreviewReplay = mockMvc.perform(
+				confirmationRequest(originalSession, preview, FIRST_KEY))
+				.andExpect(status().isOk())
+				.andReturn();
+		MvcResult lostSessionReplay = mockMvc.perform(
+				confirmationRequest(new MockHttpSession(), preview, FIRST_KEY))
 				.andExpect(status().isOk())
 				.andReturn();
 
-		assertThat(replay.getResponse().getContentAsString())
+		assertThat(replacedPreviewReplay.getResponse().getContentAsString())
+				.isEqualTo(initial.getResponse().getContentAsString());
+		assertThat(lostSessionReplay.getResponse().getContentAsString())
 				.isEqualTo(initial.getResponse().getContentAsString());
 		assertThat(databaseSnapshot()).isEqualTo(beforeReplay);
+		assertThat(receipts()).hasSize(1);
+	}
+
+	@Test
+	void aDifferentKeyCannotReconfirmTheConfirmedCurrentPreview() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		Preview preview = createPreview(
+				session, changingCsv("Single Confirmation", "single-confirmation@example.com"), "ERROR");
+		confirm(session, preview, FIRST_KEY).andExpect(status().isOk());
+		DatabaseSnapshot afterConfirmation = databaseSnapshot();
+
+		mockMvc.perform(confirmationRequest(session, preview, SECOND_KEY))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_CONFIRMABLE"));
+
+		assertThat(databaseSnapshot()).isEqualTo(afterConfirmation);
 		assertThat(receipts()).hasSize(1);
 	}
 
@@ -336,18 +455,29 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private Preview createPreview(MockHttpSession session, String csv, String strategy) throws Exception {
-		MvcResult result = mockMvc.perform(withCsrf(multipart("/api/user-import-previews")
-				.file(new MockMultipartFile("file", "users.csv", "text/csv",
-						csv.getBytes(StandardCharsets.UTF_8)))
-				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-						settings(strategy).getBytes(StandardCharsets.UTF_8)))
-				.session(session)
-				.with(localLogin(administrator.getId()))))
+		MvcResult result = createPreviewResult(session, csv, strategy)
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.valid").value(true))
 				.andExpect(jsonPath("$.confirmed").value(false))
 				.andExpect(jsonPath("$.confirmable").value(true))
 				.andReturn();
+		return preview(result);
+	}
+
+	private org.springframework.test.web.servlet.ResultActions createPreviewResult(
+			MockHttpSession session,
+			String csv,
+			String strategy) throws Exception {
+		return mockMvc.perform(withCsrf(multipart("/api/user-import-previews")
+				.file(new MockMultipartFile("file", "users.csv", "text/csv",
+						csv.getBytes(StandardCharsets.UTF_8)))
+				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
+						settings(strategy).getBytes(StandardCharsets.UTF_8)))
+				.session(session)
+				.with(localLogin(administrator.getId()))));
+	}
+
+	private Preview preview(MvcResult result) throws Exception {
 		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
 		UUID id = UUID.fromString(body.get("id").stringValue());
 		long capturedRevision = body.get("capturedOrganisationRevision").longValue();
@@ -356,6 +486,20 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		assertThat(etag).isEqualTo(expectedPreviewEtag(id, capturedRevision, currentRevision, false));
 		assertThat(body.get("etag").stringValue()).isEqualTo(etag);
 		return new Preview(id, etag, body);
+	}
+
+	private MvcResult createDraft(MockHttpSession session) throws Exception {
+		return mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
+				.file(new MockMultipartFile("file", "replacement.csv", "text/csv",
+						"Name,Email\nReplacement,replacement@example.com\n"
+								.getBytes(StandardCharsets.UTF_8)))
+				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
+						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
+				.session(session)
+				.with(localLogin(administrator.getId()))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.settings.existingEmailStrategy").value("ERROR"))
+				.andReturn();
 	}
 
 	private org.springframework.test.web.servlet.ResultActions confirm(

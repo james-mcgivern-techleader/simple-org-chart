@@ -88,6 +88,50 @@ class UserImportPreviewConcurrencyTests {
 	}
 
 	@Test
+	void revalidationCannotReplaceADraftCreatedWhileEvaluationIsInFlight() throws Exception {
+		UserImportWorkflowSession session = new UserImportWorkflowSession();
+		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
+		CountDownLatch releaseRevalidation = new CountDownLatch(1);
+		AtomicInteger evaluations = new AtomicInteger();
+		UserImportPreviewService service = new UserImportPreviewService(
+				session,
+				new FixedSnapshotReader(),
+				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
+				(source, mappings, strategy, actorId, snapshot) -> {
+					if (evaluations.incrementAndGet() == 2) {
+						revalidationEvaluating.countDown();
+						await(releaseRevalidation, "release revalidation after draft replacement");
+					}
+					return EVALUATION;
+				});
+		UserImportPreviewView preview = service.create(ACTOR, new byte[] {1}, SETTINGS);
+		StoredUserImportDraft winningDraft = new StoredUserImportDraft(
+				new UUID(0, 10),
+				ACTOR,
+				SOURCE,
+				new UserImportDraftSettings(SETTINGS.mappings(), SETTINGS.existingEmailStrategy()),
+				0);
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<UserImportPreviewView> revalidation = executor.submit(
+					() -> service.revalidate(ACTOR, preview.preview().id()));
+			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+
+			session.replace(winningDraft);
+			releaseRevalidation.countDown();
+
+			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+			assertThat(session.current(ACTOR)).containsSame(winningDraft);
+			assertThatThrownBy(() -> service.get(ACTOR, preview.preview().id()))
+					.isInstanceOf(UserImportPreviewNotFoundException.class);
+		}
+		finally {
+			releaseRevalidation.countDown();
+		}
+	}
+
+	@Test
 	void revalidationCannotReplaceAConfirmationCompletedWhileEvaluationIsInFlight() throws Exception {
 		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		CountDownLatch revalidationEvaluating = new CountDownLatch(1);

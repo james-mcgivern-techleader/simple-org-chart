@@ -96,8 +96,11 @@ response, or dependency changes are required, and rollback is a single code comm
 ## Verification
 
 Use test-driven development to add a regression that reproduces the exact combined failure before changing production
-code: unknown content length, `application/x-www-form-urlencoded`, a non-empty stream, and a valid header CSRF token.
-Cover both transition routes and assert:
+code: unknown content length, `application/x-www-form-urlencoded`, a non-empty stream, and a valid form-parameter CSRF
+token. Before the fix this parameter lookup consumes the stream and lets the transition service run. After the fix the
+same request must fail CSRF validation without invoking a service or changing workflow state.
+
+Add the complementary valid-header case for both transition routes and assert:
 
 - `400 INVALID_REQUEST` with the route-specific message;
 - the corresponding transition service is never called;

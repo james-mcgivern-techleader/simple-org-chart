@@ -40,6 +40,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,6 +72,9 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 
 	private static final String CSV = "Name,Email\nPrivate Person,private@example.com\n";
 	private static final String BLANK_SETTINGS = "{\"mappings\":{},\"existingEmailStrategy\":\"ERROR\"}";
+	private static final String RAW_CSRF_TOKEN_ATTRIBUTE =
+			"org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors"
+					+ "$CsrfRequestPostProcessor$TestCsrfTokenRepository.TOKEN";
 
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
@@ -145,7 +149,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk()).andReturn();
 
 		MvcResult generated = mockMvc.perform(post(draftLocation + "/previews")
-				.session(session).with(localLogin(administrator)).with(csrf())
+				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 				.header("If-Match", saved.getResponse().getHeader("ETag")))
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/user-import-previews/")))
@@ -172,7 +176,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		String etag = created.getResponse().getHeader("ETag");
 
 		MvcResult rejected = mockMvc.perform(post(location + "/previews")
-				.session(session).with(localLogin(administrator)).with(csrf()).header("If-Match", etag))
+				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf()).header("If-Match", etag))
 				.andExpect(status().isUnprocessableEntity())
 				.andExpect(header().string("ETag", etag))
 				.andExpect(header().doesNotExist("Location"))
@@ -205,7 +209,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 					.andExpect(status().isOk()).andReturn();
 
 			mockMvc.perform(post(created.getResponse().getHeader("Location") + "/previews")
-					.session(session).with(localLogin(administrator)).with(csrf())
+					.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 					.header("If-Match", saved.getResponse().getHeader("ETag")))
 					.andExpect(status().isCreated())
 					.andExpect(jsonPath("$.valid").value(false))
@@ -246,6 +250,36 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		assertThat(workflow(session)).isEqualTo(before);
 	}
 
+	@Test
+	void draftPreviewTransitionRejectsUnknownLengthFormParameterCsrfBeforeServiceAndPreservesExactWorkflow()
+			throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult created = create(session,
+				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
+				"{\"firstRow\":\"HEADER\"}");
+		String draftLocation = created.getResponse().getHeader("Location");
+		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+				.session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", created.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
+						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
+						"""))
+				.andExpect(status().isOk()).andReturn();
+		String before = workflow(session);
+		clearInvocations(draftPreviewService, previewDraftService);
+
+		mockMvc.perform(unknownLengthFormTransition(draftLocation + "/previews", false)
+				.session(session).with(localLogin(administrator))
+				.header("If-Match", saved.getResponse().getHeader("ETag")))
+				.andExpect(status().isForbidden());
+
+		verify(draftPreviewService, never()).generate(org.mockito.ArgumentMatchers.any(),
+				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+		assertThat(workflow(session)).isEqualTo(before);
+	}
+
 	@ParameterizedTest(name = "preview to draft rejects {0} before mutation")
 	@EnumSource(NonEmptyTransitionBody.class)
 	void previewDraftTransitionRejectsEveryDetectableBodyBeforeServiceAndPreservesExactWorkflow(
@@ -268,6 +302,32 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 				.andExpect(jsonPath("$.message").value("User import preview draft request body must be empty"));
+
+		verify(previewDraftService, never()).resume(org.mockito.ArgumentMatchers.any(),
+				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+		assertThat(workflow(session)).isEqualTo(before);
+	}
+
+	@Test
+	void previewDraftTransitionRejectsUnknownLengthFormParameterCsrfBeforeServiceAndPreservesExactWorkflow()
+			throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
+				.file(file("Name,Email,Job\nAda,ada@example.com,Engineer\n".getBytes(StandardCharsets.UTF_8)))
+				.file(settings("""
+						{\"firstRow\":\"HEADER\",\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
+						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
+						"""))
+				.session(session).with(localLogin(administrator)).with(csrf()))
+				.andExpect(status().isCreated()).andReturn();
+		String before = workflow(session);
+		clearInvocations(draftPreviewService, previewDraftService);
+
+		mockMvc.perform(unknownLengthFormTransition(
+				preview.getResponse().getHeader("Location") + "/drafts", false)
+				.session(session).with(localLogin(administrator))
+				.header("If-Match", preview.getResponse().getHeader("ETag")))
+				.andExpect(status().isForbidden());
 
 		verify(previewDraftService, never()).resume(org.mockito.ArgumentMatchers.any(),
 				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
@@ -346,7 +406,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 			for (AbstractMockHttpServletRequestBuilder<?> request : List.of(
 					get(location).header("If-None-Match", etag),
 					put(location + "/settings").header("If-Match", etag).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS),
-					post(location + "/previews").header("If-Match", etag),
+					post(location + "/previews").header("If-Match", etag).with(plainHeaderCsrf()),
 					upload("Other\nNew\n".getBytes(StandardCharsets.UTF_8),
 							"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + id + "\"}"))) {
 				MvcResult rejected = mockMvc.perform(request.session(session).with(localLogin(actor)).with(csrf()))
@@ -427,16 +487,35 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 			case MULTIPART -> request = multipart(path)
 					.file(new MockMultipartFile("unexpected", "body.txt", MediaType.TEXT_PLAIN_VALUE,
 							"12345678".getBytes(StandardCharsets.UTF_8)))
-					.with(csrf());
-			case FORM_PARAMETER_CSRF -> request = new CsrfConsumingFormPostRequestBuilder(path)
-						.with(csrf())
-						.contentType(MediaType.APPLICATION_FORM_URLENCODED)
-						.content("unexpected=12345678");
+					.with(plainHeaderCsrf());
+			case UNKNOWN_LENGTH_FORM_HEADER_CSRF -> request = unknownLengthFormTransition(path, true);
 			default -> throw new IllegalStateException("Unexpected body kind: " + bodyKind);
 		}
 		return request.session(session)
 				.with(localLogin(administrator))
 				.header("If-Match", etag);
+	}
+
+	private AbstractMockHttpServletRequestBuilder<?> unknownLengthFormTransition(
+			String path,
+			boolean csrfAsHeader) {
+		CsrfConsumingFormPostRequestBuilder request = new CsrfConsumingFormPostRequestBuilder(path);
+		request.with(csrfAsHeader ? plainHeaderCsrf() : csrf());
+		request
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.content("unexpected=12345678");
+		return request;
+	}
+
+	private static RequestPostProcessor plainHeaderCsrf() {
+		return request -> {
+			csrf().asHeader().postProcessRequest(request);
+			// csrf().asHeader() exposes a masked token, while the SPA's plain-header path expects the raw value.
+			CsrfToken rawToken = (CsrfToken) request.getAttribute(RAW_CSRF_TOKEN_ATTRIBUTE);
+			request.removeHeader(rawToken.getHeaderName());
+			request.addHeader(rawToken.getHeaderName(), rawToken.getToken());
+			return request;
+		};
 	}
 
 	private MvcResult create(MockHttpSession session, String csv, String json) throws Exception {
@@ -475,7 +554,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 
 	private enum NonEmptyTransitionBody {
 		MULTIPART,
-		FORM_PARAMETER_CSRF
+		UNKNOWN_LENGTH_FORM_HEADER_CSRF
 	}
 
 	private static final class CsrfConsumingFormPostRequestBuilder
@@ -489,6 +568,16 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		@Override
 		protected MockHttpServletRequest createServletRequest(ServletContext servletContext) {
 			return new MockHttpServletRequest(servletContext) {
+				@Override
+				public int getContentLength() {
+					return -1;
+				}
+
+				@Override
+				public long getContentLengthLong() {
+					return -1;
+				}
+
 				@Override
 				public String getParameter(String name) {
 					try {

@@ -7,11 +7,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.jm.simpleorgchart.api.ApiError;
@@ -37,7 +35,7 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			HttpServletRequest request,
 			HttpServletResponse response,
 			FilterChain filterChain) throws ServletException, IOException {
-		EmptyBodyRoute route = EmptyBodyRoute.match(request);
+		UserImportEmptyBodyRoute route = UserImportEmptyBodyRoute.match(request);
 		if (route == null || !localUserAuthorization.hasRole(
 						SecurityContextHolder.getContext().getAuthentication(), UserRole.ADMIN)) {
 			filterChain.doFilter(request, response);
@@ -49,7 +47,7 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			if (route.audited()) {
 				UserImportConfirmationAudit.logFailure("failed", startedAt);
 			}
-			writeInvalidBody(response, request, route.message());
+			writeInvalidBody(response, request, route.invalidBodyMessage());
 			return;
 		}
 
@@ -76,47 +74,5 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 				"INVALID_REQUEST",
 				message,
 				request.getRequestURI()));
-	}
-
-	private enum EmptyBodyRoute {
-		CONFIRMATION(
-				"/api/user-import-previews/{previewId}/confirmation",
-				"User import confirmation request body must be empty",
-				true),
-		DRAFT_PREVIEW(
-				"/api/user-import-drafts/{draftId}/previews",
-				"User import draft preview request body must be empty",
-				false),
-		PREVIEW_DRAFT(
-				"/api/user-import-previews/{previewId}/drafts",
-				"User import preview draft request body must be empty",
-				false);
-
-		private final PathPatternRequestMatcher matcher;
-		private final String message;
-		private final boolean audited;
-
-		EmptyBodyRoute(String path, String message, boolean audited) {
-			this.matcher = PathPatternRequestMatcher.pathPattern(HttpMethod.POST, path);
-			this.message = message;
-			this.audited = audited;
-		}
-
-		private static EmptyBodyRoute match(HttpServletRequest request) {
-			for (EmptyBodyRoute route : values()) {
-				if (route.matcher.matches(request)) {
-					return route;
-				}
-			}
-			return null;
-		}
-
-		private String message() {
-			return message;
-		}
-
-		private boolean audited() {
-			return audited;
-		}
 	}
 }

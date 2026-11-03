@@ -16,7 +16,7 @@ function referenceCopy(count: number, overallValid: boolean): string {
 
 export function ImportJobRolesStep({ jobRoles, overallValid }: ImportJobRolesStepProps): ReactElement {
   return <Stack spacing={2}>
-    <Typography component="h2" variant="h5">Review new job roles</Typography>
+    <Typography component="h2" tabIndex={-1} variant="h5">Review new job roles</Typography>
     <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
       <Table aria-label="New job roles">
         <TableHead>

@@ -2,7 +2,7 @@ import {
   Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination,
   TableRow, Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import type { UserImportIssue, UserImportOverwriteField, UserImportPreviewRow } from "./model";
 
@@ -58,15 +58,15 @@ export function ImportUsersTable({ rows, issues }: ImportUsersTableProps): React
     return result;
   }, [issues]);
 
-  useEffect(() => setPage(0), [rows]);
-
   if (rows.length === 0) {
     return <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 3 }}>
       <Typography color="text.secondary">No rows have row-specific errors.</Typography>
     </Paper>;
   }
 
-  const visibleRows = rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+  const lastPage = Math.max(0, Math.ceil(rows.length / rowsPerPage) - 1);
+  const visiblePage = Math.min(page, lastPage);
+  const visibleRows = rows.slice(visiblePage * rowsPerPage, visiblePage * rowsPerPage + rowsPerPage);
   return <Stack spacing={1}>
     <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
       <Table aria-label="Imported users">
@@ -102,7 +102,7 @@ export function ImportUsersTable({ rows, issues }: ImportUsersTableProps): React
       </Table>
     </TableContainer>
     <TablePagination component="div" count={rows.length} onPageChange={(_event, nextPage) => setPage(nextPage)}
-      onRowsPerPageChange={(event) => { setRowsPerPage(Number(event.target.value)); setPage(0); }} page={page}
+      onRowsPerPageChange={(event) => { setRowsPerPage(Number(event.target.value)); setPage(0); }} page={visiblePage}
       rowsPerPage={rowsPerPage} rowsPerPageOptions={[25, 50, 100]} />
   </Stack>;
 }

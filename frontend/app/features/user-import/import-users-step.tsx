@@ -24,7 +24,7 @@ export function ImportUsersStep({ preview, issueFocusKey = 0 }: ImportUsersStepP
   }, [issueFocusKey, preview.errors.length]);
 
   return <Stack spacing={2}>
-    <Typography component="h2" variant="h5">Review users</Typography>
+    <Typography component="h2" tabIndex={-1} variant="h5">Review users</Typography>
     {preview.errors.length > 0 && <Alert ref={issueSummary} severity="error" tabIndex={-1}>
       <Typography component="p">
         {preview.errors.length} {preview.errors.length === 1 ? "import issue needs" : "import issues need"} attention.

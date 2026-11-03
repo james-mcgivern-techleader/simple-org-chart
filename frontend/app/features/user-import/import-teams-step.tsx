@@ -16,7 +16,7 @@ function referenceCopy(count: number, overallValid: boolean): string {
 
 export function ImportTeamsStep({ teams, overallValid }: ImportTeamsStepProps): ReactElement {
   return <Stack spacing={2}>
-    <Typography component="h2" variant="h5">Review new teams</Typography>
+    <Typography component="h2" tabIndex={-1} variant="h5">Review new teams</Typography>
     <Typography color="text.secondary">
       New teams start white. You can change their colours later in Manage teams.
     </Typography>

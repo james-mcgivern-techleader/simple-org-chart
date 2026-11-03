@@ -2,37 +2,39 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the conditional Teams, Job roles, and Users read-only review experience, including global errors, errors-only filtering, overwrite disclosure, and correction routes.
+**Goal:** Build the conditional Teams, Job roles, and Users read-only review experience, including global errors, errors-only filtering, overwrite disclosure, accessible progress, and correction routes.
 
-**Architecture:** Derive review navigation entirely from the immutable preview DTO and keep each review component presentation-only. A small review coordinator owns the current permitted step and delegates source replacement or preview-to-draft transitions to the workflow hook from Plan 4.
+**Architecture:** Derive permitted review navigation from the immutable `UserImportPreview` already decoded at the API boundary. Catalogue and user components remain presentation-only; `UserImportReview` owns only the current visual review step and delegates preview-to-draft and replacement-mode transitions to the Plan 6 page composer, which uses the implemented Plan 4 workflow hook.
 
-**Tech Stack:** React 19.3.1, TypeScript 6.0.3, React Router 7.18.4, MUI 9.5.0, Vitest 5.0.5, Testing Library
+**Tech Stack:** React 19.3.1, TypeScript 6.0.3, React Router 7.18.4, MUI 9.5.0, Vitest 5.0.5, Testing Library, Maven-managed Node 24.21.0
 
 **Spec:** `docs/superpowers/specs/2026-10-31-manage-users-import-wizard-design.md`
 
-**Plan set:** 5 of 6. Requires plans 1–4. Plan 6 composes these reviews with confirmation, summary, routing, and Manage users entry.
+**Plan set:** 5 of 6. Requires the implemented plans 1–4. Plan 6 composes these reviews with confirmation, summary, routing, resumption, and the Manage users entry.
 
 ## Global Constraints
 
-- Teams and Job roles are skipped when their corresponding new-item arrays are empty.
-- Every safely interpretable user row is reachable; errors-only is a filter, never the initial complete data source.
-- Reviews are read-only: no cell editing, row selection, or per-row policy.
-- Error and overwrite meaning always includes text/icon/status, never colour alone.
-- Red is reserved for invalid/error state; amber is used only when `REPLACE` has non-empty overwrite fields.
-- Invalid previews may inspect reviews but may not enter Confirm.
-- Back to Map replaces the preview with a new server draft; Replace CSV starts the server replacement-upload path.
+- Run frontend commands from the repository root with `PATH="$PWD/target/node:$PATH"`; the repository pins Node 24.21.0 in `pom.xml`, while the current system Node 23.7.0 cannot load the installed `undici` because it lacks `zlib.createZstdDecompress`.
+- Teams and Job roles are skipped when `preview.newTeams` or `preview.newJobRoles` is empty; Users is always present for an unconfirmed preview.
+- Confirm is a permitted destination only for an unconfirmed preview when `preview.confirmable` is true or when `preview.valid && preview.stale`; invalid previews stop at Users, while stale-valid previews may reach Plan 6's disabled stale state.
+- Every row returned in `preview.rows` is reachable; Errors only is a client-side filter over the complete decoded array, never the initial data source.
+- Reviews are read-only: no cell editing, row selection, catalogue fetch, or per-row policy.
+- Render only decoded `UserImportIssue.message` values. The server's `UserImportIssueCode` owns sanitized copy, and `decodeUserImportPreview` already rejects unknown issue codes.
+- Error and overwrite meaning always includes text/status, never colour alone. Red is reserved for invalid/error state; amber is used only for `REPLACE` rows whose `overwriteFields` is non-empty.
+- Back to Map delegates to `workflow.returnToMap()`. Replace CSV only asks the Plan 6 composer to enter the existing `UserImportSetup` replacement mode; it does not upload or mutate preview state itself.
+- Do not add dependencies, browser persistence, API calls, or changes to the preview DTO in this plan.
 
 ## Review Focus
 
-- A global-only error with zero invalid rows must remain visible in Errors only, covered in Task 2 tests.
-- A REPLACE row with no effective changes must not receive amber treatment, covered in Task 2 tests.
-- Conditional step removal must clamp saved navigation safely, covered in Task 3 coordinator tests.
-- Catalogue counts on an overall invalid preview must say “would reference,” covered in Task 1 tests.
-- A late back-to-map/re-upload response must not leave the old preview interactive, covered in Task 3 tests.
+- A global-only error with zero invalid rows remains visible in Errors only and is focused again after an invalid forward attempt, covered in Task 2 and Task 3 tests.
+- A `REPLACE` row with no effective changes is neutral and labelled **No changes**, never amber, covered in Task 2 tests.
+- A saved or current catalogue step removed by a new preview clamps to the first permitted review step, covered in Task 1 and Task 3 tests.
+- Catalogue counts on an overall invalid preview use conditional “would reference” wording, covered in Task 1 tests.
+- While Back to Map is pending, review navigation and both correction actions are disabled so the old preview cannot be acted on twice; the implemented workflow hook remains responsible for rejecting late non-current responses, covered in Task 3 tests and existing hook tests.
 
 ---
 
-### Task 1: Render conditional catalogue reviews
+### Task 1: Derive review steps and render conditional catalogue reviews
 
 **Files:**
 
@@ -45,35 +47,41 @@
 
 **Interfaces:**
 
-- Produces: `reviewSteps(preview: UserImportPreview) -> ("teams" | "jobRoles" | "users" | "confirm")[]`; `confirm` is included only when `preview.confirmable` or when the preview is valid but stale.
-- Produces: `ImportTeamsStep({ teams, overallValid })` and `ImportJobRolesStep({ jobRoles, overallValid })`.
-- Displays team name, `#ffffff` colour/default explanation, and referenced-row count; displays job-role name and count.
+- Produces: `UserImportReviewStep = "teams" | "jobRoles" | "users" | "confirm"`.
+- Produces: `reviewSteps(preview: UserImportPreview): UserImportReviewStep[]` in catalogue/users/confirm order.
+- Produces: `firstReviewStep(preview: UserImportPreview): Exclude<UserImportReviewStep, "confirm">`.
+- Produces: `clampReviewStep(preview: UserImportPreview, requested: UserImportReviewStep | null): UserImportReviewStep`, returning `requested` only when permitted and otherwise the first permitted review step.
+- Produces: `ImportTeamsStep({ teams, overallValid })` and `ImportJobRolesStep({ jobRoles, overallValid })`, using the exact `UserImportPreview` catalogue entry types.
 
 - [ ] **Step 1: Write failing step-derivation tests**
 
-Assert both catalogue steps, either one omitted, both omitted, Users always present, Confirm excluded for invalid previews, and stale-valid previews retaining Confirm as a disabled destination for Plan 6's regeneration UI.
+Assert exact arrays for both catalogue steps, either one omitted, both omitted, invalid previews ending at `users`, current valid previews including `confirm`, stale-valid unconfirmed previews including `confirm`, and confirmed or stale-invalid previews excluding `confirm`. Assert `clampReviewStep` preserves an available request and otherwise returns `teams`, `jobRoles`, or `users` as the first available step.
 
-- [ ] **Step 2: Write failing catalogue component tests**
+- [ ] **Step 2: Run step-derivation tests and verify red**
 
-Assert deterministic server order, correct counts, singular/plural copy, white default disclosure, read-only absence of inputs/actions, and “would reference” wording when `overallValid` is false.
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import/import-review-steps.test.ts`
 
-- [ ] **Step 3: Run focused tests and verify red**
+Expected: FAIL because `import-review-steps.ts` does not exist.
 
-Run: `cd frontend && npm test -- app/features/user-import/import-review-steps.test.ts app/features/user-import/import-teams-step.test.tsx app/features/user-import/import-job-roles-step.test.tsx`
+- [ ] **Step 3: Implement the pure derivation helpers**
 
-Expected: FAIL because review derivation/components do not exist.
+Read only `newTeams.length`, `newJobRoles.length`, `valid`, `stale`, `confirmed`, and `confirmable`. Do not infer validity or confirmability from summary counts.
 
-- [ ] **Step 4: Implement catalogue review presentation**
+- [ ] **Step 4: Write failing catalogue component tests**
 
-Use semantic lists or tables with headings and accessible count text. Do not add edit controls or fetch catalogue APIs.
+For Teams, assert server order, name, `#ffffff` swatch plus text explaining the white default, singular/plural referenced-row copy, conditional “would reference” copy when `overallValid` is false, and no input/button/selection controls. For Job roles, assert the same order/count/read-only behaviour without colour UI.
 
-- [ ] **Step 5: Run catalogue tests**
+- [ ] **Step 5: Implement catalogue review presentation**
 
-Run: `cd frontend && npm test -- app/features/user-import/import-review-steps.test.ts app/features/user-import/import-teams-step.test.tsx app/features/user-import/import-job-roles-step.test.tsx`
+Use an `h2` and semantic list or table. Preserve server order and consume the supplied catalogue arrays directly; do not sort, fetch, or copy them into state.
+
+- [ ] **Step 6: Run catalogue review tests**
+
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import/import-review-steps.test.ts app/features/user-import/import-teams-step.test.tsx app/features/user-import/import-job-roles-step.test.tsx`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit catalogue reviews**
+- [ ] **Step 7: Commit catalogue reviews**
 
 ```bash
 git add frontend/app/features/user-import/import-review-steps.ts \
@@ -93,36 +101,35 @@ git commit -m "feat: review imported catalogues"
 - Create: `frontend/app/features/user-import/import-users-step.test.tsx`
 - Create: `frontend/app/features/user-import/import-users-table.tsx`
 - Create: `frontend/app/features/user-import/import-users-table.test.tsx`
-- Create: `frontend/app/features/user-import/import-issue-copy.ts`
-- Create: `frontend/app/features/user-import/import-issue-copy.test.ts`
 
 **Interfaces:**
 
-- Produces: `ImportUsersStep({ preview })` with All rows/Errors only controls, global issue summary, row totals, and `ImportUsersTable`.
-- Produces: `ImportUsersTable({ rows, issues })` with source record, resolved values, action label, overwrite fields, and row issue messages.
-- Produces: exhaustive `issueMessage(code, context) -> string` for server issue codes; unknown codes use one safe generic message and never expose raw values.
+- Produces: `ImportUsersStep({ preview, issueFocusKey = 0 })` with All rows/Errors only controls, complete/filtered totals, persistent issue summary, and `ImportUsersTable`.
+- Produces: `ImportUsersTable({ rows, issues })` where `rows` is the already filtered `UserImportPreviewRow[]` and `issues` is `UserImportIssue[]`; the table associates row issues by `recordNumber` and renders decoded `issue.message`.
+- Displays: record number; full name; email; manager email; team; job role; supplier; administrator value; action/status; overwrite-field labels; and row issue messages. Null resolved values render as an em dash, not an empty or invented value.
+- Pagination decision: use MUI `TablePagination`, default 50 rows, options 25/50/100, apply filtering before pagination, and clamp/reset the current page when the filtered row count changes.
 
-- [ ] **Step 1: Write failing issue-copy tests**
+- [ ] **Step 1: Write failing Users table tests**
 
-Pin clear copy for mapping, parsing, field, duplicate/conflict, manager, reporting-cycle, and administrator-policy codes currently emitted by `UserImportIssueCode`; assert unknown values remain sanitized.
+Assert the exact columns and null rendering; `CREATE` → **Create**, `SKIP` → **Skipped**, `INVALID` → **Error**, `REPLACE` plus fields → **Replace — overwrite**, and `REPLACE` with no fields → **No changes**. Assert all seven overwrite labels (`FULL_NAME`, `EMAIL`, `MANAGER`, `TEAM`, `JOB_ROLE`, `SUPPLIER_NAME`, `ADMINISTRATOR`), row issue association by source record, red/amber plus visible status text, and absence of textbox/checkbox/row-action controls.
 
-- [ ] **Step 2: Write failing table/filter tests**
+- [ ] **Step 2: Write failing Users step/filter tests**
 
-Cover create, skip, invalid, overwrite replacement, no-change replacement, all overwrite-field labels, null partial values, all rows reachable through pagination if used, errors-only row selection, global-only error retained with zero filtered rows, row-number association, red/amber semantic labels, and absence of editing/selection controls.
+Assert All rows is the default, Errors only selects rows with non-empty `errorCodes`, totals continue to describe the complete preview, pagination can reach a row after the first 50, switching filters resets/clamps pagination, and server row order is preserved. Assert a `recordNumber: null` issue remains in an alert when Errors only has zero matching rows, uses its decoded message, and receives focus whenever `issueFocusKey` increments.
 
 - [ ] **Step 3: Run Users review tests and verify red**
 
-Run: `cd frontend && npm test -- app/features/user-import/import-issue-copy.test.ts app/features/user-import/import-users-table.test.tsx app/features/user-import/import-users-step.test.tsx`
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import/import-users-table.test.tsx app/features/user-import/import-users-step.test.tsx`
 
-Expected: FAIL because Users review components do not exist.
+Expected: FAIL because the Users review components do not exist.
 
-- [ ] **Step 4: Implement semantic status and responsive table behaviour**
+- [ ] **Step 4: Implement the read-only Users review**
 
-Use MUI table semantics, visible status chips/text, issue lists, and row/cell background treatment from the theme's error/warning palettes. If paginating, default to 50 and provide controls that reach all rows; filtering applies before pagination.
+Keep filter state in `ImportUsersStep` and pagination state in `ImportUsersTable`. Derive global issues with `recordNumber === null`; pass all decoded issues to the table so it can associate record-scoped messages. Use MUI table semantics, status chips/text, issue lists, and theme `error`/`warning` palette values; never render raw `errorCodes` as user copy.
 
 - [ ] **Step 5: Run Users review tests**
 
-Run: `cd frontend && npm test -- app/features/user-import/import-issue-copy.test.ts app/features/user-import/import-users-table.test.tsx app/features/user-import/import-users-step.test.tsx`
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import/import-users-table.test.tsx app/features/user-import/import-users-step.test.tsx`
 
 Expected: PASS.
 
@@ -132,9 +139,7 @@ Expected: PASS.
 git add frontend/app/features/user-import/import-users-step.tsx \
   frontend/app/features/user-import/import-users-step.test.tsx \
   frontend/app/features/user-import/import-users-table.tsx \
-  frontend/app/features/user-import/import-users-table.test.tsx \
-  frontend/app/features/user-import/import-issue-copy.ts \
-  frontend/app/features/user-import/import-issue-copy.test.ts
+  frontend/app/features/user-import/import-users-table.test.tsx
 git commit -m "feat: review imported users"
 ```
 
@@ -149,41 +154,54 @@ git commit -m "feat: review imported users"
 
 **Interfaces:**
 
-- Consumes: `UserImportPreview`, Plan 4 workflow actions, and review components from Tasks 1–2.
-- Produces: `UserImportReview({ preview, initialStep, busy, onBackToMap, onReplaceCsv, onReachConfirm })`.
-- Produces: accessible `ImportStepper` for Upload, Map, conditional Teams, conditional Job roles, Users, Confirm, Summary; completed setup steps are non-editing history labels.
+- Produces: `UserImportReview({ preview, initialStep, busy, onBackToMap, onReplaceCsv, onReachConfirm, onStepChange })`.
+- `initialStep` accepts `"teams" | "jobRoles" | "users" | null`; it is clamped with Task 1 helpers. `onStepChange(step)` reports each accepted review-step change to the Plan 6 navigation store.
+- `onBackToMap(): Promise<boolean>` delegates to `workflow.returnToMap()`. `onReplaceCsv(): void` enters `UserImportSetup` replacement mode. `onReachConfirm(): void` hands a permitted Confirm destination to Plan 6.
+- Produces: `ImportStepper({ currentStep, includeTeams, includeJobRoles, confirmAvailable })` for Upload, Map, conditional Teams, conditional Job roles, Users, Confirm, and Summary. It is an ordered, non-interactive progress indicator; invalid previews retain a visible but textually unavailable Confirm step.
 
-- [ ] **Step 1: Write failing coordinator tests**
+- [ ] **Step 1: Write failing stepper accessibility tests**
 
-Cover first applicable step, next/back across skipped catalogue steps, saved Teams/Job roles/Users step restoration, clamping an unavailable saved step, invalid preview stopping at Users, valid preview reaching `onReachConfirm`, Back to Map busy/success/failure, Replace CSV warning and transition, correction actions on every review, and focus moving to the new step heading.
+Assert Upload/Map/Users/Confirm/Summary are always labelled, Teams and Job roles are conditional, exactly one item has `aria-current="step"`, each item exposes current/completed/upcoming/unavailable text, invalid Confirm is marked unavailable without colour-only meaning, and the stepper contains no link or button that can jump ahead.
 
-- [ ] **Step 2: Write failing stepper accessibility tests**
+- [ ] **Step 2: Write failing coordinator navigation tests**
 
-Assert current/completed/upcoming semantics, conditional labels, no ability to jump past review, keyboard order, and status not conveyed by colour alone.
+Assert first applicable step, next/back across skipped catalogue steps, restoration of each available review step, clamping an unavailable initial/current step after preview ID or catalogue changes, `onStepChange` only for accepted steps, and focus moving to the newly rendered `h2`. Assert current valid and stale-valid previews call `onReachConfirm` from Users, while an invalid preview stays on Users, increments `issueFocusKey`, refocuses the issue summary, and never calls `onReachConfirm`.
 
-- [ ] **Step 3: Run coordinator tests and verify red**
+- [ ] **Step 3: Write failing correction and concurrency tests**
 
-Run: `cd frontend && npm test -- app/features/user-import/user-import-review.test.tsx app/features/user-import/import-stepper.test.tsx`
+Assert Back to Map and Replace CSV are visible on Teams, Job roles, and Users; Back to Map invokes the supplied async callback once; local pending state immediately disables Back, Next, Back to Map, and Replace CSV; and a second click cannot start another transition before the parent reports the workflow mutation as busy. Assert a `false` result or rejected callback clears local pending state and leaves the same review visible for the Plan 6 composer to display the workflow error.
 
-Expected: FAIL because coordinator/stepper do not exist.
+- [ ] **Step 4: Run coordinator tests and verify red**
 
-- [ ] **Step 4: Implement derived navigation only**
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import/user-import-review.test.tsx app/features/user-import/import-stepper.test.tsx`
 
-Keep step IDs stable and derive permitted order on every preview change. Do not copy preview data into mutable component state; only current visual step and pending confirmation callbacks are local.
+Expected: FAIL because the coordinator and stepper do not exist.
 
-- [ ] **Step 5: Run all user-import frontend tests**
+- [ ] **Step 5: Implement derived review navigation only**
 
-Run: `cd frontend && npm test -- app/features/user-import`
+Key local visual state by `preview.id` and store only the current review step, issue-focus counter, and pending Back-to-Map flag. Recompute permitted steps for every preview render, clamp before displaying or reporting a step, catch Back-to-Map rejection so it does not become an unhandled promise, and leave workflow mutation truth, replacement origin, stale regeneration, persistence, Confirm, and Summary to Plan 6.
+
+- [ ] **Step 6: Run every user-import frontend test**
+
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend test -- app/features/user-import`
+
+Expected: PASS, including the current baseline of 76 Plan 1–4 tests plus the new review tests.
+
+- [ ] **Step 7: Run typecheck and lint**
+
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend run typecheck`
 
 Expected: PASS.
 
-- [ ] **Step 6: Run typecheck and lint**
-
-Run: `cd frontend && npm run typecheck && npm run lint`
+Run: `PATH="$PWD/target/node:$PATH" npm --prefix frontend run lint`
 
 Expected: PASS.
 
-- [ ] **Step 7: Commit review coordination**
+Run: `git diff --check`
+
+Expected: no output.
+
+- [ ] **Step 8: Commit review coordination**
 
 ```bash
 git add frontend/app/features/user-import/user-import-review.tsx \

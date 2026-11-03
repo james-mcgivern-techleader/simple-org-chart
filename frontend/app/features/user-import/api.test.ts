@@ -126,9 +126,12 @@ describe("user import API", () => {
   });
 
   it("distinguishes changed and stale responses", async () => {
-    await expect(updateImportDraftSettings(vi.fn<ApiRequest>().mockResolvedValue(result({ code: "USER_IMPORT_DRAFT_CHANGED" }, 409)), draftId, draftEtag, settings))
+    await expect(updateImportDraftSettings(vi.fn<ApiRequest>().mockResolvedValue(result({ status: 409,
+      code: "USER_IMPORT_DRAFT_CHANGED", message: "changed", path: `/api/user-import-drafts/${draftId}/settings` }, 409)), draftId, draftEtag, settings))
       .resolves.toEqual({ status: "changed" });
-    await expect(returnPreviewToDraft(vi.fn<ApiRequest>().mockResolvedValue(result({ code: "USER_IMPORT_PREVIEW_PRECONDITION_FAILED" }, 412)), previewId, previewEtag))
+    await expect(returnPreviewToDraft(vi.fn<ApiRequest>().mockResolvedValue(result({ status: 412,
+      code: "USER_IMPORT_PREVIEW_PRECONDITION_FAILED", message: "changed",
+      path: `/api/user-import-previews/${previewId}/drafts` }, 412)), previewId, previewEtag))
       .resolves.toEqual({ status: "changed" });
   });
 
@@ -148,6 +151,15 @@ describe("user import API", () => {
         .resolves.toEqual({ status: "indeterminate" });
     }
   });
+
+  it.each([[], false, {}, { status: 400, code: 7, message: "bad", path: "/api/user-import-drafts" }])(
+    "treats malformed JSON error envelope %j as indeterminate",
+    async (payload) => {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(result(payload, 400));
+      await expect(updateImportDraftSettings(request, draftId, draftEtag, settings))
+        .resolves.toEqual({ status: "indeterminate" });
+    },
+  );
 
   it("fails workflow discovery safely on malformed JSON", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue({ kind: "success", response: new Response("not json") });

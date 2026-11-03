@@ -10,6 +10,8 @@ export type ImportMapStepProps = {
   onSave: (settings: UserImportDraftSettings) => void | Promise<unknown>;
   onGenerate: () => void | Promise<unknown>;
   onReplaceCsv: () => void;
+  reconciliationKey?: number;
+  focusErrorSummary?: boolean;
 };
 
 type TemplateKey = Exclude<keyof UserImportMappings, "isAdminColumn" | "fixedIsAdmin">;
@@ -40,24 +42,25 @@ function complete(settings: UserImportDraftSettings): boolean {
     && ((mappings.isAdminColumn !== null) !== (mappings.fixedIsAdmin !== null));
 }
 
-export function ImportMapStep({ draft, busy, onSave, onGenerate, onReplaceCsv }: ImportMapStepProps): ReactElement {
+export function ImportMapStep({ draft, busy, onSave, onGenerate, onReplaceCsv, reconciliationKey = 0,
+  focusErrorSummary = false }: ImportMapStepProps): ReactElement {
   const mappingErrorSummary = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState(() => ({
-    draftId: draft.id, settings: draft.settings, administratorMode: adminMode(draft.settings.mappings),
+    draftId: draft.id, reconciliationKey, settings: draft.settings, administratorMode: adminMode(draft.settings.mappings),
   }));
-  if (form.draftId !== draft.id) setForm({
-    draftId: draft.id, settings: draft.settings, administratorMode: adminMode(draft.settings.mappings),
+  if (form.draftId !== draft.id || form.reconciliationKey !== reconciliationKey) setForm({
+    draftId: draft.id, reconciliationKey, settings: draft.settings, administratorMode: adminMode(draft.settings.mappings),
   });
   const settings = form.draftId === draft.id ? form.settings : draft.settings;
   const accepted = JSON.stringify(settings) === JSON.stringify(draft.settings);
   const canGenerate = !busy && accepted && complete(settings) && draft.mappingErrors.length === 0;
 
   useEffect(() => {
-    if (draft.mappingErrors.length > 0) mappingErrorSummary.current?.focus();
-  }, [draft.mappingErrors]);
+    if (focusErrorSummary && draft.mappingErrors.length > 0) mappingErrorSummary.current?.focus();
+  }, [focusErrorSummary, draft.mappingErrors.length]);
 
   function update(next: UserImportDraftSettings, administratorMode = form.administratorMode): void {
-    setForm({ draftId: draft.id, settings: next, administratorMode });
+    setForm({ draftId: draft.id, reconciliationKey, settings: next, administratorMode });
     void onSave(next);
   }
 

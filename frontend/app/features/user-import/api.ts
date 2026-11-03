@@ -60,10 +60,18 @@ function isChanged(value: unknown): boolean {
   );
 }
 
+function isErrorEnvelope(value: unknown, responseStatus: number): value is Record<string, unknown> {
+  return isRecord(value)
+    && value.status === responseStatus
+    && typeof value.code === "string" && value.code.length > 0
+    && typeof value.message === "string"
+    && typeof value.path === "string";
+}
+
 async function mutationFailure(response: Response): Promise<ImportMutationFailure> {
   if (response.status >= 500) return { status: "indeterminate" };
   const payload = await readJson(response);
-  if (payload === null) return { status: "indeterminate" };
+  if (!isErrorEnvelope(payload, response.status)) return { status: "indeterminate" };
   if ((response.status === 409 || response.status === 412) && isChanged(payload)) return { status: "changed" };
   return { status: "failure" };
 }

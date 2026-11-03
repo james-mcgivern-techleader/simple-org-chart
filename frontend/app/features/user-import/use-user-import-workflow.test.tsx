@@ -126,7 +126,7 @@ describe("useUserImportWorkflow", () => {
     expect(result.current.state).toEqual({ status: "draft", draft: versionTwo });
   });
 
-  it("ignores an older settings response after a replacement upload", async () => {
+  it("waits for an in-flight settings save before a replacement upload", async () => {
     api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
     const oldSave = deferred<{ status: "success"; draft: UserImportDraft }>();
     api.updateImportDraftSettings.mockReturnValue(oldSave.promise);
@@ -136,13 +136,31 @@ describe("useUserImportWorkflow", () => {
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
     act(() => { void result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" }); });
-    await act(async () => { await result.current.upload(new File(["new"], "new.csv"), "DATA"); });
+    let uploadPromise!: Promise<boolean>;
+    act(() => { uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA"); });
+    expect(api.createImportDraft).not.toHaveBeenCalled();
     oldSave.resolve({ status: "success", draft: { ...draft, etag: `"draft:${draftId}:1"` } });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await uploadPromise; });
     expect(result.current.state).toEqual({ status: "draft", draft: replacement });
   });
 
-  it("does not let a superseded save clear a pending upload status", async () => {
+  it("rejects a settings save while an upload transition is in flight", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    const upload = deferred<{ status: "success"; draft: UserImportDraft }>();
+    api.createImportDraft.mockReturnValue(upload.promise);
+    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009" };
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+    let uploadPromise!: Promise<boolean>;
+    act(() => { uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA"); });
+    await expect(result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" })).resolves.toBe(false);
+    expect(api.updateImportDraftSettings).not.toHaveBeenCalled();
+    upload.resolve({ status: "success", draft: replacement });
+    await act(async () => { await uploadPromise; });
+    expect(result.current.state).toEqual({ status: "draft", draft: replacement });
+  });
+
+  it("keeps the save status until it can safely start a pending upload", async () => {
     api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
     const oldSave = deferred<{ status: "success"; draft: UserImportDraft }>();
     const upload = deferred<{ status: "success"; draft: UserImportDraft }>();
@@ -154,10 +172,9 @@ describe("useUserImportWorkflow", () => {
       void result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" });
       void result.current.upload(new File(["new"], "new.csv"), "DATA");
     });
-    expect(result.current.mutation).toBe("uploading");
+    expect(result.current.mutation).toBe("saving");
     oldSave.resolve({ status: "success", draft: { ...draft, etag: `"draft:${draftId}:1"` } });
-    await act(async () => { await Promise.resolve(); });
-    expect(result.current.mutation).toBe("uploading");
+    await waitFor(() => expect(result.current.mutation).toBe("uploading"));
     upload.resolve({ status: "success", draft });
     await waitFor(() => expect(result.current.mutation).toBe("idle"));
   });
@@ -172,6 +189,20 @@ describe("useUserImportWorkflow", () => {
     await act(async () => { await result.current.generatePreview(); });
     expect(api.loadImportWorkflow).toHaveBeenCalledTimes(2);
     expect(result.current.state).toEqual({ status: "preview", preview });
+  });
+
+  it("does not report an indeterminate replacement as successful when discovery finds its origin", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.createImportDraft.mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+    let uploaded!: boolean;
+    await act(async () => {
+      uploaded = await result.current.upload(new File(["new"], "new.csv"), "DATA", { kind: "draft", id: draft.id });
+    });
+    expect(uploaded).toBe(false);
+    expect(result.current.error).toBe("failure");
+    expect(result.current.state).toEqual({ status: "draft", draft });
   });
 
   it("blocks mutations in a retryable error when rediscovery also fails", async () => {

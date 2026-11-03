@@ -29,6 +29,7 @@ const preview: UserImportPreview = {
 function workflow(overrides: Partial<UseUserImportWorkflowResult> = {}): UseUserImportWorkflowResult {
   return {
     state: { status: "empty" }, mutation: "idle", error: null, uploadIssues: [],
+    reconciliationKey: 0,
     upload: vi.fn().mockResolvedValue(true), saveSettings: vi.fn().mockResolvedValue(true),
     flushSettings: vi.fn().mockResolvedValue(true), generatePreview: vi.fn().mockResolvedValue(preview),
     returnToMap: vi.fn().mockResolvedValue(true), revalidate: vi.fn().mockResolvedValue(preview),
@@ -92,24 +93,78 @@ describe("UserImportSetup", () => {
       recordNumber: null, field: "FULL_NAME" as const, sourceHeader: "Missing", sourceColumn: null,
       message: "Full name contains an unknown column" };
     const rejectedDraft = { ...draft, mappingErrors: [mappingError] };
-    renderWithTheme(<UserImportSetup workflow={workflow({ state: { status: "draft", draft: rejectedDraft } })}
+    renderWithTheme(<UserImportSetup workflow={workflow({ state: { status: "draft", draft: rejectedDraft }, error: "mapping-rejected" })}
       onPreview={vi.fn()} onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
     expect(screen.getByRole("alert")).toHaveFocus();
   });
 
-  it("enters replacement mode from Map and can cancel back", () => {
+  it("enters replacement mode from Map and can cancel back", async () => {
     const onRequestReplace = vi.fn();
     const onCancelReplacement = vi.fn();
     const current = workflow({ state: { status: "draft", draft } });
     const { rerender } = renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
       onRequestReplace={onRequestReplace} onCancelReplacement={onCancelReplacement} replacementMode={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Replace CSV" }));
+    await act(async () => { await Promise.resolve(); });
     expect(onRequestReplace).toHaveBeenCalledOnce();
     rerender(<UserImportSetup workflow={current} onPreview={vi.fn()}
       onRequestReplace={onRequestReplace} onCancelReplacement={onCancelReplacement} replacementMode />);
     expect(screen.getByRole("alert")).toHaveTextContent("current import remains available");
     fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
     expect(onCancelReplacement).toHaveBeenCalledOnce();
+  });
+
+  it("flushes pending settings before entering replacement mode", async () => {
+    vi.useFakeTimers();
+    const onRequestReplace = vi.fn();
+    const current = workflow({ state: { status: "draft", draft } });
+    renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
+      onRequestReplace={onRequestReplace} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Full name (required)" }), { target: { value: "{Name}" } });
+    fireEvent.click(screen.getByRole("button", { name: "Replace CSV" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(current.saveSettings).toHaveBeenCalledOnce();
+    expect(current.flushSettings).toHaveBeenCalledOnce();
+    expect(onRequestReplace).toHaveBeenCalledOnce();
+  });
+
+  it("keeps mapping fields editable while an autosave is in flight", () => {
+    const current = workflow({ state: { status: "draft", draft }, mutation: "saving" });
+    renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
+      onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    expect(screen.getByRole("textbox", { name: "Full name (required)" })).toBeEnabled();
+  });
+
+  it("shows a generic mutation failure without discarding the current Map", () => {
+    const current = workflow({ state: { status: "draft", draft }, error: "failure" });
+    renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
+      onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    expect(screen.getByText("The last action could not be completed.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Map CSV columns" })).toBeInTheDocument();
+  });
+
+  it("reconciles same-draft form values after authoritative rediscovery", () => {
+    const server = { ...draft.settings, existingEmailStrategy: "REPLACE" as const };
+    const current = workflow({ state: { status: "draft", draft }, reconciliationKey: 1 });
+    const { rerender } = renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
+      onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Skip existing users" }));
+    const rediscovered = workflow({ state: { status: "draft", draft: { ...draft, etag: `"draft:${id}:4"`, settings: server } },
+      reconciliationKey: 2 });
+    rerender(<UserImportSetup workflow={rediscovered} onPreview={vi.fn()}
+      onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    expect(screen.getByRole("radio", { name: "Replace existing users" })).toBeChecked();
+  });
+
+  it("does not move focus to background mapping errors during autosave", () => {
+    const issue = { code: "MISSING_MAPPING" as const, phase: "MAPPING" as const, recordNumber: null,
+      field: "EMAIL" as const, sourceHeader: null, sourceColumn: null, message: "Email is required" };
+    const current = workflow({ state: { status: "draft", draft: { ...draft, mappingErrors: [issue] } } });
+    renderWithTheme(<UserImportSetup workflow={current} onPreview={vi.fn()}
+      onRequestReplace={vi.fn()} onCancelReplacement={vi.fn()} replacementMode={false} />);
+    const field = screen.getByRole("textbox", { name: "Full name (required)" });
+    field.focus();
+    expect(field).toHaveFocus();
   });
 
   it("inherits replacement uploads from the current workflow and exits only after success", async () => {

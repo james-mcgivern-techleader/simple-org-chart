@@ -37,6 +37,7 @@ export type UseUserImportWorkflowResult = {
   mutation: UserImportMutationStatus;
   error: UserImportWorkflowError;
   uploadIssues: UserImportIssue[];
+  reconciliationKey: number;
   upload: (file: File, firstRow: FirstRow, inheritFrom?: ImportInheritance) => Promise<boolean>;
   saveSettings: (settings: UserImportDraftSettings) => Promise<boolean>;
   flushSettings: () => Promise<boolean>;
@@ -70,12 +71,14 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   const [mutation, setMutation] = useState<UserImportMutationStatus>("idle");
   const [error, setError] = useState<UserImportWorkflowError>(null);
   const [uploadIssues, setUploadIssues] = useState<UserImportIssue[]>([]);
+  const [reconciliationKey, setReconciliationKey] = useState(0);
   const mounted = useRef(false);
   const generation = useRef(0);
   const workflow = useRef<UserImportWorkflow | null>(null);
   const latestSettings = useRef<UserImportDraftSettings | null>(null);
   const saveWaiters = useRef<SaveWaiter[]>([]);
   const saveRunning = useRef(false);
+  const transitionRunning = useRef(false);
 
   const applyWorkflow = useCallback((next: UserImportWorkflow) => {
     workflow.current = next;
@@ -93,6 +96,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
     if (!mounted.current || generation.current !== operationGeneration) return false;
     if (result.status === "success") {
       applyWorkflow(result.workflow);
+      setReconciliationKey((current) => current + 1);
       return true;
     }
     setState({ status: "error", workflow: workflow.current });
@@ -135,25 +139,44 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
     firstRow: FirstRow,
     inheritFrom?: ImportInheritance,
   ): Promise<boolean> => {
-    if (state.status === "error") return false;
+    if (state.status === "error" || transitionRunning.current) return false;
+    if (saveRunning.current || latestSettings.current !== null) {
+      const saved = await new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
+      if (!saved || transitionRunning.current) return false;
+    }
+    transitionRunning.current = true;
+    const origin = workflow.current;
     const operationGeneration = ++generation.current;
     setMutation("uploading");
     setError(null);
     setUploadIssues([]);
-    const result = await createImportDraft(request, file, firstRow, inheritFrom);
-    if (!mounted.current || generation.current !== operationGeneration) return false;
-    let succeeded = false;
-    if (result.status === "success") {
-      applyWorkflow({ kind: "draft", draft: result.draft });
-      succeeded = true;
-    } else if (result.status === "upload-rejected") {
-      setUploadIssues(result.issues);
-      setError("upload-rejected");
-    } else {
-      succeeded = await reconcileMutation(result, operationGeneration);
+    try {
+      const result = await createImportDraft(request, file, firstRow, inheritFrom);
+      if (!mounted.current || generation.current !== operationGeneration) return false;
+      let succeeded = false;
+      if (result.status === "success") {
+        applyWorkflow({ kind: "draft", draft: result.draft });
+        succeeded = true;
+      } else if (result.status === "upload-rejected") {
+        setUploadIssues(result.issues);
+        setError("upload-rejected");
+      } else {
+        succeeded = await reconcileMutation(result, operationGeneration);
+        if (succeeded) {
+          const recovered = workflow.current;
+          const originIdentity = origin?.kind === "draft" ? `draft:${origin.draft.id}`
+            : origin?.kind === "preview" ? `preview:${origin.preview.id}` : "empty";
+          const recoveredIdentity = recovered?.kind === "draft" ? `draft:${recovered.draft.id}`
+            : recovered?.kind === "preview" ? `preview:${recovered.preview.id}` : "empty";
+          succeeded = originIdentity !== recoveredIdentity;
+          if (!succeeded) setError("failure");
+        }
+      }
+      return succeeded;
+    } finally {
+      transitionRunning.current = false;
+      if (mounted.current && generation.current === operationGeneration) setMutation("idle");
     }
-    if (mounted.current && generation.current === operationGeneration) setMutation("idle");
-    return succeeded;
   }, [applyWorkflow, reconcileMutation, request, state.status]);
 
   const drainSaves = useCallback(async () => {
@@ -170,9 +193,11 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
         break;
       }
       const operationGeneration = generation.current;
+      const originDraftId = current.draft.id;
       setMutation("saving");
       const result = await updateImportDraftSettings(request, current.draft.id, current.draft.etag, nextSettings);
-      if (!mounted.current || generation.current !== operationGeneration) {
+      if (!mounted.current || generation.current !== operationGeneration
+        || workflow.current?.kind !== "draft" || workflow.current.draft.id !== originDraftId) {
         saved = false;
         break;
       }
@@ -193,7 +218,9 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, [applyWorkflow, reconcileMutation, request, settleSaves]);
 
   const saveSettings = useCallback((settings: UserImportDraftSettings): Promise<boolean> => {
-    if (state.status === "error" || workflow.current?.kind !== "draft") return Promise.resolve(false);
+    if (state.status === "error" || transitionRunning.current || workflow.current?.kind !== "draft") {
+      return Promise.resolve(false);
+    }
     latestSettings.current = settings;
     const result = new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
     void drainSaves();
@@ -206,68 +233,82 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, []);
 
   const generatePreviewAction = useCallback(async (): Promise<UserImportPreview | null> => {
-    if (state.status === "error" || !(await flushSettings())) return null;
+    if (state.status === "error" || transitionRunning.current || !(await flushSettings())) return null;
     const current = workflow.current;
     if (current?.kind !== "draft") return null;
+    transitionRunning.current = true;
     const operationGeneration = ++generation.current;
     setMutation("generating");
     setError(null);
-    const result = await generateImportPreview(request, current.draft.id, current.draft.etag);
-    if (!mounted.current || generation.current !== operationGeneration) return null;
-    let generated: UserImportPreview | null = null;
-    if (result.status === "success") {
-      generated = result.preview;
-      applyWorkflow({ kind: "preview", preview: result.preview });
-    } else if (result.status === "mapping-rejected") {
-      applyWorkflow({ kind: "draft", draft: result.draft });
-      setError("mapping-rejected");
-    } else {
-      await reconcileMutation(result, operationGeneration);
-      if (workflow.current?.kind === "preview") generated = workflow.current.preview;
+    try {
+      const result = await generateImportPreview(request, current.draft.id, current.draft.etag);
+      if (!mounted.current || generation.current !== operationGeneration) return null;
+      let generated: UserImportPreview | null = null;
+      if (result.status === "success") {
+        generated = result.preview;
+        applyWorkflow({ kind: "preview", preview: result.preview });
+      } else if (result.status === "mapping-rejected") {
+        applyWorkflow({ kind: "draft", draft: result.draft });
+        setError("mapping-rejected");
+      } else {
+        await reconcileMutation(result, operationGeneration);
+        if (workflow.current?.kind === "preview") generated = workflow.current.preview;
+      }
+      return generated;
+    } finally {
+      transitionRunning.current = false;
+      if (mounted.current && generation.current === operationGeneration) setMutation("idle");
     }
-    if (mounted.current && generation.current === operationGeneration) setMutation("idle");
-    return generated;
   }, [applyWorkflow, flushSettings, reconcileMutation, request, state.status]);
 
   const returnToMap = useCallback(async (): Promise<boolean> => {
-    if (state.status === "error") return false;
+    if (state.status === "error" || transitionRunning.current) return false;
     const current = workflow.current;
     if (current?.kind !== "preview") return false;
+    transitionRunning.current = true;
     const operationGeneration = ++generation.current;
     setMutation("generating");
     setError(null);
-    const result = await returnPreviewToDraft(request, current.preview.id, current.preview.etag);
-    if (!mounted.current || generation.current !== operationGeneration) return false;
-    const succeeded = result.status === "success"
-      ? (applyWorkflow({ kind: "draft", draft: result.draft }), true)
-      : await reconcileMutation(result, operationGeneration);
-    if (mounted.current && generation.current === operationGeneration) setMutation("idle");
-    return succeeded;
+    try {
+      const result = await returnPreviewToDraft(request, current.preview.id, current.preview.etag);
+      if (!mounted.current || generation.current !== operationGeneration) return false;
+      return result.status === "success"
+        ? (applyWorkflow({ kind: "draft", draft: result.draft }), true)
+        : await reconcileMutation(result, operationGeneration);
+    } finally {
+      transitionRunning.current = false;
+      if (mounted.current && generation.current === operationGeneration) setMutation("idle");
+    }
   }, [applyWorkflow, reconcileMutation, request, state.status]);
 
   const revalidate = useCallback(async (): Promise<UserImportPreview | null> => {
-    if (state.status === "error") return null;
+    if (state.status === "error" || transitionRunning.current) return null;
     const current = workflow.current;
     if (current?.kind !== "preview") return null;
+    transitionRunning.current = true;
     const operationGeneration = ++generation.current;
     setMutation("revalidating");
     setError(null);
-    const result = await revalidateImportPreview(request, current.preview.id);
-    if (!mounted.current || generation.current !== operationGeneration) return null;
-    let revalidated: UserImportPreview | null = null;
-    if (result.status === "success") {
-      revalidated = result.preview;
-      applyWorkflow({ kind: "preview", preview: result.preview });
-    } else {
-      await reconcileMutation(result, operationGeneration);
-      if (workflow.current?.kind === "preview") revalidated = workflow.current.preview;
+    try {
+      const result = await revalidateImportPreview(request, current.preview.id);
+      if (!mounted.current || generation.current !== operationGeneration) return null;
+      let revalidated: UserImportPreview | null = null;
+      if (result.status === "success") {
+        revalidated = result.preview;
+        applyWorkflow({ kind: "preview", preview: result.preview });
+      } else {
+        await reconcileMutation(result, operationGeneration);
+        if (workflow.current?.kind === "preview") revalidated = workflow.current.preview;
+      }
+      return revalidated;
+    } finally {
+      transitionRunning.current = false;
+      if (mounted.current && generation.current === operationGeneration) setMutation("idle");
     }
-    if (mounted.current && generation.current === operationGeneration) setMutation("idle");
-    return revalidated;
   }, [applyWorkflow, reconcileMutation, request, state.status]);
 
   return {
-    state, mutation, error, uploadIssues,
+    state, mutation, error, uploadIssues, reconciliationKey,
     upload, saveSettings, flushSettings,
     generatePreview: generatePreviewAction,
     returnToMap, revalidate, reload,

@@ -40,7 +40,9 @@ export function UserImportSetup({ workflow, replacementMode, onRequestReplace,
       timer.current = null;
       const latest = pendingSettings.current;
       pendingSettings.current = null;
-      if (latest) void workflow.saveSettings(latest);
+      if (latest) void workflow.saveSettings(latest).then((saved) => {
+        if (!saved && pendingSettings.current === null) pendingSettings.current = latest;
+      });
     }, 300);
   }, [workflow]);
 
@@ -51,7 +53,10 @@ export function UserImportSetup({ workflow, replacementMode, onRequestReplace,
     }
     const latest = pendingSettings.current;
     pendingSettings.current = null;
-    if (latest && !(await workflow.saveSettings(latest))) return false;
+    if (latest && !(await workflow.saveSettings(latest))) {
+      if (pendingSettings.current === null) pendingSettings.current = latest;
+      return false;
+    }
     return workflow.flushSettings();
   }, [workflow]);
 
@@ -73,6 +78,10 @@ export function UserImportSetup({ workflow, replacementMode, onRequestReplace,
     if (preview) onPreview(preview);
   }
 
+  async function requestReplace(): Promise<void> {
+    if (await flushPending()) onRequestReplace();
+  }
+
   if (workflow.state.status === "loading") {
     return <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
       <Typography>Loading import workflow…</Typography></Stack>;
@@ -83,23 +92,33 @@ export function UserImportSetup({ workflow, replacementMode, onRequestReplace,
     </Alert>;
   }
 
+  let content: ReactElement;
   if (replacementMode) {
     const replacement = workflow.state.status === "draft"
       ? { kind: "draft" as const, id: workflow.state.draft.id }
       : workflow.state.status === "preview"
         ? { kind: "preview" as const, id: workflow.state.preview.id }
         : undefined;
-    return <ImportUploadStep busy={workflow.mutation === "uploading"} issues={workflow.uploadIssues}
+    content = <ImportUploadStep busy={workflow.mutation === "uploading"} issues={workflow.uploadIssues}
       onCancel={onCancelReplacement} onUpload={upload} replacement={replacement} />;
+  } else if (workflow.state.status === "empty") {
+    content = <ImportUploadStep busy={workflow.mutation === "uploading"} issues={workflow.uploadIssues} onUpload={upload} />;
+  } else if (workflow.state.status === "draft") {
+    content = <ImportMapStep busy={workflow.mutation !== "idle" && workflow.mutation !== "saving"}
+      draft={workflow.state.draft} focusErrorSummary={workflow.error === "mapping-rejected"}
+      onGenerate={generate} onReplaceCsv={() => void requestReplace()} onSave={saveLater}
+      reconciliationKey={workflow.reconciliationKey} />;
+  } else {
+    content = <Alert severity="info">The import preview is ready for review.</Alert>;
   }
-
-  if (workflow.state.status === "empty") {
-    return <ImportUploadStep busy={workflow.mutation === "uploading"} issues={workflow.uploadIssues} onUpload={upload} />;
-  }
-  if (workflow.state.status === "draft") {
-    return <ImportMapStep busy={workflow.mutation !== "idle"} draft={workflow.state.draft}
-      onGenerate={generate} onReplaceCsv={onRequestReplace} onSave={saveLater} />;
-  }
-  return <Alert severity="info">The import preview is ready for review.</Alert>;
+  if (workflow.error !== "failure") return content;
+  return <Stack spacing={2}>
+    <Alert severity="error" action={!replacementMode && workflow.state.status === "draft"
+      ? <Button onClick={() => void (pendingSettings.current ? flushPending() : workflow.reload())}>Try again</Button>
+      : undefined}>
+      The last action could not be completed. {replacementMode ? "Use Upload CSV to try the replacement again." : "Try again."}
+    </Alert>
+    {content}
+  </Stack>;
 }
 

@@ -151,7 +151,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
     firstRow: FirstRow,
     inheritFrom?: ImportInheritance,
   ): Promise<boolean> => {
-    if (state.status === "error" || transitionRunning.current) return false;
+    if (state.status === "error" || transitionRunning.current || loadPendingImportConfirmation() !== null) return false;
     if (saveRunning.current || latestSettings.current !== null) {
       const saved = await new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
       if (!saved || transitionRunning.current) return false;
@@ -167,6 +167,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
       if (!mounted.current || generation.current !== operationGeneration) return false;
       let succeeded = false;
       if (result.status === "success") {
+        setConfirmationResult(null);
         applyWorkflow({ kind: "draft", draft: result.draft });
         succeeded = true;
       } else if (result.status === "upload-rejected") {
@@ -230,7 +231,8 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, [applyWorkflow, reconcileMutation, request, settleSaves]);
 
   const saveSettings = useCallback((settings: UserImportDraftSettings): Promise<boolean> => {
-    if (state.status === "error" || transitionRunning.current || workflow.current?.kind !== "draft") {
+    if (state.status === "error" || transitionRunning.current || loadPendingImportConfirmation() !== null
+      || workflow.current?.kind !== "draft") {
       return Promise.resolve(false);
     }
     latestSettings.current = settings;
@@ -245,7 +247,8 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, []);
 
   const generatePreviewAction = useCallback(async (): Promise<UserImportPreview | null> => {
-    if (state.status === "error" || transitionRunning.current || !(await flushSettings())) return null;
+    if (state.status === "error" || transitionRunning.current || loadPendingImportConfirmation() !== null
+      || !(await flushSettings())) return null;
     const current = workflow.current;
     if (current?.kind !== "draft") return null;
     transitionRunning.current = true;
@@ -274,7 +277,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, [applyWorkflow, flushSettings, reconcileMutation, request, state.status]);
 
   const returnToMap = useCallback(async (): Promise<boolean> => {
-    if (state.status === "error" || transitionRunning.current) return false;
+    if (state.status === "error" || transitionRunning.current || loadPendingImportConfirmation() !== null) return false;
     const current = workflow.current;
     if (current?.kind !== "preview") return false;
     transitionRunning.current = true;
@@ -294,9 +297,10 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   }, [applyWorkflow, reconcileMutation, request, state.status]);
 
   const revalidate = useCallback(async (): Promise<UserImportPreview | null> => {
-    if (state.status === "error" || transitionRunning.current) return null;
+    if (state.status === "error" || transitionRunning.current || loadPendingImportConfirmation() !== null) return null;
     const current = workflow.current;
     if (current?.kind !== "preview") return null;
+    const originPreviewId = current.preview.id;
     transitionRunning.current = true;
     const operationGeneration = ++generation.current;
     setMutation("revalidating");
@@ -310,7 +314,11 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
         applyWorkflow({ kind: "preview", preview: result.preview });
       } else {
         await reconcileMutation(result, operationGeneration);
-        if (workflow.current?.kind === "preview") revalidated = workflow.current.preview;
+        if (workflow.current?.kind === "preview" && workflow.current.preview.id !== originPreviewId) {
+          revalidated = workflow.current.preview;
+        } else if (mounted.current && generation.current === operationGeneration) {
+          setError("failure");
+        }
       }
       return revalidated;
     } finally {

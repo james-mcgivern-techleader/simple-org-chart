@@ -142,6 +142,16 @@ describe("UserImportPage", () => {
     expect(screen.getByText("Users created").nextSibling).toHaveTextContent("1");
   });
 
+  it("starts and can cancel a safe replacement import from Summary", () => {
+    renderPage(workflow({ state: { status: "preview", preview: { ...preview, confirmed: true,
+      confirmable: false, currentOrganisationRevision: 2 } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Import another CSV" }));
+    expect(screen.getByRole("heading", { name: "Upload CSV" })).toBeInTheDocument();
+    expect(screen.getByText(/current import remains available/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
+    expect(screen.getByRole("heading", { name: "Import complete" })).toBeInTheDocument();
+  });
+
   it("replays a pending receipt before treating empty workflow as Upload", async () => {
     sessionStorage.setItem("user-import.pending-confirmation", JSON.stringify({
       previewId, etag: preview.etag, idempotencyKey: "00000000-0000-4000-8000-000000000021",
@@ -190,6 +200,16 @@ describe("UserImportPage", () => {
     expect(screen.getByRole("heading", { name: "Review users" })).toBeInTheDocument();
     expect(JSON.parse(sessionStorage.getItem("user-import.navigation")!))
       .toEqual({ previewId: regenerated.id, step: "users" });
+  });
+
+  it("keeps a stale preview visible when regeneration returns the same preview", async () => {
+    const stale = { ...preview, stale: true, confirmable: false };
+    const revalidate = vi.fn().mockResolvedValue(stale);
+    sessionStorage.setItem("user-import.navigation", JSON.stringify({ previewId, step: "confirm" }));
+    renderPage(workflow({ state: { status: "preview", preview: stale }, revalidate }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate preview" }));
+    expect(await screen.findByText(/couldn’t regenerate/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The organisation changed" })).toBeInTheDocument();
   });
 
   it("shows Summary after confirmation and retries an indeterminate confirmation with the same page state", async () => {

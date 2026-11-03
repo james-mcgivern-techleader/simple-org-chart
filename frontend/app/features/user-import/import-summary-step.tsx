@@ -7,6 +7,7 @@ import type { UserImportConfirmationResult, UserImportPreview } from "./model";
 export type ImportSummaryStepProps = {
   result: UserImportConfirmationResult;
   preview?: UserImportPreview;
+  onImportAnother: () => void;
 };
 
 type ResultRowProps = { label: string; value: number };
@@ -18,7 +19,7 @@ function ResultRow({ label, value }: ResultRowProps): ReactElement {
   </>;
 }
 
-export function ImportSummaryStep({ result, preview }: ImportSummaryStepProps): ReactElement {
+export function ImportSummaryStep({ result, preview, onImportAnother }: ImportSummaryStepProps): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmedPreview = preview?.id === result.previewId ? preview : undefined;
 
@@ -46,6 +47,7 @@ export function ImportSummaryStep({ result, preview }: ImportSummaryStepProps): 
       New teams begin with a white colour. Use Manage teams to change their colours later.
     </Alert>}
     <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap" }}>
+      <Button onClick={onImportAnother} variant="outlined">Import another CSV</Button>
       <Button component={Link} to="/users" variant="contained">Manage users</Button>
       <Button component={Link} to="/teams">Manage teams</Button>
     </Stack>

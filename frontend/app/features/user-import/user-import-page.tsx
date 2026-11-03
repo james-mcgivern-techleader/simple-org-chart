@@ -117,7 +117,7 @@ export function UserImportPage(): ReactElement {
 
   async function regenerate(): Promise<boolean> {
     const regenerated = await workflow.revalidate();
-    if (!regenerated) return false;
+    if (!regenerated || regenerated.id === preview?.id) return false;
     acceptPreview(regenerated);
     return true;
   }
@@ -137,17 +137,24 @@ export function UserImportPage(): ReactElement {
   }
 
   let stepContent: ReactElement;
-  if (workflow.confirmationResult) {
+  if (replacementMode) {
+    stepContent = <>
+      <ImportStepper confirmAvailable currentStep="upload" includeJobRoles={false} includeTeams={false} />
+      <UserImportSetup onCancelReplacement={() => setReplacementMode(false)} onPreview={acceptPreview}
+        onRequestReplace={replaceCsv} replacementMode workflow={workflow} />
+    </>;
+  } else if (workflow.confirmationResult) {
     stepContent = <>
       <ImportStepper confirmAvailable currentStep="summary" includeJobRoles={Boolean(preview?.newJobRoles.length)}
         includeTeams={Boolean(preview?.newTeams.length)} />
-      <ImportSummaryStep preview={preview} result={workflow.confirmationResult} />
+      <ImportSummaryStep onImportAnother={replaceCsv} preview={preview} result={workflow.confirmationResult} />
     </>;
   } else if (preview?.confirmed) {
     stepContent = <>
       <ImportStepper confirmAvailable currentStep="summary" includeJobRoles={preview.newJobRoles.length > 0}
         includeTeams={preview.newTeams.length > 0} />
-      <ImportSummaryStep preview={preview} result={resultFromConfirmedPreview(preview)} />
+      <ImportSummaryStep onImportAnother={replaceCsv} preview={preview}
+        result={resultFromConfirmedPreview(preview)} />
     </>;
   } else if (workflow.state.status === "empty" && pendingConfirmation !== null) {
     stepContent = recovering || !recoveryStarted
@@ -161,12 +168,6 @@ export function UserImportPage(): ReactElement {
             ? "We couldn’t determine whether the import completed. Retry safely with the same confirmation key."
             : "Recovering the import confirmation."}
         </Alert>;
-  } else if (replacementMode) {
-    stepContent = <>
-      <ImportStepper confirmAvailable currentStep="upload" includeJobRoles={false} includeTeams={false} />
-      <UserImportSetup onCancelReplacement={() => setReplacementMode(false)} onPreview={acceptPreview}
-        onRequestReplace={replaceCsv} replacementMode workflow={workflow} />
-    </>;
   } else if (preview && currentStep === "confirm") {
     const confirmAvailable = reviewSteps(preview).includes("confirm");
     stepContent = <>

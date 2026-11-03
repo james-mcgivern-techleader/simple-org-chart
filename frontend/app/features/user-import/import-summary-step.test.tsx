@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
 import { ImportSummaryStep } from "./import-summary-step";
@@ -17,7 +17,8 @@ const preview = {
 
 describe("ImportSummaryStep", () => {
   it("uses durable results and augments them with confirmed preview-only counts", async () => {
-    renderWithTheme(<MemoryRouter><ImportSummaryStep preview={preview} result={result} /></MemoryRouter>);
+    renderWithTheme(<MemoryRouter><ImportSummaryStep onImportAnother={vi.fn()} preview={preview}
+      result={result} /></MemoryRouter>);
     expect(screen.getByText("Users created").nextSibling).toHaveTextContent("3");
     expect(screen.getByText("Users updated").nextSibling).toHaveTextContent("2");
     expect(screen.getByText("Job roles created").nextSibling).toHaveTextContent("1");
@@ -28,11 +29,12 @@ describe("ImportSummaryStep", () => {
     expect(screen.getByText(/new teams begin with a white colour/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage users" })).toHaveAttribute("href", "/users");
     expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
+    expect(screen.getByRole("button", { name: "Import another CSV" })).toBeEnabled();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Import complete" })).toHaveFocus());
   });
 
   it("shows receipt-only durable counts after preview loss", () => {
-    renderWithTheme(<MemoryRouter><ImportSummaryStep result={result} /></MemoryRouter>);
+    renderWithTheme(<MemoryRouter><ImportSummaryStep onImportAnother={vi.fn()} result={result} /></MemoryRouter>);
     expect(screen.getByText("Users created").nextSibling).toHaveTextContent("3");
     expect(screen.queryByText("Users skipped")).not.toBeInTheDocument();
     expect(screen.queryByText("No-change replacements")).not.toBeInTheDocument();

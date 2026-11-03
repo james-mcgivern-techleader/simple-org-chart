@@ -105,6 +105,41 @@ describe("useUserImportWorkflow", () => {
     expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
   });
 
+  it("blocks workflow replacement until an indeterminate confirmation is resolved", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.confirmImportPreview.mockResolvedValue({ status: "failure", indeterminate: true });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { await result.current.confirm(); });
+
+    await act(async () => {
+      expect(await result.current.returnToMap()).toBe(false);
+      expect(await result.current.upload(new File(["new"], "new.csv"), "HEADER",
+        { kind: "preview", id: preview.id })).toBe(false);
+      expect(await result.current.revalidate()).toBeNull();
+    });
+    expect(api.returnPreviewToDraft).not.toHaveBeenCalled();
+    expect(api.createImportDraft).not.toHaveBeenCalled();
+    expect(api.revalidateImportPreview).not.toHaveBeenCalled();
+  });
+
+  it("clears an earlier confirmation result only after a new draft is accepted", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.confirmImportPreview.mockResolvedValue({ status: "success", result: confirmationResult });
+    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"' };
+    api.createImportDraft.mockResolvedValue({ status: "success", draft: replacement });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { await result.current.confirm(); });
+    expect(result.current.confirmationResult).toEqual(confirmationResult);
+
+    await act(async () => { await result.current.upload(new File(["new"], "new.csv"), "HEADER",
+      { kind: "preview", id: preview.id }); });
+    expect(result.current.confirmationResult).toBeNull();
+    expect(result.current.state).toEqual({ status: "draft", draft: replacement });
+  });
+
   it.each(["stale", "not-confirmable", "key-reused"])(
     "clears pending confirmation on definitive %s rejection",
     async (status) => {
@@ -278,6 +313,17 @@ describe("useUserImportWorkflow", () => {
     await act(async () => { await result.current.generatePreview(); });
     expect(api.loadImportWorkflow).toHaveBeenCalledTimes(2);
     expect(result.current.state).toEqual({ status: "preview", preview });
+  });
+
+  it("does not report failed regeneration as successful when rediscovery finds the same preview", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.revalidateImportPreview.mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    let regenerated!: UserImportPreview | null;
+    await act(async () => { regenerated = await result.current.revalidate(); });
+    expect(regenerated).toBeNull();
+    expect(result.current.error).toBe("failure");
   });
 
   it("does not report an indeterminate replacement as successful when discovery finds its origin", async () => {

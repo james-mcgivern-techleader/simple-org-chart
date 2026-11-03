@@ -6,18 +6,21 @@ type PageHeaderProps = {
   title: string;
   description: string;
   primaryAction?: ReactNode;
+  backLabel?: string;
+  backTo?: string;
 };
 
-export function PageHeader({ title, description, primaryAction }: PageHeaderProps): ReactElement {
+export function PageHeader({ title, description, primaryAction, backLabel = "Back to home",
+  backTo = "/" }: PageHeaderProps): ReactElement {
   return (
     <Stack spacing={1.5}>
       <MuiLink
         component={RouterLink}
-        to="/"
+        to={backTo}
         underline="hover"
         sx={{ alignSelf: "flex-start", fontWeight: 700 }}
       >
-        Back to home
+        {backLabel}
       </MuiLink>
       <Stack
         direction={{ xs: "column", sm: "row" }}

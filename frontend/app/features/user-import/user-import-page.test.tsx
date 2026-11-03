@@ -6,9 +6,17 @@ import { renderWithTheme } from "../../test/render";
 import type { UserImportDraft, UserImportPreview } from "./model";
 import type { UseUserImportWorkflowResult } from "./use-user-import-workflow";
 import { UserImportPage } from "./user-import-page";
+import UserImportRoute from "../../routes/user-import";
 
 const hook = vi.hoisted(() => ({ useUserImportWorkflow: vi.fn() }));
 vi.mock("./use-user-import-workflow", () => hook);
+const sessionContext = vi.hoisted(() => ({ useSession: vi.fn() }));
+vi.mock("../../auth/session-context", () => sessionContext);
+
+const adminSession = {
+  authenticated: true as const, profileComplete: true,
+  user: { id: "admin", fullName: "Admin User", email: "admin@example.com", roles: ["USER", "ADMIN"] },
+};
 
 const previewId = "018f1f4e-7b2a-7c00-8000-000000000002";
 const draft: UserImportDraft = {
@@ -60,6 +68,28 @@ describe("UserImportPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    sessionContext.useSession.mockReturnValue({ status: "ready", session: adminSession,
+      request: vi.fn(), csrf: { headerName: "X-XSRF-TOKEN", token: "csrf-value" } });
+    hook.useUserImportWorkflow.mockReturnValue(workflow());
+  });
+
+  it("renders the administrator route with authenticated session transport and a Manage users return link", () => {
+    renderWithTheme(<MemoryRouter><UserImportRoute /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Import users from CSV" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Manage users" })).toHaveAttribute("href", "/users");
+    expect(sessionContext.useSession).toHaveBeenCalled();
+    expect(hook.useUserImportWorkflow).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["non-administrator", { status: "ready", session: { ...adminSession,
+      user: { ...adminSession.user, roles: ["USER"] } } }],
+    ["unresolved authorization", { status: "loading", session: { authenticated: false } }],
+  ])("denies %s direct navigation without mounting import workflow requests", (_label, session) => {
+    sessionContext.useSession.mockReturnValue({ ...session, request: vi.fn(), csrf: null });
+    renderWithTheme(<MemoryRouter><UserImportRoute /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(hook.useUserImportWorkflow).not.toHaveBeenCalled();
   });
 
   it.each([

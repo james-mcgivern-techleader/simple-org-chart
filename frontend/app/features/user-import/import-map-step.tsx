@@ -1,5 +1,5 @@
 import { Alert, Button, FormControl, FormControlLabel, FormLabel, MenuItem, Paper, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import type { UserImportDraft, UserImportDraftSettings, UserImportField, UserImportMappings } from "./model";
 import { MappingExpressionField } from "./mapping-expression-field";
@@ -41,6 +41,7 @@ function complete(settings: UserImportDraftSettings): boolean {
 }
 
 export function ImportMapStep({ draft, busy, onSave, onGenerate, onReplaceCsv }: ImportMapStepProps): ReactElement {
+  const mappingErrorSummary = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState(() => ({
     draftId: draft.id, settings: draft.settings, administratorMode: adminMode(draft.settings.mappings),
   }));
@@ -50,6 +51,10 @@ export function ImportMapStep({ draft, busy, onSave, onGenerate, onReplaceCsv }:
   const settings = form.draftId === draft.id ? form.settings : draft.settings;
   const accepted = JSON.stringify(settings) === JSON.stringify(draft.settings);
   const canGenerate = !busy && accepted && complete(settings) && draft.mappingErrors.length === 0;
+
+  useEffect(() => {
+    if (draft.mappingErrors.length > 0) mappingErrorSummary.current?.focus();
+  }, [draft.mappingErrors]);
 
   function update(next: UserImportDraftSettings, administratorMode = form.administratorMode): void {
     setForm({ draftId: draft.id, settings: next, administratorMode });
@@ -73,7 +78,7 @@ export function ImportMapStep({ draft, busy, onSave, onGenerate, onReplaceCsv }:
           <Alert severity="warning">Some mappings were cleared because they do not exist in the replacement CSV.</Alert>
         )}
         {draft.mappingErrors.length > 0 && (
-          <Alert severity="error">
+          <Alert ref={mappingErrorSummary} severity="error" tabIndex={-1}>
             <Typography component="p">Fix mapping errors before review.</Typography>
             <ul>{draft.mappingErrors.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul>
           </Alert>

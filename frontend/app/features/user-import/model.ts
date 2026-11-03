@@ -111,6 +111,15 @@ export type UserImportPreview = {
   };
 };
 
+export type UserImportConfirmationResult = {
+  previewId: string;
+  createdUsers: number;
+  updatedUsers: number;
+  createdJobRoles: number;
+  createdTeams: number;
+  organisationRevision: number;
+};
+
 export type UserImportWorkflow =
   | { kind: "empty" }
   | { kind: "draft"; draft: UserImportDraft }
@@ -161,6 +170,22 @@ function isNullableNonNegativeInteger(value: unknown): value is number | null {
 function isUuid(value: unknown): value is string {
   return typeof value === "string"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+}
+
+export function decodeUserImportConfirmationResult(value: unknown): UserImportConfirmationResult | null {
+  if (!isRecord(value) || !isUuid(value.previewId)) return null;
+  const countKeys = [
+    "createdUsers", "updatedUsers", "createdJobRoles", "createdTeams", "organisationRevision",
+  ] as const;
+  if (!countKeys.every((key) => isNonNegativeInteger(value[key]))) return null;
+  return {
+    previewId: value.previewId,
+    createdUsers: value.createdUsers as number,
+    updatedUsers: value.updatedUsers as number,
+    createdJobRoles: value.createdJobRoles as number,
+    createdTeams: value.createdTeams as number,
+    organisationRevision: value.organisationRevision as number,
+  };
 }
 
 export function isStrongEtag(value: unknown): value is string {

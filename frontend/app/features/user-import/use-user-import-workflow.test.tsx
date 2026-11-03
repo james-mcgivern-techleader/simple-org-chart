@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   generateImportPreview: vi.fn(),
   returnPreviewToDraft: vi.fn(),
   revalidateImportPreview: vi.fn(),
+  confirmImportPreview: vi.fn(),
 }));
 vi.mock("./api", () => api);
 
@@ -39,6 +40,15 @@ const preview: UserImportPreview = {
   summary: { totalRows: 0, createRows: 0, replaceRows: 0, skipRows: 0, invalidRows: 0,
     errorCount: 0, overwriteRows: 0, newTeams: 0, newJobRoles: 0, proposedAdministratorCount: 1 },
 };
+const idempotencyKey = "00000000-0000-4000-8000-000000000021";
+const confirmationResult = {
+  previewId: preview.id,
+  createdUsers: 1,
+  updatedUsers: 0,
+  createdJobRoles: 1,
+  createdTeams: 1,
+  organisationRevision: 2,
+};
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -49,7 +59,86 @@ function deferred<T>() {
 describe("useUserImportWorkflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(idempotencyKey);
     api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "empty" } });
+  });
+
+  it("stores one key before confirmation, blocks concurrent submits, and clears it on success", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    const confirmation = deferred<{ status: "success"; result: typeof confirmationResult }>();
+    api.confirmImportPreview.mockImplementation(() => {
+      expect(sessionStorage.getItem("user-import.pending-confirmation")).not.toBeNull();
+      return confirmation.promise;
+    });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    let first!: Promise<boolean>;
+    act(() => { first = result.current.confirm(); });
+    await waitFor(() => expect(result.current.mutation).toBe("confirming"));
+    await expect(result.current.confirm()).resolves.toBe(false);
+    expect(api.confirmImportPreview).toHaveBeenCalledTimes(1);
+    expect(api.confirmImportPreview).toHaveBeenCalledWith(request, preview.id, preview.etag, idempotencyKey);
+    confirmation.resolve({ status: "success", result: confirmationResult });
+    await act(async () => { await first; });
+
+    expect(result.current.confirmationResult).toEqual(confirmationResult);
+    expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
+    expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains and reuses the same key after an indeterminate failure", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.confirmImportPreview
+      .mockResolvedValueOnce({ status: "failure", indeterminate: true })
+      .mockResolvedValueOnce({ status: "success", result: confirmationResult });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => { expect(await result.current.confirm()).toBe(false); });
+    expect(sessionStorage.getItem("user-import.pending-confirmation")).not.toBeNull();
+    await act(async () => { expect(await result.current.confirm()).toBe(true); });
+
+    expect(api.confirmImportPreview.mock.calls.map((call: unknown[]) => call[3]))
+      .toEqual([idempotencyKey, idempotencyKey]);
+    expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["stale", "not-confirmable", "key-reused"])(
+    "clears pending confirmation on definitive %s rejection",
+    async (status) => {
+      api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+      api.confirmImportPreview.mockResolvedValue({ status });
+      const { result } = renderHook(() => useUserImportWorkflow());
+      await waitFor(() => expect(result.current.state.status).toBe("preview"));
+      await act(async () => { await result.current.confirm(); });
+      expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
+    },
+  );
+
+  it("clears a pending tuple after a definitive failure", async () => {
+    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.confirmImportPreview.mockResolvedValue({ status: "failure", indeterminate: false });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { await result.current.confirm(); });
+    expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
+  });
+
+  it("replays a stored receipt even when workflow discovery has no preview", async () => {
+    sessionStorage.setItem("user-import.pending-confirmation", JSON.stringify({
+      previewId: preview.id, etag: preview.etag, idempotencyKey,
+    }));
+    api.confirmImportPreview.mockResolvedValue({ status: "success", result: confirmationResult });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+
+    await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(true); });
+
+    expect(api.confirmImportPreview).toHaveBeenCalledWith(request, preview.id, preview.etag, idempotencyKey);
+    expect(result.current.confirmationResult).toEqual(confirmationResult);
+    expect(crypto.randomUUID).not.toHaveBeenCalled();
   });
 
   it.each([

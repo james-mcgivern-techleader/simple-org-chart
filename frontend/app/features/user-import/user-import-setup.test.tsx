@@ -29,10 +29,11 @@ const preview: UserImportPreview = {
 function workflow(overrides: Partial<UseUserImportWorkflowResult> = {}): UseUserImportWorkflowResult {
   return {
     state: { status: "empty" }, mutation: "idle", error: null, uploadIssues: [],
-    reconciliationKey: 0,
+    reconciliationKey: 0, confirmationResult: null,
     upload: vi.fn().mockResolvedValue(true), saveSettings: vi.fn().mockResolvedValue(true),
     flushSettings: vi.fn().mockResolvedValue(true), generatePreview: vi.fn().mockResolvedValue(preview),
     returnToMap: vi.fn().mockResolvedValue(true), revalidate: vi.fn().mockResolvedValue(preview),
+    confirm: vi.fn().mockResolvedValue(true), replayPendingConfirmation: vi.fn().mockResolvedValue(false),
     reload: vi.fn().mockResolvedValue(true), ...overrides,
   };
 }

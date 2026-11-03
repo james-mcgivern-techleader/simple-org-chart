@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../../auth/session-context";
 import {
   createImportDraft,
+  confirmImportPreview,
   generateImportPreview,
   loadImportWorkflow,
   revalidateImportPreview,
@@ -14,11 +15,18 @@ import {
 import type {
   FirstRow,
   UserImportDraft,
+  UserImportConfirmationResult,
   UserImportDraftSettings,
   UserImportIssue,
   UserImportPreview,
   UserImportWorkflow,
 } from "./model";
+import {
+  clearPendingImportConfirmation,
+  loadPendingImportConfirmation,
+  savePendingImportConfirmation,
+  type PendingImportConfirmation,
+} from "./pending-confirmation";
 
 export type UserImportWorkflowState =
   | { status: "loading" }
@@ -27,7 +35,7 @@ export type UserImportWorkflowState =
   | { status: "preview"; preview: UserImportPreview }
   | { status: "error"; workflow: UserImportWorkflow | null };
 
-export type UserImportMutationStatus = "idle" | "saving" | "generating" | "uploading" | "revalidating";
+export type UserImportMutationStatus = "idle" | "saving" | "generating" | "uploading" | "revalidating" | "confirming";
 export type UserImportWorkflowError = "failure" | "mapping-rejected" | "upload-rejected" | null;
 
 type SaveWaiter = (saved: boolean) => void;
@@ -38,12 +46,15 @@ export type UseUserImportWorkflowResult = {
   error: UserImportWorkflowError;
   uploadIssues: UserImportIssue[];
   reconciliationKey: number;
+  confirmationResult: UserImportConfirmationResult | null;
   upload: (file: File, firstRow: FirstRow, inheritFrom?: ImportInheritance) => Promise<boolean>;
   saveSettings: (settings: UserImportDraftSettings) => Promise<boolean>;
   flushSettings: () => Promise<boolean>;
   generatePreview: () => Promise<UserImportPreview | null>;
   returnToMap: () => Promise<boolean>;
   revalidate: () => Promise<UserImportPreview | null>;
+  confirm: () => Promise<boolean>;
+  replayPendingConfirmation: () => Promise<boolean>;
   reload: () => Promise<boolean>;
 };
 
@@ -72,6 +83,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   const [error, setError] = useState<UserImportWorkflowError>(null);
   const [uploadIssues, setUploadIssues] = useState<UserImportIssue[]>([]);
   const [reconciliationKey, setReconciliationKey] = useState(0);
+  const [confirmationResult, setConfirmationResult] = useState<UserImportConfirmationResult | null>(null);
   const mounted = useRef(false);
   const generation = useRef(0);
   const workflow = useRef<UserImportWorkflow | null>(null);
@@ -307,11 +319,65 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
     }
   }, [applyWorkflow, reconcileMutation, request, state.status]);
 
+  const runConfirmation = useCallback(async (pending: PendingImportConfirmation): Promise<boolean> => {
+    if (state.status === "error" || transitionRunning.current) return false;
+    transitionRunning.current = true;
+    const operationGeneration = ++generation.current;
+    setMutation("confirming");
+    setError(null);
+    try {
+      const result = await confirmImportPreview(
+        request, pending.previewId, pending.etag, pending.idempotencyKey,
+      );
+      if (!mounted.current || generation.current !== operationGeneration) return false;
+      if (result.status === "success") {
+        clearPendingImportConfirmation();
+        setConfirmationResult(result.result);
+        return true;
+      }
+      if (result.status !== "failure" || !result.indeterminate) {
+        clearPendingImportConfirmation();
+        if (result.status === "stale" || result.status === "not-confirmable") {
+          await rediscover(operationGeneration);
+        } else {
+          setError("failure");
+        }
+      } else {
+        setError("failure");
+      }
+      return false;
+    } finally {
+      transitionRunning.current = false;
+      if (mounted.current && generation.current === operationGeneration) setMutation("idle");
+    }
+  }, [rediscover, request, state.status]);
+
+  const confirm = useCallback(async (): Promise<boolean> => {
+    if (state.status === "error" || transitionRunning.current) return false;
+    const current = workflow.current;
+    const stored = loadPendingImportConfirmation();
+    if (stored) return runConfirmation(stored);
+    if (current?.kind !== "preview" || !current.preview.valid || current.preview.stale
+      || current.preview.confirmed || !current.preview.confirmable) return false;
+    const pending = {
+      previewId: current.preview.id,
+      etag: current.preview.etag,
+      idempotencyKey: crypto.randomUUID(),
+    };
+    savePendingImportConfirmation(pending);
+    return runConfirmation(pending);
+  }, [runConfirmation, state.status]);
+
+  const replayPendingConfirmation = useCallback(async (): Promise<boolean> => {
+    const pending = loadPendingImportConfirmation();
+    return pending ? runConfirmation(pending) : false;
+  }, [runConfirmation]);
+
   return {
-    state, mutation, error, uploadIssues, reconciliationKey,
+    state, mutation, error, uploadIssues, reconciliationKey, confirmationResult,
     upload, saveSettings, flushSettings,
     generatePreview: generatePreviewAction,
-    returnToMap, revalidate, reload,
+    returnToMap, revalidate, confirm, replayPendingConfirmation, reload,
   };
 }
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import {
   createImportDraft,
+  confirmImportPreview,
   generateImportPreview,
   loadImportWorkflow,
   revalidateImportPreview,
@@ -15,6 +16,15 @@ const draftId = "018f1f4e-7b2a-7c00-8000-000000000001";
 const previewId = "018f1f4e-7b2a-7c00-8000-000000000002";
 const draftEtag = `"draft:${draftId}:0"`;
 const previewEtag = '"Abcdefghijklmnopqrstuvwxyz0123456789_-abcde"';
+const idempotencyKey = "00000000-0000-4000-8000-000000000021";
+const confirmationResult = {
+  previewId,
+  createdUsers: 12,
+  updatedUsers: 4,
+  createdJobRoles: 2,
+  createdTeams: 1,
+  organisationRevision: 43,
+};
 const settings: UserImportDraftSettings = {
   mappings: {
     fullNameTemplate: "{Name}", emailTemplate: "{Email}", jobRoleNameTemplate: "Engineer",
@@ -44,6 +54,54 @@ function result(payload: unknown, status = 200, headers: HeadersInit = {}): ApiR
 }
 
 describe("user import API", () => {
+  it("confirms a preview with an exact empty POST and decodes its durable result", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result(confirmationResult));
+
+    await expect(confirmImportPreview(request, previewId, previewEtag, idempotencyKey))
+      .resolves.toEqual({ status: "success", result: confirmationResult });
+    expect(request).toHaveBeenCalledWith(`/api/user-import-previews/${previewId}/confirmation`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "If-Match": previewEtag,
+        "Idempotency-Key": idempotencyKey,
+      },
+    });
+    expect(request.mock.calls[0][1]).not.toHaveProperty("body");
+  });
+
+  it.each([
+    [412, "USER_IMPORT_PREVIEW_PRECONDITION_FAILED", "stale"],
+    [409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE", "not-confirmable"],
+    [409, "IDEMPOTENCY_KEY_REUSED", "key-reused"],
+  ] as const)("maps confirmation HTTP %s %s to %s", async (status, code, expected) => {
+    const path = `/api/user-import-previews/${previewId}/confirmation`;
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({ status, code, message: "safe", path }, status));
+    await expect(confirmImportPreview(request, previewId, previewEtag, idempotencyKey))
+      .resolves.toEqual({ status: expected });
+  });
+
+  it("treats malformed success, generic server failure, and network failure as confirmation failures", async () => {
+    for (const request of [
+      vi.fn<ApiRequest>().mockResolvedValue(result({ ...confirmationResult, createdUsers: -1 })),
+      vi.fn<ApiRequest>().mockResolvedValue(result({ status: 500, code: "USER_IMPORT_CONFIRMATION_FAILED",
+        message: "failed", path: `/api/user-import-previews/${previewId}/confirmation` }, 500)),
+      vi.fn<ApiRequest>().mockRejectedValue(new Error("network")),
+    ]) {
+      await expect(confirmImportPreview(request, previewId, previewEtag, idempotencyKey))
+        .resolves.toEqual({ status: "failure", indeterminate: true });
+    }
+  });
+
+  it("marks a well-formed non-retryable client rejection as definitive", async () => {
+    const path = `/api/user-import-previews/${previewId}/confirmation`;
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({
+      status: 404, code: "USER_IMPORT_PREVIEW_NOT_FOUND", message: "not found", path,
+    }, 404));
+    await expect(confirmImportPreview(request, previewId, previewEtag, idempotencyKey))
+      .resolves.toEqual({ status: "failure", indeterminate: false });
+  });
+
   it("discovers an empty, draft, or preview workflow", async () => {
     await expect(loadImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue(result(undefined, 204))))
       .resolves.toEqual({ status: "success", workflow: { kind: "empty" } });

@@ -1,6 +1,7 @@
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import {
   decodeImportIssue,
+  decodeUserImportConfirmationResult,
   decodeUserImportDraft,
   decodeUserImportPreview,
   decodeUserImportWorkflow,
@@ -9,6 +10,7 @@ import {
   type UserImportDraft,
   type UserImportDraftSettings,
   type UserImportIssue,
+  type UserImportConfirmationResult,
   type UserImportPreview,
   type UserImportWorkflow,
 } from "./model";
@@ -34,6 +36,12 @@ export type GenerateImportPreviewResult =
   | ImportMutationFailure;
 export type ReturnPreviewToDraftResult = { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
 export type RevalidateImportPreviewResult = { status: "success"; preview: UserImportPreview } | ImportMutationFailure;
+export type ConfirmImportPreviewResult =
+  | { status: "success"; result: UserImportConfirmationResult }
+  | { status: "stale" }
+  | { status: "not-confirmable" }
+  | { status: "key-reused" }
+  | { status: "failure"; indeterminate: boolean };
 export type ImportInheritance = { kind: "draft" | "preview"; id: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -238,6 +246,44 @@ export async function revalidateImportPreview(
     return mutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
+  }
+}
+
+export async function confirmImportPreview(
+  request: ApiRequest,
+  previewId: string,
+  etag: string,
+  idempotencyKey: string,
+): Promise<ConfirmImportPreviewResult> {
+  try {
+    const result = await request(`/api/user-import-previews/${encodeURIComponent(previewId)}/confirmation`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "If-Match": etag,
+        "Idempotency-Key": idempotencyKey,
+      },
+    });
+    if (result.kind !== "success") return { status: "failure", indeterminate: false };
+    if (result.response.status === 200) {
+      const decoded = decodeUserImportConfirmationResult(await readJson(result.response));
+      return decoded ? { status: "success", result: decoded } : { status: "failure", indeterminate: true };
+    }
+    if (result.response.status >= 500) return { status: "failure", indeterminate: true };
+    const payload = await readJson(result.response);
+    if (!isErrorEnvelope(payload, result.response.status)) return { status: "failure", indeterminate: true };
+    if (result.response.status === 412 && payload.code === "USER_IMPORT_PREVIEW_PRECONDITION_FAILED") {
+      return { status: "stale" };
+    }
+    if (result.response.status === 409 && payload.code === "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE") {
+      return { status: "not-confirmable" };
+    }
+    if (result.response.status === 409 && payload.code === "IDEMPOTENCY_KEY_REUSED") {
+      return { status: "key-reused" };
+    }
+    return { status: "failure", indeterminate: false };
+  } catch {
+    return { status: "failure", indeterminate: true };
   }
 }
 

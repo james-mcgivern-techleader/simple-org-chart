@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeImportIssue,
+  decodeUserImportConfirmationResult,
   decodeUserImportDraft,
   decodeUserImportPreview,
   decodeUserImportWorkflow,
@@ -93,6 +94,20 @@ const preview = {
 };
 
 describe("user import model", () => {
+  it("decodes durable confirmation results", () => {
+    const result = {
+      previewId,
+      createdUsers: 12,
+      updatedUsers: 4,
+      createdJobRoles: 2,
+      createdTeams: 1,
+      organisationRevision: 43,
+    };
+    expect(decodeUserImportConfirmationResult(result)).toEqual(result);
+    expect(decodeUserImportConfirmationResult({ ...result, createdUsers: -1 })).toBeNull();
+    expect(decodeUserImportConfirmationResult({ ...result, previewId: previewId.toUpperCase() })).toBeNull();
+  });
+
   it("decodes headed drafts and tolerates additive object fields", () => {
     expect(decodeUserImportDraft({ ...draft, futureField: { enabled: true } })).toEqual(draft);
   });

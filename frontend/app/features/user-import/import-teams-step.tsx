@@ -33,7 +33,7 @@ export function ImportTeamsStep({ teams, overallValid }: ImportTeamsStepProps): 
           {teams.map((team) => <TableRow key={team.name}>
             <TableCell sx={{ fontWeight: 650 }}>{team.name}</TableCell>
             <TableCell>
-              <Stack alignItems="center" direction="row" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Box aria-label="White default colour" role="img" sx={{
                   backgroundColor: team.colour, border: "1px solid", borderColor: "divider",
                   borderRadius: 1, height: 20, width: 20,

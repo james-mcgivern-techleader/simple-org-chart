@@ -28,6 +28,14 @@ describe("ImportStepper", () => {
     expect(within(progress).queryByText("Job roles")).not.toBeInTheDocument();
     expect(within(progress).getByText("Users").closest("li")).toHaveAttribute("aria-current", "step");
     expect(within(progress).getByText("Confirm").closest("li")).toHaveTextContent("Unavailable");
-    expect(within(progress).getByText("Summary").closest("li")).toHaveTextContent("Unavailable");
+    expect(within(progress).getByText("Summary").closest("li")).toHaveTextContent("Upcoming");
+  });
+
+  it("marks a confirmed Summary current even though Confirm is no longer available", () => {
+    renderWithTheme(<ImportStepper confirmAvailable={false} currentStep="summary"
+      includeJobRoles includeTeams />);
+
+    expect(screen.getByText("Summary").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("Summary").closest("li")).toHaveTextContent("Current");
   });
 });

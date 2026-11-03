@@ -42,6 +42,6 @@ export function ImportUsersStep({ preview, issueFocusKey = 0 }: ImportUsersStepP
     <Typography aria-live="polite" color="text.secondary">
       {rows.length} of {preview.summary.totalRows} rows in this view.
     </Typography>
-    <ImportUsersTable issues={preview.errors} rows={rows} />
+    <ImportUsersTable issues={preview.errors} key={`${preview.id}:${filter}`} rows={rows} />
   </Stack>;
 }

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
@@ -89,6 +90,24 @@ describe("UserImportReview", () => {
     expect(onStepChange).toHaveBeenLastCalledWith("users");
   });
 
+  it("reports accepted step changes rather than callback identity changes", async () => {
+    const firstCallback = vi.fn();
+    const secondCallback = vi.fn();
+    function UnstableCallbackParent() {
+      const [second, setSecond] = useState(false);
+      return <>
+        <button onClick={() => setSecond(true)}>Rerender parent</button>
+        <UserImportReview {...props({ initialStep: "users",
+          onStepChange: second ? secondCallback : firstCallback })} />
+      </>;
+    }
+    renderWithTheme(<UnstableCallbackParent />);
+    await waitFor(() => expect(firstCallback).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole("button", { name: "Rerender parent" }));
+    expect(secondCallback).not.toHaveBeenCalled();
+  });
+
   it.each([
     [basePreview, "current"],
     [preview({ stale: true, confirmable: false }), "stale"],
@@ -110,6 +129,28 @@ describe("UserImportReview", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
     expect(onReachConfirm).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Review users" })).toBeInTheDocument();
+  });
+
+  it("starts a replacement preview in All rows even when the prior preview was filtered", () => {
+    const first = preview({ newTeams: [], newJobRoles: [], valid: false, confirmable: false,
+      rows: [{ ...basePreview.rows[0], action: "INVALID", errorCodes: ["INVALID_EMAIL"] }],
+      errors: [{ ...globalIssue, code: "INVALID_EMAIL", phase: "ROW", recordNumber: 2, field: "EMAIL",
+        message: "Import email value is invalid" }] });
+    const replacement = preview({ id: "018f1f4e-7b2a-7c00-8000-000000000009", newTeams: [], newJobRoles: [] });
+    const stableProps = props({ initialStep: "users" });
+    function PreviewParent() {
+      const [current, setCurrent] = useState(first);
+      return <>
+        <button onClick={() => setCurrent(replacement)}>Load new preview</button>
+        <UserImportReview {...stableProps} preview={current} />
+      </>;
+    }
+    renderWithTheme(<PreviewParent />);
+    fireEvent.click(screen.getByRole("button", { name: "Errors only" }));
+    expect(screen.getByRole("button", { name: "Errors only" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Load new preview" }));
+    expect(screen.getByRole("button", { name: "All rows" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([

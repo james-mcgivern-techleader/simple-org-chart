@@ -1,5 +1,5 @@
 import { Box, Button, Stack } from "@mui/material";
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
 
 import { ImportJobRolesStep } from "./import-job-roles-step";
 import { ImportStepper } from "./import-stepper";
@@ -35,6 +35,7 @@ export function UserImportReview({ preview, initialStep, busy, onBackToMap, onRe
   const [pendingPreviewId, setPendingPreviewId] = useState<string | null>(null);
   const mounted = useRef(true);
   const content = useRef<HTMLDivElement>(null);
+  const reportStepChange = useEffectEvent(onStepChange);
 
   const permitted = reviewPageSteps(preview);
   const requested = navigation.previewId === preview.id ? navigation.step : initialStep;
@@ -48,8 +49,8 @@ export function UserImportReview({ preview, initialStep, busy, onBackToMap, onRe
   useEffect(() => () => { mounted.current = false; }, []);
 
   useEffect(() => {
-    onStepChange(currentStep);
-  }, [currentStep, onStepChange, preview.id]);
+    reportStepChange(currentStep);
+  }, [currentStep, preview.id]);
 
   useEffect(() => {
     content.current?.querySelector<HTMLElement>("h2")?.focus();
@@ -102,7 +103,7 @@ export function UserImportReview({ preview, initialStep, busy, onBackToMap, onRe
       review = <ImportJobRolesStep jobRoles={preview.newJobRoles} overallValid={preview.valid} />;
       break;
     case "users":
-      review = <ImportUsersStep issueFocusKey={issueFocusKey} preview={preview} />;
+      review = <ImportUsersStep issueFocusKey={issueFocusKey} key={preview.id} preview={preview} />;
       break;
   }
 

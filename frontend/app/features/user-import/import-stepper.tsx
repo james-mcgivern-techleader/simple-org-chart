@@ -34,7 +34,7 @@ export function ImportStepper({ currentStep, includeTeams, includeJobRoles,
     <Stack component="ol" direction={{ xs: "column", sm: "row" }} spacing={1}
       sx={{ listStyle: "none", m: 0, p: 0 }}>
       {steps.map((step, index) => {
-        const unavailable = !confirmAvailable && (step === "confirm" || step === "summary");
+        const unavailable = !confirmAvailable && step === "confirm";
         const state = unavailable ? "Unavailable"
           : index < currentIndex ? "Completed"
             : index === currentIndex ? "Current" : "Upcoming";

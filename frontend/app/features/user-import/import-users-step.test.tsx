@@ -70,6 +70,20 @@ describe("ImportUsersStep", () => {
     expect(screen.getByRole("button", { name: "Go to next page" })).toBeDisabled();
   });
 
+  it("resets pagination when an equally large Errors only result is selected", () => {
+    const invalidRows = Array.from({ length: 60 }, (_, index) => importRow(index + 2, true));
+    const current = preview({ rows: invalidRows, summary: {
+      ...preview().summary, createRows: 0, invalidRows: 60, errorCount: 60,
+    } });
+    renderWithTheme(<ImportUsersStep preview={current} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(screen.getByText("User 52")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Errors only" }));
+    expect(screen.getByText("User 2")).toBeInTheDocument();
+    expect(screen.queryByText("User 52")).not.toBeInTheDocument();
+  });
+
   it("keeps a global-only issue visible when Errors only has no rows", () => {
     const globalIssue = issue(null);
     const current = preview({ rows: [importRow(2)], errors: [globalIssue],

@@ -1,5 +1,7 @@
 # Expanded Development Data Implementation Plan
 
+> **Status: Implemented and superseded.** The expanded fixtures were delivered and later removed with the development seeder after CSV bulk import replaced that workflow. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Expand the development seed into a deterministic 39-person organisation with a CEO over parallel CTO and CPO hierarchies while preserving all existing engineering team assignments.

@@ -1,5 +1,7 @@
 # Org Chart Select-to-Focus Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Focus the org chart immediately when a user or team autocomplete option is selected, with no separate Search button.

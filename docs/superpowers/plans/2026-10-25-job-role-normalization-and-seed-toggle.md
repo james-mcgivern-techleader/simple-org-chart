@@ -1,5 +1,7 @@
 # Job Role Normalization and Development Seed Toggle Implementation Plan
 
+> **Status: Implemented and partially superseded.** Job-role normalization and duplicate feedback remain current. Commit `069f8e4` later removed `DevDataSeeder`, its fixtures and tests, the `app.dev-data.enabled` / `APP_DEV_DATA_ENABLED` opt-in setting, and its Compose wiring after CSV bulk import replaced development seeding. See the current `User Import API` section in `README.md` for the replacement workflow. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Canonicalize job-role names, explain duplicate names in setup, and make development seed data disabled by default but explicitly re-enableable.

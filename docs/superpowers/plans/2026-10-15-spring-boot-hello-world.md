@@ -1,5 +1,7 @@
 # Spring Boot Hello World Implementation Plan
 
+> **Status: Implemented and superseded.** This plan established the Spring Boot application, but its defining `/api/hello` bootstrap endpoint was later retired. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Create a JDK 25 Maven-based Spring Boot application that exposes one JSON Hello World endpoint and can later serve a frontend from the same executable JAR.

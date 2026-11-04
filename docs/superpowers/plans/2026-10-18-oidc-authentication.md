@@ -1,5 +1,7 @@
 # OIDC Authentication Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add confidential OIDC browser login, session-backed API security, local user provisioning and roles, and a reproducible dev-oidc-toolkit environment to the existing Spring Boot and React application.

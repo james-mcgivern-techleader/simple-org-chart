@@ -1,5 +1,7 @@
 # Development Profile Seed Data Implementation Plan
 
+> **Status: Implemented and superseded.** The development seeder was delivered and later removed after the CSV bulk-import workflow became available. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Automatically create a small, deterministic organisation in a completely empty database when the Spring `dev` profile is active, with Docker Compose activating that profile by default.

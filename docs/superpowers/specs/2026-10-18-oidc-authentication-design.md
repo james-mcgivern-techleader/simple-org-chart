@@ -304,3 +304,18 @@ The following are explicitly outside this increment:
 - provider-driven application roles;
 - automated end-to-end browser testing of the external toolkit; and
 - preserving or migrating existing database contents.
+
+## Current v1 disposition
+
+The deferred-work list above records the boundary of the original authentication increment. Later work added self-service profile editing and transactional last-administrator protection. As of 2026-11-04, the following decisions clarify the remaining authentication and recovery scope; the current operational contract is documented in the README under **Authentication scope and recovery**.
+
+| Topic | V1 disposition |
+| --- | --- |
+| Account disabling and login revocation | The configured identity provider owns account eligibility. The application has no local disabled flag. Provider disablement prevents future authentication but does not immediately invalidate an existing application `JSESSIONID`; v1 has no back-channel logout listener, central session registry, or administrator session-revocation endpoint. |
+| Multiple identity providers or identities per user | Intentionally excluded from v1. One provider is configured at a time and each local user has at most one stored OIDC identity link. Administrator-created and imported users may have none until their first successful login establishes the link. Provider-neutral settings support choosing the deployment's provider, not simultaneous providers. |
+| Persistent or distributed HTTP sessions | Deferred to v2 only if multi-instance deployment, failover, rolling upgrades, or observed session-loss costs justify it. V1 uses ordinary in-memory servlet sessions. |
+| Production identity-provider setup | Still required deployment work. Operators must register and configure the confidential client, callbacks, logout redirect, credentials, endpoints, scopes, claims, and provider-side access policies. |
+| Automated browser E2E coverage of real OIDC flows | Intentionally omitted for v1 as disproportionate to the current single-provider deployment. Deterministic application-boundary automation remains mandatory, with documented packaged and Vite smoke verification against the configured provider. |
+| Administrator recovery | V1 uses explicit, operator-controlled database intervention when no usable administrator can authenticate. There is no automatic promotion or public recovery endpoint. Recovery must validate the intended user and identity link, restore `ADMIN`, record the intervention through the deployment's audit process, and verify login afterwards. |
+
+The [Retain an Administrator Design](2026-10-26-retain-an-administrator-design.md) prevents supported application writes from removing the final administrator. Break-glass recovery covers failures outside that boundary, including loss of the sole administrator's provider identity, changed issuer or subject values, damaged identity-link data, or unsupported direct database changes.

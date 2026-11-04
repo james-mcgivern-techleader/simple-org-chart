@@ -133,18 +133,44 @@ The toolkit client allows these exact browser URLs:
 
 The issuer comparison is exact, including the trailing slash. Browser-facing endpoints use `localhost:8081`; only server-side backchannel endpoints use the Compose service name. In production, use HTTPS and leave `SESSION_COOKIE_SECURE=true`.
 
-## User Import Preview API
+### Authentication scope and recovery
 
-Administrators can parse and validate a CSV import without changing the organisation, then confirm a valid preview as one atomic database transaction. Previews are session-scoped, and the API provides four endpoints:
+Account eligibility and disabling are managed by the configured identity provider. The application has no separate local enabled/disabled flag: disabling or deleting an identity-provider account prevents future authentication once the provider rejects it. This does not immediately revoke an application session that is already active. In v1, an existing `JSESSIONID` remains valid until the user logs out, the session expires, the application restarts, or the deployment invalidates it. The application has no back-channel logout listener, central session registry, or administrator endpoint for revoking another user's active session. Normal application logout invalidates the current HTTP session, clears authentication, deletes the session and CSRF cookies, and initiates provider logout.
+
+V1 supports one configured identity provider and at most one OIDC identity link per local user. Administrator-created and imported users may remain unlinked until their first successful login, when the application attaches the provider identity to the matching local user. The environment-based OIDC configuration is provider-neutral, but it does not enable multiple providers at the same time. Once linked, the stored issuer and subject form the external identity key, and changing provider or identity-link strategy requires an explicit migration rather than silently attaching another identity to the same user.
+
+HTTP sessions are ordinary in-memory servlet sessions in v1. They are neither durable across application restarts nor shared between application instances. Persistent or distributed sessions are a possible v2 capability if multi-instance deployment, rolling-upgrade continuity, failover, or observed session-loss costs justify the added infrastructure and lifecycle complexity.
+
+Production identity-provider setup remains a deployment responsibility. An operator must register the confidential client, configure the exact login callback and post-logout redirect, supply credentials and endpoints securely, request the required claims and scopes, and apply the provider's account, authentication, and access policies. The application remains provider-neutral within its single-provider v1 constraint.
+
+V1 does not automate browser end-to-end tests against a real external identity provider. Authentication, provisioning, authorization, CSRF, logout, and failure behavior are covered at deterministic Spring Security, PostgreSQL integration, and frontend boundaries; packaged and Vite OIDC flows retain documented manual smoke verification. Real-provider browser orchestration can be reconsidered if provider integration becomes a frequent source of regressions.
+
+Supported application writes prevent administrators from demoting or deleting themselves and prevent removal of the final administrator. **Administrator recovery** is the separate break-glass case where no usable administrator can authenticate despite those safeguards—for example, the sole administrator's provider account was disabled or deleted, its issuer or subject changed, an identity link was damaged, or unsupported direct database changes removed the last `ADMIN` role. V1 provides no automatic promotion or public recovery endpoint because either could grant elevated access to the wrong person. An authorized operator must restore access through a controlled database intervention: validate the intended person and identity link, restore an `ADMIN` role, record the intervention in the deployment's audit process, and verify a successful login afterwards. A production deployment should turn this policy into an environment-specific break-glass runbook before relying on the application for retained organisational data.
+
+## User Import API
+
+Administrators can build a CSV import as a resumable draft, review the complete proposed change without mutating the organisation, and confirm a valid preview as one atomic database transaction. The browser wizard normally follows the draft workflow; clients that already have complete mappings and conflict settings may create a preview directly.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/user-import-previews` | Create a preview from a CSV file and settings |
+| `GET` | `/api/user-import-workflow` | Discover the current session draft or preview, or return `204 No Content` |
+| `POST` | `/api/user-import-drafts` | Upload a CSV and create a mapping draft |
+| `GET` | `/api/user-import-drafts/{draftId}` | Read the current draft representation |
+| `PUT` | `/api/user-import-drafts/{draftId}/settings` | Save draft mappings, first-row mode, and conflict policy |
+| `POST` | `/api/user-import-drafts/{draftId}/previews` | Generate a reviewable preview from a complete draft |
+| `POST` | `/api/user-import-previews` | Create a preview directly from a CSV file and complete settings |
 | `GET` | `/api/user-import-previews/{previewId}` | Read the current preview representation |
+| `POST` | `/api/user-import-previews/{previewId}/drafts` | Return a preview to a draft for mapping changes |
 | `POST` | `/api/user-import-previews/{previewId}/revalidations` | Re-evaluate a parsed preview against the latest organisation |
 | `POST` | `/api/user-import-previews/{previewId}/confirmation` | Apply the current valid preview atomically |
 
-All four endpoints require a known local administrator. All three `POST` endpoints also require a valid CSRF token. Confirmation accepts the token only in the `X-XSRF-TOKEN` header and requires an empty request body; do not submit the CSRF token as form data. Create requests must be `multipart/form-data` with exactly one `file` part and one `settings` part; `settings` must use `application/json`. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
+Every endpoint requires a known local administrator. Every `POST` and `PUT` also requires a valid CSRF token. Confirmation accepts the token only in the `X-XSRF-TOKEN` header; do not submit the CSRF token as form data.
+
+One actor-bound import workflow occupies an HTTP session at a time. `GET /api/user-import-workflow` returns that workflow as either `DRAFT` or `PREVIEW`. Creating or transitioning the workflow replaces its previous session resource, whose ID then returns the same `404` as a missing or foreign resource. Draft and preview state disappears when the session expires or is invalidated, including on logout; a durable confirmation receipt can still replay an already committed result.
+
+Draft creation accepts `multipart/form-data` with exactly one `file` part and one JSON `settings` part containing `firstRow` plus optional workflow-inheritance IDs. It returns `201 Created`, a `Location`, an ETag, source-column metadata, samples, saved settings, and mapping diagnostics. `PUT /api/user-import-drafts/{draftId}/settings` requires the current strong ETag in `If-Match`. Generating a preview from a draft and returning a preview to a draft also require the current strong `If-Match` value and an empty request body; successful transitions return `201 Created`, `Location`, and the new resource's ETag. An incomplete or invalid draft remains editable, while preview generation rejects incomplete mappings with `422 Unprocessable Content` and the current draft representation.
+
+Direct preview creation accepts `multipart/form-data` with exactly one `file` part and one complete JSON `settings` part. It returns `201 Created`, a `Location`, an ETag, and the preview representation. Revalidation likewise returns `201 Created` with a replacement preview, location, and ETag. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
 
 For example:
 
@@ -176,9 +202,9 @@ The expanded settings shape is:
 
 `firstRow` is either `HEADER` or `DATA`. `HEADER` treats the first record as column names, so data record numbering begins at 2. `DATA` treats the first record as data, so numbering begins at 1 and mappings must use positional references. Template mappings can combine literals, case-insensitive header references such as `{Email}`, and one-based positional references such as `#{3}`. Header references are available only with `HEADER`; `#{n}` works in either mode. Use `{{` and `}}` for literal braces. `isAdminColumn` is a direct column name or a positional `#{n}`, not a template. Full name, email, job role, and administrator mappings are required; manager email, team, and supplier mappings may be `null`. `existingEmailStrategy` is `ERROR`, `REPLACE`, or `SKIP`.
 
-Creation returns `201 Created`, a `Location`, an `ETag`, and a preview whose rows have `CREATE`, `REPLACE`, `SKIP`, or `INVALID` actions. Replacement rows identify changed fields in `overwriteFields`; invalid rows and the top-level `errors` list carry stable error codes. `summary` reports total, create, replace, skip, invalid, error, overwrite, new-team, and new-job-role counts.
+Direct preview creation returns a preview whose rows have `CREATE`, `REPLACE`, `SKIP`, or `INVALID` actions. Replacement rows identify changed fields in `overwriteFields`; invalid rows and the top-level `errors` list carry stable error codes. `summary` reports total, create, replace, skip, invalid, error, overwrite, new-team, and new-job-role counts.
 
-Only one preview exists per HTTP session. A second create or successful revalidation replaces the prior preview with a new UUIDv7 ID; the replaced ID returns the same `404` as an ID from another session or actor. The preview disappears when the session expires or is invalidated, including on logout. Raw CSV bytes are discarded after parsing; only the parsed source, settings, results, and captured organisation revision remain in session memory.
+Only one draft or preview exists per HTTP session. A replacement upload, transition, direct preview creation, or successful revalidation replaces the prior workflow resource with a new UUIDv7 ID. Raw CSV bytes are discarded after parsing; only the parsed source, settings, results, and captured organisation revision remain in session memory.
 
 `valid` means evaluation produced a complete proposal. `stale` means the current organisation revision differs from the captured revision, and a stale preview is not `confirmable`. `revalidatable` means parsing succeeded and the parsed source is available: mapping and row errors can be revalidated, but structural CSV rejection cannot and returns `409 USER_IMPORT_PREVIEW_NOT_REVALIDATABLE`. Structural rejections have null captured/current revisions. Revalidation uses the latest snapshot and returns a new, session-replacing preview.
 

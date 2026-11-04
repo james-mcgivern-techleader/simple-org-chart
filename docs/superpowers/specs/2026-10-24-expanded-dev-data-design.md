@@ -1,5 +1,7 @@
 # Expanded Development Data Design
 
+> **Status: Implemented and superseded.** The expanded development fixtures were delivered and later removed in commit `069f8e4` after CSV bulk import replaced the development seeder. The design below is retained as historical context and does not describe current startup behavior.
+
 ## Intent
 
 Make the development organisation large and varied enough to exercise the progressively loaded org chart across two substantial executive branches. The CEO should be the single root, with the existing CTO engineering hierarchy and a parallel CPO product hierarchy beneath it.

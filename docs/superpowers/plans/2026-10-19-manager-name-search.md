@@ -1,5 +1,7 @@
 # Manager Name Search Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the manager UUID input in the Manage Users edit dialog with a reusable name-search picker backed by a `USER`-authorized full-name search API.

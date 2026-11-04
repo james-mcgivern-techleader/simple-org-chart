@@ -1,5 +1,7 @@
 # User Import Draft Workflow Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add one actor-bound, session-scoped import draft that parses a CSV once, exposes authoritative source/mapping samples, saves incomplete settings, and survives refresh before preview generation.

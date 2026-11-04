@@ -175,3 +175,7 @@ The design was checked against current primary documentation on 2026-10-16:
 - `frontend-maven-plugin` is intended to pin and run project-local Node/npm tooling: <https://github.com/eirslett/frontend-maven-plugin>
 - Node 24 is an LTS release suitable for production build tooling: <https://nodejs.org/en/about/previous-releases>
 - Spring Boot serves classpath `/static` content and uses `index.html` as its welcome page: <https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.static-content>
+
+## Current disposition
+
+The frontend foundation remains current: the application is still a client-only React Router SPA built by Maven and served from the Spring Boot artifact. The user, catalogue, profile, setup, import, and org-chart screens that were outside this increment were delivered by later plans. Authentication and authorization followed in the [OIDC Authentication plan](../plans/2026-10-18-oidc-authentication.md). Server-side rendering, a separate Node production runtime, and real-browser automation remain outside the v1 architecture rather than unfinished foundation work.

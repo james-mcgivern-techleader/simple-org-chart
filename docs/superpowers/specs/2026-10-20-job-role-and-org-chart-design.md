@@ -241,3 +241,7 @@ The following are outside this change:
 - bulk reassignment before deleting a role;
 - retaining `/api/users/tree` as a compatibility alias; and
 - introducing a shared frontend data store beyond route-local in-memory maps.
+
+## Current disposition
+
+The deferred relationship and validation work was subsequently delivered: manager and team references are constrained and validated, referenced records are protected from deletion, and reporting cycles are rejected. See the [Manager and Team Referential Integrity plan](../plans/2026-10-25-manager-team-referential-integrity.md) and [Reporting Cycle Write Validation plan](../plans/2026-10-25-reporting-cycle-write-validation.md). Server-side pagination, richer job-role metadata or archival state, bulk reassignment before role deletion, and a shared frontend data store remain conditional enhancements, not incomplete v1 commitments. The removed `/api/users/tree` compatibility alias remains intentionally absent.

@@ -1,5 +1,7 @@
 # User Import Preview Review API Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Convert saved drafts into immutable previews, expose catalogue/user review data, return previews to resumable drafts, and preserve stale/confirmation safety across the new workflow.

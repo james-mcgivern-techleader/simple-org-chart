@@ -556,3 +556,7 @@ migration, backfill, staged rollout, or operational recovery procedure.
 - [Apache Commons CSV project](https://commons.apache.org/proper/commons-csv/)
 - [Apache Commons CSV 1.14.1 download](https://commons.apache.org/proper/commons-csv/download_csv.cgi)
 - [Apache Commons CSV format documentation](https://commons.apache.org/proper/commons-csv/apidocs/org/apache/commons/csv/CSVFormat.html)
+
+## Current disposition
+
+The pure engine remains the functional core of the import feature. Its future imperative shell was subsequently delivered through the session-scoped preview, revision, atomic confirmation, draft workflow, review API, and browser wizard plans. The current authorized multipart, draft, preview, revalidation, confirmation, concurrency, and receipt-replay contracts are documented in the root [User Import API](../../../README.md#user-import-api); the future-work text above is retained as the boundary of the engine-only increment rather than an outstanding integration plan.

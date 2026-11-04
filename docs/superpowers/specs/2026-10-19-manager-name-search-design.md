@@ -206,3 +206,7 @@ The following remain outside this change:
 - server-side result caching;
 - changing the existing user-list contract; and
 - reusing search in additional screens, beyond keeping its API and authorization suitable for that future use.
+
+## Current disposition
+
+Manager referential integrity was later delivered by the [Manager and Team Referential Integrity plan](../plans/2026-10-25-manager-team-referential-integrity.md), and reporting-cycle validation by the [Reporting Cycle Write Validation plan](../plans/2026-10-25-reporting-cycle-write-validation.md). The search and autocomplete approach was subsequently reused for org-chart user and team focus. Pagination, specialist PostgreSQL indexes, fuzzy or ranked matching, broader searchable fields, and server-side result caching remain conditional scale or discovery work rather than promised v1 features.

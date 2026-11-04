@@ -121,3 +121,7 @@ Final verification runs frontend lint, typecheck, unit tests, and production bui
 ## Rollback
 
 The migration is confined to the frontend dependency and org-chart route modules. Reverting the feature restores `react-d3-tree`; the backend API and domain model remain unchanged.
+
+## Current disposition
+
+G6 Canvas rendering remains current. The risk statement that every default-chart record still arrived at once was later addressed by the [Progressive Org Chart Loading plan](../plans/2026-10-24-progressive-org-chart-loading.md): the default payload is shallow and deeper reports load on first expansion. Focused views and the explicit full-organisation views still load the depth required by their contracts. Representative benchmarking and further scale work remain conditional on measured organisation size and render performance.

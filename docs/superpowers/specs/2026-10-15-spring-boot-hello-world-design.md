@@ -63,3 +63,7 @@ The Maven test suite must pass on JDK 25. A minimal README will document the pre
 ## Future frontend integration
 
 The future frontend will remain part of this repository and deployment unit. Its compiled static assets will be served by Spring Boot, while client-to-server calls use the `/api` namespace. Choosing a JavaScript framework, Node package manager, development proxy, and Maven frontend build integration is explicitly deferred.
+
+## Current disposition
+
+This design was implemented as the project bootstrap and then superseded at its endpoint boundary. The Spring Boot application and single-artifact deployment foundation remain current, while `/api/hello`, `HelloController`, and `HelloResponse` were retired after real application APIs replaced the bootstrap contract. The deferred frontend integration was subsequently delivered by the [React Frontend Foundation plan](../plans/2026-10-16-react-frontend-foundation.md).

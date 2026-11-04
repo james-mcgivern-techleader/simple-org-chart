@@ -1,5 +1,7 @@
 # Job role normalization and development seed toggle
 
+> **Status: Partially superseded.** The job-role normalization and duplicate-feedback decisions remain current. Commit `069f8e4` later removed `DevDataSeeder`, its fixtures and tests, the `app.dev-data.enabled` / `APP_DEV_DATA_ENABLED` opt-in setting, and its Compose wiring after the CSV bulk-import workflow became available. The seeder-retention goals below are preserved as historical context and no longer describe current functionality.
+
 ## Intent
 
 Prevent whitespace from bypassing job-role duplicate detection, explain duplicate names clearly in the setup wizard, and temporarily disable development seed data so a fresh local instance exercises the real first-login setup path.

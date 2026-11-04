@@ -101,3 +101,7 @@ The following are deliberately deferred until their domains exist or requirement
 - authentication and authorization;
 - audit fields and soft deletion; and
 - PATCH semantics.
+
+## Current disposition
+
+This deferred list records the boundary of the first CRUD increment, not the current product backlog. Manager and team foreign keys were delivered by the [Manager and Team Referential Integrity plan](../plans/2026-10-25-manager-team-referential-integrity.md); authenticated authorization, manager search, and user-list search/filtering were also added by later increments. Pagination and configurable sorting, audit fields, soft deletion, and PATCH semantics remain conditional on product or operational requirements and are not committed v1 work.

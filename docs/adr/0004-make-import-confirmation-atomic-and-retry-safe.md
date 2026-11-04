@@ -99,7 +99,7 @@ participate in the original decision as a recorded adviser.
 ## Supporting material
 
   * [Atomic import confirmation design](../superpowers/specs/2026-10-29-atomic-user-import-confirmation-design.md)
-  * [Import confirmation API documentation](../../README.md#user-import-preview-and-confirmation-api)
+  * [Import confirmation API documentation](../../README.md#user-import-api)
   * [Confirmation service](../../src/main/java/com/jm/simpleorgchart/userimport/UserImportConfirmationService.java)
   * [Confirmation applier](../../src/main/java/com/jm/simpleorgchart/userimport/UserImportConfirmationApplier.java)
   * [Confirmation receipt](../../src/main/java/com/jm/simpleorgchart/userimport/UserImportConfirmationReceipt.java)

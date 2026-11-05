@@ -19,8 +19,18 @@ const authenticatedSession = {
 };
 
 const teams = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1482", name: "Platform", colour: "#123456" },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Analytics", colour: "#ffffff" },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
+    name: "Platform",
+    colour: "#123456",
+    teamSize: 0,
+  },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481",
+    name: "Analytics",
+    colour: "#ffffff",
+    teamSize: 2,
+  },
 ];
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -144,7 +154,7 @@ describe("TeamsPage", () => {
   });
 
   it("rejects a malformed team list", async () => {
-    renderTeams(jsonResponse([{ id: teams[0].id, name: "Platform", colour: "blue" }]));
+    renderTeams(jsonResponse([{ ...teams[0], colour: "blue" }]));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn’t load teams. Please try again.",

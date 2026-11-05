@@ -12,7 +12,7 @@ import { FullOrgChartPage } from "./full-org-chart-page";
 vi.mock("../org-chart/graph", () => { throw new Error("Full chart must not import the interactive graph"); });
 vi.mock("@antv/g6", () => { throw new Error("Full chart must not import G6"); });
 
-const teams = [{ id: "team-1", name: "Platform", colour: "#123456" }];
+const teams = [{ id: "team-1", name: "Platform", colour: "#123456", teamSize: 4 }];
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000"><text>Private chart</text></svg>';
 const createObjectURL = vi.fn<(blob: Blob) => string>();
 const revokeObjectURL = vi.fn<(url: string) => void>();
@@ -197,7 +197,9 @@ describe("FullOrgChartPage", () => {
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("region", { name: "Team colour key" });
-    await act(async () => previousTeams.resolve(json([{ id: "old-team", name: "Obsolete", colour: "#ffffff" }])));
+    await act(async () => previousTeams.resolve(json([
+      { id: "old-team", name: "Obsolete", colour: "#ffffff", teamSize: 0 },
+    ])));
     expect(screen.getByRole("region", { name: "Team colour key" })).toHaveTextContent("Platform");
     expect(screen.queryByText("Obsolete")).toBeNull();
   });

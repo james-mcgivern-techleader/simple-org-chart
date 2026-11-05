@@ -12,8 +12,8 @@ vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request }),
 }));
 
-const analytics = { id: "team-1", name: "Analytics", colour: "#ffffff" };
-const platform = { id: "team-2", name: "Platform", colour: "#123456" };
+const analytics = { id: "team-1", name: "Analytics", colour: "#ffffff", teamSize: 3 };
+const platform = { id: "team-2", name: "Platform", colour: "#123456", teamSize: 0 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -107,7 +107,7 @@ describe("useTeams", () => {
     expect(saved).toBe(true);
     expect(result.current.state).toEqual({
       status: "loaded",
-      teams: [analytics, customerSuccess, platform],
+      teams: [analytics, { ...customerSuccess, teamSize: 0 }, platform],
     });
   });
 
@@ -184,6 +184,62 @@ describe("useTeams", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       teams: [{ ...platform, name: "Newest name" }],
+    });
+  });
+
+  it("removes only a successfully deleted team", async () => {
+    request
+      .mockResolvedValueOnce(jsonResult([platform, analytics]))
+      .mockResolvedValueOnce({ kind: "success", response: new Response(null, { status: 204 }) });
+    const { result } = renderHook(() => useTeams());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    let outcome = "failure";
+    await act(async () => {
+      outcome = await result.current.remove(platform.id);
+    });
+
+    expect(outcome).toBe("deleted");
+    expect(result.current.state).toEqual({ status: "loaded", teams: [analytics] });
+  });
+
+  it.each([
+    ["in-use", jsonResult({ code: "TEAM_IN_USE" }, 409)],
+    ["failure", { kind: "access-denied" } as ApiRequestResult],
+  ])("preserves the loaded collection after a %s delete outcome", async (expected, response) => {
+    request
+      .mockResolvedValueOnce(jsonResult([platform, analytics]))
+      .mockResolvedValueOnce(response);
+    const { result } = renderHook(() => useTeams());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    const loadedState = result.current.state;
+
+    let outcome = "deleted";
+    await act(async () => {
+      outcome = await result.current.remove(platform.id);
+    });
+
+    expect(outcome).toBe(expected);
+    expect(result.current.state).toBe(loadedState);
+  });
+
+  it("does not update state when deletion completes after unmount", async () => {
+    const deletion = deferred<ApiRequestResult>();
+    request
+      .mockResolvedValueOnce(jsonResult([platform]))
+      .mockReturnValueOnce(deletion.promise);
+    const { result, unmount } = renderHook(() => useTeams());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    let removePromise!: Promise<"deleted" | "in-use" | "failure">;
+    act(() => {
+      removePromise = result.current.remove(platform.id);
+    });
+    unmount();
+    deletion.resolve({ kind: "success", response: new Response(null, { status: 204 }) });
+
+    await act(async () => {
+      await expect(removePromise).resolves.toBe("deleted");
     });
   });
 });

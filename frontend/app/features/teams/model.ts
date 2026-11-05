@@ -4,6 +4,10 @@ export type Team = {
   colour: string;
 };
 
+export type TeamListItem = Team & {
+  teamSize: number;
+};
+
 export type TeamOption = Pick<Team, "id" | "name">;
 
 export type TeamSearchOption = Team;
@@ -31,7 +35,30 @@ export function decodeTeam(value: unknown): Team | null {
   return { id: value.id, name: value.name, colour: value.colour };
 }
 
-export function decodeTeams(value: unknown): Team[] | null {
+export function decodeTeamListItem(value: unknown): TeamListItem | null {
+  const team = decodeTeam(value);
+  if (!team || !isRecord(value) || !Number.isSafeInteger(value.teamSize) || (value.teamSize as number) < 0) {
+    return null;
+  }
+  return { ...team, teamSize: value.teamSize as number };
+}
+
+export function decodeTeams(value: unknown): TeamListItem[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const teams: TeamListItem[] = [];
+  for (const item of value) {
+    const team = decodeTeamListItem(item);
+    if (!team) {
+      return null;
+    }
+    teams.push(team);
+  }
+  return teams;
+}
+
+export function decodeTeamSearchResults(value: unknown): Team[] | null {
   if (!Array.isArray(value)) {
     return null;
   }

@@ -1,17 +1,28 @@
 import type { ApiRequest } from "../../auth/session";
-import { decodeTeam, decodeTeams, type Team, type TeamInput } from "./model";
+import {
+  decodeTeam,
+  decodeTeamSearchResults,
+  decodeTeams,
+  type Team,
+  type TeamInput,
+  type TeamListItem,
+} from "./model";
 
 export type TeamListResult =
-  | { status: "success"; teams: Team[] }
+  | { status: "success"; teams: TeamListItem[] }
   | { status: "failure" };
 
 export type TeamMutationResult =
   | { status: "success"; team: Team }
   | { status: "failure" };
 
-export type TeamSearchResult = TeamListResult;
+export type TeamSearchResult =
+  | { status: "success"; teams: Team[] }
+  | { status: "failure" };
 
 export type TeamGetResult = TeamMutationResult;
+
+export type DeleteTeamResult = "deleted" | "in-use" | "failure";
 
 const jsonHeaders = {
   Accept: "application/json",
@@ -38,7 +49,7 @@ export async function searchTeams(request: ApiRequest, query: string): Promise<T
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const teams = decodeTeams(await result.response.json());
+    const teams = decodeTeamSearchResults(await result.response.json());
     return teams ? { status: "success", teams } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -86,4 +97,22 @@ export function createTeam(request: ApiRequest, input: TeamInput): Promise<TeamM
 
 export function updateTeam(request: ApiRequest, id: string, input: TeamInput): Promise<TeamMutationResult> {
   return saveTeam(request, `/api/teams/${id}`, "PUT", input);
+}
+
+function isTeamInUse(value: unknown): boolean {
+  return typeof value === "object"
+    && value !== null
+    && (value as Record<string, unknown>).code === "TEAM_IN_USE";
+}
+
+export async function deleteTeam(request: ApiRequest, id: string): Promise<DeleteTeamResult> {
+  try {
+    const result = await request(`/api/teams/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (result.kind !== "success") return "failure";
+    if (result.response.ok) return "deleted";
+    if (result.response.status !== 409) return "failure";
+    return isTeamInUse(await result.response.json()) ? "in-use" : "failure";
+  } catch {
+    return "failure";
+  }
 }

@@ -27,7 +27,10 @@ const request: ApiRequest = vi.fn().mockResolvedValue({
 
 const catalogueProps = {
   jobRolesState: { status: "loaded" as const, jobRoles: [{ id: "role-1", name: "Engineer" }] },
-  teamsState: { status: "loaded" as const, teams: [{ id: "team-1", name: "Platform", colour: "#123456" }] },
+  teamsState: {
+    status: "loaded" as const,
+    teams: [{ id: "team-1", name: "Platform", colour: "#123456", teamSize: 0 }],
+  },
 };
 
 describe("ProfileForm", () => {

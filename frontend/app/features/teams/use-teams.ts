@@ -2,21 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
-import { createTeam, listTeams, updateTeam } from "./api";
-import type { Team, TeamInput } from "./model";
+import { createTeam, deleteTeam, listTeams, updateTeam } from "./api";
+import type { DeleteTeamResult } from "./api";
+import type { TeamInput, TeamListItem } from "./model";
 
 export type TeamLoadState =
   | { status: "loading" }
-  | { status: "loaded"; teams: Team[] }
+  | { status: "loaded"; teams: TeamListItem[] }
   | { status: "error" };
 
 type UseTeamsResult = {
   state: TeamLoadState;
   create: (input: TeamInput) => Promise<boolean>;
   update: (id: string, input: TeamInput) => Promise<boolean>;
+  remove: (id: string) => Promise<DeleteTeamResult>;
 };
 
-function orderTeams(teams: Team[], order: "name" | "api"): Team[] {
+function orderTeams(teams: TeamListItem[], order: "name" | "api"): TeamListItem[] {
   return order === "api" ? teams : [...teams].sort((left, right) => left.name.localeCompare(right.name));
 }
 
@@ -61,7 +63,7 @@ export function useTeams(order: "name" | "api" = "name"): UseTeamsResult {
     }
     if (mounted.current) {
       setState((current) => current.status === "loaded"
-        ? { status: "loaded", teams: orderTeams([...current.teams, result.team], order) }
+        ? { status: "loaded", teams: orderTeams([...current.teams, { ...result.team, teamSize: 0 }], order) }
         : current);
     }
     return true;
@@ -78,12 +80,24 @@ export function useTeams(order: "name" | "api" = "name"): UseTeamsResult {
       setState((current) => current.status === "loaded"
         ? {
             status: "loaded",
-            teams: orderTeams(current.teams.map((team) => team.id === result.team.id ? result.team : team), order),
+            teams: orderTeams(current.teams.map((team) => (
+              team.id === result.team.id ? { ...result.team, teamSize: team.teamSize } : team
+            )), order),
           }
         : current);
     }
     return true;
   }, [order, request]);
 
-  return { state, create, update };
+  const remove = useCallback(async (id: string): Promise<DeleteTeamResult> => {
+    const result = await deleteTeam(request, id);
+    if (result === "deleted" && mounted.current) {
+      setState((current) => current.status === "loaded"
+        ? { status: "loaded", teams: current.teams.filter((team) => team.id !== id) }
+        : current);
+    }
+    return result;
+  }, [request]);
+
+  return { state, create, update, remove };
 }

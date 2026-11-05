@@ -68,8 +68,8 @@ const currentUser = {
 };
 
 const teams = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform", colour: "#ffffff" },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design", colour: "#ffffff" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", name: "Platform", colour: "#ffffff", teamSize: 2 },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481", name: "Design", colour: "#ffffff", teamSize: 0 },
 ];
 
 const jobRoles = [

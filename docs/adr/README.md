@@ -50,9 +50,10 @@ may be made without changing meaning. A material change requires a new ADR; the 
 the decision it supersedes, and the old record receives only a status/link annotation pointing to
 its successor.
 
-Files use `NNNN-decision-title.md`, where `NNNN` is a zero-padded sequence and the title states the
-decision rather than the original question. Records are numbered by decision date, not by the date a
-retrospective record was drafted.
+Files use `NNNN-decision-title.md`, where `NNNN` is the next available zero-padded sequence when the
+record enters the log and the title states the decision rather than the original question. The
+metadata and accepted-decision index retain the original decision date, so retrospectively recorded
+decisions may have a later sequence number than decisions made after them.
 
 ## Accepted decisions
 
@@ -62,6 +63,9 @@ retrospective record was drafted.
 | [ADR-0002](0002-use-oidc-with-a-server-side-session.md) | Use OIDC with a server-side session | 2026-10-18 |
 | [ADR-0003](0003-serialize-organisation-writes-through-one-revision-guard.md) | Serialize organisation writes through one revision guard | 2026-10-28 |
 | [ADR-0004](0004-make-import-confirmation-atomic-and-retry-safe.md) | Make import confirmation atomic and retry-safe | 2026-10-29 |
+| [ADR-0005](0005-use-postgresql-with-a-flyway-owned-schema.md) | Use PostgreSQL with a Flyway-owned schema | 2026-10-16 |
+| [ADR-0006](0006-use-server-generated-uuidv7-entity-identifiers.md) | Use server-generated UUIDv7 entity identifiers | 2026-10-16 |
+| [ADR-0007](0007-permit-incomplete-oidc-provisioning-and-require-persisted-onboarding.md) | Permit incomplete OIDC provisioning and require persisted onboarding | 2026-10-26 |
 
 ## Candidates for later review
 

@@ -66,6 +66,7 @@ decisions may have a later sequence number than decisions made after them.
 | [ADR-0005](0005-use-postgresql-with-a-flyway-owned-schema.md) | Use PostgreSQL with a Flyway-owned schema | 2026-10-16 |
 | [ADR-0006](0006-use-server-generated-uuidv7-entity-identifiers.md) | Use server-generated UUIDv7 entity identifiers | 2026-10-16 |
 | [ADR-0007](0007-permit-incomplete-oidc-provisioning-and-require-persisted-onboarding.md) | Permit incomplete OIDC provisioning and require persisted onboarding | 2026-10-26 |
+| [ADR-0008](0008-require-confirmation-for-ui-deletions.md) | Require confirmation for UI deletions | 2026-11-05 |
 
 ## Candidates for later review
 

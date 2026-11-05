@@ -121,6 +121,7 @@ function AdminTeamsContent(): ReactElement {
                       </SvgIcon>
                     </IconButton>
                     <Tooltip
+                      describeChild
                       title={team.teamSize > 0
                         ? `This team has ${team.teamSize} ${team.teamSize === 1 ? "member" : "members"}. Reassign them before deleting the team.`
                         : ""}

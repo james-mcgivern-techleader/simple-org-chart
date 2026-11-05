@@ -114,11 +114,15 @@ describe("TeamsPage", () => {
     renderTeams(jsonResponse(teams));
 
     const analyticsDelete = await screen.findByRole("button", { name: "Delete Analytics" });
-    fireEvent.mouseOver(analyticsDelete.parentElement!);
+    const tooltipTarget = analyticsDelete.parentElement!;
+    fireEvent.keyDown(document, { key: "Tab" });
+    tooltipTarget.focus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "This team has 2 members. Reassign them before deleting the team.",
     );
-
+    expect(tooltipTarget).toHaveAccessibleDescription(
+      "This team has 2 members. Reassign them before deleting the team.",
+    );
   });
 
   it("uses singular member copy for a one-person team", async () => {

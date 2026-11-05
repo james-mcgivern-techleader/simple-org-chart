@@ -112,25 +112,29 @@ describe("useTeams", () => {
   });
 
   it("reconciles a successfully updated team by id and re-sorts the list", async () => {
-    const renamedPlatform = { ...platform, name: "Core Platform" };
+    const renamedAnalytics = {
+      id: analytics.id,
+      name: "Core Analytics",
+      colour: analytics.colour,
+    };
     request
       .mockResolvedValueOnce(jsonResult([platform, analytics]))
-      .mockResolvedValueOnce(jsonResult(renamedPlatform));
+      .mockResolvedValueOnce(jsonResult(renamedAnalytics));
     const { result } = renderHook(() => useTeams());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
     let saved = false;
     await act(async () => {
-      saved = await result.current.update(platform.id, {
-        name: renamedPlatform.name,
-        colour: renamedPlatform.colour,
+      saved = await result.current.update(analytics.id, {
+        name: renamedAnalytics.name,
+        colour: renamedAnalytics.colour,
       });
     });
 
     expect(saved).toBe(true);
     expect(result.current.state).toEqual({
       status: "loaded",
-      teams: [analytics, renamedPlatform],
+      teams: [{ ...renamedAnalytics, teamSize: analytics.teamSize }, platform],
     });
   });
 

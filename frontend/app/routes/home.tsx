@@ -127,7 +127,7 @@ export function HomeRoute(): ReactElement {
               Edit my profile
             </Typography>
             <Typography component="span" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-              Update your name and email address
+              Update your name and organisation details
             </Typography>
           </Box>
         </Box>

@@ -124,8 +124,8 @@ describe("ProfilePage", () => {
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
 
     teamsLoad.resolve(jsonResponse([
-      { id: "team-z", name: "Zulu", colour: "#ffffff" },
-      { id: "team-a", name: "Alpha", colour: "#ffffff" },
+      { id: "team-z", name: "Zulu", colour: "#ffffff", teamSize: 0 },
+      { id: "team-a", name: "Alpha", colour: "#ffffff", teamSize: 0 },
     ]));
     jobRolesLoad.resolve(jsonResponse([
       { id: "role-z", name: "Zulu" },

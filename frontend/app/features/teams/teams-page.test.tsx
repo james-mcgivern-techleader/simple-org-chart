@@ -94,6 +94,13 @@ describe("TeamsPage", () => {
       .toEqual(["Analytics", "Platform"]);
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /delete/i })).toHaveLength(2);
+    for (const row of rows) {
+      expect(within(row).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
+        .toEqual([`Edit ${within(row).getAllByRole("cell")[0].textContent}`, `Delete ${within(row).getAllByRole("cell")[0].textContent}`]);
+    }
+    expect(screen.getByRole("button", { name: "Delete Analytics" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Platform" })).toBeEnabled();
     expect(screen.getByRole("img", { name: "Analytics colour: #ffffff" })).toHaveStyle({
       backgroundColor: "#ffffff",
       borderStyle: "solid",
@@ -101,6 +108,115 @@ describe("TeamsPage", () => {
     expect(screen.getByRole("img", { name: "Platform colour: #123456" })).toHaveStyle({
       backgroundColor: "#123456",
     });
+  });
+
+  it("explains direct-assignment blockers with plural tooltip copy", async () => {
+    renderTeams(jsonResponse(teams));
+
+    const analyticsDelete = await screen.findByRole("button", { name: "Delete Analytics" });
+    fireEvent.mouseOver(analyticsDelete.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "This team has 2 members. Reassign them before deleting the team.",
+    );
+
+  });
+
+  it("uses singular member copy for a one-person team", async () => {
+    renderTeams(jsonResponse([{ ...teams[0], teamSize: 1 }]));
+
+    const platformDelete = await screen.findByRole("button", { name: "Delete Platform" });
+    fireEvent.mouseOver(platformDelete.parentElement!);
+    expect(await screen.findByText(
+      "This team has 1 member. Reassign them before deleting the team.",
+    )).toBeInTheDocument();
+  });
+
+  it("opens confirmation for an unused team and cancellation issues no delete", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      if (method === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Platform" }));
+    expect(screen.getByRole("dialog", { name: "Delete team" })).toHaveTextContent(
+      "Delete Platform? This action cannot be undone.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog", { name: "Delete team" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input, init]) => {
+      const method = input instanceof Request ? input.method : init?.method;
+      return method === "DELETE";
+    })).toBe(false);
+  });
+
+  it("removes an unused team after confirmed deletion", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (request.method === "DELETE") {
+        expect(path).toBe(`/api/teams/${teams[0].id}`);
+        expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Platform")).toBeNull());
+    expect(screen.queryByRole("dialog", { name: "Delete team" })).toBeNull();
+    expect(screen.getByText("Analytics")).toBeInTheDocument();
+  });
+
+  it.each([
+    [409, { code: "TEAM_IN_USE" }, "Reassign users from this team before deleting it."],
+    [500, { message: "Database detail" }, "We couldn’t delete this team. Please try again."],
+  ])("retains the team and confirmation after a %s delete failure", async (status, body, message) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }));
+      }
+      const method = input instanceof Request ? input.method : init?.method;
+      if (method === "DELETE") return Promise.resolve(jsonResponse(body, status));
+      return Promise.resolve(jsonResponse(teams));
+    });
+    renderTeamsWithFetch(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("dialog", { name: "Delete team" })).toBeInTheDocument();
+    expect(screen.getByText("Platform")).toBeInTheDocument();
+    expect(screen.queryByText("Database detail")).toBeNull();
   });
 
   it("shows the loading state while the team request is pending", async () => {

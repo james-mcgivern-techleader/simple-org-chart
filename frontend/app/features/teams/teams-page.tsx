@@ -13,14 +13,20 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { useState, type ReactElement } from "react";
 
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
-import { TeamDialog } from "./team-dialog";
-import { DEFAULT_TEAM_COLOUR, type Team, type TeamInput } from "./model";
+import { TeamDeleteDialog, TeamDialog } from "./team-dialog";
+import {
+  DEFAULT_TEAM_COLOUR,
+  type Team,
+  type TeamInput,
+  type TeamListItem,
+} from "./model";
 import { useTeams } from "./use-teams";
 
 type TeamDialogState =
@@ -32,6 +38,7 @@ const emptyTeam: TeamInput = { name: "", colour: DEFAULT_TEAM_COLOUR };
 function AdminTeamsContent(): ReactElement {
   const teams = useTeams();
   const [teamDialog, setTeamDialog] = useState<TeamDialogState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TeamListItem | null>(null);
   const initialValue = teamDialog?.mode === "edit"
     ? { name: teamDialog.team.name, colour: teamDialog.team.colour }
     : emptyTeam;
@@ -113,6 +120,31 @@ function AdminTeamsContent(): ReactElement {
                         <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.42l-2.5-2.5a1 1 0 0 0-1.42 0l-1.96 1.96 3.75 3.75 2.13-1.79z" />
                       </SvgIcon>
                     </IconButton>
+                    <Tooltip
+                      title={team.teamSize > 0
+                        ? `This team has ${team.teamSize} ${team.teamSize === 1 ? "member" : "members"}. Reassign them before deleting the team.`
+                        : ""}
+                    >
+                      <span
+                        aria-label={team.teamSize > 0 ? `Why ${team.name} cannot be deleted` : undefined}
+                        style={{ display: "inline-flex" }}
+                        tabIndex={team.teamSize > 0 ? 0 : undefined}
+                      >
+                        <IconButton
+                          aria-label={`Delete ${team.name}`}
+                          disabled={team.teamSize > 0}
+                          onClick={() => {
+                            setTeamDialog(null);
+                            setDeleteTarget(team);
+                          }}
+                          size="small"
+                        >
+                          <SvgIcon fontSize="small" aria-hidden="true">
+                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5-1-1h-5l-1 1H5v2h14V4z" />
+                          </SvgIcon>
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
@@ -127,6 +159,11 @@ function AdminTeamsContent(): ReactElement {
         onClose={() => setTeamDialog(null)}
         onSubmit={saveTeam}
         open={teamDialog !== null}
+      />
+      <TeamDeleteDialog
+        team={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={teams.remove}
       />
     </Stack>
   );

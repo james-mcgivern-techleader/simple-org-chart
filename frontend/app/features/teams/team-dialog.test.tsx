@@ -2,8 +2,9 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
-import { TeamDialog } from "./team-dialog";
-import type { TeamInput } from "./model";
+import type { DeleteTeamResult } from "./api";
+import { TeamDeleteDialog, TeamDialog } from "./team-dialog";
+import type { TeamInput, TeamListItem } from "./model";
 
 const initialValue = { name: "Analytics", colour: "#ffffff" };
 
@@ -100,6 +101,84 @@ describe("TeamDialog", () => {
       "We couldn’t save this team. Please try again.",
     );
     expect(screen.getByRole("dialog", { name: "Edit team" })).toBeInTheDocument();
+    expect(screen.queryByText("Database detail")).toBeNull();
+  });
+});
+
+describe("TeamDeleteDialog", () => {
+  const team: TeamListItem = {
+    id: "team-1",
+    name: "Platform",
+    colour: "#123456",
+    teamSize: 0,
+  };
+
+  it("names the target and closes on cancellation without deleting", () => {
+    const onClose = vi.fn();
+    const onDelete = vi.fn<(id: string) => Promise<DeleteTeamResult>>();
+    renderWithTheme(<TeamDeleteDialog team={team} onClose={onClose} onDelete={onDelete} />);
+
+    expect(screen.getByText("Delete Platform? This action cannot be undone.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("submits the target once, disables both actions while pending, and closes after success", async () => {
+    let resolveDelete!: (result: DeleteTeamResult) => void;
+    const onDelete = vi.fn().mockReturnValue(new Promise<DeleteTeamResult>((resolve) => {
+      resolveDelete = resolve;
+    }));
+    const onClose = vi.fn();
+    renderWithTheme(<TeamDeleteDialog team={team} onClose={onClose} onDelete={onDelete} />);
+
+    const deleteButton = screen.getByRole("button", { name: "Delete" });
+    fireEvent.click(deleteButton);
+    fireEvent.click(deleteButton);
+
+    expect(await screen.findByRole("button", { name: "Deleting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledWith("team-1");
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveDelete("deleted");
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ["in-use" as const, "Reassign users from this team before deleting it."],
+    ["failure" as const, "We couldn’t delete this team. Please try again."],
+  ])("keeps the dialog open and shows safe copy for %s", async (outcome, message) => {
+    renderWithTheme(
+      <TeamDeleteDialog
+        team={team}
+        onClose={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(outcome)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("dialog", { name: "Delete team" })).toBeInTheDocument();
+  });
+
+  it("treats a rejected delete as a safe generic failure", async () => {
+    renderWithTheme(
+      <TeamDeleteDialog
+        team={team}
+        onClose={vi.fn()}
+        onDelete={vi.fn().mockRejectedValue(new Error("Database detail"))}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t delete this team. Please try again.",
+    );
     expect(screen.queryByText("Database detail")).toBeNull();
   });
 });

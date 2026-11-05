@@ -5,13 +5,15 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
+  DialogContentText,
   DialogTitle,
   Stack,
   TextField,
 } from "@mui/material";
 import { useState, type FormEvent, type ReactElement } from "react";
 
-import { TEAM_COLOUR_INPUT_PATTERN, type TeamInput } from "./model";
+import type { DeleteTeamResult } from "./api";
+import { TEAM_COLOUR_INPUT_PATTERN, type TeamInput, type TeamListItem } from "./model";
 
 export type TeamDialogMode = "create" | "edit";
 
@@ -136,4 +138,82 @@ export function TeamDialog(props: TeamDialogProps): ReactElement {
     : "closed";
 
   return <TeamDialogContent key={draftKey} {...props} />;
+}
+
+type TeamDeleteDialogProps = {
+  team: TeamListItem | null;
+  onClose: () => void;
+  onDelete: (id: string) => Promise<DeleteTeamResult>;
+};
+
+type DeleteError = "in-use" | "generic" | null;
+
+function TeamDeleteDialogContent({
+  team,
+  onClose,
+  onDelete,
+}: TeamDeleteDialogProps): ReactElement {
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<DeleteError>(null);
+
+  function close(): void {
+    if (!deleting) {
+      onClose();
+    }
+  }
+
+  async function confirmDelete(): Promise<void> {
+    if (!team || deleting) {
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const result = await onDelete(team.id);
+      if (result === "deleted") {
+        onClose();
+      } else {
+        setDeleteError(result === "in-use" ? "in-use" : "generic");
+      }
+    } catch {
+      setDeleteError("generic");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Dialog aria-labelledby="delete-team-title" onClose={close} open={team !== null}>
+      <DialogTitle id="delete-team-title">Delete team</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          <DialogContentText>
+            Delete {team?.name}? This action cannot be undone.
+          </DialogContentText>
+          {deleteError === "in-use" && (
+            <Alert severity="error">Reassign users from this team before deleting it.</Alert>
+          )}
+          {deleteError === "generic" && (
+            <Alert severity="error">We couldn’t delete this team. Please try again.</Alert>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={deleting} onClick={close}>Cancel</Button>
+        <Button
+          color="error"
+          disabled={deleting}
+          onClick={() => void confirmDelete()}
+          variant="contained"
+        >
+          {deleting ? "Deleting…" : "Delete"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+export function TeamDeleteDialog(props: TeamDeleteDialogProps): ReactElement {
+  const targetKey = props.team?.id ?? "closed";
+  return <TeamDeleteDialogContent key={targetKey} {...props} />;
 }

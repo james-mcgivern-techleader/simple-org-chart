@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -92,6 +93,20 @@ class TeamServiceTests {
 	}
 
 	@Test
+	void listsTeamsWithTeamSize() {
+		Team first = Team.create("First", "#ffffff");
+		Team second = Team.create("Second", "#123456");
+		TeamRepository.TeamSizeProjection firstProjection = projection(first, 2);
+		TeamRepository.TeamSizeProjection secondProjection = projection(second, 0);
+		when(repository.findAllWithTeamSize()).thenReturn(List.of(firstProjection, secondProjection));
+
+		assertThat(service.listWithTeamSize()).containsExactly(
+				new TeamListItem(first, 2),
+				new TeamListItem(second, 0));
+		verify(userRepository, never()).existsByTeamId(any());
+	}
+
+	@Test
 	void deleteRejectsMissingTeam() {
 		UUID id = UUID.randomUUID();
 		when(repository.findById(id)).thenReturn(Optional.empty());
@@ -153,5 +168,19 @@ class TeamServiceTests {
 		Transactional transaction = AnnotatedElementUtils.findMergedAnnotation(method, Transactional.class);
 		assertThat(transaction).isNotNull();
 		assertThat(transaction.readOnly()).isFalse();
+	}
+
+	private static TeamRepository.TeamSizeProjection projection(Team team, long teamSize) {
+		return new TeamRepository.TeamSizeProjection() {
+			@Override
+			public Team getTeam() {
+				return team;
+			}
+
+			@Override
+			public long getTeamSize() {
+				return teamSize;
+			}
+		};
 	}
 }

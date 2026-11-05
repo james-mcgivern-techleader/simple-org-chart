@@ -48,8 +48,8 @@ public class TeamController {
 	}
 
 	@GetMapping
-	public List<TeamResponse> list() {
-		return service.list().stream().map(TeamResponse::from).toList();
+	public List<TeamListResponse> list() {
+		return service.listWithTeamSize().stream().map(TeamListResponse::from).toList();
 	}
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

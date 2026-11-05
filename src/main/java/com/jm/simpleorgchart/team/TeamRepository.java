@@ -20,5 +20,21 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 			""")
 	List<Team> searchByName(String escapedQuery);
 
+	@Query("""
+			SELECT t AS team, COUNT(u) AS teamSize
+			FROM Team t
+			LEFT JOIN User u ON u.teamId = t.id
+			GROUP BY t
+			ORDER BY t.id
+			""")
+	List<TeamSizeProjection> findAllWithTeamSize();
+
 	List<Team> findAllByOrderByIdAsc();
+
+	interface TeamSizeProjection {
+
+		Team getTeam();
+
+		long getTeamSize();
+	}
 }

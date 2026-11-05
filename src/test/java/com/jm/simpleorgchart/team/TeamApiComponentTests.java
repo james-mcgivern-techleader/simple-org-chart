@@ -149,9 +149,16 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void listsTeamsInIdentifierOrder() throws Exception {
 		List<UUID> createdIds = new ArrayList<>();
-		createdIds.add(create("First"));
+		UUID assignedTeamId = create("First");
+		createdIds.add(assignedTeamId);
 		createdIds.add(create("Second"));
 		createdIds.add(create("Third"));
+		User assigned = User.provision(
+				"Direct Member",
+				EmailAddress.of("direct-member@example.com"),
+				Set.of(UserRole.USER));
+		org.springframework.test.util.ReflectionTestUtils.setField(assigned, "teamId", assignedTeamId);
+		userRepository.saveAndFlush(assigned);
 		createdIds.sort(Comparator.naturalOrder());
 
 		MvcResult result = perform(get("/api/teams"))
@@ -160,7 +167,12 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				.andReturn();
 		JsonNode response = jsonMapper.readTree(result.getResponse().getContentAsString());
 		List<UUID> listedIds = new ArrayList<>();
-		response.forEach(node -> listedIds.add(UUID.fromString(node.get("id").stringValue())));
+		response.forEach(node -> {
+			UUID teamId = UUID.fromString(node.get("id").stringValue());
+			listedIds.add(teamId);
+			assertThat(node.size()).isEqualTo(4);
+			assertThat(node.get("teamSize").intValue()).isEqualTo(teamId.equals(assignedTeamId) ? 1 : 0);
+		});
 
 		assertThat(listedIds).containsExactlyElementsOf(createdIds);
 	}

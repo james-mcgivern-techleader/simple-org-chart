@@ -75,6 +75,26 @@ class TeamControllerTests {
 	}
 
 	@Test
+	void listsTeamsWithDirectAssignmentCounts() throws Exception {
+		Team assigned = Team.create("Assigned", "#12ABEF");
+		Team empty = Team.create("Empty", "#ffffff");
+		when(service.listWithTeamSize()).thenReturn(List.of(
+				new TeamListItem(assigned, 3),
+				new TeamListItem(empty, 0)));
+
+		mockMvc.perform(get("/api/teams").with(oidcLogin().oidcUser(principal())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].id").value(assigned.getId().toString()))
+				.andExpect(jsonPath("$[0].name").value("Assigned"))
+				.andExpect(jsonPath("$[0].colour").value("#12abef"))
+				.andExpect(jsonPath("$[0].teamSize").value(3))
+				.andExpect(jsonPath("$[1].teamSize").value(0));
+		verify(service).listWithTeamSize();
+	}
+
+	@Test
 	void rejectsMissingOrInvalidTeamSearchQuery() throws Exception {
 		assertInvalidSearch(get("/api/teams/search"));
 		assertInvalidSearch(get("/api/teams/search").queryParam("query", "Li"));

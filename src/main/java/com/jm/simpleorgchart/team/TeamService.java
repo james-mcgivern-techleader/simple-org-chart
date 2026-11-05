@@ -45,6 +45,12 @@ public class TeamService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public List<TeamListItem> listWithTeamSize() {
+		return repository.findAllWithTeamSize().stream()
+				.map(item -> new TeamListItem(item.getTeam(), item.getTeamSize()))
+				.toList();
+	}
+
 	public List<Team> search(TeamSearchQuery query) {
 		return repository.searchByName(query.escapedLikeValue());
 	}

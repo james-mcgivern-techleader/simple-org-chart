@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -18,6 +19,10 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserRole;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -26,6 +31,9 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private TeamRepository repository;
+
+	@Autowired
+	private UserRepository userRepository;
 
 	@Autowired
 	private EntityManager entityManager;
@@ -60,6 +68,27 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 		List<UUID> ids = repository.findAllByOrderByIdAsc().stream().map(Team::getId).toList();
 
 		assertThat(ids).isSortedAccordingTo(Comparator.naturalOrder());
+	}
+
+	@Test
+	void listsTeamsWithDirectAssignmentCountsIncludingZero() {
+		Team assigned = repository.saveAndFlush(Team.create("Assigned", "#ffffff"));
+		Team empty = repository.saveAndFlush(Team.create("Empty", "#ffffff"));
+		userRepository.saveAllAndFlush(List.of(
+				assignedUser("First User", "first@example.com", assigned.getId()),
+				assignedUser("Second User", "second@example.com", assigned.getId())));
+		entityManager.clear();
+
+		List<TeamRepository.TeamSizeProjection> result = repository.findAllWithTeamSize();
+
+		assertThat(result).extracting(item -> item.getTeam().getId())
+				.containsExactlyElementsOf(List.of(assigned.getId(), empty.getId()).stream().sorted().toList());
+		assertThat(result).filteredOn(item -> item.getTeam().getId().equals(assigned.getId()))
+				.extracting(TeamRepository.TeamSizeProjection::getTeamSize)
+				.containsExactly(2L);
+		assertThat(result).filteredOn(item -> item.getTeam().getId().equals(empty.getId()))
+				.extracting(TeamRepository.TeamSizeProjection::getTeamSize)
+				.containsExactly(0L);
 	}
 
 	@Test
@@ -107,5 +136,11 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 
 		assertThatThrownBy(() -> repository.saveAndFlush(Team.create("ENGINEERING", "#ffffff")))
 				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	private static User assignedUser(String name, String email, UUID teamId) {
+		User user = User.provision(name, EmailAddress.of(email), Set.of(UserRole.USER));
+		org.springframework.test.util.ReflectionTestUtils.setField(user, "teamId", teamId);
+		return user;
 	}
 }

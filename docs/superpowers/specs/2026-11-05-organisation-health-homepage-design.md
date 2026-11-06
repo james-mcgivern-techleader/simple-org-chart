@@ -13,7 +13,6 @@ The dashboard should make better use of people, teams, job roles, supplier names
   - additional top-level people beyond the one expected organisation root;
   - people without teams;
   - one-person teams;
-  - teams split across multiple reporting branches;
   - suspiciously similar job-role names;
   - incomplete profiles;
   - unusually wide manager spans.
@@ -30,6 +29,7 @@ The dashboard should make better use of people, teams, job roles, supplier names
 - Editing people, teams, or job roles directly on the homepage.
 - Automatically repairing or merging suspicious records.
 - Making all health heuristics configurable in this iteration.
+- Treating teams that span multiple reporting branches as unhealthy; this is expected in a matrix organisation.
 - Replacing the org chart or management pages.
 
 ## Anti-goals
@@ -46,7 +46,7 @@ The dashboard should make better use of people, teams, job roles, supplier names
 - Roles are `USER` and `ADMIN`. The existing homepage already branches on those roles.
 - All users can open an org chart focused by `?userId=` or `?teamId=`. Administrators can manage users, teams, and job roles.
 - Users already expose manager, team, job-role, role, and supplier information. A non-null normalized `supplierName` identifies a contractor.
-- Team list results already include team size. The complete org chart can derive depths, direct-report counts, roots, and reporting branches.
+- Team list results already include team size. The complete org chart can derive depths, direct-report counts, and roots.
 - Job-role names are stripped and unique case-insensitively, so suspicious-role detection is about likely typos or punctuation variants rather than exact duplicates.
 - The reporting graph rejects cycles and missing manager references on existing write and chart paths.
 - The homepage must remain useful on narrow screens and with reduced motion.
@@ -59,7 +59,7 @@ The homepage could fetch users, teams, roles, and the full chart and derive all 
 
 ### 2. Add one live organisation-health API — selected
 
-A dedicated backend service calculates a purpose-built response from the existing entities. It keeps definitions such as additional roots and reporting branches in one place, provides one request for the homepage, and can omit administrator findings from non-admin responses. No database migration is needed.
+A dedicated backend service calculates a purpose-built response from the existing entities. It keeps definitions such as additional roots and reporting depth in one place, provides one request for the homepage, and can omit administrator findings from non-admin responses. No database migration is needed.
 
 ### 3. Persist health snapshots
 
@@ -94,7 +94,6 @@ Administrators see the attention-first direction:
    - additional organisation roots;
    - people without teams;
    - incomplete profiles;
-   - teams split across reporting branches;
    - one-person teams;
    - suspiciously similar job roles;
    - unusually wide manager spans.
@@ -151,13 +150,6 @@ Cards use plain factual language such as `4 people may be missing a manager` and
 - Empty teams remain visible in team-size overview data but are not labelled a bus-factor issue in this iteration.
 - Each one-person team links to `/org-chart?teamId=<team-id>`.
 
-### Teams split across reporting branches
-
-- For a given team, a branch root is a team member whose manager is null or whose manager is not a member of the same team.
-- A team is split when it has more than one branch root.
-- The response includes the team id, name, member count, and branch-root count.
-- Selecting the finding opens `/org-chart?teamId=<team-id>`, whose existing focused-team view already renders those branches.
-
 ### Suspiciously similar job roles
 
 - Comparison is performed after Unicode NFKC normalization, lowercasing with `Locale.ROOT`, converting punctuation to spaces, and collapsing whitespace.
@@ -203,7 +195,6 @@ attention (admin only)
   peopleWithoutTeams[] { userId, fullName }
   incompleteProfiles[] { userId, fullName }
   onePersonTeams[] { teamId, teamName }
-  splitTeams[] { teamId, teamName, memberCount, branchRootCount }
   similarJobRoles[] { firstRoleId, firstRoleName, secondRoleId, secondRoleName }
   wideManagerSpans[] { userId, fullName, directReportCount }
 ```
@@ -246,7 +237,6 @@ Use semantic sections and headings. Finding cards are links with descriptive acc
 - Service tests cover empty, single-person, normal tree, and multi-root organisations.
 - Tests prove one root is healthy and only `rootCount - 1` is counted as additional.
 - Tests cover contractor counting, empty and one-person teams, team sizes, direct-report spans, average/max depths, and the wide-span threshold boundary.
-- Split-team tests cover one contiguous branch, multiple branches, a root team member, and managers outside the team.
 - Similar-role tests cover punctuation, transposition, short names, threshold boundaries, stable pair ordering, and false-positive guards.
 - Controller/security tests prove users receive overview only, admins receive attention, and unauthenticated callers are rejected.
 - Contract tests cover deterministic ordering and empty-array/zero semantics.

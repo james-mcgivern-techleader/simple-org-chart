@@ -94,14 +94,7 @@ class OrganisationJsonParserTests {
 		bomPrefixed[2] = (byte) 0xBF;
 		System.arraycopy(body, 0, bomPrefixed, 3, body.length);
 
-		OrganisationJsonParseResult result = parser.parse(bomPrefixed);
-
-		assertThat(result).isInstanceOfAny(OrganisationJsonParseResult.Accepted.class,
-				OrganisationJsonParseResult.Rejected.class);
-		if (result instanceof OrganisationJsonParseResult.Rejected rejected) {
-			assertThat(rejected.issues()).extracting(OrganisationImportIssue::code)
-					.containsExactly(OrganisationImportIssueCode.INVALID_UTF8);
-		}
+		assertThat(accepted(parser.parse(bomPrefixed)).orgVersion()).isEqualTo(1);
 	}
 
 	@Test

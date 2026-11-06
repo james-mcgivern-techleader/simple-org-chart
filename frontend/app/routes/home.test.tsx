@@ -18,6 +18,11 @@ const userSession = {
   },
 };
 
+const adminSession = {
+  ...userSession,
+  user: { ...userSession.user, roles: ["USER", "ADMIN"] },
+};
+
 const health = {
   overview: {
     totalPeople: 18,
@@ -39,6 +44,19 @@ const health = {
   },
 };
 
+const attention = {
+  additionalRootCount: 0,
+  rootCandidates: [],
+  peopleWithoutTeams: [{
+    userId: "00000000-0000-4000-8000-000000000002",
+    fullName: "Grace Hopper",
+  }],
+  incompleteProfiles: [],
+  onePersonTeams: [],
+  similarJobRoles: [],
+  wideManagerSpans: [],
+};
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -57,11 +75,14 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
-function renderHome(healthResponses: Array<Response | Promise<Response>>): ReturnType<typeof vi.fn> {
+function renderHome(
+  healthResponses: Array<Response | Promise<Response>>,
+  session: typeof userSession = userSession,
+): ReturnType<typeof vi.fn> {
   let healthIndex = 0;
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input);
-    if (path === "/api/session") return Promise.resolve(jsonResponse(userSession));
+    if (path === "/api/session") return Promise.resolve(jsonResponse(session));
     if (path === "/api/csrf") {
       return Promise.resolve(jsonResponse({
         parameterName: "_csrf",
@@ -146,5 +167,67 @@ describe("HomeRoute", () => {
     await waitFor(() => expect(
       fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/organisation-health"),
     ).toHaveLength(2));
+  });
+
+  it("puts administrator attention before the unchanged overview and compact management links", async () => {
+    renderHome([jsonResponse({ ...health, attention })], adminSession);
+
+    const attentionRegion = await screen.findByRole("region", { name: "Needs attention" });
+    const teamRegion = screen.getByRole("region", { name: "Team sizes" });
+    const administration = screen.getByRole("region", { name: "Administration" });
+    expect(attentionRegion.compareDocumentPosition(teamRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(teamRegion.compareDocumentPosition(administration) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Platform")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Manage people" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
+    expect(screen.getByRole("link", { name: "Manage job roles" })).toHaveAttribute("href", "/job-roles");
+  });
+
+  it("offers import and create routes when an administrator organisation is empty", async () => {
+    const emptyHealth = {
+      overview: {
+        totalPeople: 0,
+        contractorCount: 0,
+        totalTeams: 0,
+        teamSizes: [],
+        structure: {
+          managerCount: 0,
+          averageManagerSpan: 0,
+          maximumManagerSpan: 0,
+          averageReportingDepth: 0,
+          maximumReportingDepth: 0,
+        },
+      },
+      attention: {
+        additionalRootCount: 0,
+        rootCandidates: [],
+        peopleWithoutTeams: [],
+        incompleteProfiles: [],
+        onePersonTeams: [],
+        similarJobRoles: [],
+        wideManagerSpans: [],
+      },
+    };
+    renderHome([jsonResponse(emptyHealth)], adminSession);
+
+    expect(await screen.findByRole("link", { name: "Import people" }))
+      .toHaveAttribute("href", "/users/import");
+    expect(screen.getByRole("link", { name: "Create a person" })).toHaveAttribute("href", "/users");
+  });
+
+  it("treats missing attention in an administrator response as a retryable error", async () => {
+    renderHome([jsonResponse(health)], adminSession);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load organisation health");
+    expect(screen.queryByRole("region", { name: "Team sizes" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("never renders attention for a user even if a response unexpectedly contains it", async () => {
+    renderHome([jsonResponse({ ...health, attention })]);
+
+    expect(await screen.findByRole("region", { name: "Team sizes" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Administration" })).toBeNull();
   });
 });

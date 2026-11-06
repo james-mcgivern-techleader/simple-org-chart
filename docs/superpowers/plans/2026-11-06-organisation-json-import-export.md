@@ -715,4 +715,3 @@ Expected: no whitespace errors; only intended implementation and documentation f
 git add README.md docs/superpowers/README.md src/test/java/com/jm/simpleorgchart/orgimport/OrganisationImportJourneyTests.java
 git commit -m "docs: document organisation JSON workflow"
 ```
-

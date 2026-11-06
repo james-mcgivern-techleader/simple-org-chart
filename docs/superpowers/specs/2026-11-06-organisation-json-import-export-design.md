@@ -623,4 +623,3 @@ The following are proposed implementation calls rather than user-specified requi
 
 These calls keep the contract explicit and the change bounded. They can be adjusted during design review
 without changing the selected dedicated-workflow approach.
-

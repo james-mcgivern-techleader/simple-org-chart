@@ -29,6 +29,8 @@ import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
+import com.jm.simpleorgchart.orgimport.OrganisationExportError;
+import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
@@ -57,6 +59,20 @@ public class ApiExceptionHandler {
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 	private static final String USER_MANAGER_CONSTRAINT = "fk_app_user_manager";
 	private static final String USER_TEAM_CONSTRAINT = "fk_app_user_team";
+
+	@ExceptionHandler(OrganisationExportIncompleteProfilesException.class)
+	ResponseEntity<OrganisationExportError> handleOrganisationExportIncompleteProfiles(
+			OrganisationExportIncompleteProfilesException exception,
+			HttpServletRequest request) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(new OrganisationExportError(
+						409,
+						"ORGANISATION_EXPORT_INCOMPLETE_PROFILES",
+						"Organisation export requires complete profiles",
+						request.getRequestURI(),
+						exception.incompleteCount()));
+	}
 
 	@ExceptionHandler(UserNotFoundException.class)
 	ResponseEntity<ApiError> handleNotFound(UserNotFoundException exception, HttpServletRequest request) {

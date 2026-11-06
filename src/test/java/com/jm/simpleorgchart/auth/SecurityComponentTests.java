@@ -124,6 +124,25 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void organisationHealthUsesPersistedLocalRolesForAttentionDetails() throws Exception {
+		User user = saveUser("health-user@example.com", Set.of(UserRole.USER));
+		User admin = saveUser("health-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+
+		mockMvc.perform(get("/api/organisation-health"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mockMvc.perform(get("/api/organisation-health").with(localLogin(user)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.overview.totalPeople").value(2))
+				.andExpect(jsonPath("$.attention").doesNotExist());
+		mockMvc.perform(get("/api/organisation-health").with(localLogin(admin)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.overview.totalPeople").value(2))
+				.andExpect(jsonPath("$.attention").exists())
+				.andExpect(jsonPath("$.attention.additionalRootCount").value(1));
+	}
+
+	@Test
 	void publishesConventionalCsrfTokenWithoutAuthentication() throws Exception {
 		MvcResult result = mockMvc.perform(get("/api/csrf"))
 				.andExpect(status().isOk())

@@ -86,21 +86,21 @@ export function OrganisationOverview({ overview }: {
                   >
                     <Stack direction="row" spacing={2} sx={{ alignItems: "baseline", justifyContent: "space-between" }}>
                       <Typography component="span" sx={{ fontWeight: 750 }}>{team.teamName}</Typography>
+                      <Typography component="span" color="text.secondary" sx={{ flexShrink: 0, fontSize: "0.78rem",
+                        fontWeight: 750 }}>
+                        {team.memberCount} people
+                      </Typography>
                     </Stack>
                     <Box
                       data-testid="team-size-bar"
                       sx={{ bgcolor: "rgba(95, 107, 133, 0.12)", borderRadius: 999, mt: 0.75,
-                        overflow: "hidden", position: "relative" }}
+                        minHeight: "0.55rem", overflow: "hidden", position: "relative" }}
                     >
                       <Box
                         aria-hidden="true"
                         sx={{ bgcolor: team.colour, borderRadius: 999, inset: 0, position: "absolute",
                           width: `${relativeWidth}%` }}
                       />
-                      <Typography component="span" sx={{ display: "block", fontSize: "0.78rem", fontWeight: 750,
-                        lineHeight: 1.8, px: 1, position: "relative" }}>
-                        {team.memberCount} people
-                      </Typography>
                     </Box>
                     <Typography component="span" color="text.secondary" sx={{ display: "block", fontSize: "0.72rem", mt: 0.5 }}>
                       Colour {team.colour}

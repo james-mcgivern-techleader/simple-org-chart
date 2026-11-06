@@ -117,7 +117,7 @@ describe("OrganisationOverview", () => {
     expect(container).not.toHaveTextContent(/warning/i);
   });
 
-  it("uses fluid layout primitives and preserves text inside every visual bar", () => {
+  it("uses fluid layout primitives and keeps counts off configurable team colours", () => {
     const { container } = renderOverview();
     const teamRegion = screen.getByRole("region", { name: "Team sizes" });
 
@@ -125,6 +125,8 @@ describe("OrganisationOverview", () => {
       .not.toMatch(/width:\s*\d+px/);
     expect(within(teamRegion).getAllByTestId("team-size-bar")).toHaveLength(3);
     expect(within(teamRegion).getAllByTestId("team-size-bar").map((bar) => bar.textContent))
-      .toEqual(["9 people", "5 people", "0 people"]);
+      .toEqual(["", "", ""]);
+    expect(within(teamRegion).getByText("9 people").parentElement)
+      .not.toHaveAttribute("data-testid", "team-size-bar");
   });
 });

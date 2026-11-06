@@ -172,9 +172,9 @@ function renderUsersWithFetch(
   );
 }
 
-function renderedNames(): string[] {
-  return screen.getAllByRole("row").slice(1).map((row) => (
-    within(row).getAllByRole("cell")[0].textContent ?? ""
+function renderedNames(hidden = false): string[] {
+  return screen.getAllByRole("row", { hidden }).slice(1).map((row) => (
+    within(row).getAllByRole("cell", { hidden })[0].textContent ?? ""
   ));
 }
 
@@ -193,6 +193,50 @@ describe("UsersPage", () => {
     expect(screen.getByRole("columnheader", { name: /full name/i })).toHaveAttribute("aria-sort", "ascending");
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(3);
+  });
+
+  it.each([
+    ["without-team", "People without teams", ["Zoe Zebra"]],
+    ["incomplete-profile", "Incomplete profiles", ["Grace Hopper", "Zoe Zebra"]],
+  ])("applies the allow-listed %s health filter", async (filter, label, expectedNames) => {
+    const filterUsers = [
+      users[0],
+      { ...users[1], teamId: teams[0].id },
+      { ...users[2], teamId: teams[0].id, jobRoleId: null },
+    ];
+    renderUsers(jsonResponse(filterUsers), `/users?healthFilter=${filter}`);
+
+    await screen.findByText(label);
+    expect(renderedNames()).toEqual(expectedNames);
+    expect(screen.getByRole("button", { name: "Clear filter" })).toBeInTheDocument();
+  });
+
+  it("keeps deep-linked editing independent from the filter and clears only healthFilter", async () => {
+    const filterUsers = [users[0], { ...users[1], teamId: teams[0].id }, users[2]];
+    renderUsers(
+      jsonResponse(filterUsers),
+      `/users?healthFilter=without-team&editUserId=${users[1].id}`,
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada Lovelace");
+    expect(renderedNames(true)).not.toContain("Ada Lovelace");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter", hidden: true }));
+
+    expect(screen.getByLabelText("Current URL"))
+      .toHaveTextContent(`/users?editUserId=${users[1].id}`);
+    expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
+    expect(renderedNames(true)).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
+  });
+
+  it("ignores an unknown health filter without showing an invalid-filter warning", async () => {
+    renderUsers(jsonResponse(users), "/users?healthFilter=matrix-branch");
+
+    await screen.findByText("Zoe Zebra");
+    expect(renderedNames()).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
+    expect(screen.queryByRole("button", { name: "Clear filter" })).toBeNull();
+    expect(screen.queryByText(/invalid filter/i)).toBeNull();
   });
 
   it("shows a secondary Import CSV action beside the primary Create user action", async () => {

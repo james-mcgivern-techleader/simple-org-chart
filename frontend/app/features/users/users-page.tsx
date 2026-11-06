@@ -19,6 +19,7 @@ import { useUsers } from "./use-users";
 import { UserDeleteDialog } from "./user-delete-dialog";
 import { UserDialog } from "./user-dialog";
 import type { User } from "./model";
+import { applyHealthFilter, decodeHealthFilter } from "./health-filter";
 import { UsersTable, type SearchField, type SortDirection, type SortField } from "./users-table";
 
 export function UsersPage(): ReactElement {
@@ -43,6 +44,7 @@ function UsersContent(): ReactElement {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const editUserId = searchParams.get("editUserId");
+  const healthFilter = decodeHealthFilter(searchParams.get("healthFilter"));
   const mounted = useRef(true);
   const currentEditUserId = useRef(editUserId);
   const currentUserId = session.authenticated ? session.user.id : "";
@@ -51,6 +53,10 @@ function UsersContent(): ReactElement {
       ? state.users.find((user) => user.id === editUserId) ?? null
       : null,
     [editUserId, state],
+  );
+  const filteredUsers = useMemo(
+    () => state.status === "loaded" ? applyHealthFilter(state.users, healthFilter) : [],
+    [healthFilter, state],
   );
   const teamNames = useMemo(
     () =>
@@ -97,6 +103,12 @@ function UsersContent(): ReactElement {
   function openEditDialog(userId: string): void {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("editUserId", userId);
+    setSearchParams(nextParams, { replace: true, state: null });
+  }
+
+  function clearHealthFilter(): void {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("healthFilter");
     setSearchParams(nextParams, { replace: true, state: null });
   }
 
@@ -155,6 +167,19 @@ function UsersContent(): ReactElement {
       {location.state?.unavailableUser === true && (
         <Alert severity="error">User could not be found.</Alert>
       )}
+      {state.status === "loaded" && healthFilter !== null && (
+        <Paper
+          elevation={0}
+          role="status"
+          sx={{ alignItems: "center", border: "1px solid", borderColor: "divider", display: "flex",
+            gap: 2, justifyContent: "space-between", px: 2, py: 1.25 }}
+        >
+          <Typography sx={{ fontWeight: 700 }}>
+            {healthFilter === "without-team" ? "People without teams" : "Incomplete profiles"}
+          </Typography>
+          <Button onClick={clearHealthFilter} size="small">Clear filter</Button>
+        </Paper>
+      )}
       {state.status === "loaded" &&
         (state.users.length === 0 ? (
           <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
@@ -162,7 +187,7 @@ function UsersContent(): ReactElement {
           </Paper>
         ) : (
           <UsersTable
-            users={state.users}
+            users={filteredUsers}
             teamNames={teamNames}
             jobRoleNames={jobRoleNames}
             sortField={sortField}

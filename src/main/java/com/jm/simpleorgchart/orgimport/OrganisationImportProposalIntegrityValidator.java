@@ -121,7 +121,7 @@ public final class OrganisationImportProposalIntegrityValidator {
 			Set<OrganisationImportReference> teams, Set<OrganisationImportReference> roles, Set<ProposedOrganisationPerson> skippedPeople) {
 		Set<String> emails = new HashSet<>();
 		for (var person : people.values()) {
-			check(validName(person.fullName()) && person.email() != null && emails.add(person.email().value()));
+			check(validFullName(person.fullName()) && person.email() != null && emails.add(person.email().value()));
 			validateProposedKey(person.reference(), person.email().value());
 			check(person.roles().contains(USER) && person.onboardingState() != null);
 			check(Objects.equals(person.supplierName(), SupplierNames.normalize(person.supplierName())));
@@ -168,6 +168,9 @@ public final class OrganisationImportProposalIntegrityValidator {
 	}
 	private static void validateProposedKey(OrganisationImportReference reference, String key) {
 		if (reference instanceof OrganisationImportReference.Proposed proposed) check(key.equals(proposed.normalizedKey()));
+	}
+	private static boolean validFullName(String value) {
+		return value != null && !value.isBlank() && value.length() <= OrganisationDocumentValidator.MAX_NAME_LENGTH;
 	}
 	private static boolean validName(String value) {
 		return value != null && !value.isBlank() && value.strip().length() <= OrganisationDocumentValidator.MAX_NAME_LENGTH;

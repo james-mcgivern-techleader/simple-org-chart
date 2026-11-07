@@ -61,7 +61,7 @@ public final class OrganisationDocumentValidator {
 		for (int index = 0; index < people.size(); index++) {
 			OrganisationDocumentV1.PersonEntry person = people.get(index);
 			String location = "/people/" + index;
-			validateRequiredName(person.fullName(), location + "/fullName", issues);
+			validateFullName(person.fullName(), location + "/fullName", issues);
 			validateRequiredEmail(person.email(), location + "/email", issues);
 			validateRequiredName(person.jobRole(), location + "/jobRole", issues);
 			validateOptionalName(person.team(), location + "/team", issues);
@@ -110,6 +110,16 @@ public final class OrganisationDocumentValidator {
 		indexesByEmail.values().stream().filter(indexes -> indexes.size() > 1).flatMap(List::stream).sorted()
 				.forEach(index -> issues.add(issue(OrganisationImportIssueCode.DUPLICATE_PERSON_EMAIL,
 						"/people/" + index + "/email")));
+	}
+
+	private static void validateFullName(String value, String location, List<OrganisationImportIssue> issues) {
+		if (value == null) {
+			issues.add(issue(OrganisationImportIssueCode.REQUIRED_VALUE, location));
+		} else if (value.isBlank()) {
+			issues.add(issue(OrganisationImportIssueCode.BLANK_VALUE, location));
+		} else if (value.length() > MAX_NAME_LENGTH) {
+			issues.add(issue(OrganisationImportIssueCode.VALUE_TOO_LONG, location));
+		}
 	}
 
 	private static void validateRequiredName(String value, String location, List<OrganisationImportIssue> issues) {

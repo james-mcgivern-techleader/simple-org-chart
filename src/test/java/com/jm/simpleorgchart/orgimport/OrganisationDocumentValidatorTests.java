@@ -47,6 +47,19 @@ class OrganisationDocumentValidatorTests {
 	}
 
 	@Test
+	void countsFullNameWhitespaceTowardStorageLimitButKeepsCatalogueNormalization() {
+		List<OrganisationImportIssue> issues = validator.validate(new OrganisationDocumentV1(1,
+				List.of(new OrganisationDocumentV1.TeamEntry(" " + "t".repeat(200), "#123456")),
+				List.of(new OrganisationDocumentV1.JobRoleEntry(" " + "r".repeat(200))),
+				List.of(
+						new OrganisationDocumentV1.PersonEntry(" " + "a".repeat(199), "valid@example.com", "Engineer", null, null, null, false),
+						new OrganisationDocumentV1.PersonEntry(" " + "a".repeat(200), "invalid@example.com", "Engineer", null, null, null, false))));
+
+		assertThat(issues).extracting(OrganisationImportIssue::code, OrganisationImportIssue::location).containsExactly(
+				tuple(OrganisationImportIssueCode.VALUE_TOO_LONG, "/people/1/fullName"));
+	}
+
+	@Test
 	void reportsEveryNormalizedDuplicateIncludingWhitespaceAndCaseVariants() {
 		List<OrganisationImportIssue> issues = validator.validate(new OrganisationDocumentV1(1,
 				List.of(

@@ -93,6 +93,11 @@ class OrganisationImportEngineTests {
 				});
 	}
 
+	@Test void rejectsFullNameWhosePreservedWhitespaceExceedsStorageLimit() {
+		assertCodes(engine.evaluate(ACTOR, document(person(" " + "a".repeat(200), "new@example.com", null, false)),
+				OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot()), OrganisationImportIssueCode.VALUE_TOO_LONG);
+	}
+
 	@Test void rejectsMissingManager() {
 		assertCodes(engine.evaluate(ACTOR, document(person("New", "new@example.com", "missing@example.com", false)),
 				OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot()), OrganisationImportIssueCode.MANAGER_NOT_FOUND);

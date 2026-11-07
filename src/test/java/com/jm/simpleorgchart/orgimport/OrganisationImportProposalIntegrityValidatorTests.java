@@ -60,6 +60,17 @@ class OrganisationImportProposalIntegrityValidatorTests {
 				person.manager(), person.team(), null, person.supplierName(), person.roles(), person.onboardingState())));
 	}
 
+	@Test void rejectsFullNameWhosePreservedWhitespaceExceedsStorageLimit() {
+		reject(changeNewPerson(person -> new ProposedOrganisationPerson(person.reference(), person.sourceIndex(), " " + "a".repeat(200), person.email(),
+				person.manager(), person.team(), person.jobRole(), person.supplierName(), person.roles(), person.onboardingState())));
+	}
+
+	@Test void acceptsFullNameAtStorageLimitIncludingPreservedWhitespace() {
+		var proposal = changeNewPerson(person -> new ProposedOrganisationPerson(person.reference(), person.sourceIndex(), " " + "a".repeat(199), person.email(),
+				person.manager(), person.team(), person.jobRole(), person.supplierName(), person.roles(), person.onboardingState()));
+		assertThatCode(() -> validator.validate(proposal)).doesNotThrowAnyException();
+	}
+
 	@Test void rejectsOmittedTargetDeletion() {
 		var p = proposal();
 		reject(withState(p, new OrganisationImportProposal.ExpectedState(p.expectedState().teams(), p.expectedState().jobRoles(), p.newPeople())));

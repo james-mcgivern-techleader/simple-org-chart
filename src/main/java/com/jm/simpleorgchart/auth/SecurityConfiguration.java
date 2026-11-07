@@ -37,7 +37,7 @@ import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.setup.ApplicationSetupAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationBoundaryFilter;
-import com.jm.simpleorgchart.userimport.UserImportEmptyBodyCsrfTokenRequestHandler;
+import com.jm.simpleorgchart.api.ImportEmptyBodyCsrfTokenRequestHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -161,7 +161,7 @@ public class SecurityConfiguration {
 						.accessDeniedHandler(csrfAccessDeniedHandler))
 				.csrf(csrf -> csrf.spa()
 						.csrfTokenRepository(csrfTokenRepository)
-						.csrfTokenRequestHandler(new UserImportEmptyBodyCsrfTokenRequestHandler()))
+						.csrfTokenRequestHandler(new ImportEmptyBodyCsrfTokenRequestHandler()))
 				.oauth2Login(oauth2 -> oauth2
 						.userInfoEndpoint(userInfo -> userInfo.oidcUserService(localOidcUserService))
 						.failureHandler(new OidcAuthenticationFailureHandler()))

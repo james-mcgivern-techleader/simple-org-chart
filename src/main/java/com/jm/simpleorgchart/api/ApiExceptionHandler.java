@@ -30,6 +30,11 @@ import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
+import com.jm.simpleorgchart.orgimport.OrganisationImportDraftChangedException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportDraftNotFoundException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportIfMatchRequiredException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportDraftService;
+import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
@@ -244,6 +249,30 @@ public class ApiExceptionHandler {
 			HttpServletRequest request) {
 		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
 	}
+
+	@ExceptionHandler(OrganisationImportDraftNotFoundException.class)
+	ResponseEntity<ApiError> handleOrganisationImportDraftNotFound(OrganisationImportDraftNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "ORGANISATION_IMPORT_DRAFT_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(OrganisationImportDraftChangedException.class)
+	ResponseEntity<ApiError> handleOrganisationImportDraftChanged(OrganisationImportDraftChangedException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "ORGANISATION_IMPORT_DRAFT_CHANGED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(OrganisationImportIfMatchRequiredException.class)
+	ResponseEntity<ApiError> handleOrganisationImportIfMatchRequired(OrganisationImportIfMatchRequiredException exception, HttpServletRequest request) {
+		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(OrganisationImportDraftService.InvalidDraftException.class)
+	ResponseEntity<OrganisationImportDraftError> handleInvalidOrganisationImportDraft(
+			OrganisationImportDraftService.InvalidDraftException exception, HttpServletRequest request) {
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new OrganisationImportDraftError(
+				422, "ORGANISATION_IMPORT_DRAFT_INVALID", "Organisation import draft is invalid", request.getRequestURI(), exception.issues()));
+	}
+
+	private record OrganisationImportDraftError(int status, String code, String message, String path, List<OrganisationImportIssue> issues) { }
 
 	@ExceptionHandler(UserImportDraftNotFoundException.class)
 	ResponseEntity<ApiError> handleUserImportDraftNotFound(

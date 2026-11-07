@@ -52,6 +52,20 @@ public final class OrganisationDataAudit {
 		log("organisation_import", outcome, issueCode, people, teams, jobRoles, elapsedMillis);
 	}
 
+	public static void logUpload(Outcome outcome, java.util.List<OrganisationImportIssue> issues,
+			int people, int teams, int jobRoles) {
+		LOGGER.info("operation=organisation_import_upload outcome={} people={} teams={} jobRoles={} issues={}",
+				Objects.requireNonNull(outcome).logValue, people, teams, jobRoles, issues.size());
+		issues.stream().map(OrganisationImportIssue::code).distinct().sorted().forEach(code ->
+				LOGGER.info("operation=organisation_import_upload issueCode={} count={}", code.name(),
+						issues.stream().filter(issue -> issue.code() == code).count()));
+	}
+
+	public static void logColourDecisions(int keepCurrent, int useImported) {
+		if (keepCurrent < 0 || useImported < 0) throw new IllegalArgumentException("Decision counts must not be negative");
+		LOGGER.info("operation=organisation_import_resolutions outcome=completed keepCurrent={} useImported={}", keepCurrent, useImported);
+	}
+
 	private static void log(
 			String operation,
 			Outcome outcome,

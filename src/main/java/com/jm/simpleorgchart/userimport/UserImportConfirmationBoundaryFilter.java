@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.jm.simpleorgchart.api.ApiError;
+import com.jm.simpleorgchart.api.ImportEmptyBodyRoute;
 import com.jm.simpleorgchart.auth.LocalUserAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
 
@@ -35,16 +36,16 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			HttpServletRequest request,
 			HttpServletResponse response,
 			FilterChain filterChain) throws ServletException, IOException {
-		UserImportEmptyBodyRoute route = UserImportEmptyBodyRoute.match(request);
-		if (route == null || !localUserAuthorization.hasRole(
+		ImportEmptyBodyRoute route = ImportEmptyBodyRoute.match(request);
+		if (route == null || route.owner() != ImportEmptyBodyRoute.Owner.USER || !localUserAuthorization.hasRole(
 						SecurityContextHolder.getContext().getAuthentication(), UserRole.ADMIN)) {
 			filterChain.doFilter(request, response);
 			return;
 		}
 
-		long startedAt = route.audited() ? UserImportConfirmationAudit.start() : 0;
+		long startedAt = route.confirmation() ? UserImportConfirmationAudit.start() : 0;
 		if (UserImportEmptyBodyRequest.hasNonEmptyBody(request)) {
-			if (route.audited()) {
+			if (route.confirmation()) {
 				UserImportConfirmationAudit.logFailure("failed", startedAt);
 			}
 			writeInvalidBody(response, request, route.invalidBodyMessage());
@@ -55,7 +56,7 @@ public final class UserImportConfirmationBoundaryFilter extends OncePerRequestFi
 			filterChain.doFilter(request, response);
 		}
 		finally {
-			if (route.audited()
+			if (route.confirmation()
 					&& !UserImportConfirmationAudit.serviceWasInvoked(request)
 					&& response.getStatus() >= HttpStatus.BAD_REQUEST.value()) {
 				UserImportConfirmationAudit.logFailure("failed", startedAt);

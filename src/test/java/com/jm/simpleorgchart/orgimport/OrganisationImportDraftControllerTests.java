@@ -1,0 +1,177 @@
+package com.jm.simpleorgchart.orgimport;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.*;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.request.*;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+
+@WebMvcTest({OrganisationImportDraftController.class, OrganisationImportWorkflowController.class})
+@Import({OrganisationImportDraftService.class, OrganisationImportWorkflowSession.class, OrganisationImportDraftResponseFactory.class})
+class OrganisationImportDraftControllerTests {
+	static final UUID ACTOR = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	static final String JSON = OrganisationImportDraftServiceTests.JSON;
+	static final String SETTINGS = "{\"existingEmailStrategy\":\"ERROR\"}";
+	static final String RESOLUTIONS = "{\"existingEmailStrategy\":\"SKIP\",\"teamColourDecisions\":[]}";
+	@Autowired MockMvc mvc;
+	@MockitoBean OrganisationDataSnapshotReader reader;
+
+	@BeforeEach void snapshot() { when(reader.read()).thenReturn(OrganisationImportDraftServiceTests.snapshot()); }
+
+	@Test void returnsOnlyDraftRepresentationAndResumesItWithConditionalGet() throws Exception {
+		var session = new MockHttpSession();
+		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(ACTOR))).andExpect(status().isNoContent());
+		var created = create(session);
+		var location = created.getResponse().getHeader("Location");
+		var etag = created.getResponse().getHeader("ETag");
+		assertThat(location).startsWith("/api/organisation-import-drafts/");
+		assertThat(created.getResponse().getContentAsString()).doesNotContain("actorId", "document", "snapshot", "private-file");
+		mvc.perform(get(location).session(session).with(login(ACTOR)).header("If-None-Match", etag))
+				.andExpect(status().isNotModified()).andExpect(content().string(""));
+		mvc.perform(get(location).session(session).with(login(ACTOR)).header("If-None-Match", "\"other\""))
+				.andExpect(status().isOk()).andExpect(header().string("ETag", etag));
+		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(ACTOR)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("DRAFT"))
+				.andExpect(jsonPath("$.draft.etag").value(etag));
+	}
+
+	@Test void requiresCurrentValidatorAndReturnsChangedValidator() throws Exception {
+		var session = new MockHttpSession(); var created = create(session);
+		var location = created.getResponse().getHeader("Location"); var etag = created.getResponse().getHeader("ETag");
+		mvc.perform(update(session, location, RESOLUTIONS)).andExpect(status().isPreconditionRequired()).andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
+		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", "\"other\""))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_CHANGED"));
+		var saved = mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.existingEmailStrategy").value("SKIP")).andReturn();
+		assertThat(saved.getResponse().getHeader("ETag")).isNotEqualTo(etag);
+		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag)).andExpect(status().isConflict());
+	}
+
+	@ParameterizedTest @ValueSource(strings = {"", " ", "*", "W/\"one\"", "\"one\", \"two\"", "\"bad value\"", "private-value"})
+	void rejectsInvalidValidatorsWithoutEchoingValues(String etag) throws Exception {
+		var session = new MockHttpSession(); var created = create(session);
+		var response = mvc.perform(update(session, created.getResponse().getHeader("Location"), RESOLUTIONS).header("If-Match", etag))
+				.andExpect(status().isBadRequest()).andReturn().getResponse();
+		assertThat(response.getContentAsString()).doesNotContain("private-value");
+	}
+
+	@Test void rejectsRepeatedIfMatchHeaderLines() throws Exception {
+		var session = new MockHttpSession(); var created = create(session);
+		mvc.perform(update(session, created.getResponse().getHeader("Location"), RESOLUTIONS)
+				.header("If-Match", created.getResponse().getHeader("ETag"), created.getResponse().getHeader("ETag")))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test void rejectsUnknownDuplicateAndDriftedChoicesAndAcceptsExactTuple() throws Exception {
+		var session = new MockHttpSession(); var created = create(session);
+		var location = created.getResponse().getHeader("Location"); var etag = created.getResponse().getHeader("ETag");
+		String decision = """
+				{"teamName":"Engineering","currentColour":"#2563eb","importedColour":"#4f46e5","resolution":"KEEP_CURRENT"}
+				""";
+		for (String decisions : List.of(decision + "," + decision, decision.replace("Engineering", "Unknown"),
+				decision.replace("#2563eb", "#000000"), decision.replace("#4f46e5", "#000000"))) {
+			mvc.perform(update(session, location, RESOLUTIONS.replace("[]", "[" + decisions + "]")).header("If-Match", etag))
+					.andExpect(status().isBadRequest());
+		}
+		mvc.perform(update(session, location, RESOLUTIONS.replace("[]", "[" + decision + "]")).header("If-Match", etag))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.resolutionsComplete").value(true))
+				.andExpect(jsonPath("$.teamColourDecisions[0].resolution").value("KEEP_CURRENT"))
+				.andExpect(jsonPath("$.teamColourDecisions[0].currentColour").value("#2563eb"));
+	}
+
+	@Test void fatalUploadPreservesUsableDraftAndSemanticInvalidityReplacesIt() throws Exception {
+		var session = new MockHttpSession(); var created = create(session); var location = created.getResponse().getHeader("Location");
+		mvc.perform(upload(session, "{" , SETTINGS)).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_INVALID"));
+		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isOk());
+		mvc.perform(upload(session, JSON.replace("Engineering", ""), SETTINGS)).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.issues[0].code").value("BLANK_VALUE"));
+		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
+	}
+
+	@Test void missingForeignAndSupersededIdsAreIndistinguishable() throws Exception {
+		var session = new MockHttpSession(); var created = create(session); var location = created.getResponse().getHeader("Location");
+		for (var request : List.of(get(location).session(new MockHttpSession()).with(login(ACTOR)),
+				get(location).session(session).with(login(UUID.randomUUID())),
+				get("/api/organisation-import-drafts/00000000-0000-0000-0000-000000000099").session(session).with(login(ACTOR)))) {
+			mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_NOT_FOUND"));
+		}
+		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(UUID.randomUUID()))).andExpect(status().isNoContent());
+		create(session);
+		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
+	}
+
+	@ParameterizedTest @ValueSource(strings = {"1-1-1-1-1", "NOT-A-UUID", "00000000-0000-0000-0000-00000000000A"})
+	void requiresCanonicalUuidPaths(String id) throws Exception {
+		mvc.perform(get("/api/organisation-import-drafts/" + id).with(login(ACTOR))).andExpect(status().isBadRequest());
+	}
+
+	@Test void requiresExactlyOneFileAndJsonSettingsPart() throws Exception {
+		var file = file(JSON); var settings = settings(SETTINGS);
+		var extra = new MockPart("extra", "private-value".getBytes(StandardCharsets.UTF_8));
+		for (var request : List.of(multipart("/api/organisation-import-drafts").file(file),
+				multipart("/api/organisation-import-drafts").file(settings),
+				multipart("/api/organisation-import-drafts").file(file).file(file).file(settings),
+				multipart("/api/organisation-import-drafts").file(file).file(settings).file(settings),
+				multipart("/api/organisation-import-drafts").file(file).file(settings).part(extra),
+				multipart("/api/organisation-import-drafts").file(file).file(settings).file(new MockMultipartFile("extra", new byte[]{1})),
+				multipart("/api/organisation-import-drafts").file(file).file(new MockMultipartFile("settings", "", "text/plain", SETTINGS.getBytes(StandardCharsets.UTF_8))))) {
+			mvc.perform(request.with(login(ACTOR)).with(csrf())).andExpect(status().isBadRequest());
+		}
+	}
+
+	@ParameterizedTest @ValueSource(strings = {"{}", "{", "{\"existingEmailStrategy\":null}", "{\"existingEmailStrategy\":\"PRIVATE\"}"})
+	void rejectsInvalidSettings(String settings) throws Exception {
+		var result = mvc.perform(upload(new MockHttpSession(), JSON, settings)).andExpect(status().isBadRequest()).andReturn();
+		assertThat(result.getResponse().getContentAsString()).doesNotContain("PRIVATE");
+	}
+
+	@Test void appliesFiveMillionByteBoundaryRegardlessOfMimeType() throws Exception {
+		var session = new MockHttpSession();
+		String exact = JSON + " ".repeat(5_000_000 - JSON.getBytes(StandardCharsets.UTF_8).length);
+		var created = mvc.perform(upload(session, exact, SETTINGS)).andExpect(status().isCreated()).andReturn();
+		mvc.perform(upload(session, exact + " ", SETTINGS)).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.issues[0].code").value("FILE_TOO_LARGE"));
+		mvc.perform(get(created.getResponse().getHeader("Location")).session(session).with(login(ACTOR))).andExpect(status().isOk());
+	}
+
+	private MvcResult create(MockHttpSession session) throws Exception {
+		return mvc.perform(upload(session, JSON, SETTINGS)).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.capturedOrganisationRevision").value(12))
+				.andExpect(jsonPath("$.teamColourConflicts[0].teamName").value("Engineering"))
+				.andExpect(jsonPath("$.resolutionsComplete").value(false)).andReturn();
+	}
+	static MockMultipartHttpServletRequestBuilder upload(MockHttpSession session, String json, String settings) {
+		return multipart("/api/organisation-import-drafts").file(file(json)).file(settings(settings)).session(session).with(login(ACTOR)).with(csrf());
+	}
+	static MockHttpServletRequestBuilder update(MockHttpSession session, String location, String json) {
+		return put(location + "/resolutions").session(session).with(login(ACTOR)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json);
+	}
+	static MockMultipartFile file(String json) { return new MockMultipartFile("file", "private-file.txt", "text/plain", json.getBytes(StandardCharsets.UTF_8)); }
+	static MockMultipartFile settings(String json) { return new MockMultipartFile("settings", "", "application/json", json.getBytes(StandardCharsets.UTF_8)); }
+	static RequestPostProcessor login(UUID actor) {
+		var now = Instant.parse("2026-11-06T10:00:00Z");
+		var token = new OidcIdToken("token", now, now.plusSeconds(300), Map.of("sub", "draft-admin"));
+		var principal = new LocalOidcUser(actor, new DefaultOidcUser(Set.of(), token));
+		return request -> { request.setUserPrincipal(new OAuth2AuthenticationToken(principal, Set.of(), "simple-org-chart")); return request; };
+	}
+}

@@ -26,6 +26,28 @@ import tools.jackson.databind.json.JsonMapper;
 
 class UserImportConfirmationBoundaryFilterTests {
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"/api/organisation-import-drafts/00000000-0000-0000-0000-000000000011/previews",
+		"/api/organisation-import-previews/00000000-0000-0000-0000-000000000011/drafts",
+		"/api/organisation-import-previews/00000000-0000-0000-0000-000000000011/revalidations",
+		"/api/organisation-import-previews/00000000-0000-0000-0000-000000000011/confirmation"
+	})
+	void organisationRoutesBelongToTheirOwnBoundary(String path) throws Exception {
+		var request = new MockHttpServletRequest("POST", path);
+		request.setContent(new byte[] {1});
+		var response = new MockHttpServletResponse();
+		var authorization = mock(LocalUserAuthorization.class);
+		var authentication = mock(Authentication.class);
+		SecurityContextHolder.getContext().setAuthentication(authentication);
+		when(authorization.hasRole(authentication, UserRole.ADMIN)).thenReturn(true);
+		var invoked = new AtomicBoolean();
+		new UserImportConfirmationBoundaryFilter(authorization, JsonMapper.builder().build())
+				.doFilter(request, response, (req, res) -> invoked.set(true));
+		assertThat(invoked).isTrue();
+		assertThat(response.getStatus()).isEqualTo(200);
+	}
+
 	@AfterEach
 	void clearSecurityContext() {
 		SecurityContextHolder.clearContext();

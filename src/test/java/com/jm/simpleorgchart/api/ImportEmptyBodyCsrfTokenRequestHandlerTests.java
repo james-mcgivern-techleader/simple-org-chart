@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.userimport;
+package com.jm.simpleorgchart.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 
-class UserImportEmptyBodyCsrfTokenRequestHandlerTests {
+class ImportEmptyBodyCsrfTokenRequestHandlerTests {
 
 	private static final DefaultCsrfToken CSRF_TOKEN =
 			new DefaultCsrfToken("X-XSRF-TOKEN", "_csrf", "token");
@@ -17,14 +17,18 @@ class UserImportEmptyBodyCsrfTokenRequestHandlerTests {
 	@ValueSource(strings = {
 			"/api/user-import-previews/00000000-0000-0000-0000-000000000001/confirmation",
 			"/api/user-import-drafts/00000000-0000-0000-0000-000000000001/previews",
-			"/api/user-import-previews/00000000-0000-0000-0000-000000000001/drafts"
+			"/api/user-import-previews/00000000-0000-0000-0000-000000000001/drafts",
+			"/api/organisation-import-drafts/00000000-0000-0000-0000-000000000001/previews",
+			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/drafts",
+			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/revalidations",
+			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/confirmation"
 	})
 	void emptyBodyRoutesResolveOnlyTheHeaderWithoutReadingAParameter(String path) {
 		TrackingMockHttpServletRequest request = post(path);
 		request.addHeader(CSRF_TOKEN.getHeaderName(), "header-token");
 		request.addParameter(CSRF_TOKEN.getParameterName(), CSRF_TOKEN.getToken());
 
-		String resolved = new UserImportEmptyBodyCsrfTokenRequestHandler()
+		String resolved = new ImportEmptyBodyCsrfTokenRequestHandler()
 				.resolveCsrfTokenValue(request, CSRF_TOKEN);
 
 		assertThat(resolved).isEqualTo("header-token");
@@ -33,7 +37,7 @@ class UserImportEmptyBodyCsrfTokenRequestHandlerTests {
 		TrackingMockHttpServletRequest parameterOnlyRequest = post(path);
 		parameterOnlyRequest.addParameter(CSRF_TOKEN.getParameterName(), CSRF_TOKEN.getToken());
 
-		String parameterOnlyResolved = new UserImportEmptyBodyCsrfTokenRequestHandler()
+		String parameterOnlyResolved = new ImportEmptyBodyCsrfTokenRequestHandler()
 				.resolveCsrfTokenValue(parameterOnlyRequest, CSRF_TOKEN);
 
 		assertThat(parameterOnlyResolved).isNull();
@@ -45,7 +49,7 @@ class UserImportEmptyBodyCsrfTokenRequestHandlerTests {
 		TrackingMockHttpServletRequest request = post("/api/unrelated");
 		request.addParameter(CSRF_TOKEN.getParameterName(), CSRF_TOKEN.getToken());
 
-		String resolved = new UserImportEmptyBodyCsrfTokenRequestHandler()
+		String resolved = new ImportEmptyBodyCsrfTokenRequestHandler()
 				.resolveCsrfTokenValue(request, CSRF_TOKEN);
 
 		assertThat(resolved).isEqualTo(CSRF_TOKEN.getToken());

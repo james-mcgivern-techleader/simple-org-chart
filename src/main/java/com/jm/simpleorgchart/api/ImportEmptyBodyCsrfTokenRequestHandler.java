@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.userimport;
+package com.jm.simpleorgchart.api;
 
 import java.util.function.Supplier;
 
@@ -11,12 +11,12 @@ import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 
-public final class UserImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
+public final class ImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
 
 	private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
 	private final CsrfTokenRequestAttributeHandler xor = new XorCsrfTokenRequestAttributeHandler();
 
-	public UserImportEmptyBodyCsrfTokenRequestHandler() {
+	public ImportEmptyBodyCsrfTokenRequestHandler() {
 		xor.setCsrfRequestAttributeName(null);
 	}
 
@@ -30,7 +30,7 @@ public final class UserImportEmptyBodyCsrfTokenRequestHandler implements CsrfTok
 
 	@Override
 	public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
-		if (UserImportEmptyBodyRoute.match(request) != null) {
+		if (ImportEmptyBodyRoute.match(request) != null) {
 			return request.getHeader(csrfToken.getHeaderName());
 		}
 		if (StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))) {

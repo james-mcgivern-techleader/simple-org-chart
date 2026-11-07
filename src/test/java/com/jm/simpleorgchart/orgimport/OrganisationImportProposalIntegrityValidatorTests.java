@@ -1,0 +1,123 @@
+package com.jm.simpleorgchart.orgimport;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.jm.simpleorgchart.orgimport.OrganisationImportEngineTests.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+
+import org.junit.jupiter.api.Test;
+import com.jm.simpleorgchart.user.UserRole;
+
+class OrganisationImportProposalIntegrityValidatorTests {
+	final OrganisationImportProposalIntegrityValidator validator = new OrganisationImportProposalIntegrityValidator();
+
+	@Test void acceptsCompleteEngineProposal() {
+		assertThatCode(() -> validator.validate(proposal())).doesNotThrowAnyException();
+	}
+
+	@Test void rejectsMissingEffectEvenWhenFullStateIsPlausible() {
+		var p = proposal();
+		reject(new OrganisationImportProposal(p.actorId(), p.baseline(), p.newTeams(), p.teamColourUpdates(), p.newJobRoles(),
+				List.of(), p.replacements(), p.skippedPeople(), p.unchangedPeople(), p.expectedState()));
+	}
+
+	@Test void rejectsDuplicateEffectCounts() {
+		var p = proposal();
+		reject(new OrganisationImportProposal(p.actorId(), p.baseline(), p.newTeams(), p.teamColourUpdates(), p.newJobRoles(),
+				List.of(p.newPeople().getFirst(), p.newPeople().getFirst()), p.replacements(), p.skippedPeople(), p.unchangedPeople(), p.expectedState()));
+	}
+
+	@Test void rejectsDuplicateIdsAndEmails() {
+		var p = proposal();
+		var people = new ArrayList<>(p.expectedState().people());
+		people.add(people.getFirst());
+		reject(withState(p, new OrganisationImportProposal.ExpectedState(p.expectedState().teams(), p.expectedState().jobRoles(), people)));
+	}
+
+	@Test void rejectsMalformedProposedKey() {
+		reject(changeNewPerson(person -> new ProposedOrganisationPerson(new OrganisationImportReference.Proposed("secret-invalid-key"),
+				person.sourceIndex(), person.fullName(), person.email(), person.manager(), person.team(), person.jobRole(), person.supplierName(), person.roles(), person.onboardingState())));
+	}
+
+	@Test void rejectsDanglingExistingAndProposedCatalogueLinks() {
+		reject(changeNewPerson(person -> copy(person, person.manager(), new OrganisationImportReference.Existing(UUID.randomUUID()), person.roles())));
+		reject(changeNewPerson(person -> copy(person, person.manager(), new OrganisationImportReference.Proposed("missing"), person.roles())));
+	}
+
+	@Test void rejectsDanglingManagerAndSelfCycle() {
+		reject(changeNewPerson(person -> copy(person, new OrganisationImportReference.Existing(UUID.randomUUID()), person.team(), person.roles())));
+		reject(changeNewPerson(person -> copy(person, person.reference(), person.team(), person.roles())));
+	}
+
+	@Test void rejectsMissingRequiredRole() {
+		reject(changeNewPerson(person -> new ProposedOrganisationPerson(person.reference(), person.sourceIndex(), person.fullName(), person.email(),
+				person.manager(), person.team(), null, person.supplierName(), person.roles(), person.onboardingState())));
+	}
+
+	@Test void rejectsOmittedTargetDeletion() {
+		var p = proposal();
+		reject(withState(p, new OrganisationImportProposal.ExpectedState(p.expectedState().teams(), p.expectedState().jobRoles(), p.newPeople())));
+	}
+
+	@Test void rejectsMissingAndDuplicateCatalogueState() {
+		var p = proposal();
+		reject(withState(p, new OrganisationImportProposal.ExpectedState(List.of(), p.expectedState().jobRoles(), p.expectedState().people())));
+		reject(withState(p, new OrganisationImportProposal.ExpectedState(List.of(p.expectedState().teams().getFirst(), p.expectedState().teams().getFirst()),
+				p.expectedState().jobRoles(), p.expectedState().people())));
+	}
+
+	@Test void rejectsTamperedRetainedValues() {
+		var p = proposal();
+		var people = new ArrayList<>(p.expectedState().people());
+		var old = people.getFirst();
+		people.set(0, new ProposedOrganisationPerson(old.reference(), old.sourceIndex(), "Changed secret", old.email(), old.manager(), old.team(), old.jobRole(), old.supplierName(), old.roles(), old.onboardingState()));
+		reject(withState(p, new OrganisationImportProposal.ExpectedState(p.expectedState().teams(), p.expectedState().jobRoles(), people)));
+	}
+
+	@Test void rejectsActorDemotionEvenWithAnotherAdministrator() {
+		var p = accepted(new OrganisationImportEngine().evaluate(OTHER, document(person("Admin", "admin@example.com", null, false),
+				person("New", "new@example.com", null, true)), OrganisationExistingEmailStrategy.REPLACE, Map.of(), snapshot()));
+		reject(new OrganisationImportProposal(ACTOR, p.baseline(), p.newTeams(), p.teamColourUpdates(), p.newJobRoles(), p.newPeople(), p.replacements(), p.skippedPeople(), p.unchangedPeople(), p.expectedState()));
+	}
+
+	@Test void permitsPreservingProvisionedPeopleWhenSkippedOrOmitted() {
+		var base = snapshot().snapshot();
+		var provisioned = new OrganisationDataSnapshot.PersonSnapshot(OTHER, "Other", com.jm.simpleorgchart.user.EmailAddress.of("other@example.com"),
+				null, null, null, null, Set.of(UserRole.USER), com.jm.simpleorgchart.user.UserOnboardingState.PROVISIONED);
+		var snapshot = new RevisionedOrganisationDataSnapshot(7, new OrganisationDataSnapshot(
+				List.of(base.people().getFirst(), provisioned), base.teams(), base.jobRoles()));
+		var omitted = accepted(new OrganisationImportEngine().evaluate(ACTOR, document(), OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot));
+		var skipped = accepted(new OrganisationImportEngine().evaluate(ACTOR, document(person("Ignored", "other@example.com", null, false)),
+				OrganisationExistingEmailStrategy.SKIP, Map.of(), snapshot));
+		assertThatCode(() -> validator.validate(omitted)).doesNotThrowAnyException();
+		assertThatCode(() -> validator.validate(skipped)).doesNotThrowAnyException();
+	}
+
+	private OrganisationImportProposal changeNewPerson(UnaryOperator<ProposedOrganisationPerson> change) {
+		var p = proposal();
+		var replacement = change.apply(p.newPeople().getFirst());
+		var people = new ArrayList<>(p.expectedState().people());
+		people.set(people.size() - 1, replacement);
+		return new OrganisationImportProposal(p.actorId(), p.baseline(), p.newTeams(), p.teamColourUpdates(), p.newJobRoles(), List.of(replacement),
+				p.replacements(), p.skippedPeople(), p.unchangedPeople(), new OrganisationImportProposal.ExpectedState(p.expectedState().teams(), p.expectedState().jobRoles(), people));
+	}
+	private static ProposedOrganisationPerson copy(ProposedOrganisationPerson p, OrganisationImportReference manager, OrganisationImportReference team, Set<UserRole> roles) {
+		return new ProposedOrganisationPerson(p.reference(), p.sourceIndex(), p.fullName(), p.email(), manager, team, p.jobRole(), p.supplierName(), roles, p.onboardingState());
+	}
+	private static OrganisationImportProposal withState(OrganisationImportProposal p, OrganisationImportProposal.ExpectedState state) {
+		return new OrganisationImportProposal(p.actorId(), p.baseline(), p.newTeams(), p.teamColourUpdates(), p.newJobRoles(), p.newPeople(), p.replacements(), p.skippedPeople(), p.unchangedPeople(), state);
+	}
+	private static OrganisationImportProposal proposal() {
+		return accepted(new OrganisationImportEngine().evaluate(ACTOR, document(person("New", "new@example.com", "other@example.com", false)), OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot()));
+	}
+	private void reject(OrganisationImportProposal p) {
+		assertThatThrownBy(() -> validator.validate(p)).isInstanceOf(IllegalStateException.class)
+				.hasMessage("Organisation import proposal is invalid").hasNoCause();
+	}
+}

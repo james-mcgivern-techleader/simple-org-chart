@@ -22,7 +22,14 @@ public enum OrganisationImportIssueCode {
 	DUPLICATE_JOB_ROLE_NAME("Organisation JSON contains duplicate job role names"),
 	DUPLICATE_PERSON_EMAIL("Organisation JSON contains duplicate person email addresses"),
 	TEAM_NOT_FOUND("Organisation JSON references a team that does not exist"),
-	JOB_ROLE_NOT_FOUND("Organisation JSON references a job role that does not exist");
+	JOB_ROLE_NOT_FOUND("Organisation JSON references a job role that does not exist"),
+	EMAIL_ALREADY_EXISTS("Organisation JSON matches an existing person"),
+	MANAGER_NOT_FOUND("Organisation JSON references a manager that does not exist"),
+	SELF_MANAGER("A person cannot manage themselves"),
+	REPORTING_CYCLE("The proposed organisation contains a reporting cycle"),
+	SELF_ADMIN_CHANGE_NOT_ALLOWED("The acting administrator cannot remove their administrator role"),
+	ADMINISTRATOR_REQUIRED("The proposed organisation must retain an administrator"),
+	TEAM_COLOUR_RESOLUTION_REQUIRED("A team colour difference requires a current explicit decision");
 
 	private final String message;
 

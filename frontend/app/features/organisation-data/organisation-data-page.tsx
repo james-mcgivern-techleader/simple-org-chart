@@ -140,6 +140,7 @@ export function OrganisationDataPage(): ReactElement {
     | { kind: "editing"; draftId: string } | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState(false);
   const [recoveryStarted, setRecoveryStarted] = useState(false);
   const generationAttempted = useRef<string | null>(null);
   const recoveryAttempted = useRef<string | null>(null);
@@ -222,7 +223,7 @@ export function OrganisationDataPage(): ReactElement {
   }, [workflowIdentity, workflow.state]);
 
   useEffect(() => {
-    if (!recoveryRequired || pendingConfirmationKey === null
+    if (!recoveryRequired || workflowStatus === "loading" || pendingConfirmationKey === null
       || recoveryAttempted.current === pendingConfirmationKey) return;
     recoveryAttempted.current = pendingConfirmationKey;
     let cancelled = false;
@@ -231,11 +232,20 @@ export function OrganisationDataPage(): ReactElement {
       setRecoveryStarted(true);
       setRecovering(true);
       setRecoveryFailed(false);
+      setRecoveryNotice(false);
       try {
         const replayed = await replayPendingConfirmation();
-        if (!cancelled) setRecoveryFailed(!replayed);
+        if (!cancelled) {
+          const pendingRemains = loadPendingOrganisationImportConfirmation() !== null;
+          setRecoveryFailed(!replayed && pendingRemains);
+          setRecoveryNotice(!replayed && !pendingRemains);
+        }
       } catch {
-        if (!cancelled) setRecoveryFailed(true);
+        if (!cancelled) {
+          const pendingRemains = loadPendingOrganisationImportConfirmation() !== null;
+          setRecoveryFailed(pendingRemains);
+          setRecoveryNotice(!pendingRemains);
+        }
       } finally {
         if (!cancelled) setRecovering(false);
       }
@@ -279,9 +289,22 @@ export function OrganisationDataPage(): ReactElement {
     if (recovering) return;
     setRecovering(true);
     setRecoveryFailed(false);
-    try { setRecoveryFailed(!(await workflow.replayPendingConfirmation())); }
-    catch { setRecoveryFailed(true); }
+    setRecoveryNotice(false);
+    try {
+      const replayed = await workflow.replayPendingConfirmation();
+      const pendingRemains = loadPendingOrganisationImportConfirmation() !== null;
+      setRecoveryFailed(!replayed && pendingRemains);
+      setRecoveryNotice(!replayed && !pendingRemains);
+    } catch {
+      const pendingRemains = loadPendingOrganisationImportConfirmation() !== null;
+      setRecoveryFailed(pendingRemains);
+      setRecoveryNotice(!pendingRemains);
+    }
     finally { setRecovering(false); }
+  }
+
+  async function reloadAfterRecoveryFailure(): Promise<void> {
+    if (await workflow.reload()) setRecoveryNotice(false);
   }
 
   async function download(): Promise<void> {
@@ -306,6 +329,7 @@ export function OrganisationDataPage(): ReactElement {
       clearConfirmationSummary();
       clearOrganisationImportConfirmationResult();
       setColourEdit(null);
+      setRecoveryNotice(false);
       setReplacementMode(false);
     }
   }
@@ -395,6 +419,13 @@ export function OrganisationDataPage(): ReactElement {
         onConfirm={confirmImport} preview={preview} /></>;
   } else {
     importContent = <Alert severity="error">The server workflow cannot be shown at this step. Reload it to continue.</Alert>;
+  }
+
+  if (recoveryNotice) {
+    importContent = <><Alert action={<Button onClick={() => void reloadAfterRecoveryFailure()}>Reload workflow</Button>}
+      severity="error">
+      The saved confirmation could not be recovered. The current server workflow is shown below.
+    </Alert>{importContent}</>;
   }
 
   return <Stack spacing={3.5}>

@@ -1,11 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
 import { preview as basePreview } from "./fixtures";
 import type { OrganisationImportDraft, OrganisationImportPreview } from "./model";
-import type { UseOrganisationImportWorkflowResult } from "./use-organisation-import-workflow";
+import type { OrganisationImportWorkflowState, UseOrganisationImportWorkflowResult } from "./use-organisation-import-workflow";
 import { OrganisationDataPage } from "./organisation-data-page";
 import OrganisationDataRoute from "../../routes/organisation-data";
 
@@ -353,6 +354,39 @@ describe("OrganisationDataPage", () => {
     await waitFor(() => expect(replayPendingConfirmation).toHaveBeenCalledOnce());
     await act(async () => resolve(false));
     expect(await screen.findByRole("button", { name: "Retry confirmation" })).toBeEnabled();
+  });
+
+  it("waits for initial discovery and exposes authoritative state after a definite replay failure", async () => {
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId: preview.id,
+      etag: preview.etag, idempotencyKey: "00000000-0000-4000-8000-000000000021" }));
+    const replayPendingConfirmation = vi.fn(async () => {
+      sessionStorage.removeItem("organisation-import.pending-confirmation");
+      return false;
+    });
+    const current = workflow({ replayPendingConfirmation });
+    let finishDiscovery!: () => void;
+    hook.useOrganisationImportWorkflow.mockImplementation(() => {
+      const [state, setState] = useState<OrganisationImportWorkflowState>({ status: "loading" });
+      finishDiscovery = () => setState({ status: "empty" });
+      return { ...current, state };
+    });
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    expect(screen.getByText("Recovering organisation import confirmation…")).toBeInTheDocument();
+    await act(async () => Promise.resolve());
+    expect(replayPendingConfirmation).not.toHaveBeenCalled();
+
+    act(() => finishDiscovery());
+    await waitFor(() => expect(replayPendingConfirmation).toHaveBeenCalledOnce());
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Choose JSON file" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("saved confirmation could not be recovered");
+
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: {
+      files: [new File(["{}"], "replacement.json", { type: "application/json" })],
+    } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload JSON" }));
+    await waitFor(() => expect(current.upload).toHaveBeenCalledOnce());
   });
 
   it.each(["confirmed", "stale"] as const)(

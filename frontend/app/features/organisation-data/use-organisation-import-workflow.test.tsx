@@ -306,6 +306,29 @@ describe("useOrganisationImportWorkflow", () => {
     expect(JSON.parse(sessionStorage.getItem("organisation-import.confirmation-result")!)).toEqual(receipt);
   });
 
+  it("does not invalidate deferred initial discovery before replaying a pending tuple", async () => {
+    const initial = deferred<{ status: "success"; workflow: { kind: "empty" } }>();
+    vi.mocked(api.loadOrganisationImportWorkflow).mockReturnValueOnce(initial.promise);
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "failure", indeterminate: false });
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId,
+      etag: preview.etag, idempotencyKey: key }));
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+
+    expect(result.current.state.status).toBe("loading");
+    await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(false); });
+    expect(api.confirmOrganisationImportPreview).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).not.toBeNull();
+
+    await act(async () => initial.resolve({ status: "success", workflow: { kind: "empty" } }));
+    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+    await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(false); });
+    expect(api.confirmOrganisationImportPreview).toHaveBeenCalledWith(request, previewId, preview.etag, key);
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+    expect(result.current.state).toEqual({ status: "empty" });
+    expect(result.current.error).toBe("failure");
+    expect(crypto.randomUUID).not.toHaveBeenCalled();
+  });
+
   it("suppresses late responses after a newer reload and after unmount", async () => {
     const late = deferred<{ status: "success"; workflow: { kind: "draft"; draft: typeof draft } }>();
     vi.mocked(api.loadOrganisationImportWorkflow).mockReturnValueOnce(late.promise).mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });

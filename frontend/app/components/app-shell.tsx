@@ -137,6 +137,7 @@ function AccountMenu({
         sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
       >
         {user.fullName}
+        <Box aria-hidden="true" component="span" sx={{ fontSize: "0.8em", lineHeight: 1, ml: 0.75 }}>▾</Box>
       </Button>
       <Box component="form" action="/logout" id="app-shell-logout" method="post" sx={{ display: "none" }}>
         <input name={csrf.parameterName} type="hidden" value={csrf.token} />

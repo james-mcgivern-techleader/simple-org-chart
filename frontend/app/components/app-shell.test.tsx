@@ -68,6 +68,7 @@ describe("AppShell", () => {
 
     const accountTrigger = screen.getByRole("button", { name: "Ada Lovelace" });
     expect(accountTrigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(within(accountTrigger).getByText("▾")).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(accountTrigger);
 
     const menu = screen.getByRole("menu", { name: "Ada Lovelace" });

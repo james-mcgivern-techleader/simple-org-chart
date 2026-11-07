@@ -1,0 +1,32 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { renderWithTheme } from "../../test/render";
+import { OrganisationImportUpload } from "./organisation-import-upload";
+
+describe("OrganisationImportUpload", () => {
+  it("defaults to ERROR and submits the sole selected file without browser metadata validation", () => {
+    const onUpload = vi.fn();
+    renderWithTheme(<OrganisationImportUpload busy={false} onUpload={onUpload} />);
+
+    expect(screen.getByRole("radio", { name: "Error on existing emails" })).toBeChecked();
+    const file = new File(["{}"], "portable-data", { type: "text/plain" });
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload JSON" }));
+
+    expect(onUpload).toHaveBeenCalledWith(file, "ERROR");
+  });
+
+  it("warns that a replacement affects only the in-progress workflow and keeps fatal issues visible", () => {
+    renderWithTheme(<OrganisationImportUpload busy={false} replacement onUpload={vi.fn()} issues={[{
+      code: "MALFORMED_JSON", location: null, message: "The JSON document is malformed.",
+    }]} />);
+
+    expect(screen.getByRole("alert", { name: "Replace import workflow" })).toHaveTextContent(
+      "replaces the in-progress workflow, not your organisation data",
+    );
+    expect(screen.getByRole("alert", { name: "Upload errors" })).toHaveTextContent(
+      "The JSON document is malformed.",
+    );
+  });
+});

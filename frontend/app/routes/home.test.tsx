@@ -181,6 +181,7 @@ describe("HomeRoute", () => {
     expect(screen.getByRole("link", { name: "Manage people" })).toHaveAttribute("href", "/users");
     expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
     expect(screen.getByRole("link", { name: "Manage job roles" })).toHaveAttribute("href", "/job-roles");
+    expect(screen.getByRole("link", { name: "Organisation data" })).toHaveAttribute("href", "/organisation-data");
   });
 
   it("offers import and create routes when an administrator organisation is empty", async () => {

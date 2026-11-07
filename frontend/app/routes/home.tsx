@@ -15,6 +15,7 @@ const administrationDestinations = [
   { label: "Manage people", to: "/users" },
   { label: "Manage teams", to: "/teams" },
   { label: "Manage job roles", to: "/job-roles" },
+  { label: "Organisation data", to: "/organisation-data" },
 ];
 
 function AdministrationLinks(): ReactElement {

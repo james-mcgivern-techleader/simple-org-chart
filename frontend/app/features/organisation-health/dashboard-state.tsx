@@ -1,6 +1,5 @@
 import { Alert, Box, Button, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
-import { Link as RouterLink } from "react-router";
 
 export function HealthDashboardSkeleton(): ReactElement {
   return (
@@ -31,12 +30,8 @@ export function HealthDashboardError({ retry }: { retry: () => void }): ReactEle
         severity="error"
       >
         <Typography sx={{ fontWeight: 750 }}>We couldn’t load organisation health.</Typography>
-        <Typography component="span">Try again, or continue to the org chart and your profile.</Typography>
+        <Typography component="span">Try again.</Typography>
       </Alert>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-        <Button component={RouterLink} to="/org-chart" variant="contained">View org chart</Button>
-        <Button component={RouterLink} to="/profile" variant="outlined">Edit my profile</Button>
-      </Stack>
     </Stack>
   );
 }

@@ -11,9 +11,17 @@ export type OrganisationImportWorkflowError = "failure" | "upload-rejected" | "d
 export type UseOrganisationImportWorkflowResult = { state: OrganisationImportWorkflowState; mutation: OrganisationImportMutationStatus; error: OrganisationImportWorkflowError; uploadIssues: OrganisationImportIssue[]; confirmationResult: OrganisationImportConfirmationResult | null; reload: () => Promise<boolean>; upload: (file: File, strategy: OrganisationExistingEmailStrategy) => Promise<boolean>; saveResolutions: (strategy: OrganisationExistingEmailStrategy, decisions: TeamColourDecision[]) => Promise<boolean>; generatePreview: () => Promise<OrganisationImportPreview | null>; returnToDraft: () => Promise<boolean>; revalidate: () => Promise<OrganisationImportWorkflow | null>; confirm: () => Promise<boolean>; replayPendingConfirmation: () => Promise<boolean> };
 function state(workflow: OrganisationImportWorkflow): OrganisationImportWorkflowState { return workflow.kind === "empty" ? { status: "empty" } : workflow.kind === "draft" ? { status: "draft", draft: workflow.draft } : { status: "preview", preview: workflow.preview }; }
 function sameDecisions(left: TeamColourDecision[], right: TeamColourDecision[]): boolean {
-  const canonical = (decisions: TeamColourDecision[]) => [...decisions].sort((a, b) => `${a.teamName}\u0000${a.currentColour}\u0000${a.importedColour}\u0000${a.resolution}`.localeCompare(`${b.teamName}\u0000${b.currentColour}\u0000${b.importedColour}\u0000${b.resolution}`));
-  const a = canonical(left), b = canonical(right);
-  return a.length === b.length && a.every((decision, index) => decision.teamName === b[index].teamName && decision.currentColour === b[index].currentColour && decision.importedColour === b[index].importedColour && decision.resolution === b[index].resolution);
+  const counts = (decisions: TeamColourDecision[]) => new Map(decisions.map((decision) => [JSON.stringify([decision.teamName, decision.currentColour, decision.importedColour, decision.resolution]), 0])).entries();
+  const tally = (decisions: TeamColourDecision[]) => {
+    const result = new Map<string, number>();
+    for (const decision of decisions) {
+      const key = JSON.stringify([decision.teamName, decision.currentColour, decision.importedColour, decision.resolution]);
+      result.set(key, (result.get(key) ?? 0) + 1);
+    }
+    return result;
+  };
+  const a = tally(left), b = tally(right);
+  return left.length === right.length && [...counts(left)].every(([key]) => a.get(key) === b.get(key));
 }
 
 export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowResult {
@@ -41,6 +49,10 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
       return false;
     }
     apply(recovered.workflow);
+    if (result.status === "changed") {
+      setError("failure");
+      return false;
+    }
     if (provesTransition(recovered.workflow)) return true;
     setError("failure");
     return false;

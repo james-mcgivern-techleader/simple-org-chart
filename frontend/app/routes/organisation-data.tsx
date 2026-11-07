@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 
 import { AdminOnly } from "../components/admin-only";
-import { OrganisationDataPage } from "../features/organisation-data/organisation-data-page";
+import { OrganisationDataHomePage } from "../features/organisation-data/organisation-data-home-page";
 
 export default function OrganisationDataRoute(): ReactElement {
-  return <AdminOnly resourceName="organisation data"><OrganisationDataPage /></AdminOnly>;
+  return <AdminOnly resourceName="organisation data"><OrganisationDataHomePage /></AdminOnly>;
 }

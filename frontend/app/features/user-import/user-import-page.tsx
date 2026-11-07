@@ -197,7 +197,7 @@ export function UserImportPage(): ReactElement {
   }
 
   return <Stack spacing={3.5}>
-    <PageHeader backLabel="Back to Manage users" backTo="/users"
+    <PageHeader backLabel="Back to Data" backTo="/organisation-data"
       description="Upload, review, and atomically import users and any missing catalogues."
       title="Import users from CSV" />
     <Box aria-label="Current import step" aria-live="polite" ref={content} role="region">

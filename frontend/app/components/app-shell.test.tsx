@@ -43,6 +43,29 @@ describe("AppShell", () => {
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
   });
 
+  it.each(["/organisation-data/csv", "/organisation-data/json"])(
+    "keeps Data current for the nested route %s",
+    (path) => {
+      renderWithTheme(
+        <MemoryRouter initialEntries={[path]}>
+          <AppShell
+            user={{
+              id: "d2fd8379-190a-4991-a413-0d3da20a2816",
+              fullName: "Ada Lovelace",
+              email: "ada@example.com",
+              roles: ["USER", "ADMIN"],
+            }}
+          >
+            <p>Page content</p>
+          </AppShell>
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByRole("link", { name: "Data" })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByRole("link", { name: "People" })).not.toHaveAttribute("aria-current");
+    },
+  );
+
   it("puts profile and logout in the username menu", () => {
     renderWithTheme(
       <MemoryRouter initialEntries={["/teams"]}>

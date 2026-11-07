@@ -213,7 +213,7 @@ describe("HomeRoute", () => {
     renderHome([jsonResponse(emptyHealth)], adminSession);
 
     expect(await screen.findByRole("link", { name: "Import people" }))
-      .toHaveAttribute("href", "/users/import");
+      .toHaveAttribute("href", "/organisation-data/csv");
     expect(screen.getByRole("link", { name: "Create a person" })).toHaveAttribute("href", "/users");
   });
 

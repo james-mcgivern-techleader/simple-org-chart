@@ -239,19 +239,11 @@ describe("UsersPage", () => {
     expect(screen.queryByText(/invalid filter/i)).toBeNull();
   });
 
-  it("shows a secondary Import CSV action beside the primary Create user action", async () => {
+  it("does not show a CSV import action", async () => {
     renderUsers(jsonResponse(users));
-    const importCsv = await screen.findByRole("link", { name: "Import CSV" });
-    const createUser = screen.getByRole("button", { name: "Create user" });
 
-    expect(importCsv).toHaveAttribute("href", "/users/import");
-    expect(importCsv).toHaveClass("MuiButton-outlined");
-    expect(createUser).toHaveClass("MuiButton-contained");
-    expect(importCsv.parentElement).toHaveClass("MuiStack-root");
-    expect(getComputedStyle(importCsv.parentElement!)).toHaveProperty("flex-wrap", "wrap");
-
-    fireEvent.click(importCsv);
-    expect(screen.getByRole("status", { name: "Current URL" })).toHaveTextContent("/users/import");
+    expect(await screen.findByRole("button", { name: "Create user" })).toHaveClass("MuiButton-contained");
+    expect(screen.queryByRole("link", { name: "Import CSV" })).toBeNull();
   });
 
   it("filters by the selected field with full name selected by default", async () => {

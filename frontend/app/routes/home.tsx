@@ -19,7 +19,7 @@ function EmptyAdminActions(): ReactElement {
         Import a list or create people one at a time to start building the organisation view.
       </Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 2 }}>
-        <Button component={RouterLink} to="/users/import" variant="contained">Import people</Button>
+        <Button component={RouterLink} to="/organisation-data/csv" variant="contained">Import people</Button>
         <Button component={RouterLink} to="/users" variant="outlined">Create a person</Button>
       </Stack>
     </Paper>

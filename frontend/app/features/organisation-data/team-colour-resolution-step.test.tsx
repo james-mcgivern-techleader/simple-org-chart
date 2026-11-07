@@ -27,9 +27,13 @@ describe("TeamColourResolutionStep", () => {
     expect(screen.getByTestId("colour-swatch-Engineering-current")).toHaveStyle({ backgroundColor: "#2563eb" });
     expect(screen.getByTestId("colour-swatch-Engineering-imported")).toHaveStyle({ backgroundColor: "#4f46e5" });
 
-    imported.focus();
-    fireEvent.keyDown(imported, { key: "ArrowUp" });
+    current.focus();
+    fireEvent.keyDown(current, { key: "ArrowLeft" });
+    expect(imported).toBeChecked();
+    expect(document.activeElement).toBe(imported);
+    fireEvent.keyDown(imported, { key: "ArrowRight" });
     expect(current).toBeChecked();
+    expect(document.activeElement).toBe(current);
   });
 
   it("fills every row with a bulk action and submits the captured resolution tuples", () => {

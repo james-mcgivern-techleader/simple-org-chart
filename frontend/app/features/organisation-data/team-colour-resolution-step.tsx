@@ -1,5 +1,5 @@
 import { Box, Button, FormControl, FormControlLabel, FormLabel, Paper, Radio, RadioGroup, Stack, Typography } from "@mui/material";
-import { useState, type KeyboardEvent, type ReactElement } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import type { OrganisationImportDraft, TeamColourDecision, TeamColourResolution } from "./model";
 
@@ -31,20 +31,19 @@ function ColourChoice({ action, colour, swatchId }: { action: string; colour: st
 
 export function TeamColourResolutionStep({ busy, draft, onContinue }: TeamColourResolutionStepProps): ReactElement {
   const [decisions, setDecisions] = useState(() => savedDecisions(draft));
+  const radios = useRef(new Map<string, HTMLInputElement>());
 
   function choose(index: number, resolution: TeamColourResolution): void {
     setDecisions((current) => new Map(current).set(index, resolution));
   }
 
-  function keyboardChoice(event: KeyboardEvent<HTMLInputElement>, index: number): void {
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      choose(index, "KEEP_CURRENT");
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      choose(index, "USE_IMPORTED");
-    }
+  function keyboardChoice(event: KeyboardEvent<HTMLInputElement>, index: number, choice: 0 | 1): void {
+    if (!["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "ArrowUp" || event.key === "ArrowLeft"
+      ? (choice === 0 ? 1 : 0) : (choice === 1 ? 0 : 1);
+    choose(index, next === 0 ? "KEEP_CURRENT" : "USE_IMPORTED");
+    radios.current.get(`${index}:${next}`)?.focus();
   }
 
   const complete = decisions.size === draft.teamColourConflicts.length;
@@ -72,10 +71,12 @@ export function TeamColourResolutionStep({ busy, draft, onContinue }: TeamColour
       {draft.teamColourConflicts.map((conflict, index) => <FormControl component="fieldset" key={`${conflict.teamName}:${conflict.currentColour}:${conflict.importedColour}`}>
         <FormLabel component="legend">{conflict.teamName} colour decision</FormLabel>
         <RadioGroup aria-label={`${conflict.teamName} colour choices`} onChange={(event) => choose(index, event.target.value as TeamColourResolution)} value={decisions.get(index) ?? ""}>
-          <FormControlLabel control={<Radio slotProps={{ input: { onKeyDown: (event) => keyboardChoice(event, index) } }} />}
+          <FormControlLabel control={<Radio slotProps={{ input: { onKeyDown: (event) => keyboardChoice(event, index, 0),
+            ref: (node) => { if (node) radios.current.set(`${index}:0`, node); else radios.current.delete(`${index}:0`); } } }} />}
             label={<ColourChoice action="Keep current" colour={conflict.currentColour} swatchId={`colour-swatch-${conflict.teamName}-current`} />}
             value="KEEP_CURRENT" />
-          <FormControlLabel control={<Radio slotProps={{ input: { onKeyDown: (event) => keyboardChoice(event, index) } }} />}
+          <FormControlLabel control={<Radio slotProps={{ input: { onKeyDown: (event) => keyboardChoice(event, index, 1),
+            ref: (node) => { if (node) radios.current.set(`${index}:1`, node); else radios.current.delete(`${index}:1`); } } }} />}
             label={<ColourChoice action="Use imported" colour={conflict.importedColour} swatchId={`colour-swatch-${conflict.teamName}-imported`} />}
             value="USE_IMPORTED" />
         </RadioGroup>

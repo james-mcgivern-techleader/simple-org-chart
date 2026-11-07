@@ -22,6 +22,10 @@ const draft: OrganisationImportDraft = {
   capturedOrganisationRevision: 1, issues: [], resolutionsComplete: false, teamColourDecisions: [],
   teamColourConflicts: [{ teamName: "Engineering", currentColour: "#2563eb", importedColour: "#4f46e5" }],
 };
+const completeDraft: OrganisationImportDraft = {
+  ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000003", etag: '"draft:complete"',
+  resolutionsComplete: true, teamColourConflicts: [], teamColourDecisions: [],
+};
 
 function workflow(overrides: Partial<UseOrganisationImportWorkflowResult> = {}): UseOrganisationImportWorkflowResult {
   return {
@@ -90,6 +94,45 @@ describe("OrganisationDataPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The colour choices could not be saved");
     fireEvent.click(screen.getByRole("button", { name: "Reload draft" }));
     expect(current.reload).toHaveBeenCalledOnce();
+  });
+
+  it("generates a refreshed complete draft once and offers an explicit retry after failure", async () => {
+    const current = workflow({ state: { status: "draft", draft: completeDraft },
+      generatePreview: vi.fn().mockResolvedValue(null) });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    await waitFor(() => expect(current.generatePreview).toHaveBeenCalledOnce());
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t prepare the import review");
+    expect(current.generatePreview).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Retry review" }));
+    await waitFor(() => expect(current.generatePreview).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows retry feedback when generating the preview after newly saved colour decisions fails", async () => {
+    const current = workflow({ state: { status: "draft", draft }, generatePreview: vi.fn().mockResolvedValue(null) });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Keep all current" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t prepare the import review");
+    expect(current.generatePreview).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Retry review" }));
+    await waitFor(() => expect(current.generatePreview).toHaveBeenCalledTimes(2));
+  });
+
+  it("disables replacement controls during mutation and resets the upload form for a new workflow identity", () => {
+    const current = workflow({ state: { status: "draft", draft } });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Choose JSON file" }));
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "first.json")] } });
+    fireEvent.click(screen.getByRole("radio", { name: "Replace existing people" }));
+
+    hook.useOrganisationImportWorkflow.mockReturnValue({ ...current, mutation: "saving" });
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Choose JSON file" })).toBeDisabled();
   });
 
   it("protects direct route navigation before mounting the workflow", () => {

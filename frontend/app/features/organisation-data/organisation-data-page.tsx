@@ -1,5 +1,5 @@
 import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
 import { useSession } from "../../auth/session-context";
 import { PageHeader } from "../../components/page-header";
@@ -9,7 +9,7 @@ import { OrganisationImportUpload } from "./organisation-import-upload";
 import { TeamColourResolutionStep } from "./team-colour-resolution-step";
 import { useOrganisationImportWorkflow } from "./use-organisation-import-workflow";
 
-function EntrySections({ exporting, exportError, onExport, onChooseFile }: { exporting: boolean; exportError: boolean;
+function EntrySections({ exporting, exportError, importBusy, onExport, onChooseFile }: { exporting: boolean; exportError: boolean; importBusy: boolean;
   onExport: () => void; onChooseFile: () => void }): ReactElement {
   return <Stack spacing={2.5}>
     <Paper component="section" elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}>
@@ -24,10 +24,17 @@ function EntrySections({ exporting, exportError, onExport, onChooseFile }: { exp
       <Stack spacing={1.5}>
         <Typography component="h2" variant="h5">Import organisation JSON</Typography>
         <Typography color="text.secondary">Import merges organisation data without deleting omitted records.</Typography>
-        <Box><Button onClick={onChooseFile} variant="contained">Choose JSON file</Button></Box>
+        <Box><Button disabled={importBusy} onClick={onChooseFile} variant="contained">Choose JSON file</Button></Box>
       </Stack>
     </Paper>
   </Stack>;
+}
+
+function GenerationFailure({ onReload, onRetry }: { onReload: () => void; onRetry: () => void }): ReactElement {
+  return <Alert severity="error" action={<Stack direction="row" spacing={1}><Button onClick={onRetry}>Retry review</Button>
+    <Button onClick={onReload}>Reload draft</Button></Stack>}>
+    We couldn’t prepare the import review. Retry with the current draft or reload it.
+  </Alert>;
 }
 
 export function OrganisationDataPage(): ReactElement {
@@ -36,15 +43,23 @@ export function OrganisationDataPage(): ReactElement {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const [replacementMode, setReplacementMode] = useState(false);
-  const generatedDraft = useRef<string | null>(null);
+  const generationAttempted = useRef<string | null>(null);
+  const [generation, setGeneration] = useState<{ draftId: string; status: "generating" | "failed" } | null>(null);
   const draft = workflow.state.status === "draft" ? workflow.state.draft : null;
   const hasExistingWorkflow = workflow.state.status === "draft" || workflow.state.status === "preview";
+  const workflowIdentity = workflow.state.status === "draft" ? `draft:${workflow.state.draft.id}:${workflow.state.draft.etag}`
+    : workflow.state.status === "preview" ? `preview:${workflow.state.preview.id}:${workflow.state.preview.etag}`
+      : workflow.state.status;
+  const generatePreview = useCallback(async (draftId: string): Promise<void> => {
+    generationAttempted.current = draftId;
+    setGeneration({ draftId, status: "generating" });
+    if (await workflow.generatePreview() === null) setGeneration({ draftId, status: "failed" });
+  }, [workflow]);
 
   useEffect(() => {
-    if (draft === null || !draft.resolutionsComplete || generatedDraft.current === `${draft.id}:${draft.etag}`) return;
-    generatedDraft.current = `${draft.id}:${draft.etag}`;
-    void workflow.generatePreview();
-  }, [draft, workflow]);
+    if (draft === null || !draft.resolutionsComplete || generationAttempted.current === draft.id) return;
+    void generatePreview(draft.id);
+  }, [draft, generatePreview]);
 
   async function download(): Promise<void> {
     if (exporting) return;
@@ -73,7 +88,7 @@ export function OrganisationDataPage(): ReactElement {
 
   async function continueWithColours(decisions: Parameters<typeof workflow.saveResolutions>[1]): Promise<void> {
     if (await workflow.saveResolutions(draft?.existingEmailStrategy ?? "ERROR", decisions)) {
-      await workflow.generatePreview();
+      await generatePreview(draft?.id ?? "");
     }
   }
 
@@ -88,9 +103,9 @@ export function OrganisationDataPage(): ReactElement {
   } else if (replacementMode || workflow.state.status === "empty") {
     importContent = <>
       <OrganisationImportStepper currentStep="upload" />
-      <OrganisationImportUpload busy={workflow.mutation === "uploading"} issues={workflow.uploadIssues}
+      <OrganisationImportUpload busy={workflow.mutation !== "idle"} issues={workflow.uploadIssues}
         onCancelReplacement={replacementMode ? () => setReplacementMode(false) : undefined}
-        onUpload={upload} replacement={replacementMode} />
+        onUpload={upload} key={workflowIdentity} replacement={replacementMode} />
     </>;
   } else if (draft !== null && !draft.resolutionsComplete) {
     importContent = <>
@@ -100,19 +115,24 @@ export function OrganisationDataPage(): ReactElement {
       </Button>}>
         The colour choices could not be saved because this draft may have changed. Reload the draft and choose again.
       </Alert>}
+      {generation?.draftId === draft.id && generation.status === "failed" && <GenerationFailure
+        onReload={() => void workflow.reload()} onRetry={() => void generatePreview(draft.id)} />}
       <TeamColourResolutionStep busy={workflow.mutation !== "idle"} draft={draft} key={`${draft.id}:${draft.etag}`}
         onContinue={continueWithColours} />
     </>;
   } else if (draft !== null) {
-    importContent = <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
-      <Typography>Preparing import review…</Typography></Stack>;
+    importContent = generation?.draftId === draft.id && generation.status === "failed"
+      ? <GenerationFailure onReload={() => void workflow.reload()} onRetry={() => void generatePreview(draft.id)} />
+      : <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
+        <Typography>Preparing import review…</Typography></Stack>;
   } else {
     importContent = <Alert severity="info">The import preview is ready for review.</Alert>;
   }
 
   return <Stack spacing={3.5}>
     <PageHeader backLabel="Back to home" backTo="/" description="Export portable organisation data or safely prepare a non-destructive JSON merge." title="Organisation data" />
-    <EntrySections exporting={exporting} exportError={exportError} onChooseFile={() => setReplacementMode(hasExistingWorkflow)} onExport={() => void download()} />
+    <EntrySections exporting={exporting} exportError={exportError} importBusy={workflow.mutation !== "idle"}
+      onChooseFile={() => setReplacementMode(hasExistingWorkflow)} onExport={() => void download()} />
     <Box aria-label="Current organisation import step" aria-live="polite" component="section">
       <Stack spacing={3}>{importContent}</Stack>
     </Box>

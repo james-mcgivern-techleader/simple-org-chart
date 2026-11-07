@@ -29,4 +29,25 @@ describe("OrganisationImportUpload", () => {
       "The JSON document is malformed.",
     );
   });
+
+  it("disables every replacement control while another workflow mutation is in progress", () => {
+    const onCancelReplacement = vi.fn();
+    renderWithTheme(<OrganisationImportUpload busy replacement onCancelReplacement={onCancelReplacement} onUpload={vi.fn()} />);
+
+    expect(screen.getByLabelText("JSON file")).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Error on existing emails" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Uploading…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel replacement" })).toBeDisabled();
+  });
+
+  it("resets local file and strategy state when the authoritative workflow identity changes", () => {
+    const page = renderWithTheme(<OrganisationImportUpload busy={false} key="draft-1" onUpload={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "first.json")] } });
+    fireEvent.click(screen.getByRole("radio", { name: "Replace existing people" }));
+    expect(screen.getByRole("button", { name: "Upload JSON" })).toBeEnabled();
+
+    page.rerender(<OrganisationImportUpload busy={false} key="preview-2" onUpload={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: "Error on existing emails" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Upload JSON" })).toBeDisabled();
+  });
 });

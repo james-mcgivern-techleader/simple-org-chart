@@ -37,6 +37,22 @@ describe("organisation import models", () => {
     expect(decodeOrganisationImportPreview(value)).toBeNull();
   });
 
+  it.each(["#ABCDEF", "#abc", "red", "var(--unsafe)", "url(javascript:alert(1))"])(
+    "rejects non-canonical colour values", (colour) => {
+      expect(decodeOrganisationImportDraft({ ...draft, teamColourConflicts: [{
+        ...draft.teamColourConflicts[0], currentColour: colour,
+      }] })).toBeNull();
+      expect(decodeOrganisationImportPreview({ ...preview, catalogues: {
+        ...preview.catalogues, newTeams: [{ ...catalogueRow, colour }],
+      } })).toBeNull();
+    },
+  );
+
+  it("accepts normalized hexadecimal colours in conflicts and catalogue rows", () => {
+    expect(decodeOrganisationImportDraft(draft)).toEqual(draft);
+    expect(decodeOrganisationImportPreview(preview)).toEqual(preview);
+  });
+
   it("rejects malformed preview, workflow discriminator, and confirmation counts", () => {
     expect(decodeOrganisationImportPreview({ ...preview, summary: { ...preview.summary, invalidPeople: -1 } })).toBeNull();
     expect(decodeOrganisationImportWorkflow({ kind: "DRAFT", preview })).toBeNull();

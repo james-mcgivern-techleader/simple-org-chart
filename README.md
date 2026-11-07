@@ -149,7 +149,7 @@ Supported application writes prevent administrators from demoting or deleting th
 
 ## Organisation JSON import and export
 
-Administrators open **Home → Administration → Organisation data** (`/organisation-data`) to download or import teams, job roles, and people. This is **portable organisation data, not a database backup**: it cannot restore database IDs, authentication state, setup, or operational history. Import merges into the target organisation and never deletes records omitted from the document. Unused declared teams and job roles are included too.
+Administrators open **Data** (`/organisation-data`) from the primary navigation to download or import teams, job roles, and people. This is **portable organisation data, not a database backup**: it cannot restore database IDs, authentication state, setup, or operational history. Import merges into the target organisation and never deletes records omitted from the document. Unused declared teams and job roles are included too.
 
 ### Version 1 document
 

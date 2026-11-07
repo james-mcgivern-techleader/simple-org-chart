@@ -1,4 +1,4 @@
-import { Box, Button, Paper, Stack, Typography } from "@mui/material";
+import { Box, Paper, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
 
@@ -130,11 +130,6 @@ export function OrganisationOverview({ overview }: {
           <StructureMetric label="Maximum reporting depth" value={overview.structure.maximumReportingDepth} />
         </Box>
       </Box>
-
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-        <Button component={RouterLink} to="/org-chart" variant="contained">View org chart</Button>
-        <Button component={RouterLink} to="/profile" variant="outlined">Edit my profile</Button>
-      </Stack>
     </Stack>
   );
 }

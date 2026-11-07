@@ -87,11 +87,11 @@ describe("OrganisationOverview", () => {
     expect(within(teamRegion).getByText("0 people")).toBeInTheDocument();
   });
 
-  it("links to the complete chart and signed-in profile", () => {
+  it("does not add page-level chart or profile actions after the overview", () => {
     renderOverview();
 
-    expect(screen.getByRole("link", { name: "View org chart" })).toHaveAttribute("href", "/org-chart");
-    expect(screen.getByRole("link", { name: "Edit my profile" })).toHaveAttribute("href", "/profile");
+    expect(screen.queryByRole("link", { name: "View org chart" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit my profile" })).toBeNull();
   });
 
   it("shows a calm finite getting-started state for an empty organisation", () => {

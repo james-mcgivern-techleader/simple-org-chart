@@ -11,31 +11,6 @@ import { OrganisationOverview } from "../features/organisation-health/organisati
 import { OrganisationAttention } from "../features/organisation-health/organisation-attention";
 import { useOrganisationHealth } from "../features/organisation-health/use-organisation-health";
 
-const administrationDestinations = [
-  { label: "Manage people", to: "/users" },
-  { label: "Manage teams", to: "/teams" },
-  { label: "Manage job roles", to: "/job-roles" },
-  { label: "Organisation data", to: "/organisation-data" },
-];
-
-function AdministrationLinks(): ReactElement {
-  return (
-    <Box aria-label="Administration" component="section">
-      <Typography component="h2" sx={{ color: "text.secondary", fontSize: "0.75rem", fontWeight: 800,
-        letterSpacing: "0.12em", textTransform: "uppercase" }}>
-        Administration
-      </Typography>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 1.25 }}>
-        {administrationDestinations.map((destination) => (
-          <Button component={RouterLink} key={destination.to} to={destination.to} variant="text">
-            {destination.label}
-          </Button>
-        ))}
-      </Stack>
-    </Box>
-  );
-}
-
 function EmptyAdminActions(): ReactElement {
   return (
     <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 3, p: 2.5 }}>
@@ -88,7 +63,6 @@ export function HomeRoute(): ReactElement {
           )}
           {isAdmin && state.health.overview.totalPeople === 0 && <EmptyAdminActions />}
           <OrganisationOverview overview={state.health.overview} />
-          {isAdmin && <AdministrationLinks />}
         </Stack>
       )}
     </Stack>

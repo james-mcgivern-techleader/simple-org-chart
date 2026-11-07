@@ -8,7 +8,7 @@ import { AppShell } from "./app-shell";
 describe("AppShell", () => {
   it("shows administrator navigation and identifies the current view", () => {
     renderWithTheme(
-      <MemoryRouter initialEntries={["/teams"]}>
+      <MemoryRouter initialEntries={["/organisation-data"]}>
         <AppShell
           user={{
             id: "d2fd8379-190a-4991-a413-0d3da20a2816",
@@ -37,8 +37,9 @@ describe("AppShell", () => {
     expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute("href", "/org-chart");
     expect(within(navigation).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(within(navigation).getByRole("link", { name: "People" })).toHaveAttribute("href", "/users");
-    expect(within(navigation).getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
+    expect(within(navigation).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teams");
     expect(within(navigation).getByRole("link", { name: "Job roles" })).toHaveAttribute("href", "/job-roles");
+    expect(within(navigation).getByRole("link", { name: "Data" })).toHaveAttribute("aria-current", "page");
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
   });
 
@@ -144,6 +145,7 @@ describe("AppShell", () => {
     expect(within(navigation).queryByRole("link", { name: "People" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Teams" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Job roles" })).toBeNull();
+    expect(within(navigation).queryByRole("link", { name: "Data" })).toBeNull();
   });
 
   it("identifies Home as the current view", () => {

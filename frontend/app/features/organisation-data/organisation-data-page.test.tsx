@@ -307,13 +307,19 @@ describe("OrganisationDataPage", () => {
     sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
       step: "confirm" }));
     const current = workflow({ state: { status: "preview", preview }, confirm });
-    hook.useOrganisationImportWorkflow.mockReturnValue(current);
-    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    let reportFailure!: () => void;
+    hook.useOrganisationImportWorkflow.mockImplementation(() => {
+      const [error, setError] = useState<UseOrganisationImportWorkflowResult["error"]>(null);
+      reportFailure = () => setError("failure");
+      return { ...current, error };
+    });
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
     await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
 
-    hook.useOrganisationImportWorkflow.mockReturnValue({ ...current, error: "failure" });
-    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId: preview.id,
+      etag: preview.etag, idempotencyKey: "00000000-0000-4000-8000-000000000021" }));
+    act(() => reportFailure());
     expect(screen.getByText(/same confirmation key/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));

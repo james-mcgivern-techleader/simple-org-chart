@@ -19,6 +19,11 @@ public class OrganisationExportDocumentFactory {
 
 	public OrganisationDocumentV1 create(OrganisationDataSnapshot snapshot) {
 		Objects.requireNonNull(snapshot, "Organisation snapshot is required");
+		if (snapshot.people().size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES
+				|| snapshot.teams().size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES
+				|| snapshot.jobRoles().size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
+			throw new OrganisationExportLimitExceededException(snapshot);
+		}
 		int incompleteCount = (int) snapshot.people().stream().filter(person -> person.jobRoleId() == null).count();
 		if (incompleteCount > 0) {
 			throw new OrganisationExportIncompleteProfilesException(incompleteCount);

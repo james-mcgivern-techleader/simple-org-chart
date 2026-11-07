@@ -115,6 +115,24 @@ class OrganisationJsonParserTests {
 		assertThat(accepted(parser.parse(bomPrefixed)).orgVersion()).isEqualTo(1);
 	}
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE", "UTF-32", "UTF-32LE", "UTF-32BE"})
+	void rejectsNonUtf8EncodingsWithSafeIssue(String encoding) {
+		byte[] source = "{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[]}"
+				.getBytes(java.nio.charset.Charset.forName(encoding));
+		assertThat(singleIssue(parser.parse(source)))
+				.isEqualTo(new OrganisationImportIssue(OrganisationImportIssueCode.INVALID_UTF8, null));
+	}
+
+	@Test
+	void rejectsMalformedUtf8WithSafeIssue() {
+		byte[] source = utf8("{\"orgVersion\":1,\"teams\":[{\"name\":\"private\"}],\"jobRoles\":[],\"people\":[]}");
+		source[40] = (byte) 0xc3;
+		source[41] = (byte) 0x28;
+		assertThat(singleIssue(parser.parse(source)))
+				.isEqualTo(new OrganisationImportIssue(OrganisationImportIssueCode.INVALID_UTF8, null));
+	}
+
 	@Test
 	void rejectsMoreThanFiveMillionBytes() {
 		OrganisationImportIssue issue = singleIssue(parser.parse(new byte[5_000_001]));

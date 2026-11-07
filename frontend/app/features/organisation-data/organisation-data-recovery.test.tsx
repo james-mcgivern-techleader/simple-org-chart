@@ -1,0 +1,133 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApiRequest, ApiRequestResult } from "../../auth/session";
+import { renderWithTheme } from "../../test/render";
+import { decision, draft, preview } from "./fixtures";
+import { OrganisationDataPage } from "./organisation-data-page";
+
+const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
+vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
+const key = "00000000-0000-4000-8000-000000000021";
+const nextKey = "00000000-0000-4000-8000-000000000022";
+const pending = { previewId: preview.id, etag: preview.etag, idempotencyKey: key };
+const receipt = { previewId: preview.id, createdPeople: 1, updatedPeople: 0, createdTeams: 1,
+  recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
+const completeDraft = { ...draft, issues: [], teamColourConflicts: [], teamColourDecisions: [] };
+function response(payload: unknown, status = 200, etag?: string): ApiRequestResult {
+  return { kind: "success", response: new Response(JSON.stringify(payload), {
+    status, headers: { "Content-Type": "application/json", ...(etag ? { ETag: etag } : {}) },
+  }) };
+}
+function renderPage() { return renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>); }
+
+describe("organisation data recovery journeys", () => {
+  beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
+
+  it("retries discovery after an initial failure then replays the exact saved confirmation without a new key or loop", async () => {
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify(pending));
+    const uuid = vi.spyOn(crypto, "randomUUID");
+    request.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: { ...preview, confirmed: true, confirmable: false } }))
+      .mockResolvedValueOnce(response(receipt))
+      .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: { ...preview, confirmed: true, confirmable: false } }));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Retry loading workflow" }));
+    expect(await screen.findByRole("heading", { name: "Organisation import complete" })).toBeInTheDocument();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      "/api/organisation-import-workflow", "/api/organisation-import-workflow",
+      `/api/organisation-import-previews/${preview.id}/confirmation`, "/api/organisation-import-workflow",
+    ]);
+    expect(request.mock.calls[2][1]?.headers).toMatchObject({ "If-Match": preview.etag, "Idempotency-Key": key });
+    expect(uuid).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+  });
+
+  it("replaces JSON when draft generation discovers revision drift instead of offering ineffective retries", async () => {
+    const replacement = { ...completeDraft, id: "018f1f4e-7b2a-7c00-8000-000000000003", etag: '"draft:new"' };
+    request.mockResolvedValueOnce(response({ kind: "DRAFT", draft: completeDraft }))
+      .mockResolvedValueOnce(response({ status: 412, code: "ORGANISATION_IMPORT_DRAFT_CHANGED", message: "changed", path: "/api/x" }, 412))
+      .mockResolvedValueOnce(response({ kind: "DRAFT", draft: completeDraft }))
+      .mockResolvedValueOnce(response(replacement, 201, replacement.etag))
+      .mockResolvedValueOnce(response(preview, 201, preview.etag));
+    renderPage();
+    expect(await screen.findByText(/organisation changed.*replace.*JSON/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry review" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reload draft" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace JSON" }));
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "fresh.json")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload JSON" }));
+    expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    expect(request.mock.calls[3][0]).toBe("/api/organisation-import-drafts");
+    expect(request.mock.calls[4][0]).toContain(replacement.id);
+  });
+
+  it("shows confirmed server state without inventing a missing tab receipt and allows another import", async () => {
+    request.mockResolvedValueOnce(response({ kind: "PREVIEW", preview: { ...preview, confirmed: true, confirmable: false } }));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Organisation import confirmed" })).toBeInTheDocument();
+    expect(screen.getByText(/detailed receipt is unavailable in this tab/i)).toBeInTheDocument();
+    expect(screen.queryByText("Organisation revision")).not.toBeInTheDocument();
+    expect(screen.queryByText("People created")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View org chart" })).toHaveAttribute("href", "/org-chart");
+    expect(screen.getByRole("link", { name: "Manage people" })).toHaveAttribute("href", "/users");
+    fireEvent.click(screen.getByRole("button", { name: "Import another JSON" }));
+    expect(screen.getByRole("heading", { name: "Choose JSON file" })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each(["SKIP", "REPLACE"] as const)("edits ERROR to %s from a review with no colour conflicts before explicitly regenerating", async (strategy) => {
+    const invalid = { ...preview, valid: false, confirmable: false };
+    const saved = { ...completeDraft, etag: '"draft:saved"', existingEmailStrategy: strategy };
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id, step: "people" }));
+    request.mockResolvedValueOnce(response({ kind: "PREVIEW", preview: invalid }))
+      .mockResolvedValueOnce(response(completeDraft, 201, completeDraft.etag))
+      .mockResolvedValueOnce(response(saved, 200, saved.etag))
+      .mockResolvedValueOnce(response(preview, 201, preview.etag));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Change people policy" }));
+    expect(await screen.findByRole("radio", { name: "Error on existing emails" })).toBeChecked();
+    expect(request).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("radio", { name: strategy === "SKIP" ? "Skip existing people" : "Replace existing people" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    expect(request.mock.calls[2][1]).toMatchObject({ method: "PUT", headers: { "If-Match": completeDraft.etag },
+      body: JSON.stringify({ existingEmailStrategy: strategy, teamColourDecisions: [] }) });
+    expect(request.mock.calls[3][1]?.headers).toMatchObject({ "If-Match": saved.etag });
+  });
+
+  it("edits policy and colour together using the returned draft's exact decisions", async () => {
+    const saved = { ...draft, existingEmailStrategy: "SKIP", etag: '"draft:saved"' };
+    request.mockResolvedValueOnce(response({ kind: "PREVIEW", preview }))
+      .mockResolvedValueOnce(response(draft, 201, draft.etag))
+      .mockResolvedValueOnce(response(saved, 200, saved.etag))
+      .mockResolvedValueOnce(response(preview, 201, preview.etag));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Change people policy" }));
+    expect(await screen.findByRole("heading", { name: "Resolve team colours" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Use imported #222222" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Skip existing people" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    expect(request.mock.calls[2][1]?.body).toBe(JSON.stringify({ existingEmailStrategy: "SKIP", teamColourDecisions: [decision] }));
+  });
+
+  it.each([false, true])("explains definite versus indeterminate confirmation rejection (indeterminate=%s)", async (indeterminate) => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(key).mockReturnValueOnce(nextKey);
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id, step: "confirm" }));
+    request.mockResolvedValueOnce(response({ kind: "PREVIEW", preview }))
+      .mockResolvedValueOnce(response({ status: indeterminate ? 500 : 400, code: "BAD_REQUEST", message: "safe", path: "/api/x" }, indeterminate ? 500 : 400))
+      .mockResolvedValueOnce(response(receipt))
+      .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: { ...preview, confirmed: true, confirmable: false } }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Import organisation data" }));
+    const region = screen.getByRole("region", { name: "Current organisation import step" });
+    await waitFor(() => expect(within(region).getByText(
+      indeterminate ? /same confirmation key/i : /rejected.*new confirmation key/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
+    expect(await screen.findByRole("heading", { name: "Organisation import complete" })).toBeInTheDocument();
+    expect(request.mock.calls[2][1]?.headers).toMatchObject({ "Idempotency-Key": indeterminate ? key : nextKey });
+  });
+});

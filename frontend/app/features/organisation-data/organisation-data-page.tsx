@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/page-header";
 import { exportOrganisation } from "./api";
 import { clearOrganisationImportConfirmationResult, loadOrganisationImportConfirmationResult,
   saveOrganisationImportConfirmationResult } from "./confirmation-result";
-import type { OrganisationImportPreview } from "./model";
+import type { OrganisationExistingEmailStrategy, OrganisationImportPreview } from "./model";
 import { OrganisationCatalogueReview } from "./organisation-catalogue-review";
 import { OrganisationImportConfirm } from "./organisation-import-confirm";
 import { OrganisationImportStaleAlert } from "./organisation-import-stale-alert";
@@ -136,7 +136,7 @@ export function OrganisationDataPage(): ReactElement {
   const [exportError, setExportError] = useState(false);
   const [replacementMode, setReplacementMode] = useState(false);
   const [navigation, setNavigation] = useState<Navigation | null>(null);
-  const [colourEdit, setColourEdit] = useState<{ kind: "returning"; previewId: string }
+  const [draftEdit, setDraftEdit] = useState<{ kind: "returning"; previewId: string }
     | { kind: "editing"; draftId: string } | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
@@ -187,10 +187,10 @@ export function OrganisationDataPage(): ReactElement {
   }, [workflow]);
 
   useEffect(() => {
-    if (draft === null || !draft.resolutionsComplete || colourEdit !== null
+    if (draft === null || !draft.resolutionsComplete || draftEdit !== null
       || generationAttempted.current === draft.id) return;
     void generatePreview(draft.id);
-  }, [colourEdit, draft, generatePreview]);
+  }, [draftEdit, draft, generatePreview]);
 
   useEffect(() => {
     const heading = content.current?.querySelector<HTMLElement>("h2");
@@ -223,7 +223,7 @@ export function OrganisationDataPage(): ReactElement {
   }, [workflowIdentity, workflow.state]);
 
   useEffect(() => {
-    if (!recoveryRequired || workflowStatus === "loading" || pendingConfirmationKey === null
+    if (!recoveryRequired || (workflowStatus === "loading" || workflowStatus === "error") || pendingConfirmationKey === null
       || recoveryAttempted.current === pendingConfirmationKey) return;
     recoveryAttempted.current = pendingConfirmationKey;
     let cancelled = false;
@@ -264,14 +264,14 @@ export function OrganisationDataPage(): ReactElement {
     setReplacementMode(true);
   }
 
-  async function changeColourDecisions(): Promise<void> {
+  async function changeImportSettings(): Promise<void> {
     if (preview === undefined) return;
-    setColourEdit({ kind: "returning", previewId: preview.id });
+    setDraftEdit({ kind: "returning", previewId: preview.id });
     const returned = await workflow.returnToDraft();
-    if (returned === null) { setColourEdit(null); return; }
+    if (returned === null) { setDraftEdit(null); return; }
     clearNavigation();
     setNavigation(null);
-    setColourEdit({ kind: "editing", draftId: returned.id });
+    setDraftEdit({ kind: "editing", draftId: returned.id });
   }
 
   async function regenerate(): Promise<boolean> {
@@ -328,15 +328,15 @@ export function OrganisationDataPage(): ReactElement {
     if (await workflow.upload(file, strategy)) {
       clearConfirmationSummary();
       clearOrganisationImportConfirmationResult();
-      setColourEdit(null);
+      setDraftEdit(null);
       setRecoveryNotice(false);
       setReplacementMode(false);
     }
   }
 
-  async function continueWithColours(decisions: Parameters<typeof workflow.saveResolutions>[1]): Promise<void> {
-    if (await workflow.saveResolutions(draft?.existingEmailStrategy ?? "ERROR", decisions)) {
-      setColourEdit(null);
+  async function continueWithColours(decisions: Parameters<typeof workflow.saveResolutions>[1], strategy: OrganisationExistingEmailStrategy): Promise<void> {
+    if (await workflow.saveResolutions(strategy, decisions)) {
+      setDraftEdit(null);
       await generatePreview(draft?.id ?? "");
     }
   }
@@ -349,7 +349,11 @@ export function OrganisationDataPage(): ReactElement {
 
   let importContent: ReactElement;
   if (recoveryRequired) {
-    importContent = recovering || !recoveryStarted
+    importContent = workflowStatus === "error"
+      ? <Alert severity="error" action={<Button onClick={() => void workflow.reload()}>Retry loading workflow</Button>}>
+          We couldn’t load the organisation import workflow. Your saved confirmation is retained; retry loading to recover it safely.
+        </Alert>
+      : recovering || !recoveryStarted
       ? <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
           <Typography>Recovering organisation import confirmation…</Typography></Stack>
       : <Alert severity="error" action={<Button disabled={recovering} onClick={() => void retryRecovery()}>
@@ -373,12 +377,19 @@ export function OrganisationDataPage(): ReactElement {
     importContent = <><OrganisationImportStepper currentStep="summary" />
       <OrganisationImportSummary noChangePeople={summaryCounts.noChangePeople} onImportAnother={replaceJson}
         result={summaryResult} skippedPeople={summaryCounts.skippedPeople} /></>;
+  } else if (preview?.confirmed) {
+    importContent = <><OrganisationImportStepper currentStep="summary" />
+      <OrganisationImportSummary result={null} noChangePeople={0} skippedPeople={0} onImportAnother={replaceJson} /></>;
   } else if (workflow.state.status === "empty") {
     importContent = <><OrganisationImportStepper currentStep="upload" />
       <OrganisationImportUpload busy={workflow.mutation !== "idle"} issues={workflow.uploadIssues}
         onUpload={upload} key={workflowIdentity} /></>;
+  } else if (draft !== null && workflow.error === "draft-changed") {
+    importContent = <Alert severity="warning" action={<Button onClick={replaceJson}>Replace JSON</Button>}>
+      The organisation changed after this draft was uploaded. Replace the JSON to prepare a fresh comparison.
+    </Alert>;
   } else if (draft !== null && (!draft.resolutionsComplete
-      || (colourEdit?.kind === "editing" && colourEdit.draftId === draft.id))) {
+      || (draftEdit?.kind === "editing" && draftEdit.draftId === draft.id))) {
     importContent = <><OrganisationImportStepper currentStep="colours" />
       {workflow.error === "failure" && <Alert severity="error" action={<Button onClick={() => void workflow.reload()}>
         Reload draft
@@ -397,21 +408,25 @@ export function OrganisationDataPage(): ReactElement {
       includeConfirm={reviewSteps(preview).includes("confirm")} />
       {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
         onRegenerate={regenerate} />}
+      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
       <OrganisationCatalogueReview busy={workflow.mutation !== "idle"}
-        onChangeColourDecisions={() => void changeColourDecisions()} onNext={() => remember(preview.id, "people")}
+        onChangeColourDecisions={() => void changeImportSettings()} onNext={() => remember(preview.id, "people")}
         onReplaceJson={replaceJson} preview={preview} /></>;
   } else if (preview !== undefined && currentStep === "people") {
     importContent = <><OrganisationImportStepper currentStep="people" includeCatalogues={hasCatalogueReview(preview)}
       includeConfirm={reviewSteps(preview).includes("confirm")} />
       {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
         onRegenerate={regenerate} />}
+      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
       <OrganisationPeopleReview busy={workflow.mutation !== "idle"}
         onBack={hasCatalogueReview(preview) ? () => remember(preview.id, "catalogues") : undefined}
         onNext={() => remember(preview.id, "confirm")} onReplaceJson={replaceJson} preview={preview} /></>;
   } else if (preview !== undefined && currentStep === "confirm") {
     importContent = <><OrganisationImportStepper currentStep="confirm" includeCatalogues={hasCatalogueReview(preview)} />
       {workflow.error === "failure" && <Alert severity="error">
-        The confirmation result is uncertain. Retry to use the same confirmation key safely.
+        {pendingConfirmation !== null
+          ? "The confirmation result is uncertain. Retry to use the same confirmation key safely."
+          : "The confirmation was rejected. Retry to submit a new attempt with a new confirmation key."}
       </Alert>}
       {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
         onRegenerate={regenerate} />}

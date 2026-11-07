@@ -33,10 +33,18 @@ public class OrganisationExportService {
 			OrganisationDocumentV1 document = documentFactory.create(snapshot);
 			byte[] bytes = (jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(document) + "\n")
 					.getBytes(UTF_8);
+			if (bytes.length > OrganisationJsonLimits.MAX_BYTES) {
+				throw new OrganisationExportLimitExceededException(snapshot);
+			}
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.COMPLETED,
 					OrganisationDataAudit.IssueCode.NONE, document.people().size(), document.teams().size(),
 					document.jobRoles().size(), elapsedMillis(startedAt));
 			return bytes;
+		} catch (OrganisationExportLimitExceededException exception) {
+			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.REJECTED,
+					OrganisationDataAudit.IssueCode.ORGANISATION_EXPORT_LIMIT_EXCEEDED,
+					exception.people(), exception.teams(), exception.jobRoles(), elapsedMillis(startedAt));
+			throw exception;
 		} catch (OrganisationExportIncompleteProfilesException exception) {
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.REJECTED,
 					OrganisationDataAudit.IssueCode.ORGANISATION_EXPORT_INCOMPLETE_PROFILES,

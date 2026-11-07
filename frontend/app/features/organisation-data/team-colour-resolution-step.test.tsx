@@ -15,6 +15,18 @@ const draft: OrganisationImportDraft = {
 };
 
 describe("TeamColourResolutionStep", () => {
+  it("locks individual colour choices while a save is busy", () => {
+    const saved = { ...draft, teamColourDecisions: [{ ...draft.teamColourConflicts[0], resolution: "KEEP_CURRENT" as const }] };
+    renderWithTheme(<TeamColourResolutionStep busy draft={saved} onContinue={vi.fn()} />);
+    const current = screen.getByRole("radio", { name: "Keep current #2563eb" });
+    const imported = screen.getByRole("radio", { name: "Use imported #4f46e5" });
+    expect(current).toBeDisabled();
+    expect(imported).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Skip existing people" })).toBeDisabled();
+    fireEvent.keyDown(current, { key: "ArrowRight" });
+    expect(current).toBeChecked();
+  });
+
   it("requires an explicit labelled radio choice for every exact colour tuple", () => {
     renderWithTheme(<TeamColourResolutionStep busy={false} draft={draft} onContinue={vi.fn()} />);
 
@@ -47,6 +59,6 @@ describe("TeamColourResolutionStep", () => {
     expect(onContinue).toHaveBeenCalledWith([
       { ...draft.teamColourConflicts[0], resolution: "USE_IMPORTED" },
       { ...draft.teamColourConflicts[1], resolution: "USE_IMPORTED" },
-    ]);
+    ], "ERROR");
   });
 });

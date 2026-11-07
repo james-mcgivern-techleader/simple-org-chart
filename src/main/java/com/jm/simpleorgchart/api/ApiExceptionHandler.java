@@ -43,6 +43,8 @@ import com.jm.simpleorgchart.orgimport.OrganisationImportIfMatchRequiredExceptio
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftService;
 import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
+import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
+import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
@@ -71,6 +73,16 @@ public class ApiExceptionHandler {
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 	private static final String USER_MANAGER_CONSTRAINT = "fk_app_user_manager";
 	private static final String USER_TEAM_CONSTRAINT = "fk_app_user_team";
+
+	@ExceptionHandler(OrganisationExportLimitExceededException.class)
+	ResponseEntity<OrganisationExportLimitError> handleOrganisationExportLimitExceeded(
+			OrganisationExportLimitExceededException exception) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(new OrganisationExportLimitError(409, "ORGANISATION_EXPORT_LIMIT_EXCEEDED",
+						"Organisation export exceeds the portable JSON limits", "/api/organisation-export",
+						exception.people(), exception.teams(), exception.jobRoles()));
+	}
 
 	@ExceptionHandler(OrganisationExportIncompleteProfilesException.class)
 	ResponseEntity<OrganisationExportError> handleOrganisationExportIncompleteProfiles(

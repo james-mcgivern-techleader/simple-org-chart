@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,8 +20,6 @@ import tools.jackson.databind.json.JsonMapper;
 /** Parses only the bounded, structural v1 organisation JSON contract. */
 public final class OrganisationJsonParser {
 
-	private static final int MAX_BYTES = 5_000_000;
-	private static final int MAX_ARRAY_ENTRIES = 1_000;
 	private static final Set<String> ROOT_PROPERTIES = Set.of("orgVersion", "teams", "jobRoles", "people");
 	private static final Set<String> TEAM_PROPERTIES = Set.of("name", "colour");
 	private static final Set<String> JOB_ROLE_PROPERTIES = Set.of("name");
@@ -31,16 +33,25 @@ public final class OrganisationJsonParser {
 
 	public OrganisationJsonParseResult parse(byte[] source) {
 		Objects.requireNonNull(source, "Organisation JSON is required");
-		if (source.length > MAX_BYTES) {
+		if (source.length > OrganisationJsonLimits.MAX_BYTES) {
 			return rejected(OrganisationImportIssueCode.FILE_TOO_LARGE, null);
 		}
 
 		try {
-			JsonNode root = MAPPER.readTree(source);
+			String text = StandardCharsets.UTF_8.newDecoder()
+					.onMalformedInput(CodingErrorAction.REPORT)
+					.onUnmappableCharacter(CodingErrorAction.REPORT)
+					.decode(ByteBuffer.wrap(source)).toString();
+			// Raw NULs cannot occur in JSON and identify BOM-less UTF-16/32 input.
+			if (text.indexOf('\0') >= 0) return rejected(OrganisationImportIssueCode.INVALID_UTF8, null);
+			if (text.startsWith("\uFEFF")) text = text.substring(1);
+			JsonNode root = MAPPER.readTree(text);
 			if (root == null) {
 				return rejected(OrganisationImportIssueCode.MALFORMED_JSON, null);
 			}
 			return parseRoot(root);
+		} catch (CharacterCodingException exception) {
+			return rejected(OrganisationImportIssueCode.INVALID_UTF8, null);
 		} catch (StreamConstraintsException exception) {
 			return rejected(OrganisationImportIssueCode.MALFORMED_JSON, null);
 		} catch (JacksonException exception) {
@@ -80,13 +91,13 @@ public final class OrganisationJsonParser {
 		if (people == null) {
 			return missingOrWrongArray(root, "people");
 		}
-		if (teams.size() > MAX_ARRAY_ENTRIES) {
+		if (teams.size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
 			return rejected(OrganisationImportIssueCode.TOO_MANY_ENTRIES, "/teams");
 		}
-		if (jobRoles.size() > MAX_ARRAY_ENTRIES) {
+		if (jobRoles.size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
 			return rejected(OrganisationImportIssueCode.TOO_MANY_ENTRIES, "/jobRoles");
 		}
-		if (people.size() > MAX_ARRAY_ENTRIES) {
+		if (people.size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
 			return rejected(OrganisationImportIssueCode.TOO_MANY_ENTRIES, "/people");
 		}
 

@@ -59,7 +59,8 @@ import ch.qos.logback.core.read.ListAppender;
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user_role",
 		"DELETE FROM app_user",
-		"DELETE FROM job_role"
+		"DELETE FROM job_role",
+		"DELETE FROM team"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class OrganisationExportApiComponentTests extends PostgresIntegrationTest {
 
@@ -170,6 +171,51 @@ class OrganisationExportApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get("/api/organisation-export").with(oidcLogin().oidcUser(principal(administrator))))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"teams", "jobRoles", "people"})
+	void exportsOneThousandPerArrayAndRejectsOneThousandAndOneWithCountsOnly(String overflowing) throws Exception {
+		jdbcTemplate.update("INSERT INTO team (id, name) SELECT gen_random_uuid(), 'Private team ' || n FROM generate_series(1, 1000) n");
+		jdbcTemplate.update("INSERT INTO job_role (id, name) SELECT gen_random_uuid(), 'Private role ' || n FROM generate_series(1, 1000) n");
+		JobRole role = jobRoleRepository.findAll().getFirst();
+		jdbcTemplate.update("""
+				INSERT INTO app_user (id, full_name, email, job_role_id, onboarding_state)
+				SELECT gen_random_uuid(), 'Private person ' || n, 'private' || n || '@example.com', ?, 'COMPLETE'
+				FROM generate_series(1, 999) n
+				""", role.getId());
+		User administrator = userRepository.saveAndFlush(User.create("Admin", EmailAddress.of("admin@example.com"),
+				null, null, role, Set.of(UserRole.USER, UserRole.ADMIN)));
+		byte[] bytes = mockMvc.perform(get("/api/organisation-export").with(oidcLogin().oidcUser(principal(administrator))))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+		assertThat(bytes.length).isLessThanOrEqualTo(5_000_000);
+		var accepted = (OrganisationJsonParseResult.Accepted) new OrganisationJsonParser().parse(bytes);
+		assertThat(accepted.document().teams()).hasSize(1000);
+		assertThat(accepted.document().jobRoles()).hasSize(1000);
+		assertThat(accepted.document().people()).hasSize(1000);
+		assertThat(new OrganisationDocumentValidator().validate(accepted.document())).isEmpty();
+
+		switch (overflowing) {
+			case "teams" -> jdbcTemplate.update("INSERT INTO team (id, name) VALUES (gen_random_uuid(), 'Private overflow team')");
+			case "jobRoles" -> jdbcTemplate.update("INSERT INTO job_role (id, name) VALUES (gen_random_uuid(), 'Private overflow role')");
+			case "people" -> userRepository.saveAndFlush(User.create("Private overflow person", EmailAddress.of("overflow@example.com"),
+					null, null, role, Set.of(UserRole.USER)));
+			default -> throw new AssertionError("Unexpected array");
+		}
+		try (AuditLogCapture logs = new AuditLogCapture()) {
+			mockMvc.perform(get("/api/organisation-export").with(oidcLogin().oidcUser(principal(administrator))))
+					.andExpect(status().isConflict())
+					.andExpect(header().doesNotExist("Content-Disposition"))
+					.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(7)))
+					.andExpect(jsonPath("$.code").value("ORGANISATION_EXPORT_LIMIT_EXCEEDED"))
+					.andExpect(jsonPath("$.message").value("Organisation export exceeds the portable JSON limits"))
+					.andExpect(jsonPath("$.people").value(overflowing.equals("people") ? 1001 : 1000))
+					.andExpect(jsonPath("$.teams").value(overflowing.equals("teams") ? 1001 : 1000))
+					.andExpect(jsonPath("$.jobRoles").value(overflowing.equals("jobRoles") ? 1001 : 1000))
+					.andExpect(content().string(not(containsString("Private"))))
+					.andExpect(content().string(not(containsString("@example.com"))));
+			assertThat(logs.messages()).noneMatch(message -> message.contains("Private") || message.contains("@example.com"));
+		}
 	}
 
 	private static LocalOidcUser principal(User user) {

@@ -444,7 +444,7 @@ export function OrganisationDataPage(): ReactElement {
   }
 
   return <Stack spacing={3.5}>
-    <PageHeader backLabel="Back to home" backTo="/" description="Export portable organisation data or safely prepare a non-destructive JSON merge." title="Organisation data" />
+    <PageHeader backLabel="Back to Data" backTo="/organisation-data" description="Export portable organisation data or safely prepare a non-destructive JSON merge." title="Organisation data" />
     <EntrySections exporting={exporting} exportError={exportError} importBusy={workflow.mutation !== "idle"}
       onChooseFile={() => setReplacementMode(hasExistingWorkflow)} onExport={() => void download()} />
     <Box aria-label="Current organisation import step" aria-live="polite" component="section" ref={content} role="region">

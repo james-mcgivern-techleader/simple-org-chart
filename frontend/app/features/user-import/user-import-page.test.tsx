@@ -6,7 +6,7 @@ import { renderWithTheme } from "../../test/render";
 import type { UserImportDraft, UserImportPreview } from "./model";
 import type { UseUserImportWorkflowResult } from "./use-user-import-workflow";
 import { UserImportPage } from "./user-import-page";
-import UserImportRoute from "../../routes/user-import";
+import OrganisationDataCsvRoute from "../../routes/organisation-data-csv";
 
 const hook = vi.hoisted(() => ({ useUserImportWorkflow: vi.fn() }));
 vi.mock("./use-user-import-workflow", () => hook);
@@ -73,10 +73,10 @@ describe("UserImportPage", () => {
     hook.useUserImportWorkflow.mockReturnValue(workflow());
   });
 
-  it("renders the administrator route with authenticated session transport and a Manage users return link", () => {
-    renderWithTheme(<MemoryRouter><UserImportRoute /></MemoryRouter>);
+  it("renders the administrator route with authenticated session transport and a Data return link", () => {
+    renderWithTheme(<MemoryRouter><OrganisationDataCsvRoute /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Import users from CSV" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to Manage users" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("link", { name: "Back to Data" })).toHaveAttribute("href", "/organisation-data");
     expect(sessionContext.useSession).toHaveBeenCalled();
     expect(hook.useUserImportWorkflow).toHaveBeenCalled();
   });
@@ -87,7 +87,7 @@ describe("UserImportPage", () => {
     ["unresolved authorization", { status: "loading", session: { authenticated: false } }],
   ])("denies %s direct navigation without mounting import workflow requests", (_label, session) => {
     sessionContext.useSession.mockReturnValue({ ...session, request: vi.fn(), csrf: null });
-    renderWithTheme(<MemoryRouter><UserImportRoute /></MemoryRouter>);
+    renderWithTheme(<MemoryRouter><OrganisationDataCsvRoute /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
     expect(hook.useUserImportWorkflow).not.toHaveBeenCalled();
   });

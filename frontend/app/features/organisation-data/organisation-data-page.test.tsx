@@ -8,7 +8,7 @@ import { preview as basePreview } from "./fixtures";
 import type { OrganisationImportDraft, OrganisationImportPreview } from "./model";
 import type { OrganisationImportWorkflowState, UseOrganisationImportWorkflowResult } from "./use-organisation-import-workflow";
 import { OrganisationDataPage } from "./organisation-data-page";
-import OrganisationDataRoute from "../../routes/organisation-data";
+import OrganisationDataJsonRoute from "../../routes/organisation-data-json";
 
 const hook = vi.hoisted(() => ({ useOrganisationImportWorkflow: vi.fn() }));
 const sessionContext = vi.hoisted(() => ({ useSession: vi.fn() }));
@@ -78,6 +78,7 @@ describe("OrganisationDataPage", () => {
     expect(screen.getByText(/may need relinking/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import organisation JSON" })).toBeInTheDocument();
     expect(screen.getByText(/merges organisation data without deleting omitted records/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Data" })).toHaveAttribute("href", "/organisation-data");
     fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
 
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
@@ -160,7 +161,7 @@ describe("OrganisationDataPage", () => {
   it("protects direct route navigation before mounting the workflow", () => {
     sessionContext.useSession.mockReturnValue({ session: { ...adminSession,
       user: { ...adminSession.user, roles: ["USER"] } }, request: vi.fn() });
-    renderWithTheme(<MemoryRouter><OrganisationDataRoute /></MemoryRouter>);
+    renderWithTheme(<MemoryRouter><OrganisationDataJsonRoute /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
     expect(hook.useOrganisationImportWorkflow).not.toHaveBeenCalled();
   });

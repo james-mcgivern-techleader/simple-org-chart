@@ -12,8 +12,14 @@ const labels: Record<OrganisationImportStep, string> = {
   summary: "Summary",
 };
 
-export function OrganisationImportStepper({ currentStep }: { currentStep: OrganisationImportStep }): ReactElement {
-  const steps = Object.keys(labels) as OrganisationImportStep[];
+export function OrganisationImportStepper({ currentStep, includeCatalogues = true, includeConfirm = true,
+  includeColours = true }: { currentStep: OrganisationImportStep; includeCatalogues?: boolean;
+  includeConfirm?: boolean; includeColours?: boolean }): ReactElement {
+  const steps = (Object.keys(labels) as OrganisationImportStep[]).filter((step) => (
+    (step !== "colours" || includeColours)
+    && (step !== "catalogues" || includeCatalogues)
+    && (step !== "confirm" || includeConfirm)
+  ));
   const currentIndex = steps.indexOf(currentStep);
   return <Box aria-label="Organisation import progress" component="nav">
     <Stack component="ol" direction={{ xs: "column", sm: "row" }} spacing={1}

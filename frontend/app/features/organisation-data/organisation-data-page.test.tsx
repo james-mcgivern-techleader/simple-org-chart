@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
-import type { OrganisationImportDraft } from "./model";
+import { preview as basePreview } from "./fixtures";
+import type { OrganisationImportDraft, OrganisationImportPreview } from "./model";
 import type { UseOrganisationImportWorkflowResult } from "./use-organisation-import-workflow";
 import { OrganisationDataPage } from "./organisation-data-page";
 import OrganisationDataRoute from "../../routes/organisation-data";
@@ -26,6 +27,20 @@ const completeDraft: OrganisationImportDraft = {
   ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000003", etag: '"draft:complete"',
   resolutionsComplete: true, teamColourConflicts: [], teamColourDecisions: [],
 };
+const preview: OrganisationImportPreview = {
+  ...basePreview,
+  issues: [],
+  catalogues: {
+    ...basePreview.catalogues,
+    recolouredTeams: [{ ...basePreview.catalogues.newTeams[0], sourceIndex: 1, action: "UPDATE",
+      name: "Existing team", currentColour: "#111111", colour: "#222222" }],
+  },
+  summary: { ...basePreview.summary, declaredTeams: 2, recolouredTeams: 1 },
+};
+const confirmationResult = {
+  previewId: preview.id, createdPeople: 1, updatedPeople: 0, createdTeams: 1, recolouredTeams: 1,
+  createdJobRoles: 0, organisationRevision: 2,
+};
 
 function workflow(overrides: Partial<UseOrganisationImportWorkflowResult> = {}): UseOrganisationImportWorkflowResult {
   return {
@@ -41,6 +56,7 @@ function workflow(overrides: Partial<UseOrganisationImportWorkflowResult> = {}):
 describe("OrganisationDataPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     sessionContext.useSession.mockReturnValue({ session: adminSession, request: vi.fn() });
     hook.useOrganisationImportWorkflow.mockReturnValue(workflow());
   });
@@ -141,5 +157,181 @@ describe("OrganisationDataPage", () => {
     renderWithTheme(<MemoryRouter><OrganisationDataRoute /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
     expect(hook.useOrganisationImportWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("opens a preview at its first applicable review and omits catalogues only when none are shown", async () => {
+    const current = workflow({ state: { status: "preview", preview } });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    expect(screen.getByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    expect(JSON.parse(sessionStorage.getItem("organisation-import.navigation")!))
+      .toEqual({ previewId: preview.id, step: "people" });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Review people" })).toHaveFocus());
+
+    const withoutCatalogues = { ...preview, catalogues: { newTeams: [], recolouredTeams: [], reusedTeams: [],
+      newJobRoles: [], reusedJobRoles: [] }, summary: { ...preview.summary, declaredTeams: 0, declaredJobRoles: 0,
+      newTeams: 0, recolouredTeams: 0, reusedTeams: 0, newJobRoles: 0, reusedJobRoles: 0 } };
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
+      step: "catalogues" }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview",
+      preview: withoutCatalogues } }));
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Review catalogues" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Organisation import progress" }))
+      .queryByText("Review catalogues")).not.toBeInTheDocument();
+  });
+
+  it("clamps an invalid preview away from a stored confirm step", () => {
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
+      step: "confirm" }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview",
+      preview: { ...preview, valid: false, confirmable: false } } }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    expect(screen.getByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Confirm organisation import" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Organisation import progress" }))
+      .queryByText("Confirm")).not.toBeInTheDocument();
+  });
+
+  it("uses workflow transitions for replacement JSON and colour decisions", async () => {
+    const current = workflow({ state: { status: "preview", preview } });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Change colour decisions" }));
+    await waitFor(() => expect(current.returnToDraft).toHaveBeenCalledOnce());
+    expect(sessionStorage.getItem("organisation-import.navigation")).toBeNull();
+    page.unmount();
+
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Replace JSON" }));
+    expect(screen.getByRole("heading", { name: "Choose JSON file" })).toBeInTheDocument();
+    expect(screen.getByText(/replaces the in-progress workflow, not your organisation data/i))
+      .toBeInTheDocument();
+  });
+
+  it("regenerates a stale preview through the discriminated server workflow", async () => {
+    const stale = { ...preview, stale: true, confirmable: false };
+    const refreshed = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000099",
+      etag: '"organisation-preview:refreshed"', catalogues: { ...preview.catalogues, newTeams: [] } };
+    const revalidate = vi.fn().mockResolvedValue({ kind: "preview", preview: refreshed });
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: stale.id,
+      step: "confirm" }));
+    const current = workflow({ state: { status: "preview", preview: stale }, revalidate });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate comparison" }));
+    await waitFor(() => expect(revalidate).toHaveBeenCalledOnce());
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview",
+      preview: refreshed } }));
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+  });
+
+  it("routes stale regeneration to colour decisions when the server returns a draft", async () => {
+    const stale = { ...preview, stale: true, confirmable: false };
+    const revalidate = vi.fn().mockResolvedValue({ kind: "draft", draft });
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: stale.id,
+      step: "confirm" }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview", preview: stale },
+      revalidate }));
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate comparison" }));
+    await waitFor(() => expect(revalidate).toHaveBeenCalledOnce());
+
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "draft", draft } }));
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Resolve team colours" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("organisation-import.navigation")).toBeNull();
+  });
+
+  it("retries an indeterminate confirmation through the hook without leaving confirm", async () => {
+    const confirm = vi.fn().mockResolvedValue(false);
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
+      step: "confirm" }));
+    const current = workflow({ state: { status: "preview", preview }, confirm });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+
+    hook.useOrganisationImportWorkflow.mockReturnValue({ ...current, error: "failure" });
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByText(/same confirmation key/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps preview-derived counts when successful rediscovery loses the session workflow", async () => {
+    const confirm = vi.fn().mockResolvedValue(true);
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
+      step: "confirm" }));
+    const current = workflow({ state: { status: "preview", preview: { ...preview,
+      summary: { ...preview.summary, noChangePeople: 4, skippedPeople: 3 } } }, confirm });
+    hook.useOrganisationImportWorkflow.mockReturnValue(current);
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "empty" },
+      confirmationResult }));
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Organisation import complete" })).toBeInTheDocument();
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("3");
+  });
+
+  it("replays a pending confirmation before exposing Upload after session workflow loss", async () => {
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId: preview.id,
+      etag: preview.etag, idempotencyKey: "00000000-0000-4000-8000-000000000021" }));
+    sessionStorage.setItem("organisation-import.confirmation-summary", JSON.stringify({ previewId: preview.id,
+      noChangePeople: 2, skippedPeople: 1 }));
+    let resolve!: (value: boolean) => void;
+    const replayPendingConfirmation = vi.fn(() => new Promise<boolean>((next) => { resolve = next; }));
+    const recoveringWorkflow = workflow({ replayPendingConfirmation });
+    hook.useOrganisationImportWorkflow.mockImplementation(() => ({ ...recoveringWorkflow }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    expect(screen.getByText("Recovering organisation import confirmation…")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Choose JSON file" })).not.toBeInTheDocument();
+    await waitFor(() => expect(replayPendingConfirmation).toHaveBeenCalledOnce());
+    await act(async () => resolve(false));
+    expect(await screen.findByRole("button", { name: "Retry confirmation" })).toBeEnabled();
+  });
+
+  it("opens confirmed server state at Summary and resets navigation for another import", () => {
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id,
+      step: "confirm" }));
+    const confirmed = { ...preview, confirmed: true, confirmable: false, currentOrganisationRevision: 2,
+      summary: { ...preview.summary, noChangePeople: 2, skippedPeople: 1 } };
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview",
+      preview: confirmed } }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+
+    expect(screen.getByRole("heading", { name: "Organisation import complete" })).toBeInTheDocument();
+    expect(screen.getByText("Organisation revision").nextSibling).toHaveTextContent("2");
+    fireEvent.click(screen.getByRole("button", { name: "Import another JSON" }));
+    expect(screen.getByRole("heading", { name: "Choose JSON file" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("organisation-import.navigation")).toBeNull();
+  });
+
+  it("preserves recovered summary counts when another-import upload is cancelled", () => {
+    sessionStorage.setItem("organisation-import.confirmation-summary", JSON.stringify({ previewId: preview.id,
+      noChangePeople: 4, skippedPeople: 3 }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "empty" },
+      confirmationResult }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("4");
+    fireEvent.click(screen.getByRole("button", { name: "Import another JSON" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("3");
   });
 });

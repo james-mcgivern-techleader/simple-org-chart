@@ -1,5 +1,5 @@
-import { AppBar, Box, Button, Chip, Container, Stack, Toolbar, Typography } from "@mui/material";
-import type { ReactElement, ReactNode } from "react";
+import { AppBar, Box, Button, Chip, Container, Menu, MenuItem, Stack, Toolbar, Typography } from "@mui/material";
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { Link as RouterLink, useInRouterContext, useLocation } from "react-router";
 
 import type { CsrfState, AuthenticatedSession } from "../auth/session";
@@ -23,7 +23,6 @@ const navigationItems: NavigationItem[] = [
   { label: "People", to: "/users", administratorOnly: true },
   { label: "Teams", to: "/teams", administratorOnly: true },
   { label: "Job roles", to: "/job-roles", administratorOnly: true },
-  { label: "Profile", to: "/profile" },
 ];
 
 function isCurrentView(pathname: string, item: NavigationItem): boolean {
@@ -44,13 +43,20 @@ function Brand({ linked }: { linked: boolean }): ReactElement {
         boxShadow: "10px 0 0 rgba(255,255,255,0.28)",
       }}
     />
-    <Typography component="div" variant="h6">
+    <Typography
+      component="div"
+      sx={{
+        whiteSpace: "nowrap",
+        "@container app-shell (max-width: 72rem)": { display: "none" },
+      }}
+      variant="h6"
+    >
       Simple Org Chart
     </Typography>
   </>;
-  const sharedStyles = { alignItems: "center", color: "inherit", textDecoration: "none" };
+  const sharedStyles = { alignItems: "center", color: "inherit", flexShrink: 0, textDecoration: "none" };
   return linked
-    ? <Stack component={RouterLink} direction="row" spacing={1.5} sx={sharedStyles} to="/">{contents}</Stack>
+    ? <Stack aria-label="Simple Org Chart" component={RouterLink} direction="row" spacing={1.5} sx={sharedStyles} to="/">{contents}</Stack>
     : <Stack direction="row" spacing={1.5} sx={sharedStyles}>{contents}</Stack>;
 }
 
@@ -62,7 +68,7 @@ function PrimaryNavigation({ user }: { user: AuthenticatedSession["user"] }): Re
     <Box
       aria-label="Primary"
       component="nav"
-      sx={{ display: "flex", gap: 0.75, overflowX: "auto", pb: 1.25 }}
+      sx={{ display: "flex", flex: "1 1 auto", gap: 0.75, minWidth: 0, overflowX: "auto", whiteSpace: "nowrap" }}
     >
       {navigationItems
         .filter((item) => !item.administratorOnly || isAdministrator)
@@ -95,34 +101,82 @@ function PrimaryNavigation({ user }: { user: AuthenticatedSession["user"] }): Re
   );
 }
 
+function AccountMenu({
+  user,
+  csrf,
+  linked,
+}: {
+  user: AuthenticatedSession["user"];
+  csrf: CsrfState;
+  linked: boolean;
+}): ReactElement {
+  const [anchorElement, setAnchorElement] = useState<HTMLElement | null>(null);
+  const open = anchorElement !== null;
+
+  function openMenu(event: MouseEvent<HTMLButtonElement>): void {
+    setAnchorElement(event.currentTarget);
+  }
+
+  function closeMenu(): void {
+    setAnchorElement(null);
+  }
+
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: "center", flex: "0 0 auto" }}>
+      {user.roles.filter((role) => role !== "USER").map((role) => (
+        <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
+      ))}
+      <Button
+        aria-controls={open ? "app-shell-account-menu" : undefined}
+        aria-expanded={open ? "true" : undefined}
+        aria-haspopup="menu"
+        color="inherit"
+        id="app-shell-account-button"
+        onClick={openMenu}
+        size="small"
+        sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+      >
+        {user.fullName}
+      </Button>
+      <Box component="form" action="/logout" id="app-shell-logout" method="post" sx={{ display: "none" }}>
+        <input name={csrf.parameterName} type="hidden" value={csrf.token} />
+      </Box>
+      <Menu
+        anchorEl={anchorElement}
+        id="app-shell-account-menu"
+        onClose={closeMenu}
+        open={open}
+        slotProps={{ list: { "aria-labelledby": "app-shell-account-button" } }}
+      >
+        {linked
+          ? <MenuItem component={RouterLink} onClick={closeMenu} to="/profile">Profile</MenuItem>
+          : <MenuItem component="a" href="/profile" onClick={closeMenu}>Profile</MenuItem>}
+        <MenuItem component="button" form="app-shell-logout" onClick={closeMenu} type="submit">Log out</MenuItem>
+      </Menu>
+    </Stack>
+  );
+}
+
 export function AppShell({ children, user, csrf }: AppShellProps): ReactElement {
   const inRouterContext = useInRouterContext();
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <AppBar component="header" color="secondary" elevation={0} position="static">
-        <Container maxWidth="lg">
-          <Toolbar disableGutters sx={{ minHeight: { xs: 60, sm: 68 }, justifyContent: "space-between", gap: 2 }}>
-            <Brand linked={inRouterContext} />
-            {user && csrf && (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <Typography component="span" sx={{ fontWeight: 700 }}>
-                  {user.fullName}
-                </Typography>
-                {user.roles.filter((role) => role !== "USER").map((role) => (
-                  <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
-                ))}
-                <Box component="form" action="/logout" method="post">
-                  <input name={csrf.parameterName} type="hidden" value={csrf.token} />
-                  <Button color="inherit" size="small" type="submit" variant="outlined">
-                    Log out
-                  </Button>
-                </Box>
-              </Stack>
-            )}
-          </Toolbar>
+        <Toolbar
+          sx={{
+            containerName: "app-shell",
+            containerType: "inline-size",
+            flexWrap: "nowrap",
+            gap: { xs: 1, sm: 2 },
+            minHeight: { xs: 60, sm: 68 },
+            px: { xs: 2, sm: 3 },
+          }}
+        >
+          <Brand linked={inRouterContext} />
           {user && inRouterContext && <PrimaryNavigation user={user} />}
-        </Container>
+          {user && csrf && <AccountMenu csrf={csrf} linked={inRouterContext} user={user} />}
+        </Toolbar>
       </AppBar>
       <Box component="main">
         <Container maxWidth="lg" sx={{ py: { xs: 6, md: 11 } }}>

@@ -34,6 +34,11 @@ function renderAuthBoundary(children: ReactElement = <p>Authenticated content</p
   );
 }
 
+function openAccountMenu(): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+  return screen.getByRole("menuitem", { name: "Log out" });
+}
+
 function DenialTrigger(): ReactElement {
   const { request, status } = useSession();
   const requested = useRef(false);
@@ -128,7 +133,9 @@ describe("AuthBoundary", () => {
     expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.getByText("ADMIN")).toBeInTheDocument();
     expect(screen.getByText("Authenticated content")).toBeInTheDocument();
-    const form = screen.getByRole("button", { name: "Log out" }).closest("form");
+    const logout = openAccountMenu();
+    expect(logout).toHaveAttribute("form", "app-shell-logout");
+    const form = document.querySelector("#app-shell-logout");
     expect(form).toHaveAttribute("action", "/logout");
     expect(form).toHaveAttribute("method", "post");
     expect(form?.querySelector('input[name="_csrf"]')).toHaveAttribute("value", "csrf-value");
@@ -150,7 +157,7 @@ describe("AuthBoundary", () => {
       "This application is being configured. Please speak to your administrator.",
     )).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("routes the setup owner to the resumable wizard and suppresses route content", async () => {
@@ -184,7 +191,7 @@ describe("AuthBoundary", () => {
     expect(await screen.findByRole("heading", { name: "Set up your organisation" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Job role name" })).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("renders normal route content when setup is complete", async () => {
@@ -237,7 +244,7 @@ describe("AuthBoundary", () => {
 
     expect(await screen.findByRole("heading", { name: "Complete your profile" })).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("reveals the originally requested content after a successful no-change save", async () => {
@@ -333,7 +340,7 @@ describe("AuthBoundary", () => {
     expect(screen.getByText(
       "This application is being configured. Please speak to your administrator.",
     )).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("keeps permitted authenticated content available when a request is denied", async () => {
@@ -352,8 +359,9 @@ describe("AuthBoundary", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("You do not have permission");
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(openAccountMenu()).toBeInTheDocument();
     expect(screen.getByText("Authenticated content")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByText("Authenticated content")).toBeInTheDocument();

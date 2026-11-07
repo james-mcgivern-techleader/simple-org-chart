@@ -272,7 +272,11 @@ public class ApiExceptionHandler {
 				422, "ORGANISATION_IMPORT_DRAFT_INVALID", "Organisation import draft is invalid", request.getRequestURI(), exception.issues()));
 	}
 
-	private record OrganisationImportDraftError(int status, String code, String message, String path, List<OrganisationImportIssue> issues) { }
+	private record OrganisationImportDraftError(int status, String code, String message, String path, List<OrganisationImportIssue> issues) {
+		private OrganisationImportDraftError {
+			path = ApiErrorPath.sanitize(path);
+		}
+	}
 
 	@ExceptionHandler(UserImportDraftNotFoundException.class)
 	ResponseEntity<ApiError> handleUserImportDraftNotFound(

@@ -59,7 +59,8 @@ class OrganisationImportDraftControllerTests {
 		var location = created.getResponse().getHeader("Location"); var etag = created.getResponse().getHeader("ETag");
 		mvc.perform(update(session, location, RESOLUTIONS)).andExpect(status().isPreconditionRequired()).andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
 		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", "\"other\""))
-				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_CHANGED"));
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_CHANGED"))
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions"));
 		var saved = mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.existingEmailStrategy").value("SKIP")).andReturn();
 		assertThat(saved.getResponse().getHeader("ETag")).isNotEqualTo(etag);
@@ -113,16 +114,58 @@ class OrganisationImportDraftControllerTests {
 		for (var request : List.of(get(location).session(new MockHttpSession()).with(login(ACTOR)),
 				get(location).session(session).with(login(UUID.randomUUID())),
 				get("/api/organisation-import-drafts/00000000-0000-0000-0000-000000000099").session(session).with(login(ACTOR)))) {
-			mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_NOT_FOUND"));
+			mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_NOT_FOUND"))
+					.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}"));
 		}
 		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(UUID.randomUUID()))).andExpect(status().isNoContent());
 		create(session);
 		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
 	}
 
-	@ParameterizedTest @ValueSource(strings = {"1-1-1-1-1", "NOT-A-UUID", "00000000-0000-0000-0000-00000000000A"})
+	@ParameterizedTest @ValueSource(strings = {"1-1-1-1-1", "NOT-A-UUID", "00000000-0000-0000-0000-00000000000A", "private@example.com"})
 	void requiresCanonicalUuidPaths(String id) throws Exception {
-		mvc.perform(get("/api/organisation-import-drafts/" + id).with(login(ACTOR))).andExpect(status().isBadRequest());
+		var result = mvc.perform(get("/api/organisation-import-drafts/" + id).with(login(ACTOR)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}")).andReturn();
+		assertThat(result.getResponse().getContentAsString()).doesNotContain(id);
+		var invalidBody = mvc.perform(update(new MockHttpSession(), "/api/organisation-import-drafts/" + id, "{}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions")).andReturn();
+		assertThat(invalidBody.getResponse().getContentAsString()).doesNotContain(id);
+		var missingEtag = mvc.perform(update(new MockHttpSession(), "/api/organisation-import-drafts/" + id, RESOLUTIONS))
+				.andExpect(status().isPreconditionRequired())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions")).andReturn();
+		assertThat(missingEtag.getResponse().getContentAsString()).doesNotContain(id);
+	}
+
+	@Test void rejectedUploadsNeverReflectArbitraryPropertyNames() throws Exception {
+		String secret = "private@example.com";
+		var cases = List.of(
+				Map.entry("{\"private@example.com\":1}", ""),
+				Map.entry(JSON.replace("\"colour\":", "\"private@example.com\":1,\"colour\":"), "/teams/0"),
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[{\"private@example.com\":1}],\"people\":[]}", "/jobRoles/0"),
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[{\"private@example.com\":1}]}", "/people/0"),
+				Map.entry("{\"private@example.com\":1,\"private@example.com\":2}", ""),
+				Map.entry("{\"private@example.com\":{\"nested\":", ""),
+				Map.entry("{\"orgVersion\":1,\"teams\":[{\"private@example.com\":{\"nested\":", "/teams/0"));
+		for (var entry : cases) {
+			var response = mvc.perform(upload(new MockHttpSession(), entry.getKey(), SETTINGS))
+					.andExpect(status().isUnprocessableContent())
+					.andExpect(jsonPath("$.issues[0].location").value(entry.getValue())).andReturn().getResponse();
+			assertThat(response.getContentAsString()).doesNotContain(secret, "nested");
+		}
+	}
+
+	@Test void safeSchemaLocationsRemainUsefulInPublicErrors() throws Exception {
+		var cases = List.of(
+				Map.entry("{\"orgVersion\":1,\"orgVersion\":1}", "/orgVersion"),
+				Map.entry(JSON.replace("\"#4f46e5\"", "42"), "/teams/0/colour"),
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[{\"email\":42}]}", "/people/0/email"));
+		for (var entry : cases) {
+			mvc.perform(upload(new MockHttpSession(), entry.getKey(), SETTINGS))
+					.andExpect(status().isUnprocessableContent())
+					.andExpect(jsonPath("$.issues[0].location").value(entry.getValue()));
+		}
 	}
 
 	@Test void requiresExactlyOneFileAndJsonSettingsPart() throws Exception {

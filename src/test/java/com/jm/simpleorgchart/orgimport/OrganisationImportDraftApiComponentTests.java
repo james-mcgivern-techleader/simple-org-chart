@@ -31,6 +31,21 @@ class OrganisationImportDraftApiComponentTests extends PostgresIntegrationTest {
 	private User admin;
 	@BeforeEach void setup() { admin = users.saveAndFlush(User.provision("Admin", EmailAddress.of("admin@example.com"), Set.of(UserRole.USER, UserRole.ADMIN))); }
 
+	@Test void securityErrorsNeverReflectOrganisationImportPathValues() throws Exception {
+		String path = "/api/organisation-import-drafts/private@example.com";
+		var ordinary = users.saveAndFlush(User.provision("Reader", EmailAddress.of("reader@example.com"), Set.of(UserRole.USER)));
+		var anonymous = mvc.perform(get(path)).andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}")).andReturn();
+		var forbidden = mvc.perform(get(path).with(login(ordinary))).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}")).andReturn();
+		var csrfFailure = mvc.perform(put(path + "/resolutions").with(login(admin)).contentType("application/json")
+				.content(OrganisationImportDraftControllerTests.RESOLUTIONS)).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions")).andReturn();
+		for (var result : List.of(anonymous, forbidden, csrfFailure)) {
+			assertThat(result.getResponse().getContentAsString()).doesNotContain("private@example.com");
+		}
+	}
+
 	@Test void everyEndpointRequiresLocalAdministrator() throws Exception {
 		var ordinary = users.saveAndFlush(User.provision("Reader", EmailAddress.of("reader@example.com"), Set.of(UserRole.USER)));
 		for (boolean authenticated : List.of(false, true)) {

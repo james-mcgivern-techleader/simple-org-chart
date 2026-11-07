@@ -62,7 +62,7 @@ class OrganisationJsonParserTests {
 				""")));
 
 		assertThat(issue.code()).isEqualTo(OrganisationImportIssueCode.UNKNOWN_PROPERTY);
-		assertThat(issue.location()).isEqualTo("/teams/0/unknown");
+		assertThat(issue.location()).isEqualTo("/teams/0");
 	}
 
 	@Test

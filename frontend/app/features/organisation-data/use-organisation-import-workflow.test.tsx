@@ -140,7 +140,7 @@ describe("useOrganisationImportWorkflow", () => {
     vi.mocked(api.returnOrganisationPreviewToDraft).mockResolvedValue({ status: "changed" });
     const returned = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(returned.result.current.state.status).toBe("preview"));
-    await act(async () => { expect(await returned.result.current.returnToDraft()).toBe(false); });
+    await act(async () => { expect(await returned.result.current.returnToDraft()).toBeNull(); });
     expect(returned.result.current.state).toEqual({ status: "draft", draft: replacementDraft });
     returned.unmount();
 
@@ -163,7 +163,7 @@ describe("useOrganisationImportWorkflow", () => {
     vi.mocked(api.returnOrganisationPreviewToDraft).mockResolvedValue({ status: "indeterminate" });
     const returned = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(returned.result.current.state.status).toBe("preview"));
-    await act(async () => { expect(await returned.result.current.returnToDraft()).toBe(true); });
+    await act(async () => { expect(await returned.result.current.returnToDraft()).toEqual(replacementDraft); });
     expect(returned.result.current.state).toEqual({ status: "draft", draft: replacementDraft });
     returned.unmount();
 
@@ -183,7 +183,7 @@ describe("useOrganisationImportWorkflow", () => {
     vi.mocked(api.returnOrganisationPreviewToDraft).mockResolvedValue({ status: "indeterminate" });
     const returned = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(returned.result.current.state.status).toBe("preview"));
-    await act(async () => { expect(await returned.result.current.returnToDraft()).toBe(false); });
+    await act(async () => { expect(await returned.result.current.returnToDraft()).toBeNull(); });
     expect(returned.result.current.state).toEqual({ status: "preview", preview });
     returned.unmount();
 
@@ -290,13 +290,20 @@ describe("useOrganisationImportWorkflow", () => {
   });
 
   it("replays a persisted tuple after a reload without generating another key", async () => {
+    const receipt = { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0,
+      recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
     sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId, etag: preview.etag, idempotencyKey: key }));
-    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: {
+      kind: "preview", preview: { ...preview, confirmed: true, confirmable: false },
+    } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: receipt });
     const { result } = renderHook(() => useOrganisationImportWorkflow());
-    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
     await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(true); });
     expect(api.confirmOrganisationImportPreview).toHaveBeenCalledWith(request, previewId, preview.etag, key);
     expect(crypto.randomUUID).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem("organisation-import.confirmation-result")!)).toEqual(receipt);
   });
 
   it("suppresses late responses after a newer reload and after unmount", async () => {

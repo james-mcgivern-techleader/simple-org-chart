@@ -52,7 +52,7 @@ class OrganisationImportEngineTests {
 				OrganisationExistingEmailStrategy.REPLACE, Map.of(), snapshot()));
 		var replacement = proposal.replacements().getFirst();
 		assertThat(replacement.reference()).isEqualTo(new OrganisationImportReference.Existing(OTHER));
-		assertThat(replacement.fullName()).isEqualTo("Changed");
+		assertThat(replacement.fullName()).isEqualTo(" Changed ");
 		assertThat(replacement.team()).isNull();
 		assertThat(replacement.manager()).isNull();
 		assertThat(replacement.supplierName()).isNull();
@@ -69,6 +69,28 @@ class OrganisationImportEngineTests {
 		assertThat(proposal.newTeams()).isEmpty();
 		assertThat(proposal.teamColourUpdates()).isEmpty();
 		assertThat(proposal.expectedState().teams()).hasSize(1);
+	}
+
+	@Test void unchangedExportPreservesFullNameWhitespaceWithoutReplacement() {
+		var original = snapshot().snapshot();
+		var namedPerson = new OrganisationDataSnapshot.PersonSnapshot(OTHER, " Ada ", EmailAddress.of("other@example.com"),
+				ACTOR, TEAM, ROLE, "Supplier", Set.of(USER), UserOnboardingState.COMPLETE);
+		var baseline = new RevisionedOrganisationDataSnapshot(7, new OrganisationDataSnapshot(
+				List.of(original.people().getFirst(), namedPerson), original.teams(), original.jobRoles()));
+		var export = new OrganisationExportDocumentFactory().create(baseline.snapshot());
+
+		var evaluation = engine.evaluate(ACTOR, export, OrganisationExistingEmailStrategy.REPLACE, Map.of(), baseline);
+		var proposal = accepted(evaluation);
+
+		assertThat(proposal.replacements()).isEmpty();
+		assertThat(proposal.unchangedPeople()).filteredOn(person -> person.email().equals(namedPerson.email()))
+				.singleElement().extracting(ProposedOrganisationPerson::fullName).isEqualTo(" Ada ");
+		assertThat(evaluation.review().people()).filteredOn(row -> row.values().email().equals("other@example.com"))
+				.singleElement().satisfies(row -> {
+					assertThat(row.action()).isEqualTo(OrganisationPersonAction.NO_CHANGES);
+					assertThat(row.values().fullName()).isEqualTo(" Ada ");
+					assertThat(row.overwriteFields()).isEmpty();
+				});
 	}
 
 	@Test void rejectsMissingManager() {

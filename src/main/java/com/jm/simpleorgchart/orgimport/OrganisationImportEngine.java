@@ -89,7 +89,7 @@ public final class OrganisationImportEngine {
 				}
 			}
 			if (hasRowIssue(issues, location)) continue;
-			var person = new ProposedOrganisationPerson(personEmails.get(email.value()), index, entry.fullName().strip(), email,
+			var person = new ProposedOrganisationPerson(personEmails.get(email.value()), index, entry.fullName(), email,
 					manager, optionalReference(teamNames, entry.team()), roleNames.get(normalizedKey(entry.jobRole())),
 					SupplierNames.normalize(entry.supplierName()), entry.administrator() ? Set.of(USER, ADMIN) : Set.of(USER),
 					old == null ? UserOnboardingState.PROFILE_PENDING : old.onboardingState());

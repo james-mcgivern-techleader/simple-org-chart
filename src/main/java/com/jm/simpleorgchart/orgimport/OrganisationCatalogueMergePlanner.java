@@ -24,7 +24,7 @@ public final class OrganisationCatalogueMergePlanner {
 	public OrganisationCataloguePlan plan(
 			OrganisationDocumentV1 document,
 			OrganisationDataSnapshot snapshot,
-			Map<String, TeamColourResolution> resolutions) {
+			Map<String, TeamColourDecision> resolutions) {
 		Objects.requireNonNull(document, "Document is required");
 		Objects.requireNonNull(snapshot, "Snapshot is required");
 		Objects.requireNonNull(resolutions, "Team colour resolutions are required");
@@ -53,7 +53,7 @@ public final class OrganisationCatalogueMergePlanner {
 	private static void planTeams(
 			List<OrganisationDocumentV1.TeamEntry> teams,
 			Map<String, OrganisationDataSnapshot.TeamSnapshot> existingTeams,
-			Map<String, TeamColourResolution> resolutions,
+			Map<String, TeamColourDecision> resolutions,
 			Set<String> invalidLocations,
 			List<ProposedOrganisationTeam> teamsToCreate,
 			List<ProposedOrganisationTeam> reusedTeams,
@@ -80,13 +80,15 @@ public final class OrganisationCatalogueMergePlanner {
 				reusedTeams.add(new ProposedOrganisationTeam(reference, existing.name(), currentColour, index));
 				continue;
 			}
-			TeamColourResolution resolution = resolutions.get(key);
+			TeamColourConflict conflict = new TeamColourConflict(existing.name(), currentColour, importedColour);
+			TeamColourDecision decision = resolutions.get(key);
+			TeamColourResolution resolution = decision != null && decision.matches(conflict) ? decision.resolution() : null;
 			if (resolution == TeamColourResolution.KEEP_CURRENT) {
 				reusedTeams.add(new ProposedOrganisationTeam(reference, existing.name(), currentColour, index));
 			} else if (resolution == TeamColourResolution.USE_IMPORTED) {
 				teamColourUpdates.add(new ProposedOrganisationTeam(reference, existing.name(), importedColour, index));
 			} else {
-				conflicts.add(new TeamColourConflict(existing.name(), currentColour, importedColour));
+				conflicts.add(conflict);
 			}
 		}
 	}

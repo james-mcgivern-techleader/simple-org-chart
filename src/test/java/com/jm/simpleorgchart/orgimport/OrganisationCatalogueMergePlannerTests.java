@@ -67,9 +67,9 @@ class OrganisationCatalogueMergePlannerTests {
 				List.of(new OrganisationDocumentV1.TeamEntry("engineering", "#aabbcc")), List.of(), List.of());
 
 		OrganisationCataloguePlan keepCurrent = planner.plan(document, snapshot(),
-				Map.of("engineering", TeamColourResolution.KEEP_CURRENT));
+				Map.of("engineering", decision("Engineering", "#123456", "#aabbcc", TeamColourResolution.KEEP_CURRENT)));
 		OrganisationCataloguePlan useImported = planner.plan(document, snapshot(),
-				Map.of("engineering", TeamColourResolution.USE_IMPORTED));
+				Map.of("engineering", decision("Engineering", "#123456", "#aabbcc", TeamColourResolution.USE_IMPORTED)));
 
 		assertThat(keepCurrent.reusedTeams()).containsExactly(new ProposedOrganisationTeam(
 				new OrganisationImportReference.Existing(ENGINEERING_ID), "Engineering", "#123456", 0));
@@ -78,6 +78,17 @@ class OrganisationCatalogueMergePlannerTests {
 		assertThat(useImported.teamColourUpdates()).containsExactly(new ProposedOrganisationTeam(
 				new OrganisationImportReference.Existing(ENGINEERING_ID), "Engineering", "#aabbcc", 0));
 		assertThat(useImported.teamColourConflicts()).isEmpty();
+	}
+
+	@Test
+	void treatsAResolutionCapturedAgainstADifferentColourPairAsUnresolved() {
+		OrganisationCataloguePlan plan = planner.plan(document(
+				List.of(new OrganisationDocumentV1.TeamEntry("engineering", "#bbccdd")), List.of(), List.of()), snapshot(),
+				Map.of("engineering", decision("Engineering", "#123456", "#aabbcc", TeamColourResolution.USE_IMPORTED)));
+
+		assertThat(plan.teamColourUpdates()).isEmpty();
+		assertThat(plan.teamColourConflicts()).containsExactly(
+				new TeamColourConflict("Engineering", "#123456", "#bbccdd"));
 	}
 
 	@Test
@@ -128,5 +139,13 @@ class OrganisationCatalogueMergePlannerTests {
 		return new OrganisationDataSnapshot(List.of(),
 				List.of(new OrganisationDataSnapshot.TeamSnapshot(ENGINEERING_ID, "Engineering", "#123456")),
 				List.of(new OrganisationDataSnapshot.JobRoleSnapshot(ENGINEER_ID, "Engineer")));
+	}
+
+	private static TeamColourDecision decision(
+			String teamName,
+			String currentColour,
+			String importedColour,
+			TeamColourResolution resolution) {
+		return new TeamColourDecision(teamName, currentColour, importedColour, resolution);
 	}
 }

@@ -48,6 +48,14 @@ public class OrganisationImportWorkflowSession {
 		return true;
 	}
 
+	public synchronized boolean replacePreviewIfCurrent(UUID actorId, StoredOrganisationImportPreview expected,
+			StoredOrganisationImportWorkflow replacement) {
+		requireActor(actorId, replacement);
+		if (current != expected || !expected.actorId().equals(actorId)) return false;
+		replace(replacement);
+		return true;
+	}
+
 	private static void requireActor(UUID actorId, StoredOrganisationImportWorkflow replacement) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(replacement, "Replacement workflow is required");

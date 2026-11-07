@@ -106,7 +106,7 @@ class OrganisationImportDraftServiceTests {
 
 	@Test void uploadCannotOverwriteAWorkflowChangedWhileReadingSnapshot() {
 		var prior = draft(actor); session.replace(prior);
-		var newer = new StoredOrganisationImportPreview(UUID.randomUUID(), actor);
+		var newer = OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), actor);
 		when(reader.read()).thenAnswer(invocation -> { session.replace(newer); return snapshot(); });
 		assertThatThrownBy(() -> service.create(actor, JSON.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.ERROR))
 				.isInstanceOf(OrganisationImportDraftChangedException.class);
@@ -114,7 +114,7 @@ class OrganisationImportDraftServiceTests {
 	}
 
 	@Test void lateFirstUploadCannotOverwriteANewerWorkflowForAnotherActor() {
-		var newer = new StoredOrganisationImportPreview(UUID.randomUUID(), UUID.randomUUID());
+		var newer = OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), UUID.randomUUID());
 		when(reader.read()).thenAnswer(invocation -> { session.replace(newer); return snapshot(); });
 		assertThatThrownBy(() -> service.create(actor, JSON.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.ERROR))
 				.isInstanceOf(OrganisationImportDraftChangedException.class);

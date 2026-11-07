@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.*;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 
 @WebMvcTest({OrganisationImportDraftController.class, OrganisationImportWorkflowController.class})
-@Import({OrganisationImportDraftService.class, OrganisationImportWorkflowSession.class, OrganisationImportDraftResponseFactory.class})
+@Import({OrganisationImportDraftService.class, OrganisationImportWorkflowSession.class, OrganisationImportDraftResponseFactory.class, OrganisationImportPreviewService.class, OrganisationImportPreviewResponseFactory.class})
 class OrganisationImportDraftControllerTests {
 	static final UUID ACTOR = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	static final String JSON = OrganisationImportDraftServiceTests.JSON;

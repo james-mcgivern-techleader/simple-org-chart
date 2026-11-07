@@ -31,6 +31,9 @@ import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftChangedException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotFoundException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewChangedException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotConfirmableException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftNotFoundException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportIfMatchRequiredException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftService;
@@ -248,6 +251,19 @@ public class ApiExceptionHandler {
 			UserImportPreviewNotFoundException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(OrganisationImportPreviewNotFoundException.class)
+	ResponseEntity<ApiError> handleOrganisationPreviewNotFound(OrganisationImportPreviewNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "ORGANISATION_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
+	}
+	@ExceptionHandler(OrganisationImportPreviewChangedException.class)
+	ResponseEntity<ApiError> handleOrganisationPreviewChanged(OrganisationImportPreviewChangedException exception, HttpServletRequest request) {
+		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
+	}
+	@ExceptionHandler(OrganisationImportPreviewNotConfirmableException.class)
+	ResponseEntity<ApiError> handleOrganisationPreviewNotConfirmable(OrganisationImportPreviewNotConfirmableException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(OrganisationImportDraftNotFoundException.class)

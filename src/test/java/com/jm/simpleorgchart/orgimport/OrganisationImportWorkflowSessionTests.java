@@ -17,9 +17,9 @@ class OrganisationImportWorkflowSessionTests {
 		assertThat(session.replaceDraftIfCurrent(actor, draft.id(), 0, draft)).isFalse();
 		assertThat(session.current(actor)).contains(newer);
 		assertThatThrownBy(() -> session.replaceDraftIfCurrent(actor, draft.id(), 1,
-				new StoredOrganisationImportPreview(UUID.randomUUID(), UUID.randomUUID())))
+				OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), UUID.randomUUID())))
 				.isInstanceOf(IllegalArgumentException.class);
-		var preview = new StoredOrganisationImportPreview(UUID.randomUUID(), actor);
+		var preview = OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), actor);
 		assertThat(session.replaceDraftIfCurrent(actor, draft.id(), 1, preview)).isTrue();
 		assertThat(session.current(actor)).contains(preview);
 		assertThat(session.replaceDraftIfCurrent(actor, draft.id(), 1, newer)).isFalse();

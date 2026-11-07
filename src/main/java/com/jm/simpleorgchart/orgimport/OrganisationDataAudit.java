@@ -66,6 +66,18 @@ public final class OrganisationDataAudit {
 		LOGGER.info("operation=organisation_import_resolutions outcome=completed keepCurrent={} useImported={}", keepCurrent, useImported);
 	}
 
+	public enum WorkflowKind { DRAFT, PREVIEW }
+
+	public static void logStale() {
+		LOGGER.info("operation=organisation_import_stale outcome=completed count=1");
+	}
+
+	public static void logRevalidation(WorkflowKind kind, int decisionsRemoved, int people, int teams, int jobRoles) {
+		if (decisionsRemoved < 0 || people < 0 || teams < 0 || jobRoles < 0) throw new IllegalArgumentException("Audit counts must not be negative");
+		LOGGER.info("operation=organisation_import_revalidation outcome=completed kind={} decisionsRemoved={} people={} teams={} jobRoles={}",
+				Objects.requireNonNull(kind).name(), decisionsRemoved, people, teams, jobRoles);
+	}
+
 	private static void log(
 			String operation,
 			Outcome outcome,

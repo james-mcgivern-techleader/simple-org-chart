@@ -31,7 +31,7 @@ public final class OrganisationImportReviewFactory {
 		public CatalogueRow { issues = List.copyOf(issues); }
 	}
 	public record Review(List<CatalogueRow> teams, List<CatalogueRow> jobRoles, List<PersonRow> people,
-			List<OrganisationImportIssue> issues) {
+			List<OrganisationImportIssue> issues, long proposedAdministratorCount) {
 		public Review {
 			teams = List.copyOf(teams); jobRoles = List.copyOf(jobRoles); people = List.copyOf(people); issues = List.copyOf(issues);
 		}
@@ -66,7 +66,7 @@ public final class OrganisationImportReviewFactory {
 			people.add(new PersonRow(index, location, action, values, overwrites, issues));
 		}
 		return new Review(teamRows(input, evaluationIssues, semanticIssues), roleRows(input, evaluationIssues, semanticIssues),
-				people, evaluationIssues);
+				people, evaluationIssues, input.expectedState().people().stream().filter(person -> person.roles().contains(ADMIN)).count());
 	}
 
 	private static List<CatalogueRow> teamRows(OrganisationImportEvaluation.ReviewInput input,

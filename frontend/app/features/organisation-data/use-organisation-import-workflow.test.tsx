@@ -1,0 +1,79 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApiRequest } from "../../auth/session";
+import { draft, preview, previewId } from "./fixtures";
+
+const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
+vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
+vi.mock("./api", () => ({
+  loadOrganisationImportWorkflow: vi.fn(), createOrganisationImportDraft: vi.fn(), updateOrganisationImportResolutions: vi.fn(),
+  generateOrganisationImportPreview: vi.fn(), returnOrganisationPreviewToDraft: vi.fn(), revalidateOrganisationImportPreview: vi.fn(), confirmOrganisationImportPreview: vi.fn(),
+}));
+import * as api from "./api";
+import { useOrganisationImportWorkflow } from "./use-organisation-import-workflow";
+
+const key = "00000000-0000-4000-8000-000000000021";
+function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((next) => { resolve = next; }); return { promise, resolve }; }
+
+describe("useOrganisationImportWorkflow", () => {
+  beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); vi.spyOn(crypto, "randomUUID").mockReturnValue(key); vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "empty" } }); });
+
+  it("discovers the empty, draft, and preview actor session state", async () => {
+    for (const workflow of [{ kind: "empty" } as const, { kind: "draft", draft } as const, { kind: "preview", preview } as const]) {
+      vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValueOnce({ status: "success", workflow });
+      const rendered = renderHook(() => useOrganisationImportWorkflow());
+      await waitFor(() => expect(rendered.result.current.state.status).toBe(workflow.kind));
+      rendered.unmount();
+    }
+  });
+
+  it("applies uploads and mutations from server truth", async () => {
+    vi.mocked(api.createOrganisationImportDraft).mockResolvedValue({ status: "success", draft });
+    vi.mocked(api.updateOrganisationImportResolutions).mockResolvedValue({ status: "success", draft: { ...draft, existingEmailStrategy: "SKIP" } });
+    vi.mocked(api.generateOrganisationImportPreview).mockResolvedValue({ status: "success", preview });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+    await act(async () => { await result.current.upload(new File(["{}"], "organisation.json"), "ERROR"); });
+    await act(async () => { await result.current.saveResolutions("SKIP", []); });
+    await act(async () => { await result.current.generatePreview(); });
+    expect(result.current.state).toEqual({ status: "preview", preview });
+  });
+
+  it("accepts stale regeneration returning a draft or preview", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    vi.mocked(api.revalidateOrganisationImportPreview).mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } }).mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { await result.current.revalidate(); });
+    expect(result.current.state).toEqual({ status: "draft", draft });
+    await act(async () => { await result.current.reload(); });
+    await act(async () => { await result.current.revalidate(); });
+    expect(result.current.state).toEqual({ status: "preview", preview });
+  });
+
+  it("retains the exact tuple after indeterminate confirmation and clears it only on success", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValueOnce({ status: "failure", indeterminate: true }).mockResolvedValueOnce({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { expect(await result.current.confirm()).toBe(false); });
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).not.toBeNull();
+    await act(async () => { expect(await result.current.confirm()).toBe(true); });
+    expect(vi.mocked(api.confirmOrganisationImportPreview).mock.calls.map((call) => call[3])).toEqual([key, key]);
+    expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+  });
+
+  it("suppresses late responses after a newer reload and after unmount", async () => {
+    const late = deferred<{ status: "success"; workflow: { kind: "draft"; draft: typeof draft } }>();
+    vi.mocked(api.loadOrganisationImportWorkflow).mockReturnValueOnce(late.promise).mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const { result, unmount } = renderHook(() => useOrganisationImportWorkflow());
+    await act(async () => { await result.current.reload(); });
+    late.resolve({ status: "success", workflow: { kind: "draft", draft } });
+    await waitFor(() => expect(result.current.state).toEqual({ status: "preview", preview }));
+    const afterUnmount = deferred<{ status: "success"; workflow: { kind: "draft"; draft: typeof draft } }>();
+    vi.mocked(api.loadOrganisationImportWorkflow).mockReturnValueOnce(afterUnmount.promise);
+    const second = renderHook(() => useOrganisationImportWorkflow()); second.unmount(); afterUnmount.resolve({ status: "success", workflow: { kind: "draft", draft } });
+    unmount();
+  });
+});

@@ -23,12 +23,18 @@ describe("organisation import models", () => {
     ["body weak etag", { ...draft, etag: `W/${draftEtag}` }],
     ["negative revision", { ...draft, capturedOrganisationRevision: -1 }],
     ["unknown issue code", { ...draft, issues: [{ ...issue, code: "PRIVATE" }] }],
-    ["malformed nullable value", { ...preview, people: [{ ...preview.people[0], values: { ...preview.people[0].values, team: 1 } }] }],
-    ["negative zero-based source index", { ...preview, people: [{ ...preview.people[0], sourceIndex: -1 }] }],
-    ["unknown catalogue action", { ...preview, catalogues: { ...preview.catalogues, newTeams: [{ ...catalogueRow, action: "PATCH" }] } }],
     ["extra contract field", { ...draft, future: true }],
   ])("rejects malformed %s", (_label, value) => {
     expect(decodeOrganisationImportDraft(value)).toBeNull();
+  });
+
+  it.each([
+    ["malformed nullable value", { ...preview, people: [{ ...preview.people[0], values: { ...preview.people[0].values, team: 1 } }] }],
+    ["negative zero-based source index", { ...preview, people: [{ ...preview.people[0], sourceIndex: -1 }] }],
+    ["unknown catalogue action", { ...preview, catalogues: { ...preview.catalogues, newTeams: [{ ...catalogueRow, action: "PATCH" }] } }],
+    ["extra preview contract field", { ...preview, future: true }],
+  ])("rejects malformed preview with %s", (_label, value) => {
+    expect(decodeOrganisationImportPreview(value)).toBeNull();
   });
 
   it("rejects malformed preview, workflow discriminator, and confirmation counts", () => {

@@ -40,6 +40,29 @@ describe("useOrganisationImportWorkflow", () => {
     expect(result.current.state).toEqual({ status: "preview", preview });
   });
 
+  it("does not report an indeterminate upload as successful when rediscovery is unchanged", async () => {
+    vi.mocked(api.createOrganisationImportDraft).mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+
+    await act(async () => { expect(await result.current.upload(new File(["{}"], "organisation.json"), "ERROR")).toBe(false); });
+    expect(result.current.state).toEqual({ status: "empty" });
+    expect(result.current.error).toBe("failure");
+  });
+
+  it("recovers an indeterminate generation only when rediscovery proves a new preview", async () => {
+    const recovered = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000003" };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: recovered } });
+    vi.mocked(api.generateOrganisationImportPreview).mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+
+    await act(async () => { expect(await result.current.generatePreview()).toEqual(recovered); });
+    expect(result.current.state).toEqual({ status: "preview", preview: recovered });
+  });
+
   it("accepts stale regeneration returning a draft or preview", async () => {
     vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
     vi.mocked(api.revalidateOrganisationImportPreview).mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } }).mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
@@ -62,6 +85,31 @@ describe("useOrganisationImportWorkflow", () => {
     await act(async () => { expect(await result.current.confirm()).toBe(true); });
     expect(vi.mocked(api.confirmOrganisationImportPreview).mock.calls.map((call) => call[3])).toEqual([key, key]);
     expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+  });
+
+  it("reconciles after success and never issues a second confirmation with a new key", async () => {
+    const confirmed = { ...preview, confirmed: true, confirmable: false };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: confirmed } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => { expect(await result.current.confirm()).toBe(true); });
+    expect(result.current.state).toEqual({ status: "preview", preview: confirmed });
+    await expect(result.current.confirm()).resolves.toBe(false);
+    expect(api.confirmOrganisationImportPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("replays a persisted tuple after a reload without generating another key", async () => {
+    sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId, etag: preview.etag, idempotencyKey: key }));
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("empty"));
+    await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(true); });
+    expect(api.confirmOrganisationImportPreview).toHaveBeenCalledWith(request, previewId, preview.etag, key);
+    expect(crypto.randomUUID).not.toHaveBeenCalled();
   });
 
   it("suppresses late responses after a newer reload and after unmount", async () => {

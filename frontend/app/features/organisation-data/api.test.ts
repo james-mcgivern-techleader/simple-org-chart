@@ -41,6 +41,7 @@ describe("organisation data API", () => {
     expect(request.mock.calls[1][1]).not.toHaveProperty("body");
     expect(request.mock.calls[3][1]).toMatchObject({ headers: { "If-Match": previewEtag } });
     await expect(updateOrganisationImportResolutions(vi.fn<ApiRequest>().mockResolvedValue(response({ ...draft, etag: '"other"' }, 200, { ETag: draftEtag })), draftId, draftEtag, "ERROR", [])).resolves.toEqual({ status: "indeterminate" });
+    await expect(revalidateOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "PREVIEW", preview }, 201, { ETag: previewEtag })), previewId, previewEtag)).resolves.toEqual({ status: "success", workflow: { kind: "preview", preview } });
   });
 
   it("preserves exact confirmation semantics and classifies indeterminate outcomes", async () => {
@@ -52,6 +53,12 @@ describe("organisation data API", () => {
     }
     await expect(confirmOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response({}, 500)), previewId, previewEtag, key)).resolves.toEqual({ status: "failure", indeterminate: true });
     await expect(confirmOrganisationImportPreview(vi.fn<ApiRequest>().mockRejectedValue(new Error("network")), previewId, previewEtag, key)).resolves.toEqual({ status: "failure", indeterminate: true });
+  });
+
+  it("distinguishes changed mutations from malformed and authentication failures", async () => {
+    await expect(generateOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response({ status: 412, code: "ORGANISATION_IMPORT_DRAFT_CHANGED", message: "changed", path: "/api/x" }, 412)), draftId, draftEtag)).resolves.toEqual({ status: "changed" });
+    await expect(loadOrganisationImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue({ kind: "anonymous" }))).resolves.toEqual({ status: "anonymous" });
+    await expect(loadOrganisationImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "DRAFT", draft, extra: true })))).resolves.toEqual({ status: "failure" });
   });
 
   it("returns a safe export filename and refuses unsafe content-disposition values", async () => {

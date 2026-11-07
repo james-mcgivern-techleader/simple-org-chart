@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest } from "../../auth/session";
-import { draft, preview, previewId } from "./fixtures";
+import { decision, draft, preview, previewId } from "./fixtures";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
@@ -63,6 +63,75 @@ describe("useOrganisationImportWorkflow", () => {
     expect(result.current.state).toEqual({ status: "preview", preview: recovered });
   });
 
+  it("only credits a recovered resolution save when its exact requested decisions are authoritative", async () => {
+    const requested = [{ ...decision, resolution: "KEEP_CURRENT" as const }];
+    const concurrent = { ...draft, etag: '"organisation-draft:concurrent"', existingEmailStrategy: "SKIP" as const, teamColourDecisions: [decision] };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: concurrent } });
+    vi.mocked(api.updateOrganisationImportResolutions).mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+    await act(async () => { expect(await result.current.saveResolutions("SKIP", requested)).toBe(false); });
+    expect(result.current.state).toEqual({ status: "draft", draft: concurrent });
+  });
+
+  it("credits an indeterminate resolution save when the recovered draft has the requested decisions", async () => {
+    const requested = [{ ...decision, resolution: "KEEP_CURRENT" as const }];
+    const saved = { ...draft, etag: '"organisation-draft:saved"', existingEmailStrategy: "SKIP" as const, teamColourDecisions: requested };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: saved } });
+    vi.mocked(api.updateOrganisationImportResolutions).mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+    await act(async () => { expect(await result.current.saveResolutions("SKIP", requested)).toBe(true); });
+    expect(result.current.state).toEqual({ status: "draft", draft: saved });
+  });
+
+  it("only credits indeterminate return and revalidation when server truth is a replacement", async () => {
+    const replacementDraft = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000004" };
+    const replacementPreview = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000005" };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: replacementDraft } });
+    vi.mocked(api.returnOrganisationPreviewToDraft).mockResolvedValue({ status: "indeterminate" });
+    const returned = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(returned.result.current.state.status).toBe("preview"));
+    await act(async () => { expect(await returned.result.current.returnToDraft()).toBe(true); });
+    expect(returned.result.current.state).toEqual({ status: "draft", draft: replacementDraft });
+    returned.unmount();
+
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: replacementPreview } });
+    vi.mocked(api.revalidateOrganisationImportPreview).mockResolvedValue({ status: "indeterminate" });
+    const revalidated = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(revalidated.result.current.state.status).toBe("preview"));
+    await act(async () => { expect(await revalidated.result.current.revalidate()).toEqual({ kind: "preview", preview: replacementPreview }); });
+  });
+
+  it("adopts but does not credit unchanged preview recovery for return or revalidation", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    vi.mocked(api.returnOrganisationPreviewToDraft).mockResolvedValue({ status: "indeterminate" });
+    const returned = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(returned.result.current.state.status).toBe("preview"));
+    await act(async () => { expect(await returned.result.current.returnToDraft()).toBe(false); });
+    expect(returned.result.current.state).toEqual({ status: "preview", preview });
+    returned.unmount();
+
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    vi.mocked(api.revalidateOrganisationImportPreview).mockResolvedValue({ status: "indeterminate" });
+    const revalidated = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(revalidated.result.current.state.status).toBe("preview"));
+    await act(async () => { expect(await revalidated.result.current.revalidate()).toBeNull(); });
+    expect(revalidated.result.current.state).toEqual({ status: "preview", preview });
+  });
+
   it("accepts stale regeneration returning a draft or preview", async () => {
     vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
     vi.mocked(api.revalidateOrganisationImportPreview).mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } }).mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
@@ -100,6 +169,23 @@ describe("useOrganisationImportWorkflow", () => {
     expect(result.current.state).toEqual({ status: "preview", preview: confirmed });
     await expect(result.current.confirm()).resolves.toBe(false);
     expect(api.confirmOrganisationImportPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears a previous confirmation guard only after indeterminate upload recovery proves a new draft ID", async () => {
+    const confirmed = { ...preview, confirmed: true, confirmable: false };
+    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000006" };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: confirmed } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: replacement } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    vi.mocked(api.createOrganisationImportDraft).mockResolvedValue({ status: "indeterminate" });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+    await act(async () => { await result.current.confirm(); });
+    await act(async () => { expect(await result.current.upload(new File(["{}"], "organisation.json"), "ERROR")).toBe(true); });
+    expect(result.current.confirmationResult).toBeNull();
+    expect(result.current.state).toEqual({ status: "draft", draft: replacement });
   });
 
   it("replays a persisted tuple after a reload without generating another key", async () => {

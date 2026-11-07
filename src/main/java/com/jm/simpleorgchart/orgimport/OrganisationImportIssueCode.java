@@ -12,7 +12,17 @@ public enum OrganisationImportIssueCode {
 	MISSING_TOP_LEVEL_ARRAY("Organisation JSON must contain teams, jobRoles, and people arrays"),
 	UNKNOWN_PROPERTY("Organisation JSON contains an unknown property"),
 	WRONG_JSON_TYPE("Organisation JSON contains a value with the wrong type"),
-	TOO_MANY_ENTRIES("Organisation JSON arrays must not contain more than 1,000 entries");
+	TOO_MANY_ENTRIES("Organisation JSON arrays must not contain more than 1,000 entries"),
+	REQUIRED_VALUE("Organisation JSON contains a missing required value"),
+	BLANK_VALUE("Organisation JSON contains a blank required value"),
+	VALUE_TOO_LONG("Organisation JSON contains a value that exceeds its maximum length"),
+	INVALID_EMAIL("Organisation JSON contains an invalid email address"),
+	INVALID_COLOUR("Organisation JSON contains an invalid team colour"),
+	DUPLICATE_TEAM_NAME("Organisation JSON contains duplicate team names"),
+	DUPLICATE_JOB_ROLE_NAME("Organisation JSON contains duplicate job role names"),
+	DUPLICATE_PERSON_EMAIL("Organisation JSON contains duplicate person email addresses"),
+	TEAM_NOT_FOUND("Organisation JSON references a team that does not exist"),
+	JOB_ROLE_NOT_FOUND("Organisation JSON references a job role that does not exist");
 
 	private final String message;
 

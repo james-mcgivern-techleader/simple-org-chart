@@ -147,9 +147,14 @@ V1 does not automate browser end-to-end tests against a real external identity p
 
 Supported application writes prevent administrators from demoting or deleting themselves and prevent removal of the final administrator. **Administrator recovery** is the separate break-glass case where no usable administrator can authenticate despite those safeguards—for example, the sole administrator's provider account was disabled or deleted, its issuer or subject changed, an identity link was damaged, or unsupported direct database changes removed the last `ADMIN` role. V1 provides no automatic promotion or public recovery endpoint because either could grant elevated access to the wrong person. An authorized operator must restore access through a controlled database intervention: validate the intended person and identity link, restore an `ADMIN` role, record the intervention in the deployment's audit process, and verify a successful login afterwards. A production deployment should turn this policy into an environment-specific break-glass runbook before relying on the application for retained organisational data.
 
-## Organisation JSON import and export
+## Data import and export
 
-Administrators open **Home → Administration → Organisation data** (`/organisation-data`) to download or import teams, job roles, and people. This is **portable organisation data, not a database backup**: it cannot restore database IDs, authentication state, setup, or operational history. Import merges into the target organisation and never deletes records omitted from the document. Unused declared teams and job roles are included too.
+Administrators open **Data** (`/organisation-data`) from the primary navigation and choose one of two workflows:
+
+- **CSV** (`/organisation-data/csv`) imports people from a spreadsheet, with mapping and review before confirmation.
+- **JSON** (`/organisation-data/json`) downloads or imports teams, job roles, and people as one portable organisation document.
+
+The JSON document is **portable organisation data, not a database backup**: it cannot restore database IDs, authentication state, setup, or operational history. Import merges into the target organisation and never deletes records omitted from the document. Unused declared teams and job roles are included too.
 
 ### Version 1 document
 

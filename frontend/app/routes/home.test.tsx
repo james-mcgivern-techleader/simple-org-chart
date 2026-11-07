@@ -145,14 +145,14 @@ describe("HomeRoute", () => {
     expect(screen.queryByText("What would you like to do?")).toBeNull();
   });
 
-  it("shows a retryable page error while preserving chart and profile navigation", async () => {
+  it("shows a retryable page error without page-level navigation actions", async () => {
     renderHome([jsonResponse({ code: "ORG_CHART_INVALID" }, 409)]);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("We couldn’t load organisation health");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View org chart" })).toHaveAttribute("href", "/org-chart");
-    expect(screen.getByRole("link", { name: "Edit my profile" })).toHaveAttribute("href", "/profile");
+    expect(screen.queryByRole("link", { name: "View org chart" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit my profile" })).toBeNull();
     expect(screen.queryByText("ORG_CHART_INVALID")).toBeNull();
   });
 
@@ -169,19 +169,20 @@ describe("HomeRoute", () => {
     ).toHaveLength(2));
   });
 
-  it("puts administrator attention before the unchanged overview and compact management links", async () => {
+  it("puts administrator attention before the overview without home-page management links", async () => {
     renderHome([jsonResponse({ ...health, attention })], adminSession);
 
     const attentionRegion = await screen.findByRole("region", { name: "Needs attention" });
     const teamRegion = screen.getByRole("region", { name: "Team sizes" });
-    const administration = screen.getByRole("region", { name: "Administration" });
     expect(attentionRegion.compareDocumentPosition(teamRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(teamRegion.compareDocumentPosition(administration) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("Platform")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Manage people" })).toHaveAttribute("href", "/users");
-    expect(screen.getByRole("link", { name: "Manage teams" })).toHaveAttribute("href", "/teams");
-    expect(screen.getByRole("link", { name: "Manage job roles" })).toHaveAttribute("href", "/job-roles");
-    expect(screen.getByRole("link", { name: "Organisation data" })).toHaveAttribute("href", "/organisation-data");
+    expect(screen.queryByRole("region", { name: "Administration" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage people" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage teams" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage job roles" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Organisation data" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "View org chart" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit my profile" })).toBeNull();
   });
 
   it("offers import and create routes when an administrator organisation is empty", async () => {
@@ -212,7 +213,7 @@ describe("HomeRoute", () => {
     renderHome([jsonResponse(emptyHealth)], adminSession);
 
     expect(await screen.findByRole("link", { name: "Import people" }))
-      .toHaveAttribute("href", "/users/import");
+      .toHaveAttribute("href", "/organisation-data/csv");
     expect(screen.getByRole("link", { name: "Create a person" })).toHaveAttribute("href", "/users");
   });
 

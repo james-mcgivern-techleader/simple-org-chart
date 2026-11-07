@@ -9,7 +9,6 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useLocation, useSearchParams } from "react-router";
-import { Link } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
@@ -134,21 +133,17 @@ function UsersContent(): ReactElement {
       <PageHeader
         title="Manage users"
         description="View the people currently stored in the organisation."
-        primaryAction={<Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
-          sx={{ flexWrap: "wrap" }}>
-          <Button component={Link} to="/users/import" variant="outlined">Import CSV</Button>
-          <Button
-              disabled={
-                state.status !== "loaded" ||
-                teamsState.status !== "loaded" ||
-                jobRolesState.status !== "loaded"
-              }
-              onClick={() => setCreateDialogOpen(true)}
-              variant="contained"
-            >
-              Create user
-            </Button>
-        </Stack>}
+        primaryAction={<Button
+          disabled={
+            state.status !== "loaded" ||
+            teamsState.status !== "loaded" ||
+            jobRolesState.status !== "loaded"
+          }
+          onClick={() => setCreateDialogOpen(true)}
+          variant="contained"
+        >
+          Create user
+        </Button>}
       />
       {state.status === "loading" && (
         <Box sx={{ display: "grid", minHeight: 200, placeItems: "center" }}>

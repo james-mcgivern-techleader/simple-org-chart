@@ -61,6 +61,9 @@ public final class OrganisationDocumentValidator {
 		for (int index = 0; index < people.size(); index++) {
 			OrganisationDocumentV1.PersonEntry person = people.get(index);
 			String location = "/people/" + index;
+			for (String property : person.missingNullableProperties()) {
+				issues.add(issue(OrganisationImportIssueCode.REQUIRED_VALUE, location + "/" + property));
+			}
 			validateFullName(person.fullName(), location + "/fullName", issues);
 			validateRequiredEmail(person.email(), location + "/email", issues);
 			validateRequiredName(person.jobRole(), location + "/jobRole", issues);

@@ -147,6 +147,123 @@ V1 does not automate browser end-to-end tests against a real external identity p
 
 Supported application writes prevent administrators from demoting or deleting themselves and prevent removal of the final administrator. **Administrator recovery** is the separate break-glass case where no usable administrator can authenticate despite those safeguards—for example, the sole administrator's provider account was disabled or deleted, its issuer or subject changed, an identity link was damaged, or unsupported direct database changes removed the last `ADMIN` role. V1 provides no automatic promotion or public recovery endpoint because either could grant elevated access to the wrong person. An authorized operator must restore access through a controlled database intervention: validate the intended person and identity link, restore an `ADMIN` role, record the intervention in the deployment's audit process, and verify a successful login afterwards. A production deployment should turn this policy into an environment-specific break-glass runbook before relying on the application for retained organisational data.
 
+## Organisation JSON import and export
+
+Administrators open **Home → Administration → Organisation data** (`/organisation-data`) to download or import teams, job roles, and people. This is **portable organisation data, not a database backup**: it cannot restore database IDs, authentication state, setup, or operational history. Import merges into the target organisation and never deletes records omitted from the document. Unused declared teams and job roles are included too.
+
+### Version 1 document
+
+```json
+{
+  "orgVersion": 1,
+  "teams": [
+    { "name": "Engineering", "colour": "#4f46e5" }
+  ],
+  "jobRoles": [
+    { "name": "Software Engineer" }
+  ],
+  "people": [
+    {
+      "fullName": "Ada Lovelace",
+      "email": "ada@example.com",
+      "jobRole": "Software Engineer",
+      "team": "Engineering",
+      "managerEmail": null,
+      "supplierName": null,
+      "administrator": true
+    }
+  ]
+}
+```
+
+All properties shown are required. `orgVersion` must be the JSON integer `1` (not `1.0`, a string, or a boolean). The three top-level arrays may be empty; entries must be objects. Unknown properties at every level, duplicate object keys, comments, trailing commas, and trailing documents are rejected.
+
+| Field | Accepted value |
+| --- | --- |
+| Team `name`, job-role `name`, person `jobRole` | Nonblank string, at most 200 characters after stripping surrounding whitespace |
+| Team `colour` | Exactly `#` plus six hexadecimal digits; uppercase is accepted and normalized to lowercase `#rrggbb`; surrounding whitespace is invalid |
+| Person `fullName` | Nonblank string, at most 200 characters; retained as supplied |
+| Person `email` | Valid email, trimmed and lowercased, at most 320 characters after normalization |
+| Person `team` | String of at most 200 characters after stripping, or explicit `null`; blank normalizes to no team |
+| Person `managerEmail` | Valid normalized email of at most 320 characters, or explicit `null`; blank is invalid |
+| Person `supplierName` | String of at most 200 characters after the application's supplier whitespace normalization, or explicit `null`; blank normalizes to `null` |
+| Person `administrator` | JSON boolean; every imported person has `USER`, with `ADMIN` when true |
+
+The nullable properties `team`, `managerEmail`, and `supplierName` must still be present. Under `REPLACE`, `null` clears the corresponding value; omission is a reviewable `REQUIRED_VALUE` error, never an instruction to preserve it. Length limits use Java string length (UTF-16 code units).
+
+Team and job-role keys are stripped names compared case-insensitively using locale-independent normalization. Their existing spelling is preserved; imports do not rename matched catalogue entries. People and managers match by trimmed, lowercase email. Duplicate normalized keys within a document are invalid. Team and job-role references resolve against declared entries or the existing target catalogue; managers resolve against imported or existing people. Partial documents are supported, but every non-null reference must resolve. Self-management, reporting cycles, acting-administrator self-demotion, and loss of the final administrator block confirmation.
+
+### Export and identity boundaries
+
+Export requires a known local administrator and completed setup. It includes all current teams, job roles, and people with a job role. If any person lacks a job role, the whole export returns `409 ORGANISATION_EXPORT_INCOMPLETE_PROFILES` with `incompleteProfiles` (a count, without names or emails); complete those profiles first.
+
+The response is pretty-printed UTF-8 JSON with one trailing newline, `Content-Type: application/json; charset=UTF-8`, `Cache-Control: no-store`, and an attachment filename such as `simple-org-chart-2026-11-06T142530Z.json` (UTC). Teams and job roles are ordered by case-insensitive name then exact name; people by normalized email. No timestamp is embedded in the document, so unchanged exports have stable bytes. Export does not change the organisation revision. The browser uses a safe filename and falls back to `organisation-data.json` if the attachment header is missing or unsafe.
+
+Entity UUIDs, row versions, onboarding state, OIDC issuers/subjects/identity links, tokens, sessions, setup state, receipts, and organisation revision are excluded. Existing identity links are preserved during imports. On another installation, imported people have no carried-over identity link: their first successful login must relink through the configured provider and matching email under the normal [authentication rules](#authentication-scope-and-recovery). Newly imported people await profile completion; replacing a person preserves their existing onboarding state.
+
+### Merge and review
+
+The upload policy applies to **all existing emails**, with `ERROR` selected by default:
+
+| Policy | Result for an existing email |
+| --- | --- |
+| `ERROR` | A review error blocks confirmation |
+| `SKIP` | Leave the existing person unchanged |
+| `REPLACE` | Replace full name, team, job role, manager, supplier, and administrator flag; email remains the match key |
+
+Effective identical replacements appear as **No changes** and do not dirty rows or increase update counts. Missing people and catalogue entries are created. Same-colour teams and matching job roles are reused. Every differing team colour needs an explicit `KEEP_CURRENT` or `USE_IMPORTED` choice, independent of the people policy. The UI shows both swatches and hex text and offers **Keep all current** / **Use all imported** as conveniences.
+
+A saved choice repeats the exact comparison tuple, for example:
+
+```json
+{
+  "existingEmailStrategy": "REPLACE",
+  "teamColourDecisions": [
+    {
+      "teamName": "Engineering",
+      "currentColour": "#2563eb",
+      "importedColour": "#4f46e5",
+      "resolution": "USE_IMPORTED"
+    }
+  ]
+}
+```
+
+No colour decision is silently defaulted. Unknown, duplicate, or mismatched tuples are rejected. Regeneration preserves a decision only when its normalized team name and both displayed colours still match.
+
+The wizard moves through Upload, colour decisions when needed, catalogue review when applicable, people review, confirmation, and summary. Review shows exact declared/action counts, effective overwrite fields, relationships, and structured issues with JSON Pointer locations (zero-based indexes). Invalid entries remain reviewable but cannot be confirmed. Corrections require replacement JSON or a return to editable policy/colour decisions. Starting another upload warns before replacing the current JSON workflow; the CSV workflow is independent.
+
+### Limits and workflow API
+
+JSON input is limited to **5,000,000 bytes** and **1,000 entries per array**. Use uncompressed UTF-8 JSON; extension and MIME type do not override server validation. The parser accepts a UTF-8 byte-order mark, rejects malformed UTF-8 and invalid structure/types, and enforces Jackson's nesting constraint in addition to the fixed document shape. Spring's multipart transport ceilings are 6 MB per file and 7 MB per request; these do not increase the JSON limit.
+
+Document-level parse/version/property/type/size/count errors return `422 ORGANISATION_IMPORT_DRAFT_INVALID` with stable issue codes and safe locations, preserving any existing workflow. Structurally readable entry-level errors (including missing nullable properties, invalid values, duplicate normalized keys, and unresolved references) create a draft and survive into an invalid review preview. Raw upload bytes are discarded after parsing.
+
+| Method | Path | Purpose / success |
+| --- | --- | --- |
+| `GET` | `/api/organisation-export` | Download JSON (`200`) |
+| `GET` | `/api/organisation-import-workflow` | Discover `{kind:"DRAFT",draft:…}` or `{kind:"PREVIEW",preview:…}` (`200`), or no workflow (`204`) |
+| `POST` | `/api/organisation-import-drafts` | Upload exactly one `file` and one JSON `settings` multipart part (`201`) |
+| `GET` | `/api/organisation-import-drafts/{draftId}` | Read draft, conflicts, decisions, issues, and ETag (`200` / `304`) |
+| `PUT` | `/api/organisation-import-drafts/{draftId}/resolutions` | Save policy and complete comparison tuples with `If-Match` (`200`) |
+| `POST` | `/api/organisation-import-drafts/{draftId}/previews` | Evaluate the draft with `If-Match` and empty body (`201`) |
+| `GET` | `/api/organisation-import-previews/{previewId}` | Read immutable review and current staleness (`200` / `304`) |
+| `POST` | `/api/organisation-import-previews/{previewId}/drafts` | Return to editable decisions/policy with `If-Match` and empty body (`201`) |
+| `POST` | `/api/organisation-import-previews/{previewId}/revalidations` | Regenerate against the current organisation with `If-Match` and empty body; return `DRAFT` or `PREVIEW` envelope (`201`) |
+| `POST` | `/api/organisation-import-previews/{previewId}/confirmation` | Atomically confirm with `If-Match`, `Idempotency-Key`, and empty body (`200`) |
+
+Upload `settings` is `{ "existingEmailStrategy": "ERROR" }` with `application/json`. All routes require a known local administrator; mutations require CSRF. All empty-body transition and confirmation routes require the CSRF token in `X-XSRF-TOKEN`, never form data. Upload and resource transitions return `Location` and the new strong ETag. Incomplete colour decisions return `422` with the editable draft when preview generation is requested.
+
+There is one actor-bound JSON workflow per HTTP session. Successful transitions allocate a new UUID and supersede the old resource; missing, foreign, and superseded IDs return indistinguishable `404` errors. Drafts/previews disappear on session expiry, logout, or application restart. They are not import history. A page refresh discovers and resumes the current workflow.
+
+Any committed organisation change makes an evaluated preview stale and non-confirmable. Its original review remains visible; **Regenerate comparison** uses retained parsed data and a fresh snapshot. New or changed colour conflicts return an editable draft; otherwise regeneration creates a replacement preview. A preview ETag reflects current revision and confirmed state as well as review data: `If-None-Match` returns `304` only while that representation is unchanged. Mutations require one exact strong `If-Match`; weak, wildcard, repeated, malformed, or blank values are invalid. Missing `If-Match` returns `428 IF_MATCH_REQUIRED`; a changed draft returns `409 ORGANISATION_IMPORT_DRAFT_CHANGED`, while a changed preview returns `412 ORGANISATION_IMPORT_PREVIEW_CHANGED`.
+
+Confirmation returns exactly `previewId`, `createdPeople`, `updatedPeople`, `createdTeams`, `recolouredTeams`, `createdJobRoles`, and `organisationRevision`. All effective changes and the receipt commit in one database transaction. A changing import advances the revision once; a no-op returns zero effective counts, preserves entity versions and revision, and still writes a receipt.
+
+Before confirmation, preserve the preview ID, original accepted ETag, and a client-generated lowercase canonical UUID `Idempotency-Key`. Retry an ambiguous network/`5xx` outcome with that **identical tuple**, even if a subsequent GET reports a new ETag. The browser retains it in `sessionStorage`. The same authenticated actor can replay the identical result after session loss or application restart because the durable receipt is checked before session state. A changed tuple under the same actor/key returns `409 IDEMPOTENCY_KEY_REUSED`. Receipts are minimal request identity, fingerprint, counts, revision, and timestamp; they contain no organisation values and are retained indefinitely in v1, without a history/listing API.
+
+A stale confirmation returns `412 ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED` without mutation. Invalid previews or previews already confirmed under a different key return `409 ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE`; missing previews return `404 ORGANISATION_IMPORT_PREVIEW_NOT_FOUND`. Malformed UUIDs/headers or nonempty transition bodies return `400 INVALID_REQUEST`. Unexpected confirmation failures return the fixed `500 ORGANISATION_IMPORT_CONFIRMATION_FAILED` envelope and roll back changes and receipt together. A retained confirmed preview reports `confirmed=true` and `confirmable=false`; the committed response or durable replay is authoritative.
+
 ## User Import API
 
 Administrators can build a CSV import as a resumable draft, review the complete proposed change without mutating the organisation, and confirm a valid preview as one atomic database transaction. The browser wizard normally follows the draft workflow; clients that already have complete mappings and conflict settings may create a preview directly.

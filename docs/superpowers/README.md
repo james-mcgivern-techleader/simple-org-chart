@@ -60,6 +60,7 @@ Unchecked task boxes inside an implemented, superseded, or completed plan preser
 | 2026-11-04 | [Documentation Status Reconciliation](plans/2026-11-04-documentation-status-reconciliation.md) | Completed | Added this inventory and reconciled stale historical intentions. |
 | 2026-11-04 | [Import API Documentation and Seeder Status](plans/2026-11-04-import-api-docs-and-seeder-status.md) | Completed | Corrected the public import contract and recorded seeder removal. |
 | 2026-11-04 | [OIDC v1 Scope Documentation](plans/2026-11-04-oidc-v1-scope-documentation.md) | Completed | Recorded accepted authentication, session, test, and recovery boundaries. |
+| 2026-11-06 | [Organisation JSON Import and Export](plans/2026-11-06-organisation-json-import-export.md) | Implemented | [Design](specs/2026-11-06-organisation-json-import-export-design.md): portable v1 export, reviewed non-destructive merge, explicit colour decisions, and durable confirmation replay. |
 
 ## Current follow-up boundaries
 

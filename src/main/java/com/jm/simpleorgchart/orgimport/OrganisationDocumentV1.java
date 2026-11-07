@@ -34,6 +34,16 @@ public record OrganisationDocumentV1(
 			String team,
 			String managerEmail,
 			String supplierName,
-			Boolean administrator) {
+			Boolean administrator,
+			@com.fasterxml.jackson.annotation.JsonIgnore List<String> missingNullableProperties) {
+		public PersonEntry {
+			missingNullableProperties = List.copyOf(missingNullableProperties);
+		}
+
+		/** Programmatic/export entries explicitly supply all seven portable properties. */
+		public PersonEntry(String fullName, String email, String jobRole, String team,
+				String managerEmail, String supplierName, Boolean administrator) {
+			this(fullName, email, jobRole, team, managerEmail, supplierName, administrator, List.of());
+		}
 	}
 }

@@ -1,5 +1,9 @@
 # Organisation JSON Import and Export Implementation Plan
 
+> **Status: Implemented.** The intended outcome was delivered and remains represented in the current product. Unchecked boxes below preserve the original execution procedure; they are not outstanding work.
+
+> **Verification (2026-11-07):** The authenticated export/import journey, 227 organisation tests, and full suite passed (1,376 backend tests and 1,053 frontend tests, plus lint/type-check). The focused Surefire selector used was `-Dtest='com/jm/simpleorgchart/orgimport/*Tests'`; the original dotted wildcard below matched no tests. Production-browser inspection covered local OIDC/setup, entry navigation, heading focus, and Tab-to-file-input. The file-chooser tool stalled; upload/colour/stale/confirmation/download/narrow-layout manual checks remain unverified.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an administrator-only, versioned JSON export and non-destructive organisation import with explicit team-colour decisions, reviewable previews, and atomic retry-safe confirmation.

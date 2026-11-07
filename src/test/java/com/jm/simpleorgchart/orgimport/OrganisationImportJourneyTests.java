@@ -1,0 +1,213 @@
+package com.jm.simpleorgchart.orgimport;
+
+import static com.jm.simpleorgchart.orgimport.OrganisationImportDraftApiComponentTests.login;
+import static com.jm.simpleorgchart.orgimport.OrganisationImportPreviewApiComponentTests.plainHeaderCsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Exercises the public workflow with real security, services, session transitions and PostgreSQL. */
+@AutoConfigureMockMvc
+class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport {
+
+	@Autowired MockMvc mvc;
+	@Autowired JsonMapper mapper;
+
+	@Test
+	void administratorRoundTripsExportThenMergesReviewedChangesAndReplaysDurableReceipts() throws Exception {
+		var session = new MockHttpSession();
+		var before = database();
+		var exported = mvc.perform(get("/api/organisation-export").session(session).with(login(admin)))
+				.andExpect(status().isOk())
+				.andExpect(content().contentType("application/json;charset=UTF-8"))
+				.andExpect(header().string("Cache-Control", "no-store")).andReturn();
+		assertThat(exported.getResponse().getHeader("Content-Disposition"))
+				.matches("attachment; filename=\"simple-org-chart-\\d{4}-\\d{2}-\\d{2}T\\d{6}Z\\.json\"");
+		String json = exported.getResponse().getContentAsString();
+		assertThat(json).endsWith("\n").doesNotContain("private-subject", "https://identity.example",
+				admin.getId().toString(), replacement.getId().toString(), "onboardingState", "organisationRevision");
+		assertThat(database()).isEqualTo(before);
+
+		var noOp = preview(upload(exported.getResponse().getContentAsByteArray(), session), session);
+		assertSummary(noOp, """
+				{"declaredPeople":3,"declaredTeams":1,"declaredJobRoles":1,
+				 "createdPeople":0,"replacedPeople":0,"noChangePeople":3,"skippedPeople":0,"invalidPeople":0,
+				 "newTeams":0,"recolouredTeams":0,"reusedTeams":1,"newJobRoles":0,"reusedJobRoles":1,
+				 "proposedAdministratorCount":1}
+				""");
+		assertThat(body(noOp).get("people")).allSatisfy(row ->
+				assertThat(row.get("action").asText()).isEqualTo("NO_CHANGES"));
+		UUID noOpKey = UUID.randomUUID();
+		var noOpReceipt = confirm(noOp, session, noOpKey);
+		assertReceipt(noOpReceipt, noOp, 0, 0, 0, 0, 0, 0);
+		// Compare all persisted organisation rows, including versions and identity links, excluding only receipts.
+		assertThat(database().subList(0, 6)).isEqualTo(before.subList(0, 6));
+		assertThat(receipts.count()).isEqualTo(1);
+		assertReplay(noOp, noOpKey, noOpReceipt);
+
+		String changedJson = """
+				{"orgVersion":1,
+				 "teams":[{"name":" existing ","colour":"#445566"},{"name":"New team","colour":"#AABBCC"}],
+				 "jobRoles":[{"name":"New role"}],
+				 "people":[
+				   {"fullName":"After","email":" REPLACE@EXAMPLE.COM ","jobRole":"New role","team":"New team",
+				    "managerEmail":"lead@example.com","supplierName":null,"administrator":true},
+				   {"fullName":"Lead","email":"lead@example.com","jobRole":"New role","team":"New team",
+				    "managerEmail":"admin@example.com","supplierName":null,"administrator":false}
+				 ]}
+				""";
+		var draft = upload(changedJson.getBytes(java.nio.charset.StandardCharsets.UTF_8), session);
+		assertThat(body(draft).get("resolutionsComplete").asBoolean()).isFalse();
+		assertThat(body(draft).get("teamColourConflicts")).isEqualTo(mapper.readTree("""
+				[{"teamName":"Existing","currentColour":"#112233","importedColour":"#445566"}]
+				"""));
+		var resolved = mvc.perform(put(location(draft) + "/resolutions").session(session).with(login(admin)).with(csrf())
+				.header("If-Match", etag(draft)).contentType(MediaType.APPLICATION_JSON).content("""
+				{"existingEmailStrategy":"REPLACE","teamColourDecisions":[
+				 {"teamName":"Existing","currentColour":"#112233","importedColour":"#445566","resolution":"USE_IMPORTED"}]}
+				""")).andExpect(status().isOk()).andExpect(jsonPath("$.resolutionsComplete").value(true)).andReturn();
+		var changes = mvc.perform(post(location(draft) + "/previews").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(resolved)))
+				.andExpect(status().isCreated()).andReturn();
+		assertSummary(changes, """
+				{"declaredPeople":2,"declaredTeams":2,"declaredJobRoles":1,
+				 "createdPeople":1,"replacedPeople":1,"noChangePeople":0,"skippedPeople":0,"invalidPeople":0,
+				 "newTeams":1,"recolouredTeams":1,"reusedTeams":0,"newJobRoles":1,"reusedJobRoles":0,
+				 "proposedAdministratorCount":2}
+				""");
+		assertThat(body(changes).at("/people/0/action").asText()).isEqualTo("REPLACE");
+		assertThat(body(changes).at("/people/0/overwriteFields")).isEqualTo(mapper.readTree(
+				"[\"FULL_NAME\",\"TEAM\",\"JOB_ROLE\",\"MANAGER\",\"SUPPLIER\",\"ADMINISTRATOR\"]"));
+		assertThat(body(changes).at("/people/1/action").asText()).isEqualTo("CREATE");
+		assertThat(body(changes).at("/catalogues/recolouredTeams/0/currentColour").asText()).isEqualTo("#112233");
+		assertThat(body(changes).at("/catalogues/recolouredTeams/0/colour").asText()).isEqualTo("#445566");
+		assertThat(database().subList(0, 6)).isEqualTo(before.subList(0, 6));
+
+		UUID changeKey = UUID.randomUUID();
+		var receipt = confirm(changes, session, changeKey);
+		assertReceipt(receipt, changes, 1, 1, 1, 1, 1, 1);
+		assertThat(revision()).isEqualTo(1);
+		assertThat(receipts.count()).isEqualTo(2);
+		assertThat(users.count()).isEqualTo(4);
+		assertThat(teams.count()).isEqualTo(2);
+		assertThat(roles.count()).isEqualTo(2);
+		assertThat(database().get(5)).isEqualTo(before.get(5)); // Exact identity rows remain intact.
+		assertThat(teams.findById(team.getId()).orElseThrow().getColour()).isEqualTo("#445566");
+		var lead = required("lead@example.com");
+		var after = required("replace@example.com");
+		assertThat(after.getId()).isEqualTo(replacement.getId());
+		assertThat(after.getFullName()).isEqualTo("After");
+		assertThat(after.getManagerId()).isEqualTo(lead.getId());
+		assertThat(after.getSupplierName()).isNull();
+		assertThat(after.getRoles()).containsExactlyInAnyOrder(com.jm.simpleorgchart.user.UserRole.USER,
+				com.jm.simpleorgchart.user.UserRole.ADMIN);
+		assertThat(after.isProfileComplete()).isTrue();
+		assertThat(lead.getManagerId()).isEqualTo(admin.getId());
+		assertThat(lead.isProfileComplete()).isFalse();
+		assertThat(after.getTeamId()).isEqualTo(lead.getTeamId());
+		assertThat(teams.findById(lead.getTeamId()).orElseThrow().getColour()).isEqualTo("#aabbcc");
+		assertThat(after.getJobRole().getId()).isEqualTo(lead.getJobRole().getId()).isNotEqualTo(role.getId());
+		assertThat(required("omitted@example.com").getFullName()).isEqualTo("Omitted");
+		assertThat(required("omitted@example.com").getManagerId()).isEqualTo(admin.getId());
+		mvc.perform(get(location(changes)).session(session).with(login(admin)))
+				.andExpect(jsonPath("$.confirmed").value(true)).andExpect(jsonPath("$.confirmable").value(false));
+		assertReplay(changes, changeKey, receipt);
+		// The older no-op receipt still returns revision zero after the later import and total session loss.
+		assertReplay(noOp, noOpKey, noOpReceipt);
+		var finalExport = mvc.perform(get("/api/organisation-export").with(login(admin)))
+				.andExpect(status().isOk()).andReturn();
+		assertThat(body(finalExport).get("people")).hasSize(4);
+		assertThat(body(finalExport).at("/people/1/email").asText()).isEqualTo("lead@example.com");
+		assertThat(body(finalExport).at("/people/3/managerEmail").asText()).isEqualTo("lead@example.com");
+	}
+
+	@Test
+	void omittedNullablePropertiesRemainInvalidThroughReviewAndRegeneration() throws Exception {
+		var session = new MockHttpSession();
+		var before = database();
+		var draft = upload("""
+				{"orgVersion":1,"teams":[],"jobRoles":[],"people":[{
+				 "fullName":"After","email":"replace@example.com","jobRole":"Engineer","administrator":false}]}
+				""".getBytes(java.nio.charset.StandardCharsets.UTF_8), session);
+		assertMissingProperties(body(draft).get("issues"));
+		var invalid = preview(draft, session);
+		assertMissingProperties(body(invalid).get("issues"));
+		assertThat(body(invalid).get("confirmable").asBoolean()).isFalse();
+		var regenerated = mvc.perform(post(location(invalid) + "/revalidations").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(invalid)))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("PREVIEW")).andReturn();
+		assertMissingProperties(body(regenerated).at("/preview/issues"));
+		assertThat(body(regenerated).at("/preview/valid").asBoolean()).isFalse();
+		mvc.perform(post(location(regenerated) + "/confirmation").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(regenerated)).header("Idempotency-Key", UUID.randomUUID()))
+				.andExpect(status().isConflict());
+		assertThat(database()).isEqualTo(before);
+	}
+
+	private void assertMissingProperties(JsonNode issues) throws Exception {
+		assertThat(issues).isEqualTo(mapper.readTree("""
+				[{"code":"REQUIRED_VALUE","location":"/people/0/team","message":"Organisation JSON contains a missing required value"},
+				 {"code":"REQUIRED_VALUE","location":"/people/0/managerEmail","message":"Organisation JSON contains a missing required value"},
+				 {"code":"REQUIRED_VALUE","location":"/people/0/supplierName","message":"Organisation JSON contains a missing required value"}]
+				"""));
+	}
+
+	private MvcResult upload(byte[] json, MockHttpSession session) throws Exception {
+		return mvc.perform(multipart("/api/organisation-import-drafts")
+				.file(new MockMultipartFile("file", "organisation.json", "application/json", json))
+				.file(new MockMultipartFile("settings", "", "application/json", "{\"existingEmailStrategy\":\"REPLACE\"}".getBytes()))
+				.session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated()).andReturn();
+	}
+
+	private MvcResult preview(MvcResult draft, MockHttpSession session) throws Exception {
+		return mvc.perform(post(location(draft) + "/previews").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(draft))).andExpect(status().isCreated()).andReturn();
+	}
+
+	private MvcResult confirm(MvcResult preview, MockHttpSession session, UUID requestKey) throws Exception {
+		return mvc.perform(post(location(preview) + "/confirmation").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(preview)).header("Idempotency-Key", requestKey))
+				.andExpect(status().isOk()).andReturn();
+	}
+
+	private void assertSummary(MvcResult preview, String expected) throws Exception {
+		assertThat(body(preview).get("valid").asBoolean()).isTrue();
+		assertThat(body(preview).get("confirmable").asBoolean()).isTrue();
+		assertThat(body(preview).get("issues")).isEmpty();
+		assertThat(body(preview).get("summary")).isEqualTo(mapper.readTree(expected));
+	}
+
+	private void assertReceipt(MvcResult receipt, MvcResult preview, int people, int updated, int teams,
+			int recoloured, int roles, int revision) throws Exception {
+		assertThat(body(receipt)).isEqualTo(mapper.readTree("""
+				{"previewId":"%s","createdPeople":%d,"updatedPeople":%d,"createdTeams":%d,
+				 "recolouredTeams":%d,"createdJobRoles":%d,"organisationRevision":%d}
+				""".formatted(body(preview).get("id").asText(), people, updated, teams, recoloured, roles, revision)));
+	}
+
+	private void assertReplay(MvcResult preview, UUID requestKey, MvcResult receipt) throws Exception {
+		var beforeReplay = database();
+		assertThat(confirm(preview, new MockHttpSession(), requestKey).getResponse().getContentAsString())
+				.isEqualTo(receipt.getResponse().getContentAsString());
+		assertThat(database()).isEqualTo(beforeReplay);
+	}
+
+	private JsonNode body(MvcResult result) throws Exception { return mapper.readTree(result.getResponse().getContentAsString()); }
+	private static String location(MvcResult result) { return result.getResponse().getHeader("Location"); }
+	private static String etag(MvcResult result) { return result.getResponse().getHeader("ETag"); }
+}

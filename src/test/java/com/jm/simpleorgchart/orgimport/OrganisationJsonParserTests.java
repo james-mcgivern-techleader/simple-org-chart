@@ -12,6 +12,24 @@ class OrganisationJsonParserTests {
 
 	private final OrganisationJsonParser parser = new OrganisationJsonParser();
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"team", "managerEmail", "supplierName"})
+	void omittedNullablePropertyIsReviewableButExplicitNullIsValid(String property) {
+		String complete = """
+				{"orgVersion":1,"teams":[],"jobRoles":[],"people":[{
+				 "fullName":"Ada","email":"ada@example.com","jobRole":"Engineer",
+				 "team":null,"managerEmail":null,"supplierName":null,"administrator":false}]}
+				""";
+		var validator = new OrganisationDocumentValidator();
+		assertThat(validator.validate(accepted(parser.parse(utf8(complete))))).isEmpty();
+		var document = accepted(parser.parse(utf8(complete.replace("\"" + property + "\":null,", ""))));
+		assertThat(validator.validate(document)).containsExactly(
+				new OrganisationImportIssue(OrganisationImportIssueCode.REQUIRED_VALUE, "/people/0/" + property));
+		var serialized = tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(document);
+		assertThat(serialized.size()).isEqualTo(4);
+		assertThat(serialized.at("/people/0").size()).isEqualTo(7);
+	}
+
 	@Test
 	void parsesVersionOneDocument() {
 		OrganisationDocumentV1 document = accepted(parser.parse(utf8("""

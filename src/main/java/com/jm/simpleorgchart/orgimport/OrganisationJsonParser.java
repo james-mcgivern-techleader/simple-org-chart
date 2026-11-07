@@ -144,7 +144,9 @@ public final class OrganisationJsonParser {
 					nullableText(person, "team"),
 					nullableText(person, "managerEmail"),
 					nullableText(person, "supplierName"),
-					administrator == null || administrator.isNull() ? null : administrator.booleanValue()));
+					administrator == null || administrator.isNull() ? null : administrator.booleanValue(),
+					List.of("team", "managerEmail", "supplierName").stream()
+							.filter(property -> !person.has(property)).toList()));
 		}
 
 		return new OrganisationJsonParseResult.Accepted(

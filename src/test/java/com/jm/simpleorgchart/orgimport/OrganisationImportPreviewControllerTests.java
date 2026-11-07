@@ -26,6 +26,7 @@ class OrganisationImportPreviewControllerTests {
  static final String EMPTY = "{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[]}";
  @Autowired MockMvc mvc;
  @MockitoBean OrganisationDataSnapshotReader reader;
+ @MockitoBean OrganisationImportConfirmationService confirmation;
  @BeforeEach void setup() { when(reader.read()).thenReturn(OrganisationImportPreviewServiceTests.snapshot(12, "#2563eb")); when(reader.currentRevision()).thenReturn(12L); }
  @Test void generatesReadsResumesAndReturnsToDraftWithFreshIds() throws Exception {
   var session = new MockHttpSession(); var draft = uploadResult(session, EMPTY);

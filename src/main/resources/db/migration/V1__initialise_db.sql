@@ -110,3 +110,26 @@ CREATE TABLE user_import_confirmation_receipt (
     CONSTRAINT ck_user_import_receipt_created_teams CHECK (created_teams >= 0),
     CONSTRAINT ck_user_import_receipt_organisation_revision CHECK (organisation_revision >= 0)
 );
+
+CREATE TABLE organisation_import_confirmation_receipt (
+    actor_id UUID NOT NULL,
+    idempotency_key UUID NOT NULL,
+    request_fingerprint BYTEA NOT NULL,
+    preview_id UUID NOT NULL,
+    created_people INTEGER NOT NULL,
+    updated_people INTEGER NOT NULL,
+    created_job_roles INTEGER NOT NULL,
+    created_teams INTEGER NOT NULL,
+    recoloured_teams INTEGER NOT NULL,
+    organisation_revision BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT pk_organisation_import_confirmation_receipt PRIMARY KEY (actor_id, idempotency_key),
+    CONSTRAINT uk_organisation_import_confirmation_receipt_preview UNIQUE (preview_id),
+    CONSTRAINT ck_organisation_import_receipt_fingerprint_length CHECK (octet_length(request_fingerprint) = 32),
+    CONSTRAINT ck_organisation_import_receipt_created_people CHECK (created_people >= 0),
+    CONSTRAINT ck_organisation_import_receipt_updated_people CHECK (updated_people >= 0),
+    CONSTRAINT ck_organisation_import_receipt_created_job_roles CHECK (created_job_roles >= 0),
+    CONSTRAINT ck_organisation_import_receipt_created_teams CHECK (created_teams >= 0),
+    CONSTRAINT ck_organisation_import_receipt_recoloured_teams CHECK (recoloured_teams >= 0),
+    CONSTRAINT ck_organisation_import_receipt_organisation_revision CHECK (organisation_revision >= 0)
+);

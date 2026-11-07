@@ -56,6 +56,14 @@ public class OrganisationImportWorkflowSession {
 		return true;
 	}
 
+	/** Holds the workflow stable until the atomic database confirmation has returned. */
+	public synchronized <T> Optional<T> withCurrentPreview(UUID actorId, UUID previewId,
+			java.util.function.Function<StoredOrganisationImportPreview, T> action) {
+		if (!(current instanceof StoredOrganisationImportPreview preview) || !preview.actorId().equals(actorId)
+				|| !preview.id().equals(previewId)) return Optional.empty();
+		return Optional.of(action.apply(preview));
+	}
+
 	private static void requireActor(UUID actorId, StoredOrganisationImportWorkflow replacement) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(replacement, "Replacement workflow is required");

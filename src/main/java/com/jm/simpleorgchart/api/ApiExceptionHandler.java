@@ -30,6 +30,10 @@ import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
+import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationPreconditionException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationFailedException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportIdempotencyKeyReusedException;
+import com.jm.simpleorgchart.orgimport.OrganisationImportAlreadyConfirmedException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftChangedException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotFoundException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewChangedException;
@@ -261,9 +265,22 @@ public class ApiExceptionHandler {
 	ResponseEntity<ApiError> handleOrganisationPreviewChanged(OrganisationImportPreviewChangedException exception, HttpServletRequest request) {
 		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
 	}
-	@ExceptionHandler(OrganisationImportPreviewNotConfirmableException.class)
-	ResponseEntity<ApiError> handleOrganisationPreviewNotConfirmable(OrganisationImportPreviewNotConfirmableException exception, HttpServletRequest request) {
+	@ExceptionHandler({OrganisationImportPreviewNotConfirmableException.class, OrganisationImportAlreadyConfirmedException.class})
+	ResponseEntity<ApiError> handleOrganisationPreviewNotConfirmable(RuntimeException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(OrganisationImportConfirmationPreconditionException.class)
+	ResponseEntity<ApiError> handleOrganisationConfirmationPrecondition(OrganisationImportConfirmationPreconditionException exception, HttpServletRequest request) {
+		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED", "Organisation import confirmation precondition failed", request);
+	}
+	@ExceptionHandler(OrganisationImportIdempotencyKeyReusedException.class)
+	ResponseEntity<ApiError> handleOrganisationIdempotencyConflict(OrganisationImportIdempotencyKeyReusedException exception, HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used for a different request", request);
+	}
+	@ExceptionHandler(OrganisationImportConfirmationFailedException.class)
+	ResponseEntity<ApiError> handleOrganisationConfirmationFailure(OrganisationImportConfirmationFailedException exception, HttpServletRequest request) {
+		return error(HttpStatus.INTERNAL_SERVER_ERROR, "ORGANISATION_IMPORT_CONFIRMATION_FAILED", "Organisation import confirmation failed", request);
 	}
 
 	@ExceptionHandler(OrganisationImportDraftNotFoundException.class)

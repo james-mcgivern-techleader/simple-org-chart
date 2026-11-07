@@ -15,10 +15,20 @@ import org.springframework.web.context.request.WebRequest;
 @RequestMapping(value = "/api/organisation-import-previews", produces = MediaType.APPLICATION_JSON_VALUE)
 public class OrganisationImportPreviewController {
 	private final OrganisationImportPreviewService service;
+	private final OrganisationImportConfirmationService confirmation;
 	private final OrganisationImportDraftResponseFactory drafts;
 	private final OrganisationImportPreviewResponseFactory previews;
 	public OrganisationImportPreviewController(OrganisationImportPreviewService service, OrganisationImportDraftResponseFactory drafts,
-			OrganisationImportPreviewResponseFactory previews) { this.service = service; this.drafts = drafts; this.previews = previews; }
+			OrganisationImportPreviewResponseFactory previews, OrganisationImportConfirmationService confirmation) { this.confirmation = confirmation; this.service = service; this.drafts = drafts; this.previews = previews; }
+	@PostMapping("/{previewId}/confirmation") @PreAuthorize(ADMIN)
+	public OrganisationImportConfirmationResult confirm(Authentication authentication, @PathVariable String previewId,
+			HttpServletRequest request) throws IOException, ServletException {
+		requireEmpty(request);
+		var tag = OrganisationImportStrongEtag.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "If-Match", true));
+		var key = OrganisationImportIdempotencyKey.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "Idempotency-Key", false));
+		return confirmation.confirm(actor(authentication), id(previewId), key, tag);
+	}
+
 	@GetMapping("/{previewId}") @PreAuthorize(ADMIN)
 	public ResponseEntity<OrganisationImportPreviewResponse> get(Authentication authentication, @PathVariable String previewId, WebRequest request) {
 		var response = previews.create(service.get(actor(authentication), id(previewId)));

@@ -37,6 +37,7 @@ import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.setup.ApplicationSetupAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationBoundaryFilter;
+import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationBoundaryFilter;
 import com.jm.simpleorgchart.api.ImportEmptyBodyCsrfTokenRequestHandler;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -172,7 +173,9 @@ public class SecurityConfiguration {
 						.deleteCookies("JSESSIONID", "XSRF-TOKEN"))
 				.addFilterAfter(
 						new UserImportConfirmationBoundaryFilter(localUserAuthorization, jsonMapper),
-						AuthorizationFilter.class);
+						AuthorizationFilter.class)
+				.addFilterAfter(new OrganisationImportConfirmationBoundaryFilter(localUserAuthorization, jsonMapper),
+						UserImportConfirmationBoundaryFilter.class);
 		return http.build();
 	}
 }

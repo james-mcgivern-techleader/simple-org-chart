@@ -16,6 +16,7 @@ export default defineConfig({
       "/oauth2": backendProxy,
       "/login": backendProxy,
       "/logout": backendProxy,
+      "/app-config.js": backendProxy,
     },
   },
   test: {

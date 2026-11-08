@@ -2,6 +2,7 @@ import { AppBar, Box, Button, Chip, Container, Menu, MenuItem, Stack, Toolbar, T
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { Link as RouterLink, useInRouterContext, useLocation } from "react-router";
 
+import { getApplicationConfig } from "../application-config";
 import type { CsrfState, AuthenticatedSession } from "../auth/session";
 
 type AppShellProps = {
@@ -32,18 +33,20 @@ function isCurrentView(pathname: string, item: NavigationItem): boolean {
     || item.activePaths?.includes(pathname) === true;
 }
 
-function Brand({ linked }: { linked: boolean }): ReactElement {
+function Brand({ linked, title, iconUrl }: { linked: boolean; title: string; iconUrl: string }): ReactElement {
   const contents = <>
-    <Box
-      aria-hidden="true"
-      sx={{
-        width: 12,
-        height: 12,
-        borderRadius: "3px",
-        bgcolor: "primary.main",
-        boxShadow: "10px 0 0 rgba(255,255,255,0.28)",
-      }}
-    />
+    {iconUrl
+      ? <Box alt="" component="img" src={iconUrl} sx={{ height: 28, objectFit: "contain", width: 28 }} />
+      : <Box
+          aria-hidden="true"
+          sx={{
+            width: 12,
+            height: 12,
+            borderRadius: "3px",
+            bgcolor: "primary.main",
+            boxShadow: "10px 0 0 rgba(255,255,255,0.28)",
+          }}
+        />}
     <Typography
       component="div"
       sx={{
@@ -52,12 +55,12 @@ function Brand({ linked }: { linked: boolean }): ReactElement {
       }}
       variant="h6"
     >
-      Simple Org Chart
+      {title}
     </Typography>
   </>;
   const sharedStyles = { alignItems: "center", color: "inherit", flexShrink: 0, textDecoration: "none" };
   return linked
-    ? <Stack aria-label="Simple Org Chart" component={RouterLink} direction="row" spacing={1.5} sx={sharedStyles} to="/">{contents}</Stack>
+    ? <Stack aria-label={title} component={RouterLink} direction="row" spacing={1.5} sx={sharedStyles} to="/">{contents}</Stack>
     : <Stack direction="row" spacing={1.5} sx={sharedStyles}>{contents}</Stack>;
 }
 
@@ -161,6 +164,7 @@ function AccountMenu({
 
 export function AppShell({ children, user, csrf }: AppShellProps): ReactElement {
   const inRouterContext = useInRouterContext();
+  const { branding } = getApplicationConfig();
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
@@ -175,7 +179,7 @@ export function AppShell({ children, user, csrf }: AppShellProps): ReactElement 
             px: { xs: 2, sm: 3 },
           }}
         >
-          <Brand linked={inRouterContext} />
+          <Brand iconUrl={branding.iconUrl} linked={inRouterContext} title={branding.title} />
           {user && inRouterContext && <PrimaryNavigation user={user} />}
           {user && csrf && <AccountMenu csrf={csrf} linked={inRouterContext} user={user} />}
         </Toolbar>

@@ -67,7 +67,9 @@ class FrontendWebTests extends PostgresIntegrationTest {
 		}).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
-				.andExpect(content().string(containsString(FRONTEND_TITLE)));
+				.andExpect(content().string(containsString(FRONTEND_TITLE)))
+				.andExpect(content().string(containsString("href=\"/favicon.svg\"")))
+				.andExpect(content().string(containsString("src=\"/app-config.js\"")));
 	}
 
 }

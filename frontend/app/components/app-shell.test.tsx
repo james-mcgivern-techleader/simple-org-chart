@@ -1,11 +1,56 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { renderWithTheme } from "../test/render";
 import { AppShell } from "./app-shell";
 
+afterEach(() => {
+  delete window.__APP_CONFIG__;
+});
+
 describe("AppShell", () => {
+  it("renders configured toolbar branding", () => {
+    window.__APP_CONFIG__ = {
+      branding: {
+        title: "Acme People",
+        iconUrl: "/branding/acme.svg",
+        faviconUrl: "/branding/favicon.svg",
+      },
+    };
+
+    renderWithTheme(
+      <MemoryRouter>
+        <AppShell><p>Page content</p></AppShell>
+      </MemoryRouter>,
+    );
+
+    const brand = screen.getByRole("link", { name: "Acme People" });
+    expect(brand).toHaveTextContent("Acme People");
+    expect(brand.querySelector("img")).toHaveAttribute("src", "/branding/acme.svg");
+    expect(brand.querySelector("img")).toHaveAttribute("alt", "");
+  });
+
+  it("keeps the default mark when icon URL is blank", () => {
+    window.__APP_CONFIG__ = {
+      branding: {
+        title: "Acme People",
+        iconUrl: "",
+        faviconUrl: "/branding/favicon.svg",
+      },
+    };
+
+    renderWithTheme(
+      <MemoryRouter>
+        <AppShell><p>Page content</p></AppShell>
+      </MemoryRouter>,
+    );
+
+    const brand = screen.getByRole("link", { name: "Acme People" });
+    expect(brand.querySelector("img")).toBeNull();
+    expect(brand.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+  });
+
   it("shows administrator navigation and identifies the current view", () => {
     renderWithTheme(
       <MemoryRouter initialEntries={["/organisation-data"]}>

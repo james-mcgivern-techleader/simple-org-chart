@@ -116,6 +116,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	void keepsLandingAndStaticAssetsPublicWhileApiRequiresJsonAuthentication() throws Exception {
 		mockMvc.perform(get("/").accept(MediaType.TEXT_HTML)).andExpect(status().isOk());
 		mockMvc.perform(get("/index.html").accept(MediaType.TEXT_HTML)).andExpect(status().isOk());
+		mockMvc.perform(get("/app-config.js")).andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith("application/javascript"));
 		mockMvc.perform(get("/api/users").accept(MediaType.TEXT_HTML))
 				.andExpect(status().isUnauthorized())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))

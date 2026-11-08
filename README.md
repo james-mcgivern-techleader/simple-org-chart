@@ -104,7 +104,19 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api`, `/oauth2`, `/login`, and `/logout` to Spring Boot while preserving the browser-visible origin, so the callback and post-logout redirect return through port 5173 without CORS or browser-side OIDC code.
+Open `http://localhost:5173`. Vite proxies `/api`, `/oauth2`, `/login`, `/logout`, and `/app-config.js` to Spring Boot while preserving the browser-visible origin, so the callback and post-logout redirect return through port 5173 without CORS or browser-side OIDC code and runtime branding matches the packaged application.
+
+## Application branding
+
+One packaged application image can be rebranded at startup. Changes take effect after restarting the Spring Boot application; rebuilding the frontend is not required.
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `APP_BRANDING_TITLE` | Toolbar brand and browser document title | `Simple Org Chart` |
+| `APP_BRANDING_ICON_URL` | Toolbar icon URL; an empty value keeps the built-in mark | Empty |
+| `APP_BRANDING_FAVICON_URL` | Browser favicon URL | `/favicon.svg` |
+
+Icon and favicon values are URLs resolved by the browser. They may be same-origin paths, externally hosted URLs, or data URLs, but the deployment must make them reachable and permit them in any content-security policy. Spring exposes the values through the public, non-cacheable `/app-config.js` bootstrap, which the document loads before the React application starts.
 
 ## OIDC configuration
 

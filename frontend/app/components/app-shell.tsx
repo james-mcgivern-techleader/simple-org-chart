@@ -35,7 +35,7 @@ function isCurrentView(pathname: string, item: NavigationItem): boolean {
 
 function Brand({ linked, title, iconUrl }: { linked: boolean; title: string; iconUrl: string }): ReactElement {
   const contents = <>
-    {iconUrl
+    {iconUrl.trim().length > 0
       ? <Box alt="" component="img" src={iconUrl} sx={{ height: 28, objectFit: "contain", width: 28 }} />
       : <Box
           aria-hidden="true"

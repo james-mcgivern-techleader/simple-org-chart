@@ -31,7 +31,7 @@ public class ApplicationConfigController {
 				  Object.freeze(config.branding);
 				  window.__APP_CONFIG__ = Object.freeze(config);
 				  document.title = config.branding.title;
-				  if (config.branding.faviconUrl) {
+				  if (config.branding.faviconUrl.trim()) {
 				    let favicon = document.querySelector('link[rel~="icon"]');
 				    if (!favicon) {
 				      favicon = document.createElement('link');

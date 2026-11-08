@@ -127,7 +127,7 @@ public class SecurityConfiguration {
 
 		http.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers(
-						"/", "/index.html", "/assets/**", "/favicon.ico", "/app-config.js", "/error",
+						"/", "/index.html", "/assets/**", "/favicon.ico", "/favicon.svg", "/app-config.js", "/error",
 						"/oauth2/**", "/login/**", "/api/session", "/api/csrf")
 				.permitAll()
 				.requestMatchers(

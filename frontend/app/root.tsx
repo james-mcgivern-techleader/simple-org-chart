@@ -5,11 +5,12 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import type { Route } from "./+types/root";
 import { AuthBoundary } from "./auth/auth-boundary";
 import { SessionProvider } from "./auth/session-context";
+import { getApplicationConfig } from "./application-config";
 import { RootError } from "./root-error";
 import { appTheme } from "./theme";
 
 export const meta: Route.MetaFunction = () => [
-  { title: "Simple Org Chart" },
+  { title: getApplicationConfig().branding.title },
   {
     name: "description",
     content: "A practical home for people, reporting lines, and teams.",
@@ -17,6 +18,8 @@ export const meta: Route.MetaFunction = () => [
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
+  const { branding } = getApplicationConfig();
+
   return (
     <html lang="en">
       <head>
@@ -24,7 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
-        <link href="/favicon.svg" rel="icon" />
+        <link href={branding.faviconUrl} rel="icon" />
         <script src="/app-config.js" />
       </head>
       <body>

@@ -47,4 +47,22 @@ describe("getApplicationConfig", () => {
 
     expect(getApplicationConfig()).toEqual({ branding: defaultBranding });
   });
+
+  it("normalizes whitespace-only asset URLs", () => {
+    configurableWindow.__APP_CONFIG__ = {
+      branding: {
+        title: "Acme People",
+        iconUrl: "   ",
+        faviconUrl: "\t",
+      },
+    };
+
+    expect(getApplicationConfig()).toEqual({
+      branding: {
+        title: "Acme People",
+        iconUrl: "",
+        faviconUrl: "/favicon.svg",
+      },
+    });
+  });
 });

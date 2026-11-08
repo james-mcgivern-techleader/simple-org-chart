@@ -8,4 +8,9 @@ public record ApplicationBrandingProperties(
 		@DefaultValue("Simple Org Chart") String title,
 		@DefaultValue("") String iconUrl,
 		@DefaultValue("/favicon.svg") String faviconUrl) {
+
+	public ApplicationBrandingProperties {
+		iconUrl = iconUrl == null || iconUrl.isBlank() ? "" : iconUrl;
+		faviconUrl = faviconUrl == null || faviconUrl.isBlank() ? "/favicon.svg" : faviconUrl;
+	}
 }

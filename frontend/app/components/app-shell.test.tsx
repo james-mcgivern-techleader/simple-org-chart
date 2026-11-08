@@ -31,11 +31,11 @@ describe("AppShell", () => {
     expect(brand.querySelector("img")).toHaveAttribute("alt", "");
   });
 
-  it("keeps the default mark when icon URL is blank", () => {
+  it.each(["", "   "])("keeps the default mark when icon URL is blank: %j", (iconUrl) => {
     window.__APP_CONFIG__ = {
       branding: {
         title: "Acme People",
-        iconUrl: "",
+        iconUrl,
         faviconUrl: "/branding/favicon.svg",
       },
     };

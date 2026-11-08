@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router")>();
@@ -12,7 +12,11 @@ vi.mock("react-router", async (importOriginal) => {
   };
 });
 
-import { Layout } from "./root";
+import { Layout, meta } from "./root";
+
+afterEach(() => {
+  delete window.__APP_CONFIG__;
+});
 
 describe("Layout", () => {
   it("loads runtime branding after fallback metadata and before application scripts", () => {
@@ -27,5 +31,22 @@ describe("Layout", () => {
     expect(faviconPosition).toBeGreaterThan(titlePosition);
     expect(configPosition).toBeGreaterThan(faviconPosition);
     expect(scriptsPosition).toBeGreaterThan(configPosition);
+  });
+
+  it("renders runtime document branding when the client hydrates", () => {
+    window.__APP_CONFIG__ = {
+      branding: {
+        title: "Acme People",
+        iconUrl: "/branding/acme.svg",
+        faviconUrl: "/branding/acme-favicon.svg",
+      },
+    };
+
+    expect(meta({} as never)).toContainEqual({ title: "Acme People" });
+
+    const markup = renderToStaticMarkup(<Layout><main>Page content</main></Layout>);
+    expect(markup).toContain('href="/branding/acme-favicon.svg"');
+    expect(markup).not.toContain('href="/favicon.svg"');
+    expect(markup.match(/rel="icon"/g)).toHaveLength(1);
   });
 });

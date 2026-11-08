@@ -45,8 +45,8 @@ export function getApplicationConfig(): ApplicationConfig {
   return Object.freeze({
     branding: Object.freeze({
       title: branding.title,
-      iconUrl: branding.iconUrl,
-      faviconUrl: branding.faviconUrl,
+      iconUrl: branding.iconUrl.trim().length > 0 ? branding.iconUrl : "",
+      faviconUrl: branding.faviconUrl.trim().length > 0 ? branding.faviconUrl : defaultBranding.faviconUrl,
     }),
   });
 }

@@ -38,6 +38,20 @@ class ApplicationBrandingPropertiesTests {
 				});
 	}
 
+	@Test
+	void normalizesBlankAssetUrls() {
+		contextRunner.withPropertyValues(
+				"app.branding.title=Acme Organisation",
+				"app.branding.icon-url=   ",
+				"app.branding.favicon-url=\t")
+				.run(context -> {
+					assertThat(context).hasNotFailed();
+					ApplicationBrandingProperties properties = context.getBean(ApplicationBrandingProperties.class);
+					assertThat(properties.iconUrl()).isEmpty();
+					assertThat(properties.faviconUrl()).isEqualTo("/favicon.svg");
+				});
+	}
+
 	@Configuration(proxyBeanMethods = false)
 	@EnableConfigurationProperties(ApplicationBrandingProperties.class)
 	static class TestConfiguration {

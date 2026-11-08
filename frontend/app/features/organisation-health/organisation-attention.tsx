@@ -1,4 +1,4 @@
-import { Box, Paper, Stack, Typography } from "@mui/material";
+import { Accordion, AccordionDetails, AccordionSummary, Box, Paper, Stack, SvgIcon, Typography } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 
@@ -21,8 +21,19 @@ function FindingCard({ children, description, title }: {
   title: string;
 }): ReactElement {
   return (
-    <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2.5, p: 2.25 }}>
-      <Typography component="h3" variant="h6" sx={{ fontSize: "1rem" }}>{title}</Typography>
+    <Paper
+      component="article"
+      elevation={0}
+      sx={{ bgcolor: "#fff8d6", border: "1px solid", borderColor: "rgba(156, 107, 0, 0.28)", borderRadius: 2.5, p: 2.25 }}
+    >
+      <SvgIcon
+        aria-hidden="true"
+        data-testid="attention-warning-icon"
+        sx={{ color: "#8a5a00", display: "block", fontSize: "1.4rem", mb: 1.25 }}
+      >
+        <path d="M1 21h22L12 2 1 21zm12-3h-2v2h2v-2zm0-2h-2v-5h2v5z" />
+      </SvgIcon>
+      <Typography component="h2" variant="h6" sx={{ fontSize: "1rem" }}>{title}</Typography>
       <Typography color="text.secondary" sx={{ fontSize: "0.9rem", mt: 0.75 }}>{description}</Typography>
       <Stack spacing={0.25} sx={{ mt: 1.25 }}>{children}</Stack>
     </Paper>
@@ -57,19 +68,8 @@ export function OrganisationAttention({ attention }: {
   return (
     <Stack spacing={2.5}>
       <Box aria-label="Needs attention" component="section">
-        <Typography color="primary.main" sx={{ fontSize: "0.75rem", fontWeight: 800,
-          letterSpacing: "0.12em", textTransform: "uppercase" }}>
-          Administrator attention
-        </Typography>
-        <Typography component="h2" variant="h6" sx={{ fontSize: { xs: "1.45rem", sm: "1.8rem" }, mt: 0.5 }}>
-          {activeCategoryCount} {plural(activeCategoryCount, "area")} may need attention
-        </Typography>
-        <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-          These signals are advisory. Review the underlying people and structure before making changes.
-        </Typography>
-
         {activeCategoryCount > 0 && (
-          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, mt: 2 }}>
+          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" } }}>
             {attention.additionalRootCount > 0 && (
               <FindingCard
                 description={`${attention.additionalRootCount} additional ${plural(attention.additionalRootCount, "root")} may need review. Candidates: ${attention.rootCandidates.map((person) => person.fullName).join(", ")}.`}
@@ -156,16 +156,29 @@ export function OrganisationAttention({ attention }: {
       </Box>
 
       {healthySignals.length > 0 && (
-        <Paper
+        <Accordion
           aria-label="Healthy signals"
           component="section"
+          disableGutters
           elevation={0}
+          slots={{ heading: "div" }}
           sx={{ bgcolor: "rgba(24, 128, 92, 0.06)", border: "1px solid", borderColor: "rgba(24, 128, 92, 0.18)",
-            borderRadius: 2.5, p: 2.25 }}
+            borderRadius: 2.5, overflow: "hidden", "&::before": { display: "none" } }}
         >
-          <Typography component="h2" variant="h6" sx={{ fontSize: "1rem" }}>Healthy signals</Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.75 }}>{healthySignals.join(" · ")}</Typography>
-        </Paper>
+          <AccordionSummary
+            expandIcon={(
+              <SvgIcon aria-hidden="true" sx={{ fontSize: "1.25rem" }}>
+                <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+              </SvgIcon>
+            )}
+            sx={{ px: 2.25, "& .MuiAccordionSummary-content": { my: 1.75 } }}
+          >
+            <Typography component="h2" variant="h6" sx={{ fontSize: "1rem" }}>Healthy signals</Typography>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 2.25, pb: 2.25, pt: 0 }}>
+            <Typography color="text.secondary">{healthySignals.join(" · ")}</Typography>
+          </AccordionDetails>
+        </Accordion>
       )}
     </Stack>
   );

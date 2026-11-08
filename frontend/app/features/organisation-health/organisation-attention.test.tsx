@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -49,19 +49,28 @@ function renderAttention(value = attention) {
 }
 
 describe("OrganisationAttention", () => {
-  it("counts and orders non-empty categories rather than affected records", () => {
+  it("shows warning-styled cards without an introductory attention heading", () => {
     renderAttention();
 
     const region = screen.getByRole("region", { name: "Needs attention" });
-    expect(region).toHaveTextContent("5 areas may need attention");
-    expect(within(region).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent))
-      .toEqual([
-        "Additional organisation roots",
-        "People without teams",
-        "One-person teams",
-        "Suspiciously similar job roles",
-        "Wide manager spans",
-      ]);
+    const headings = within(region).getAllByRole("heading", { level: 2 });
+
+    expect(region).not.toHaveTextContent("Administrator attention");
+    expect(region).not.toHaveTextContent("5 areas may need attention");
+    expect(region).not.toHaveTextContent("These signals are advisory");
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "Additional organisation roots",
+      "People without teams",
+      "One-person teams",
+      "Suspiciously similar job roles",
+      "Wide manager spans",
+    ]);
+    for (const heading of headings) {
+      const card = heading.closest("article");
+      expect(card).not.toBeNull();
+      expect(card).toHaveStyle({ backgroundColor: "rgb(255, 248, 214)" });
+      expect(card?.firstElementChild).toHaveAttribute("data-testid", "attention-warning-icon");
+    }
   });
 
   it("uses the approved focused and filtered destinations for every result", () => {
@@ -85,7 +94,15 @@ describe("OrganisationAttention", () => {
     renderAttention();
 
     const healthy = screen.getByRole("region", { name: "Healthy signals" });
-    expect(healthy).toHaveTextContent("Everyone has a job role");
+    const toggle = within(healthy).getByRole("button", { name: "Healthy signals" });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(healthy).getByText("Everyone has a job role")).not.toBeVisible();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(healthy).getByText("Everyone has a job role")).toBeVisible();
     expect(screen.queryByRole("link", { name: /incomplete profiles/i })).toBeNull();
 
     renderAttention({
@@ -96,11 +113,10 @@ describe("OrganisationAttention", () => {
       .toHaveAttribute("href", "/users?healthFilter=incomplete-profile");
   });
 
-  it("uses advisory standalone link names and never labels matrix reporting unhealthy", () => {
+  it("uses standalone link names and never labels matrix reporting unhealthy", () => {
     const { container } = renderAttention();
     const links = screen.getAllByRole("link");
 
-    expect(container).toHaveTextContent(/may need attention/i);
     expect(container).not.toHaveTextContent(/matrix/i);
     expect(container).not.toHaveTextContent(/definitely|wrong structure/i);
     for (const link of links) {

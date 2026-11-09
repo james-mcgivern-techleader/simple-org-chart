@@ -47,8 +47,10 @@ describe("AppShell", () => {
     );
 
     const brand = screen.getByRole("link", { name: "Acme People" });
-    expect(brand.querySelector("img")).toBeNull();
-    expect(brand.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    const mark = brand.querySelector("img");
+    expect(mark).toHaveAttribute("src", "/brand-mark.svg");
+    expect(mark).toHaveAttribute("alt", "");
+    expect(mark).toHaveStyle({ height: "28px", width: "28px" });
   });
 
   it("shows administrator navigation and identifies the current view", () => {

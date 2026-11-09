@@ -34,19 +34,9 @@ function isCurrentView(pathname: string, item: NavigationItem): boolean {
 }
 
 function Brand({ linked, title, iconUrl }: { linked: boolean; title: string; iconUrl: string }): ReactElement {
+  const markUrl = iconUrl.trim().length > 0 ? iconUrl : "/brand-mark.svg";
   const contents = <>
-    {iconUrl.trim().length > 0
-      ? <Box alt="" component="img" src={iconUrl} sx={{ height: 28, objectFit: "contain", width: 28 }} />
-      : <Box
-          aria-hidden="true"
-          sx={{
-            width: 12,
-            height: 12,
-            borderRadius: "3px",
-            bgcolor: "primary.main",
-            boxShadow: "10px 0 0 rgba(255,255,255,0.28)",
-          }}
-        />}
+    <Box alt="" component="img" src={markUrl} sx={{ height: 28, objectFit: "contain", width: 28 }} />
     <Typography
       component="div"
       sx={{

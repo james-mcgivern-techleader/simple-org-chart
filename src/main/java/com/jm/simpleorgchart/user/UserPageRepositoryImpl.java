@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.user;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -68,7 +69,11 @@ public class UserPageRepositoryImpl implements UserPageRepository {
 		for (User user : hydrated) {
 			usersById.put(user.getId(), user);
 		}
-		return ids.stream().map(usersById::get).toList();
+		return presentInOrder(ids, usersById);
+	}
+
+	static <T> List<T> presentInOrder(List<UUID> ids, Map<UUID, T> valuesById) {
+		return ids.stream().map(valuesById::get).filter(Objects::nonNull).toList();
 	}
 
 	private static String whereClause(UserListQuery query) {

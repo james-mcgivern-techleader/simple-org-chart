@@ -195,6 +195,16 @@ function NavigateElsewhereButton() {
   return <button onClick={() => navigate("/elsewhere")}>Go elsewhere</button>;
 }
 
+function ReopenAdaButton() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return <button onClick={() => {
+    const parameters = new URLSearchParams(location.search);
+    parameters.set("editUserId", users[1].id);
+    navigate(`${location.pathname}?${parameters.toString()}`);
+  }}>Reopen Ada</button>;
+}
+
 function renderUsers(userResponse: Response | Promise<Response>, initialEntry = "/users"): void {
   vi.stubGlobal(
     "fetch",
@@ -237,6 +247,7 @@ function renderUsersWithFetch(
   jobRoleResponse: Response | Promise<Response> = jsonResponse(jobRoles),
   teamResponse: Response | Promise<Response> = jsonResponse(teams),
   initialEntry = "/users",
+  showReopen = false,
 ): void {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = requestPath(input);
@@ -250,6 +261,7 @@ function renderUsersWithFetch(
       <AuthBoundary>
         <MemoryRouter initialEntries={[initialEntry]}>
           <UsersPage />
+          {showReopen && <ReopenAdaButton />}
           <LocationObserver />
         </MemoryRouter>
       </AuthBoundary>
@@ -847,6 +859,43 @@ describe("UsersPage", () => {
     expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
     expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent(`/users?view=compact&editUserId=${users[1].id}`);
+  });
+
+  it("refetches an off-page user when the edit dialog is reopened after saving", async () => {
+    let storedUser = { ...users[1], teamId: teams[0].id };
+    let detailGets = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = requestPath(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (path === "/api/session") return jsonResponse(authenticatedSession);
+      if (path === "/api/csrf") return jsonResponse({
+        parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+      });
+      if (path === `/api/users/${users[1].id}` && method === "GET") {
+        detailGets++;
+        return jsonResponse(storedUser);
+      }
+      if (path === `/api/users/${users[1].id}` && method === "PUT") {
+        storedUser = { ...storedUser, fullName: "Ada Byron" };
+        return jsonResponse(storedUser);
+      }
+      return jsonResponse([users[0], storedUser, users[2]]);
+    });
+    renderUsersWithFetch(
+      fetchMock,
+      jsonResponse(jobRoles),
+      jsonResponse(teams),
+      `/users?healthFilter=without-team&editUserId=${users[1].id}`,
+      true,
+    );
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Ada Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen Ada" }));
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Ada Byron");
+    expect(detailGets).toBe(2);
   });
 
   it.each([

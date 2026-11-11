@@ -46,7 +46,9 @@ describe("UsersTable", () => {
 
     fireEvent.click(within(screen.getByRole("columnheader", { name: "Email" })).getByRole("button"));
     fireEvent.click(screen.getByRole("radio", { name: "Email" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search users" }), { target: { value: "ada" } });
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+    expect(search).toHaveAttribute("maxlength", "200");
+    fireEvent.change(search, { target: { value: "ada" } });
     fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Rows per page:" }));
     fireEvent.click(screen.getByRole("option", { name: "50" }));
@@ -57,6 +59,15 @@ describe("UsersTable", () => {
     expect(props.onPageChange).toHaveBeenCalledWith(2);
     expect(props.onRowsPerPageChange).toHaveBeenCalledWith(50);
     expect(screen.getByText("26–50 of 52")).toBeInTheDocument();
+  });
+
+  it("caps pasted search text at the API limit", () => {
+    const onSearchQueryChange = vi.fn();
+    renderTable({ onSearchQueryChange });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search users" }), {
+      target: { value: "x".repeat(201) },
+    });
+    expect(onSearchQueryChange).toHaveBeenCalledWith("x".repeat(200));
   });
 
   it("shows row actions and disables only self-delete", () => {

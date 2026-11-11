@@ -20,6 +20,9 @@ const page = (users: User[], overrides: Partial<UserPage> = {}): UserPage => ({
   users, page: 0, size: 25, totalElements: users.length,
   totalPages: users.length === 0 ? 0 : 1, ...overrides,
 });
+const loaded = (value: UserPage, overrides: Partial<{ refreshing: boolean; error: boolean }> = {}) => ({
+  status: "loaded" as const, page: value, refreshing: false, error: false, ...overrides,
+});
 const json = (payload: unknown, status = 200): ApiRequestResult => ({
   kind: "success", response: new Response(JSON.stringify(payload), { status }),
 });
@@ -39,16 +42,32 @@ describe("useUsers", () => {
     const firstSignal = request.mock.calls[0][1]?.signal;
     hook.rerender({ value: { ...query, page: 1 } });
     expect(firstSignal?.aborted).toBe(true);
-    await waitFor(() => expect(hook.result.current.state).toEqual({ status: "loaded", page: page([], { page: 1 }) }));
+    await waitFor(() => expect(hook.result.current.state).toEqual(loaded(page([], { page: 1 }))));
     expect(request.mock.calls[1][0]).toContain("page=1");
     await act(async () => pending.resolve(json(page([ada]))));
-    expect(hook.result.current.state).toEqual({ status: "loaded", page: page([], { page: 1 }) });
+    expect(hook.result.current.state).toEqual(loaded(page([], { page: 1 })));
   });
 
   it("fails a malformed page atomically", async () => {
     request.mockResolvedValue(json({ ...page([ada]), totalElements: 26, totalPages: 1 }));
     const { result } = renderHook(() => useUsers(query));
     await waitFor(() => expect(result.current.state).toEqual({ status: "error" }));
+  });
+
+  it("keeps the current page visible while refreshing and preserves controls after failure", async () => {
+    const pending = deferred<ApiRequestResult>();
+    request.mockResolvedValueOnce(json(page([ada]))).mockReturnValueOnce(pending.promise);
+    const hook = renderHook(({ value }) => useUsers(value), { initialProps: { value: query } });
+    await waitFor(() => expect(hook.result.current.state).toEqual(loaded(page([ada]))));
+
+    hook.rerender({ value: { ...query, searchQuery: "next" } });
+    await waitFor(() => expect(hook.result.current.state).toEqual(
+      loaded(page([ada]), { refreshing: true }),
+    ));
+    await act(async () => pending.resolve(json({ message: "private" }, 500)));
+    await waitFor(() => expect(hook.result.current.state).toEqual(
+      loaded(page([ada]), { error: true }),
+    ));
   });
 
   it.each(["create", "update", "remove"] as const)("reloads the active query after a successful %s", async (operation) => {
@@ -62,15 +81,15 @@ describe("useUsers", () => {
       request.mockResolvedValueOnce(json(page([changed])));
     }
     const { result } = renderHook(() => useUsers(query));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "loaded", page: page([ada]) }));
+    await waitFor(() => expect(result.current.state).toEqual(loaded(page([ada]))));
     await act(async () => {
       if (operation === "create") await expect(result.current.create({ ...changed, jobRoleId: "role-1" })).resolves.toBe("success");
       else if (operation === "update") await expect(result.current.update("ada", { ...changed, jobRoleId: "role-1" })).resolves.toBe("success");
       else await expect(result.current.remove("ada")).resolves.toBe("deleted");
     });
-    await waitFor(() => expect(result.current.state).toEqual({
-      status: "loaded", page: operation === "remove" ? page([]) : page([changed]),
-    }));
+    await waitFor(() => expect(result.current.state).toEqual(
+      loaded(operation === "remove" ? page([]) : page([changed])),
+    ));
     expect(request.mock.calls[2][0]).toContain("page=0");
   });
 
@@ -92,7 +111,7 @@ describe("useUsers", () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
     await act(async () => { older.resolve(json({ ...ada, fullName: "Older" })); await expect(olderUpdate).resolves.toBe("success"); });
     expect(request).toHaveBeenCalledTimes(4);
-    await waitFor(() => expect(result.current.state).toEqual({ status: "loaded", page: page([{ ...ada, fullName: "Newest" }]) }));
+    await waitFor(() => expect(result.current.state).toEqual(loaded(page([{ ...ada, fullName: "Newest" }]))));
   });
 
   it("does not reload after a failed mutation or a success completed after unmount", async () => {

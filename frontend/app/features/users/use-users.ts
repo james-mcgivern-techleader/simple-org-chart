@@ -13,7 +13,7 @@ import type { UserInput, UserPage, UserPageQuery } from "./model";
 
 export type UserLoadState =
   | { status: "loading" }
-  | { status: "loaded"; page: UserPage }
+  | { status: "loaded"; page: UserPage; refreshing: boolean; error: boolean }
   | { status: "error" };
 
 export type UseUsersResult = {
@@ -48,6 +48,13 @@ export function useUsers(query: UserPageQuery): UseUsersResult {
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setState((current) => current.status === "loaded"
+        ? { ...current, refreshing: true, error: false }
+        : current);
+    });
     const abortableRequest: ApiRequest = (input, init = {}) =>
       request(input, {
         ...init,
@@ -65,11 +72,16 @@ export function useUsers(query: UserPageQuery): UseUsersResult {
       if (controller.signal.aborted) return;
       setState(
         result.status === "success"
-          ? { status: "loaded", page: result.page }
-          : { status: "error" },
+          ? { status: "loaded", page: result.page, refreshing: false, error: false }
+          : (current) => current.status === "loaded"
+            ? { ...current, refreshing: false, error: true }
+            : { status: "error" },
       );
     });
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [
     request,
     queryPage,

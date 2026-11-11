@@ -79,7 +79,8 @@ export function UsersTable({
       <TextField
         fullWidth
         label="Search users"
-        onChange={(event) => onSearchQueryChange(event.target.value)}
+        onChange={(event) => onSearchQueryChange(event.target.value.slice(0, 200))}
+        slotProps={{ htmlInput: { maxLength: 200 } }}
         type="search"
         value={searchQuery}
       />

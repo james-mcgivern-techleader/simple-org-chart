@@ -133,12 +133,16 @@ function UsersContent(): ReactElement {
   }, [page, state]);
 
   function closeEditDialog(): void {
+    setHydratedEditUser(null);
+    setFailedEditUserId(null);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("editUserId");
     setSearchParams(nextParams, { replace: true, state: null });
   }
 
   function openEditDialog(userId: string): void {
+    setHydratedEditUser(null);
+    setFailedEditUserId(null);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("editUserId", userId);
     setSearchParams(nextParams, { replace: true, state: null });
@@ -193,6 +197,14 @@ function UsersContent(): ReactElement {
       )}
       {state.status === "error" && (
         <Alert severity="error">We couldn’t load users. Please try again.</Alert>
+      )}
+      {state.status === "loaded" && state.error && (
+        <Alert severity="error">We couldn’t load users. Please try again.</Alert>
+      )}
+      {state.status === "loaded" && state.refreshing && (
+        <Box sx={{ display: "grid", minHeight: 48, placeItems: "center" }}>
+          <CircularProgress aria-label="Loading users" size={28} />
+        </Box>
       )}
       {teamsState.status === "error" && (
         <Alert severity="error">We couldn’t load teams. Please try again.</Alert>

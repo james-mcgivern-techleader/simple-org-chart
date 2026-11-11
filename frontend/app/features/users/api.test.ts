@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { createUser, deleteUser, getUser, listUsers, searchUsers, updateUser } from "./api";
-import type { UserInput } from "./model";
+import { createUser, deleteUser, getUser, getUserDetails, listUsers, searchUsers, updateUser } from "./api";
+import type { UserInput, UserPageQuery } from "./model";
 import {
   decodeManagerOption,
   decodeUser,
   decodeUserSearchOption,
   decodeUserSearchOptions,
+  decodeUserPage,
   decodeUsers,
 } from "./model";
 
@@ -32,6 +33,24 @@ const manager = {
 const searchOption = {
   ...manager,
   jobRoleName: null,
+};
+
+const pageQuery: UserPageQuery = {
+  page: 0,
+  size: 25,
+  sortField: "fullName",
+  sortDirection: "asc",
+  searchField: "fullName",
+  searchQuery: "",
+  healthFilter: null,
+};
+
+const userPage = {
+  users: [user],
+  page: 0,
+  size: 25,
+  totalElements: 1,
+  totalPages: 1,
 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -60,6 +79,22 @@ describe("users model", () => {
   it("rejects a complete user list when any item is malformed", () => {
     expect(decodeUsers([user, { ...user, managerId: 42 }])).toBeNull();
     expect(decodeUsers({ users: [user] })).toBeNull();
+  });
+
+  it("decodes a user page atomically and validates its metadata", () => {
+    expect(decodeUserPage(userPage)).toEqual(userPage);
+    for (const malformed of [
+      { ...userPage, users: [user, { ...user, email: null }] },
+      { ...userPage, page: -1 },
+      { ...userPage, page: 0.5 },
+      { ...userPage, size: 24 },
+      { ...userPage, totalElements: -1 },
+      { ...userPage, totalPages: 2 },
+      { ...userPage, users: Array(26).fill(user) },
+    ]) {
+      expect(decodeUserPage(malformed)).toBeNull();
+    }
+    expect(decodeUserPage([user])).toBeNull();
   });
 
   it("keeps the manager lookup decoder compatible with full user responses", () => {
@@ -91,6 +126,19 @@ describe("users manager API", () => {
       `/api/users/${encodeURIComponent(user.id)}`,
       { method: "GET" },
     ]);
+  });
+
+  it("gets full user details without narrowing the response", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(user));
+
+    await expect(getUserDetails(request, user.id)).resolves.toEqual({ status: "success", user });
+    expect(request).toHaveBeenCalledWith(
+      `/api/users/${encodeURIComponent(user.id)}`,
+      { method: "GET" },
+    );
+
+    request.mockResolvedValue(jsonResult({ ...user, roles: [] }));
+    await expect(getUserDetails(request, user.id)).resolves.toEqual({ status: "failure" });
   });
 
   it("searches with the exact raw query and decodes user-search options", async () => {
@@ -136,12 +184,47 @@ describe("users collection API", () => {
     roles: ["USER", "ADMIN"],
   } as UserInput;
 
-  it("lists and atomically decodes users using GET", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([user]));
-    await expect(listUsers(request)).resolves.toEqual({ status: "success", users: [user] });
-    expect(request).toHaveBeenCalledWith("/api/users", { method: "GET" });
-    request.mockResolvedValue(jsonResult([user, { ...user, roles: [] }]));
-    await expect(listUsers(request)).resolves.toEqual({ status: "failure" });
+  it("lists and atomically decodes a page with exact default parameters", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(userPage));
+    await expect(listUsers(request, pageQuery)).resolves.toEqual({ status: "success", page: userPage });
+    const [input, init] = request.mock.calls[0];
+    const url = requestedUrl(input);
+    expect(url.pathname).toBe("/api/users");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      page: "0",
+      size: "25",
+      sort: "fullName",
+      direction: "asc",
+    });
+    expect(init).toEqual({ method: "GET" });
+
+    request.mockResolvedValue(jsonResult({ ...userPage, users: [user, { ...user, roles: [] }] }));
+    await expect(listUsers(request, pageQuery)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("sends search and health parameters only when active", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ ...userPage, users: [] }));
+    await listUsers(request, {
+      ...pageQuery,
+      page: 2,
+      size: 50,
+      sortField: "jobRole",
+      sortDirection: "desc",
+      searchField: "supplierName",
+      searchQuery: "External Partners",
+      healthFilter: "incomplete-profile",
+    });
+
+    const url = requestedUrl(request.mock.calls[0][0]);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      page: "2",
+      size: "50",
+      sort: "jobRole",
+      direction: "desc",
+      searchField: "supplierName",
+      query: "External Partners",
+      healthFilter: "incomplete-profile",
+    });
   });
 
   it("deletes a user with the exact encoded resource path", async () => {

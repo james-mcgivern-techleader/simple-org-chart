@@ -2,17 +2,19 @@ import type { ApiRequest } from "../../auth/session";
 import {
   decodeManagerOption,
   decodeUser,
+  decodeUserPage,
   decodeUserSearchOptions,
-  decodeUsers,
   normalizeSupplierName,
   type ManagerOption,
   type User,
   type UserInput,
+  type UserPage,
+  type UserPageQuery,
   type UserSearchOption,
 } from "./model";
 
 export type ListUsersResult =
-  | { status: "success"; users: User[] }
+  | { status: "success"; page: UserPage }
   | { status: "failure" };
 
 export type SaveUserResult =
@@ -57,12 +59,23 @@ async function decodeSaveFailure(response: Response): Promise<Exclude<SaveUserRe
   }
 }
 
-export async function listUsers(request: ApiRequest): Promise<ListUsersResult> {
+export async function listUsers(request: ApiRequest, query: UserPageQuery): Promise<ListUsersResult> {
   try {
-    const result = await request("/api/users", { method: "GET" });
+    const parameters = new URLSearchParams({
+      page: String(query.page),
+      size: String(query.size),
+      sort: query.sortField,
+      direction: query.sortDirection,
+    });
+    if (query.searchQuery.length > 0) {
+      parameters.set("searchField", query.searchField);
+      parameters.set("query", query.searchQuery);
+    }
+    if (query.healthFilter !== null) parameters.set("healthFilter", query.healthFilter);
+    const result = await request(`/api/users?${parameters.toString()}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const users = decodeUsers(await result.response.json());
-    return users ? { status: "success", users } : { status: "failure" };
+    const page = decodeUserPage(await result.response.json());
+    return page ? { status: "success", page } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }
@@ -147,6 +160,10 @@ export type UserSearchResult =
   | { status: "success"; users: UserSearchOption[] }
   | { status: "failure" };
 
+export type GetUserDetailsResult =
+  | { status: "success"; user: User }
+  | { status: "failure" };
+
 export async function getUser(request: ApiRequest, id: string): Promise<GetUserResult> {
   try {
     const result = await request(`/api/users/${encodeURIComponent(id)}`, { method: "GET" });
@@ -154,6 +171,20 @@ export async function getUser(request: ApiRequest, id: string): Promise<GetUserR
       return { status: "failure" };
     }
     const user = decodeManagerOption(await result.response.json());
+    return user ? { status: "success", user } : { status: "failure" };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function getUserDetails(
+  request: ApiRequest,
+  id: string,
+): Promise<GetUserDetailsResult> {
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(id)}`, { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
+    const user = decodeUser(await result.response.json());
     return user ? { status: "success", user } : { status: "failure" };
   } catch {
     return { status: "failure" };

@@ -15,6 +15,28 @@ export type UserInput = Omit<User, "id">;
 
 export type UserDraft = UserInput;
 
+export type UserListField = "fullName" | "email" | "team" | "jobRole" | "supplierName";
+export type UserSortDirection = "asc" | "desc";
+export type UserHealthFilter = "without-team" | "incomplete-profile";
+
+export type UserPageQuery = {
+  page: number;
+  size: 25 | 50 | 100;
+  sortField: UserListField;
+  sortDirection: UserSortDirection;
+  searchField: UserListField;
+  searchQuery: string;
+  healthFilter: UserHealthFilter | null;
+};
+
+export type UserPage = {
+  users: User[];
+  page: number;
+  size: 25 | 50 | 100;
+  totalElements: number;
+  totalPages: number;
+};
+
 export type ManagerOption = Pick<User, "id" | "fullName" | "email" | "jobRoleId">;
 
 export type UserSearchOption = ManagerOption & {
@@ -86,6 +108,33 @@ export function decodeUsers(value: unknown): User[] | null {
     users.push(user);
   }
   return users;
+}
+
+export function decodeUserPage(value: unknown): UserPage | null {
+  if (!isRecord(value)) return null;
+  const { users: rawUsers, page, size, totalElements, totalPages } = value;
+  const users = decodeUsers(rawUsers);
+  if (
+    users === null
+    || !Number.isSafeInteger(page)
+    || (page as number) < 0
+    || (size !== 25 && size !== 50 && size !== 100)
+    || !Number.isSafeInteger(totalElements)
+    || (totalElements as number) < 0
+    || !Number.isSafeInteger(totalPages)
+    || (totalPages as number) < 0
+    || totalPages !== (totalElements === 0 ? 0 : Math.ceil((totalElements as number) / size))
+    || users.length > size
+  ) {
+    return null;
+  }
+  return {
+    users,
+    page: page as number,
+    size,
+    totalElements: totalElements as number,
+    totalPages: totalPages as number,
+  };
 }
 
 export function decodeManagerOption(value: unknown): ManagerOption | null {

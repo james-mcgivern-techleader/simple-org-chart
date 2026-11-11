@@ -9,10 +9,12 @@ import {
   type DeleteUserResult,
   type SaveUserResult,
 } from "./api";
-import type { User, UserInput } from "./model";
+import type { UserInput, UserPage, UserPageQuery } from "./model";
 
 export type UserLoadState =
-  { status: "loading" } | { status: "loaded"; users: User[] } | { status: "error" };
+  | { status: "loading" }
+  | { status: "loaded"; page: UserPage }
+  | { status: "error" };
 
 export type UseUsersResult = {
   state: UserLoadState;
@@ -21,9 +23,19 @@ export type UseUsersResult = {
   remove: (id: string) => Promise<DeleteUserResult>;
 };
 
-export function useUsers(): UseUsersResult {
+export function useUsers(query: UserPageQuery): UseUsersResult {
   const { request } = useSession();
+  const {
+    page: queryPage,
+    size,
+    sortField,
+    sortDirection,
+    searchField,
+    searchQuery,
+    healthFilter,
+  } = query;
   const [state, setState] = useState<UserLoadState>({ status: "loading" });
+  const [reloadGeneration, setReloadGeneration] = useState(0);
   const mounted = useRef(true);
   const updateGenerations = useRef(new Map<string, number>());
 
@@ -41,30 +53,46 @@ export function useUsers(): UseUsersResult {
         ...init,
         signal: controller.signal,
       });
-    void listUsers(abortableRequest).then((result) => {
+    void listUsers(abortableRequest, {
+      page: queryPage,
+      size,
+      sortField,
+      sortDirection,
+      searchField,
+      searchQuery,
+      healthFilter,
+    }).then((result) => {
       if (controller.signal.aborted) return;
       setState(
         result.status === "success"
-          ? { status: "loaded", users: result.users }
+          ? { status: "loaded", page: result.page }
           : { status: "error" },
       );
     });
     return () => controller.abort();
-  }, [request]);
+  }, [
+    request,
+    queryPage,
+    size,
+    sortField,
+    sortDirection,
+    searchField,
+    searchQuery,
+    healthFilter,
+    reloadGeneration,
+  ]);
+
+  const reload = useCallback(() => {
+    if (mounted.current) setReloadGeneration((current) => current + 1);
+  }, []);
 
   const create = useCallback(
     async (input: UserInput): Promise<SaveUserResult["status"]> => {
       const result = await createUser(request, input);
-      if (result.status === "success" && mounted.current) {
-        setState((current) =>
-          current.status === "loaded"
-            ? { status: "loaded", users: [...current.users, result.user] }
-            : current,
-        );
-      }
+      if (result.status === "success") reload();
       return result.status;
     },
-    [request],
+    [reload, request],
   );
 
   const update = useCallback(
@@ -74,38 +102,22 @@ export function useUsers(): UseUsersResult {
       const result = await updateUser(request, id, input);
       if (
         result.status === "success" &&
-        mounted.current &&
         updateGenerations.current.get(id) === generation
       ) {
-        setState((current) =>
-          current.status === "loaded"
-            ? {
-                status: "loaded",
-                users: current.users.map((user) =>
-                  user.id === result.user.id ? result.user : user,
-                ),
-              }
-            : current,
-        );
+        reload();
       }
       return result.status;
     },
-    [request],
+    [reload, request],
   );
 
   const remove = useCallback(
     async (id: string): Promise<DeleteUserResult> => {
       const result = await deleteUser(request, id);
-      if (result === "deleted" && mounted.current) {
-        setState((current) =>
-          current.status === "loaded"
-            ? { status: "loaded", users: current.users.filter((user) => user.id !== id) }
-            : current,
-        );
-      }
+      if (result === "deleted") reload();
       return result;
     },
-    [request],
+    [reload, request],
   );
 
   return { state, create, update, remove };

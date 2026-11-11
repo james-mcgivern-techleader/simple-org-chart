@@ -10,6 +10,7 @@ import {
   ADMINISTRATOR_REQUIRED_MESSAGE,
   SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
 } from "./administrator-policy";
+import type { User } from "./model";
 import { UsersPage } from "./users-page";
 
 const authenticatedSession = {
@@ -23,7 +24,7 @@ const authenticatedSession = {
   },
 };
 
-const users = [
+const users: User[] = [
   {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
     fullName: "Zoe Zebra",
@@ -85,6 +86,86 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+function userPagePayload(
+  pageUsers: User[],
+  overrides: Partial<{ page: number; size: 25 | 50 | 100; totalElements: number; totalPages: number }> = {},
+) {
+  const size = overrides.size ?? 25;
+  const totalElements = overrides.totalElements ?? pageUsers.length;
+  return {
+    users: pageUsers,
+    page: overrides.page ?? 0,
+    size,
+    totalElements,
+    totalPages: overrides.totalPages ?? (totalElements === 0 ? 0 : Math.ceil(totalElements / size)),
+  };
+}
+
+function userPageResponse(
+  pageUsers: typeof users,
+  overrides: Parameters<typeof userPagePayload>[1] = {},
+): Response {
+  return jsonResponse(userPagePayload(pageUsers, overrides));
+}
+
+async function adaptLegacyUserResponse(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  response: Response,
+): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input.toString(), window.location.href);
+  const method = input instanceof Request ? input.method : init?.method ?? "GET";
+  if (method !== "GET" || !response.ok || !url.pathname.startsWith("/api/users")) return response;
+  const payload: unknown = await response.clone().json();
+  if (!Array.isArray(payload)) return response;
+  if (url.pathname === "/api/users/search") return response;
+  if (url.pathname === "/api/users") {
+    const sizeValue = Number(url.searchParams.get("size") ?? 25);
+    const size = sizeValue === 50 || sizeValue === 100 ? sizeValue : 25;
+    const page = Number(url.searchParams.get("page") ?? 0);
+    const field = url.searchParams.get("searchField") ?? "fullName";
+    const query = (url.searchParams.get("query") ?? "").toLocaleLowerCase();
+    const healthFilter = url.searchParams.get("healthFilter");
+    const teamName = new Map(teams.map((team) => [team.id, team.name]));
+    const jobRoleName = new Map(jobRoles.map((role) => [role.id, role.name]));
+    const fieldValue = (candidate: User, selectedField: string): string => {
+      if (selectedField === "team") return teamName.get(candidate.teamId ?? "") ?? "";
+      if (selectedField === "jobRole") return jobRoleName.get(candidate.jobRoleId ?? "") ?? "";
+      if (selectedField === "supplierName") return candidate.supplierName ?? "";
+      return selectedField === "email" ? candidate.email : candidate.fullName;
+    };
+    const direction = url.searchParams.get("direction") === "desc" ? -1 : 1;
+    const sortField = url.searchParams.get("sort") ?? "fullName";
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const filtered = (payload as typeof users)
+      .filter((candidate) => healthFilter !== "without-team" || candidate.teamId === null)
+      .filter((candidate) => healthFilter !== "incomplete-profile" || candidate.jobRoleId === null)
+      .filter((candidate) => fieldValue(candidate, field).toLocaleLowerCase().includes(query))
+      .sort((left, right) => {
+        const leftValue = fieldValue(left, sortField);
+        const rightValue = fieldValue(right, sortField);
+        const missingField = sortField === "team" || sortField === "jobRole" || sortField === "supplierName";
+        if (missingField && (leftValue.length === 0) !== (rightValue.length === 0)) {
+          return leftValue.length === 0 ? 1 : -1;
+        }
+        const compared = collator.compare(leftValue, rightValue);
+        return compared === 0 ? collator.compare(left.fullName, right.fullName) : compared * direction;
+      });
+    const pageUsers = filtered.slice(page * size, (page + 1) * size);
+    return jsonResponse(userPagePayload(pageUsers, {
+      page,
+      size,
+      totalElements: filtered.length,
+      totalPages: filtered.length === 0 ? 0 : Math.ceil(filtered.length / size),
+    }));
+  }
+  const id = decodeURIComponent(url.pathname.slice("/api/users/".length));
+  const user = payload.find((candidate) => (
+    typeof candidate === "object" && candidate !== null && "id" in candidate && candidate.id === id
+  ));
+  return user === undefined ? jsonResponse({}, 404) : jsonResponse(user);
+}
+
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolver) => {
@@ -100,6 +181,10 @@ function requestPath(input: RequestInfo | URL): string {
   return new URL(input.toString(), window.location.href).pathname;
 }
 
+function requestUrl(input: RequestInfo | URL): URL {
+  return new URL(input instanceof Request ? input.url : input.toString(), window.location.href);
+}
+
 function LocationObserver() {
   const location = useLocation();
   return <output aria-label="Current URL">{location.pathname}{location.search}</output>;
@@ -113,7 +198,7 @@ function NavigateElsewhereButton() {
 function renderUsers(userResponse: Response | Promise<Response>, initialEntry = "/users"): void {
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") {
         return Promise.resolve(jsonResponse(authenticatedSession));
@@ -131,7 +216,7 @@ function renderUsers(userResponse: Response | Promise<Response>, initialEntry = 
       if (path === "/api/job-roles") {
         return Promise.resolve(jsonResponse(jobRoles));
       }
-      return Promise.resolve(userResponse);
+      return adaptLegacyUserResponse(input, init, await userResponse);
     }),
   );
 
@@ -153,11 +238,11 @@ function renderUsersWithFetch(
   teamResponse: Response | Promise<Response> = jsonResponse(teams),
   initialEntry = "/users",
 ): void {
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = requestPath(input);
     if (path === "/api/job-roles") return Promise.resolve(jobRoleResponse);
     if (path === "/api/teams") return Promise.resolve(teamResponse);
-    return fetchMock(input, init);
+    return adaptLegacyUserResponse(input, init, await fetchMock(input, init));
   }));
 
   renderWithTheme(
@@ -195,6 +280,81 @@ describe("UsersPage", () => {
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(3);
   });
 
+  it("requests the initial page, the next page, and a 50-row first page", async () => {
+    const collectionRequests: URL[] = [];
+    renderUsersWithFetch(async (input) => {
+      const url = requestUrl(input);
+      if (url.pathname === "/api/session") return jsonResponse(authenticatedSession);
+      if (url.pathname === "/api/csrf") return jsonResponse({
+        parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+      });
+      if (url.pathname === "/api/users") {
+        collectionRequests.push(url);
+        const page = Number(url.searchParams.get("page"));
+        const size = Number(url.searchParams.get("size")) as 25 | 50 | 100;
+        return userPageResponse(page === 0 ? [users[1]] : [users[2]], {
+          page, size, totalElements: 26, totalPages: size === 25 ? 2 : 1,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    await screen.findByText("Ada Lovelace");
+    expect(collectionRequests[0].search).toBe("?page=0&size=25&sort=fullName&direction=asc");
+    fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+    await screen.findByText("Grace Hopper");
+    expect(collectionRequests.at(-1)?.searchParams.get("page")).toBe("1");
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Rows per page:" }));
+    fireEvent.click(screen.getByRole("option", { name: "50" }));
+    await screen.findByText("Ada Lovelace");
+    expect(collectionRequests.at(-1)?.search).toBe("?page=0&size=50&sort=fullName&direction=asc");
+  });
+
+  it("resets to page zero when filter, search, search field, or sort changes", async () => {
+    const collectionRequests: URL[] = [];
+    renderUsersWithFetch(async (input) => {
+      const url = requestUrl(input);
+      if (url.pathname === "/api/session") return jsonResponse(authenticatedSession);
+      if (url.pathname === "/api/csrf") return jsonResponse({
+        parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+      });
+      if (url.pathname === "/api/users") {
+        collectionRequests.push(url);
+        const page = Number(url.searchParams.get("page"));
+        return userPageResponse(page === 0 ? [users[1]] : [users[2]], {
+          page, totalElements: 26, totalPages: 2,
+        });
+      }
+      return jsonResponse({}, 404);
+    }, jsonResponse(jobRoles), jsonResponse(teams), "/users?healthFilter=without-team");
+    await screen.findByText("Ada Lovelace");
+
+    const goToSecondPage = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+      await screen.findByText("Grace Hopper");
+    };
+    await goToSecondPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    await waitFor(() => expect(collectionRequests.at(-1)?.searchParams.get("page")).toBe("0"));
+    expect(collectionRequests.at(-1)?.searchParams.has("healthFilter")).toBe(false);
+
+    await goToSecondPage();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search users" }), { target: { value: "ada" } });
+    await waitFor(() => expect(collectionRequests.at(-1)?.searchParams.get("query")).toBe("ada"));
+    expect(collectionRequests.at(-1)?.searchParams.get("page")).toBe("0");
+
+    await goToSecondPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Email" }));
+    await waitFor(() => expect(collectionRequests.at(-1)?.searchParams.get("searchField")).toBe("email"));
+    expect(collectionRequests.at(-1)?.searchParams.get("page")).toBe("0");
+
+    await goToSecondPage();
+    fireEvent.click(screen.getByRole("button", { name: "Email" }));
+    await waitFor(() => expect(collectionRequests.at(-1)?.searchParams.get("sort")).toBe("email"));
+    expect(collectionRequests.at(-1)?.searchParams.get("page")).toBe("0");
+  });
+
   it.each([
     ["without-team", "People without teams", ["Zoe Zebra"]],
     ["incomplete-profile", "Incomplete profiles", ["Grace Hopper", "Zoe Zebra"]],
@@ -227,7 +387,7 @@ describe("UsersPage", () => {
     expect(screen.getByLabelText("Current URL"))
       .toHaveTextContent(`/users?editUserId=${users[1].id}`);
     expect(screen.getByRole("dialog", { name: "Edit user" })).toBeInTheDocument();
-    expect(renderedNames(true)).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
+    await waitFor(() => expect(renderedNames(true)).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]));
   });
 
   it("ignores an unknown health filter without showing an invalid-filter warning", async () => {
@@ -273,19 +433,19 @@ describe("UsersPage", () => {
     expect(fullName).toBeChecked();
 
     fireEvent.change(search, { target: { value: "LOVEL" } });
-    expect(renderedNames()).toEqual(["Ada Lovelace"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Ada Lovelace"]));
 
     fireEvent.change(search, { target: { value: "alpha@" } });
     fireEvent.click(screen.getByRole("radio", { name: "Email" }));
-    expect(renderedNames()).toEqual(["Zoe Zebra"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Zoe Zebra"]));
 
     fireEvent.change(search, { target: { value: "plat" } });
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
-    expect(renderedNames()).toEqual(["Zoe Zebra"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Zoe Zebra"]));
 
     fireEvent.change(search, { target: { value: "ADMIR" } });
     fireEvent.click(screen.getByRole("radio", { name: "Job role" }));
-    expect(renderedNames()).toEqual(["Grace Hopper"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Grace Hopper"]));
   });
 
   it("shows a filtered empty state and restores every row when the search is cleared", async () => {
@@ -295,12 +455,12 @@ describe("UsersPage", () => {
 
     fireEvent.change(search, { target: { value: "no matching user" } });
 
-    expect(screen.getByText("No users match your search.")).toBeInTheDocument();
+    expect(await screen.findByText("No users match your search.")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Users" })).toBeNull();
 
     fireEvent.change(search, { target: { value: "" } });
 
-    expect(screen.queryByText("No users match your search.")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("No users match your search.")).toBeNull());
     expect(renderedNames()).toEqual(["Ada Lovelace", "Grace Hopper", "Zoe Zebra"]);
   });
 
@@ -373,7 +533,7 @@ describe("UsersPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /email/i }));
 
-    expect(renderedNames()).toEqual(["Zoe Zebra", "Grace Hopper", "Ada Lovelace"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Zoe Zebra", "Grace Hopper", "Ada Lovelace"]));
     expect(screen.getByRole("columnheader", { name: /email/i })).toHaveAttribute("aria-sort", "ascending");
   });
 
@@ -383,7 +543,7 @@ describe("UsersPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /job role/i }));
 
-    expect(renderedNames()).toEqual(["Grace Hopper", "Ada Lovelace", "Zoe Zebra"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Grace Hopper", "Ada Lovelace", "Zoe Zebra"]));
     expect(screen.getByRole("columnheader", { name: /job role/i })).toHaveAttribute("aria-sort", "ascending");
   });
 
@@ -417,7 +577,7 @@ describe("UsersPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /team/i }));
 
-    expect(renderedNames()).toEqual(["Ada Lovelace", "Zoe Zebra", "Grace Hopper"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Ada Lovelace", "Zoe Zebra", "Grace Hopper"]));
     expect(screen.getByRole("columnheader", { name: /team/i })).toHaveAttribute("aria-sort", "ascending");
   });
 
@@ -427,7 +587,7 @@ describe("UsersPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /full name/i }));
 
-    expect(renderedNames()).toEqual(["Zoe Zebra", "Grace Hopper", "Ada Lovelace"]);
+    await waitFor(() => expect(renderedNames()).toEqual(["Zoe Zebra", "Grace Hopper", "Ada Lovelace"]));
     expect(screen.getByRole("columnheader", { name: /full name/i })).toHaveAttribute("aria-sort", "descending");
   });
 
@@ -623,6 +783,7 @@ describe("UsersPage", () => {
   });
 
   it("saves a deep-linked user and stays on Manage Users without the edit parameter", async () => {
+    let storedUsers = users;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
@@ -636,9 +797,11 @@ describe("UsersPage", () => {
       if (path === `/api/users/${users[1].id}`) {
         const request = input instanceof Request ? input : new Request(input, init);
         expect(request.method).toBe("PUT");
-        return Promise.resolve(jsonResponse({ ...users[1], fullName: "Ada Byron" }));
+        const updated = { ...users[1], fullName: "Ada Byron" };
+        storedUsers = storedUsers.map((user) => user.id === updated.id ? updated : user);
+        return Promise.resolve(jsonResponse(updated));
       }
-      return Promise.resolve(jsonResponse(users));
+      return Promise.resolve(jsonResponse(storedUsers));
     });
     renderUsersWithFetch(
       fetchMock,
@@ -817,6 +980,7 @@ describe("UsersPage", () => {
 
   it("keeps a failed table deletion available for retry and removes it after success", async () => {
     let deleteAttempts = 0;
+    let storedUsers = users;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       const method = input instanceof Request ? input.method : init?.method ?? "GET";
@@ -830,11 +994,11 @@ describe("UsersPage", () => {
       }
       if (path === `/api/users/${users[1].id}` && method === "DELETE") {
         deleteAttempts++;
-        return deleteAttempts === 1
-          ? jsonResponse({ code: "USER_IN_USE", message: "untrusted" }, 409)
-          : new Response(null, { status: 204 });
+        if (deleteAttempts === 1) return jsonResponse({ code: "USER_IN_USE", message: "untrusted" }, 409);
+        storedUsers = storedUsers.filter((user) => user.id !== users[1].id);
+        return new Response(null, { status: 204 });
       }
-      return jsonResponse(users);
+      return jsonResponse(storedUsers);
     });
     renderUsersWithFetch(fetchMock);
     const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
@@ -850,7 +1014,47 @@ describe("UsersPage", () => {
     expect(deleteAttempts).toBe(2);
   });
 
+  it("returns to the new last page after deleting the final row on a page", async () => {
+    let deleted = false;
+    const requestedPages: number[] = [];
+    renderUsersWithFetch(async (input, init) => {
+      const url = requestUrl(input);
+      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      if (url.pathname === "/api/session") return jsonResponse(authenticatedSession);
+      if (url.pathname === "/api/csrf") return jsonResponse({
+        parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
+      });
+      if (url.pathname === `/api/users/${users[0].id}` && method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url.pathname === "/api/users") {
+        const page = Number(url.searchParams.get("page"));
+        requestedPages.push(page);
+        if (page === 1) {
+          return userPageResponse(deleted ? [] : [users[0]], {
+            page, totalElements: deleted ? 25 : 26, totalPages: deleted ? 1 : 2,
+          });
+        }
+        return userPageResponse([users[1]], {
+          page, totalElements: deleted ? 25 : 26, totalPages: deleted ? 1 : 2,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    await screen.findByText("Ada Lovelace");
+    fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+    const zoeRow = (await screen.findByText("Zoe Zebra")).closest("tr");
+    fireEvent.click(within(zoeRow!).getByRole("button", { name: "Delete Zoe Zebra" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete user" }))
+      .getByRole("button", { name: "Delete" }));
+
+    await screen.findByText("Ada Lovelace");
+    await waitFor(() => expect(requestedPages).toEqual([0, 1, 1, 0]));
+  });
+
   it("deletes from edit mode and closes both dialogs and the edit URL", async () => {
+    let storedUsers = users;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       const method = input instanceof Request ? input.method : init?.method ?? "GET";
@@ -863,9 +1067,10 @@ describe("UsersPage", () => {
         });
       }
       if (path === `/api/users/${users[1].id}` && method === "DELETE") {
+        storedUsers = storedUsers.filter((user) => user.id !== users[1].id);
         return new Response(null, { status: 204 });
       }
-      return jsonResponse(users);
+      return jsonResponse(storedUsers);
     });
     renderUsersWithFetch(
       fetchMock,
@@ -880,7 +1085,7 @@ describe("UsersPage", () => {
     fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete user" })).toBeNull());
-    expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit user" })).toBeNull());
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/users");
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
@@ -937,6 +1142,9 @@ describe("UsersPage", () => {
       if (path === `/api/users/${users[1].id}` && method === "DELETE") {
         return deletion.promise;
       }
+      if (path === "/api/users") return userPageResponse(users);
+      if (path === "/api/teams") return jsonResponse(teams);
+      if (path === "/api/job-roles") return jsonResponse(jobRoles);
       return jsonResponse(users);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -994,6 +1202,7 @@ describe("UsersPage", () => {
 
   it("preselects and changes the team from the edit-user autocomplete", async () => {
     const userWithTeam = { ...users[1], teamId: teams[0].id };
+    let storedUsers = users.map((user, index) => index === 1 ? userWithTeam : user);
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
@@ -1010,10 +1219,12 @@ describe("UsersPage", () => {
         if (request.method !== "PUT") return Promise.resolve(jsonResponse({}, 405));
         return request.json().then((body) => {
           expect(body.teamId).toBe(teams[1].id);
-          return jsonResponse({ ...userWithTeam, teamId: teams[1].id });
+          const updated = { ...userWithTeam, teamId: teams[1].id };
+          storedUsers = storedUsers.map((user) => user.id === updated.id ? updated : user);
+          return jsonResponse(updated);
         });
       }
-      return Promise.resolve(jsonResponse(users.map((user, index) => index === 1 ? userWithTeam : user)));
+      return Promise.resolve(jsonResponse(storedUsers));
     });
     renderUsersWithFetch(fetchMock);
     const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
@@ -1099,7 +1310,7 @@ describe("UsersPage", () => {
   });
 
   it("creates a user from the shared user dialog and adds it to the sorted table", async () => {
-    const createdUser = {
+    const createdUser: User = {
       id: "018f09e0-7c21-7a12-9c4e-1f41d80e1483",
       fullName: "Barbara Liskov",
       email: "barbara@example.com",
@@ -1109,6 +1320,7 @@ describe("UsersPage", () => {
       supplierName: null,
       roles: ["USER"],
     };
+    let storedUsers = users;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
@@ -1133,10 +1345,11 @@ describe("UsersPage", () => {
             supplierName: null,
             roles: ["USER"],
           });
+          storedUsers = [...storedUsers, createdUser];
           return jsonResponse(createdUser, 201);
         });
       }
-      return Promise.resolve(jsonResponse(users));
+      return Promise.resolve(jsonResponse(storedUsers));
     });
     renderUsersWithFetch(fetchMock);
 
@@ -1286,6 +1499,7 @@ describe("UsersPage", () => {
     const usersWithManager = users.map((user, index) => index === 1
       ? { ...user, managerId: users[2].id }
       : user);
+    let storedUsers = usersWithManager;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
@@ -1303,10 +1517,12 @@ describe("UsersPage", () => {
         return actualRequest.json().then((body) => {
           expect(body.managerId).toBe(users[2].id);
           expect(body.fullName).toBe("Ada Byron");
-          return jsonResponse({ ...usersWithManager[1], fullName: "Ada Byron" });
+          const updated = { ...usersWithManager[1], fullName: "Ada Byron" };
+          storedUsers = storedUsers.map((user) => user.id === updated.id ? updated : user);
+          return jsonResponse(updated);
         });
       }
-      return Promise.resolve(jsonResponse(usersWithManager));
+      return Promise.resolve(jsonResponse(storedUsers));
     });
     renderUsersWithFetch(fetchMock);
     const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");
@@ -1359,7 +1575,7 @@ describe("UsersPage", () => {
   it("saves edited user details and refreshes the table row", async () => {
     const teamId = "018f09e0-7c21-7a12-9c4e-1f41d80e1480";
     const usersWithTeam = users.map((user, index) => index === 1 ? { ...user, teamId } : user);
-    const updatedUser = {
+    const updatedUser: User = {
       ...usersWithTeam[1],
       fullName: "Ada Byron",
       email: "zoe@example.com",
@@ -1367,6 +1583,7 @@ describe("UsersPage", () => {
       jobRoleId: "role-principal",
       roles: ["USER", "ADMIN"],
     };
+    let storedUsers = usersWithTeam;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
@@ -1400,10 +1617,11 @@ describe("UsersPage", () => {
             supplierName: "External Partners Ltd",
             roles: ["USER", "ADMIN"],
           });
+          storedUsers = storedUsers.map((user) => user.id === updatedUser.id ? updatedUser : user);
           return jsonResponse(updatedUser);
         });
       }
-      return Promise.resolve(jsonResponse(usersWithTeam));
+      return Promise.resolve(jsonResponse(storedUsers));
     });
     renderUsersWithFetch(fetchMock);
     const adaRow = (await screen.findByText("Ada Lovelace")).closest("tr");

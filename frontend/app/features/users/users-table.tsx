@@ -13,12 +13,13 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TableSortLabel,
   TextField,
   Typography,
 } from "@mui/material";
-import { useMemo, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { User } from "./model";
 
 export type SortField = "fullName" | "email" | "team" | "jobRole" | "supplierName";
@@ -32,9 +33,7 @@ const columns: { field: SortField; label: string }[] = [
   { field: "jobRole", label: "Job role" },
   { field: "supplierName", label: "Supplier" },
 ];
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-type UsersTableProps = {
+export type UsersTableProps = {
   users: User[];
   teamNames: ReadonlyMap<string, string>;
   jobRoleNames: ReadonlyMap<string, string>;
@@ -43,77 +42,17 @@ type UsersTableProps = {
   searchField: SearchField;
   searchQuery: string;
   currentUserId: string;
+  page: number;
+  rowsPerPage: 25 | 50 | 100;
+  totalElements: number;
   onSortChange: (field: SortField) => void;
   onSearchFieldChange: (field: SearchField) => void;
   onSearchQueryChange: (query: string) => void;
+  onPageChange: (page: number) => void;
+  onRowsPerPageChange: (rowsPerPage: 25 | 50 | 100) => void;
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
 };
-
-function userFieldValue(
-  user: User,
-  field: SortField,
-  teamNames: ReadonlyMap<string, string>,
-  jobRoleNames: ReadonlyMap<string, string>,
-): string {
-  if (field === "team") return teamNames.get(user.teamId ?? "") ?? "";
-  if (field === "jobRole") return jobRoleNames.get(user.jobRoleId ?? "") ?? "";
-  if (field === "supplierName") return user.supplierName ?? "";
-  return user[field];
-}
-
-function compareUsers(
-  left: User,
-  right: User,
-  field: SortField,
-  direction: SortDirection,
-  teamNames: ReadonlyMap<string, string>,
-  jobRoleNames: ReadonlyMap<string, string>,
-): number {
-  const leftValue = userFieldValue(left, field, teamNames, jobRoleNames);
-  const rightValue = userFieldValue(right, field, teamNames, jobRoleNames);
-  if (field === "team" || field === "jobRole" || field === "supplierName") {
-    const leftMissing = leftValue.trim().length === 0;
-    const rightMissing = rightValue.trim().length === 0;
-    if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
-  }
-  const comparison = collator.compare(leftValue, rightValue);
-  return comparison === 0
-    ? collator.compare(left.fullName, right.fullName)
-    : direction === "asc"
-      ? comparison
-      : -comparison;
-}
-
-function filterAndSortUsers({
-  users,
-  searchField,
-  searchQuery,
-  sortField,
-  sortDirection,
-  teamNames,
-  jobRoleNames,
-}: Pick<
-  UsersTableProps,
-  | "users"
-  | "searchField"
-  | "searchQuery"
-  | "sortField"
-  | "sortDirection"
-  | "teamNames"
-  | "jobRoleNames"
->): User[] {
-  const query = searchQuery.toLocaleLowerCase();
-  return users
-    .filter((user) =>
-      userFieldValue(user, searchField, teamNames, jobRoleNames)
-        .toLocaleLowerCase()
-        .includes(query),
-    )
-    .sort((left, right) =>
-      compareUsers(left, right, sortField, sortDirection, teamNames, jobRoleNames),
-    );
-}
 
 export function UsersTable({
   users,
@@ -124,26 +63,17 @@ export function UsersTable({
   searchField,
   searchQuery,
   currentUserId,
+  page,
+  rowsPerPage,
+  totalElements,
   onSortChange,
   onSearchFieldChange,
   onSearchQueryChange,
+  onPageChange,
+  onRowsPerPageChange,
   onEdit,
   onDelete,
 }: UsersTableProps): ReactElement {
-  const sortedUsers = useMemo(
-    () =>
-      filterAndSortUsers({
-        users,
-        teamNames,
-        jobRoleNames,
-        sortField,
-        sortDirection,
-        searchField,
-        searchQuery,
-      }),
-    [users, teamNames, jobRoleNames, sortField, sortDirection, searchField, searchQuery],
-  );
-
   return (
     <Stack spacing={2}>
       <TextField
@@ -165,9 +95,11 @@ export function UsersTable({
           ))}
         </RadioGroup>
       </FormControl>
-      {sortedUsers.length === 0 ? (
+      {users.length === 0 ? (
         <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
-          <Typography color="text.secondary">No users match your search.</Typography>
+          <Typography color="text.secondary">
+            {searchQuery.length > 0 ? "No users match your search." : "No users found."}
+          </Typography>
         </Paper>
       ) : (
         <TableContainer
@@ -199,7 +131,7 @@ export function UsersTable({
               </TableRow>
             </TableHead>
             <TableBody>
-              {sortedUsers.map((user) => (
+              {users.map((user) => (
                 <TableRow key={user.id} hover>
                   <TableCell sx={{ fontWeight: 650 }}>{user.fullName}</TableCell>
                   <TableCell>{user.email}</TableCell>
@@ -239,6 +171,17 @@ export function UsersTable({
           </Table>
         </TableContainer>
       )}
+      <TablePagination
+        component="div"
+        count={totalElements}
+        onPageChange={(_event, nextPage) => onPageChange(nextPage)}
+        onRowsPerPageChange={(event) =>
+          onRowsPerPageChange(Number(event.target.value) as 25 | 50 | 100)
+        }
+        page={page}
+        rowsPerPage={rowsPerPage}
+        rowsPerPageOptions={[25, 50, 100]}
+      />
     </Stack>
   );
 }

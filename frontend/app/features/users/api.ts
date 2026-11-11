@@ -162,6 +162,7 @@ export type UserSearchResult =
 
 export type GetUserDetailsResult =
   | { status: "success"; user: User }
+  | { status: "not-found" }
   | { status: "failure" };
 
 export async function getUser(request: ApiRequest, id: string): Promise<GetUserResult> {
@@ -183,7 +184,9 @@ export async function getUserDetails(
 ): Promise<GetUserDetailsResult> {
   try {
     const result = await request(`/api/users/${encodeURIComponent(id)}`, { method: "GET" });
-    if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
+    if (result.kind !== "success") return { status: "failure" };
+    if (result.response.status === 404) return { status: "not-found" };
+    if (!result.response.ok) return { status: "failure" };
     const user = decodeUser(await result.response.json());
     return user ? { status: "success", user } : { status: "failure" };
   } catch {

@@ -139,6 +139,9 @@ describe("users manager API", () => {
 
     request.mockResolvedValue(jsonResult({ ...user, roles: [] }));
     await expect(getUserDetails(request, user.id)).resolves.toEqual({ status: "failure" });
+
+    request.mockResolvedValue(jsonResult({}, 404));
+    await expect(getUserDetails(request, user.id)).resolves.toEqual({ status: "not-found" });
   });
 
   it("searches with the exact raw query and decodes user-search options", async () => {
@@ -363,7 +366,11 @@ describe("users collection API", () => {
   });
 
   it.each(["anonymous", "access-denied", "http", "json", "malformed", "throw"])("fails safely for %s list and mutation responses", async (failure) => {
-    for (const operation of [listUsers, (request: ApiRequest) => createUser(request, input), (request: ApiRequest) => updateUser(request, user.id, input)]) {
+    for (const operation of [
+      (request: ApiRequest) => listUsers(request, pageQuery),
+      (request: ApiRequest) => createUser(request, input),
+      (request: ApiRequest) => updateUser(request, user.id, input),
+    ]) {
       const request = vi.fn<ApiRequest>();
       if (failure === "throw") request.mockRejectedValue(new Error("private detail"));
       else if (failure === "anonymous" || failure === "access-denied") request.mockResolvedValue({ kind: failure });

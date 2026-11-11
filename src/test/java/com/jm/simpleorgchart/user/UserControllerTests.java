@@ -126,16 +126,63 @@ class UserControllerTests {
 	}
 
 	@Test
-	void listsUsers() throws Exception {
+	void listsUsersWithDefaultPaging() throws Exception {
 		User first = user("first@example.com");
 		User second = user("second@example.com");
-		when(service.list()).thenReturn(List.of(first, second));
+		UserListQuery query = UserListQuery.of(0, 25, "fullName", "asc", null, null, null);
+		when(service.list(query)).thenReturn(new UserListPage(List.of(first, second), 0, 25, 2, 1));
 
 		perform(get("/api/users"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(2)))
-				.andExpect(jsonPath("$[0].id").value(first.getId().toString()))
-				.andExpect(jsonPath("$[1].id").value(second.getId().toString()));
+				.andExpect(jsonPath("$.*", hasSize(5)))
+				.andExpect(jsonPath("$.users", hasSize(2)))
+				.andExpect(jsonPath("$.users[0].id").value(first.getId().toString()))
+				.andExpect(jsonPath("$.users[1].id").value(second.getId().toString()))
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(25))
+				.andExpect(jsonPath("$.totalElements").value(2))
+				.andExpect(jsonPath("$.totalPages").value(1));
+		verify(service).list(query);
+	}
+
+	@Test
+	void passesEveryPagingSearchSortAndFilterParameter() throws Exception {
+		UserListQuery query = UserListQuery.of(
+				2, 50, "jobRole", "desc", "supplierName", "External", "incomplete-profile");
+		when(service.list(query)).thenReturn(new UserListPage(List.of(), 2, 50, 101, 3));
+
+		perform(get("/api/users")
+				.queryParam("page", "2")
+				.queryParam("size", "50")
+				.queryParam("sort", "jobRole")
+				.queryParam("direction", "desc")
+				.queryParam("searchField", "supplierName")
+				.queryParam("query", "External")
+				.queryParam("healthFilter", "incomplete-profile"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.users").isEmpty())
+				.andExpect(jsonPath("$.page").value(2))
+				.andExpect(jsonPath("$.size").value(50))
+				.andExpect(jsonPath("$.totalElements").value(101))
+				.andExpect(jsonPath("$.totalPages").value(3));
+		verify(service).list(query);
+	}
+
+	@Test
+	void rejectsInvalidUserListParameters() throws Exception {
+		assertInvalidRequest(get("/api/users").queryParam("page", "-1"), "/api/users");
+		for (String size : List.of("0", "24", "26", "101")) {
+			assertInvalidRequest(get("/api/users").queryParam("size", size), "/api/users");
+		}
+		assertInvalidRequest(get("/api/users").queryParam("sort", "manager"), "/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("direction", "sideways"), "/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("searchField", "manager").queryParam("query", "Ada"),
+				"/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("healthFilter", "unknown"), "/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("searchField", "fullName")
+				.queryParam("query", "a".repeat(201)), "/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("searchField", "fullName"), "/api/users");
+		assertInvalidRequest(get("/api/users").queryParam("query", "Ada"), "/api/users");
 	}
 
 	@Test

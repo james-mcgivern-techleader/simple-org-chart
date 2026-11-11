@@ -241,23 +241,61 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void listsUsersInIdentifierOrder() throws Exception {
+	void listsTheDefaultFullNamePage() throws Exception {
 		List<UUID> createdIds = new ArrayList<>();
 		createdIds.add(create("first@example.com"));
 		createdIds.add(create("second@example.com"));
 		createdIds.add(create("third@example.com"));
-		createdIds.add(administrator.getId());
 		createdIds.sort(Comparator.naturalOrder());
 
 		MvcResult listResult = perform(get("/api/users"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(4)))
+				.andExpect(jsonPath("$.users", hasSize(4)))
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(25))
+				.andExpect(jsonPath("$.totalElements").value(4))
+				.andExpect(jsonPath("$.totalPages").value(1))
 				.andReturn();
 		JsonNode response = jsonMapper.readTree(listResult.getResponse().getContentAsString());
 		List<UUID> listedIds = new ArrayList<>();
-		response.forEach(node -> listedIds.add(UUID.fromString(node.get("id").stringValue())));
+		response.get("users").forEach(node -> listedIds.add(UUID.fromString(node.get("id").stringValue())));
 
-		assertThat(listedIds).containsExactlyElementsOf(createdIds);
+		assertThat(listedIds).containsExactlyElementsOf(
+				java.util.stream.Stream.concat(createdIds.stream(), java.util.stream.Stream.of(administrator.getId()))
+						.toList());
+	}
+
+	@Test
+	void appliesSuppliedPagingSearchSortAndHealthFilter() throws Exception {
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Paged Role"));
+		List<User> people = new ArrayList<>();
+		for (int index = 0; index < 27; index++) {
+			people.add(User.create(
+					"Person %02d".formatted(index),
+					EmailAddress.of("person%02d@example.com".formatted(index)),
+					null,
+					null,
+					role,
+					Set.of(UserRole.USER)));
+		}
+		userRepository.saveAllAndFlush(people);
+
+		perform(get("/api/users")
+				.queryParam("page", "1")
+				.queryParam("size", "25")
+				.queryParam("sort", "email")
+				.queryParam("direction", "asc")
+				.queryParam("searchField", "email")
+				.queryParam("query", "PERSON")
+				.queryParam("healthFilter", "without-team"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.users", hasSize(2)))
+				.andExpect(jsonPath("$.users[0].email").value("person25@example.com"))
+				.andExpect(jsonPath("$.users[1].email").value("person26@example.com"))
+				.andExpect(jsonPath("$.page").value(1))
+				.andExpect(jsonPath("$.size").value(25))
+				.andExpect(jsonPath("$.totalElements").value(27))
+				.andExpect(jsonPath("$.totalPages").value(2));
 	}
 
 	@Test
@@ -364,7 +402,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.content(requestJson("Null", "null-role@example.com", null, null, null, "[null]")));
 		assertInvalidRequest(post("/api/users").contentType(MediaType.APPLICATION_JSON)
 				.content(requestJson("Unknown", "unknown-role@example.com", null, null, null, "[\"USER\", \"OWNER\"]")));
-		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
+		perform(get("/api/users")).andExpect(jsonPath("$.users", hasSize(1)));
 	}
 
 	@Test
@@ -383,7 +421,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("JOB_ROLE_NOT_FOUND"));
 
-		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
+		perform(get("/api/users")).andExpect(jsonPath("$.users", hasSize(1)));
 	}
 
 	@Test
@@ -441,7 +479,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
 
-		perform(get("/api/users")).andExpect(jsonPath("$", hasSize(1)));
+		perform(get("/api/users")).andExpect(jsonPath("$.users", hasSize(1)));
 	}
 
 	@Test

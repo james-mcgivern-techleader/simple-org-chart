@@ -51,8 +51,16 @@ public class UserController {
 	}
 
 	@GetMapping
-	public List<UserResponse> list() {
-		return service.list().stream().map(UserResponse::from).toList();
+	public UserListResponse list(
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "25") int size,
+			@RequestParam(defaultValue = "fullName") String sort,
+			@RequestParam(defaultValue = "asc") String direction,
+			@RequestParam(required = false) String searchField,
+			@RequestParam(required = false) String query,
+			@RequestParam(required = false) String healthFilter) {
+		return UserListResponse.from(service.list(UserListQuery.of(
+				page, size, sort, direction, searchField, query, healthFilter)));
 	}
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

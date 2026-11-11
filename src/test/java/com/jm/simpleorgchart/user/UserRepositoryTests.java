@@ -206,6 +206,99 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void pagesUsersAfterFilteringAndReportsTotals() {
+		for (int index = 0; index < 27; index++) {
+			repository.save(user("User %02d".formatted(index), "user%02d@example.com".formatted(index)));
+		}
+		repository.flush();
+
+		UserListPage page = repository.findPage(listQuery(1, 25, "fullName", "asc", null, null, null));
+
+		assertThat(page.users()).extracting(User::getFullName).containsExactly("User 25", "User 26");
+		assertThat(page.page()).isEqualTo(1);
+		assertThat(page.size()).isEqualTo(25);
+		assertThat(page.totalElements()).isEqualTo(27);
+		assertThat(page.totalPages()).isEqualTo(2);
+	}
+
+	@Test
+	void sortsEveryDisplayedFieldAndKeepsMissingValuesLast() {
+		Team alphaTeam = teamRepository.saveAndFlush(Team.create("Alpha Team", "#111111"));
+		Team zuluTeam = teamRepository.saveAndFlush(Team.create("Zulu Team", "#222222"));
+		JobRole alphaRole = jobRoleRepository.saveAndFlush(JobRole.create("Alpha Role"));
+		JobRole zuluRole = jobRoleRepository.saveAndFlush(JobRole.create("Zulu Role"));
+		User alpha = repository.save(User.create("Alpha", EmailAddress.of("zulu@example.com"), null,
+				zuluTeam.getId(), zuluRole, "Zulu Supplier", Set.of(UserRole.USER, UserRole.ADMIN)));
+		User beta = repository.save(User.create("Beta", EmailAddress.of("alpha@example.com"), null,
+				alphaTeam.getId(), alphaRole, "Alpha Supplier", Set.of(UserRole.USER)));
+		User missing = repository.save(User.provision("Missing", EmailAddress.of("middle@example.com"),
+				Set.of(UserRole.USER)));
+		repository.flush();
+
+		assertOrder("fullName", "asc", alpha, beta, missing);
+		assertOrder("fullName", "desc", missing, beta, alpha);
+		assertOrder("email", "asc", beta, missing, alpha);
+		assertOrder("email", "desc", alpha, missing, beta);
+		assertOrder("team", "asc", beta, alpha, missing);
+		assertOrder("team", "desc", alpha, beta, missing);
+		assertOrder("jobRole", "asc", beta, alpha, missing);
+		assertOrder("jobRole", "desc", alpha, beta, missing);
+		assertOrder("supplierName", "asc", beta, alpha, missing);
+		assertOrder("supplierName", "desc", alpha, beta, missing);
+		assertThat(repository.findPage(listQuery(0, 25, "fullName", "asc", null, null, null)).users())
+				.hasSize(3)
+				.filteredOn(user -> user.getId().equals(alpha.getId()))
+				.singleElement()
+				.satisfies(user -> assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN));
+	}
+
+	@Test
+	void searchesEveryDisplayedFieldCaseInsensitivelyAndTreatsLikeCharactersLiterally() {
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
+		User target = repository.saveAndFlush(User.create(
+				"A%_! Person",
+				EmailAddress.of("special@example.com"),
+				null,
+				team.getId(),
+				role,
+				"External Partners",
+				Set.of(UserRole.USER)));
+		repository.saveAndFlush(user("Ordinary", "ordinary@example.com"));
+
+		assertSearch("fullName", "%_!", target);
+		assertSearch("email", "SPECIAL@", target);
+		assertSearch("team", "PLAT", target);
+		assertSearch("jobRole", "direc", target);
+		assertSearch("supplierName", "PARTNERS", target);
+	}
+
+	@Test
+	void appliesHealthFiltersAndUsesIdentifierAsTheFinalTieBreaker() {
+		Team team = teamRepository.saveAndFlush(Team.create("Platform", "#123456"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
+		User firstTie = repository.save(User.create("Same Name", EmailAddress.of("first@example.com"), null,
+				team.getId(), role, Set.of(UserRole.USER)));
+		User secondTie = repository.save(User.create("Same Name", EmailAddress.of("second@example.com"), null,
+				team.getId(), role, Set.of(UserRole.USER)));
+		User incomplete = repository.save(User.provision("Incomplete", EmailAddress.of("incomplete@example.com"),
+				Set.of(UserRole.USER)));
+		repository.flush();
+
+		assertThat(repository.findPage(listQuery(0, 25, "fullName", "asc", null, null, "without-team")).users())
+				.extracting(User::getId)
+				.containsExactly(incomplete.getId());
+		assertThat(repository.findPage(
+				listQuery(0, 25, "fullName", "asc", null, null, "incomplete-profile")).users())
+				.extracting(User::getId)
+				.containsExactly(incomplete.getId());
+		assertThat(repository.findPage(
+				listQuery(0, 25, "fullName", "asc", "fullName", "Same Name", null)).users())
+				.extracting(User::getId)
+				.containsExactlyElementsOf(List.of(firstTie.getId(), secondTie.getId()).stream().sorted().toList());
+	}
+
+	@Test
 	void findsRootsAndDirectReportsInIdentifierOrder() {
 		User firstRoot = user("first-root@example.com");
 		User secondRoot = user("second-root@example.com");
@@ -521,6 +614,29 @@ class UserRepositoryTests extends PostgresIntegrationTest {
 	private User user(String fullName, String email, UUID managerId) {
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Role " + UUID.randomUUID()));
 		return User.create(fullName, EmailAddress.of(email), managerId, null, role, Set.of(UserRole.USER));
+	}
+
+	private void assertOrder(String sort, String direction, User... expected) {
+		assertThat(repository.findPage(listQuery(0, 25, sort, direction, null, null, null)).users())
+				.extracting(User::getId)
+				.containsExactly(java.util.Arrays.stream(expected).map(User::getId).toArray(UUID[]::new));
+	}
+
+	private void assertSearch(String field, String query, User expected) {
+		assertThat(repository.findPage(listQuery(0, 25, "fullName", "asc", field, query, null)).users())
+				.extracting(User::getId)
+				.containsExactly(expected.getId());
+	}
+
+	private static UserListQuery listQuery(
+			int page,
+			int size,
+			String sort,
+			String direction,
+			String searchField,
+			String query,
+			String healthFilter) {
+		return UserListQuery.of(page, size, sort, direction, searchField, query, healthFilter);
 	}
 
 	private static boolean causeContains(Throwable throwable, String value) {

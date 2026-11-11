@@ -66,6 +66,10 @@ public class UserService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public UserListPage list(UserListQuery query) {
+		return repository.findPage(query);
+	}
+
 	public List<User> findUsersWithoutManager() {
 		return repository.findAllByManagerIdIsNullOrderByIdAsc();
 	}

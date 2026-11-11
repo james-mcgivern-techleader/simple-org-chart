@@ -178,6 +178,16 @@ class UserServiceTests {
 	}
 
 	@Test
+	void listsAPageUsingTheValidatedQuery() {
+		UserListQuery query = UserListQuery.of(1, 25, "email", "desc", "team", "Platform", "without-team");
+		UserListPage page = new UserListPage(List.of(user("person@example.com")), 1, 25, 26, 2);
+		when(repository.findPage(query)).thenReturn(page);
+
+		assertThat(service.list(query)).isSameAs(page);
+		verify(repository).findPage(query);
+	}
+
+	@Test
 	void findsRootsInRepositoryOrder() {
 		List<User> roots = List.of(user("first@example.com"), user("second@example.com"));
 		when(repository.findAllByManagerIdIsNullOrderByIdAsc()).thenReturn(roots);

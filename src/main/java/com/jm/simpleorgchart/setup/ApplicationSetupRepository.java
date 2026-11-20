@@ -13,6 +13,10 @@ public interface ApplicationSetupRepository extends JpaRepository<ApplicationSet
 	@Query("select setup from ApplicationSetup setup where setup.id = 1")
 	Optional<ApplicationSetup> findSingleton();
 
+	// Scalar reads observe each statement's committed revision instead of a cached managed setup entity.
+	@Query("select setup.organisationRevision from ApplicationSetup setup where setup.id = 1")
+	Optional<Long> findCurrentRevision();
+
 	@Lock(LockModeType.PESSIMISTIC_READ)
 	@Query("select setup from ApplicationSetup setup where setup.id = 1")
 	Optional<ApplicationSetup> findSingletonForSnapshot();

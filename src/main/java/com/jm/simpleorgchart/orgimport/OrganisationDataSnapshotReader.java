@@ -49,9 +49,8 @@ public class OrganisationDataSnapshotReader {
 
 	@Transactional(readOnly = true)
 	public long currentRevision() {
-		return applicationSetupRepository.findSingleton()
-				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"))
-				.getOrganisationRevision();
+		return applicationSetupRepository.findCurrentRevision()
+				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
 	}
 
 	private static OrganisationDataSnapshot.PersonSnapshot person(User user) {

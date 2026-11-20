@@ -51,7 +51,13 @@ import com.jm.simpleorgchart.user.UserRole;
 
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+		"app.mcp.enabled=true",
+		"app.mcp.cursor-encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"app.mcp.clients[0].id=codex",
+		"app.mcp.clients[0].token-digest=sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		"app.mcp.clients[0].enabled=true"
+})
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ConfiguredApplicationTest
@@ -75,6 +81,30 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	void browserAdminSessionCannotAuthenticateMcp() throws Exception {
+		User admin = saveUser("mcp-browser-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		MockHttpSession session = new MockHttpSession();
+		mockMvc.perform(get("/api/users").session(session).with(localLogin(admin)))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/mcp").secure(true).session(session))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().string("WWW-Authenticate", "Bearer realm=\"simple-org-chart-mcp\""))
+				.andExpect(header().doesNotExist("Location"))
+				.andExpect(content().string(""));
+		mockMvc.perform(get("/api/users").session(session))
+				.andExpect(status().isOk());
+	}
+
+	@Test
+	void mcpTokenCannotAuthenticateBrowserApi() throws Exception {
+		mockMvc.perform(get("/api/users").header("Authorization", "Bearer abc"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+				.andExpect(header().doesNotExist("WWW-Authenticate"));
+	}
 
 	@Test
 	void gatesOwnerAndWaitingUsersUntilSetupCompletes() throws Exception {

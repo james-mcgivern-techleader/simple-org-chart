@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -83,6 +84,7 @@ public class SecurityConfiguration {
 	}
 
 	@Bean
+	@Order(2)
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			LocalOidcUserService localOidcUserService,

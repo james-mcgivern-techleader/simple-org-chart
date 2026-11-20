@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 
 	private static final int MAXIMUM_CHAIN_PEOPLE = 1_000;
+	// Unicode White_Space, matching McpTeamReference's (?U)\s without depending on DB locale classes.
+	private static final String TEAM_WHITESPACE =
+			"[\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+";
 
 	private static final String PERSON_COLUMNS = """
 			u.id, u.full_name, LOWER(u.email), u.supplier_name,
@@ -71,8 +74,14 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 	}
 
 	@Override
-	public Optional<McpTeamView> findTeamByName(String normalizedName) {
-		return team("LOWER(name) = LOWER(:value)", normalizedName);
+	public List<McpTeamView> findTeamsByName(String name) {
+		Query query = entityManager.createNativeQuery("""
+				SELECT id, name, colour FROM team
+				WHERE LOWER(BTRIM(REGEXP_REPLACE(name, :whitespace, ' ', 'g')))
+				    = LOWER(BTRIM(REGEXP_REPLACE(:value, :whitespace, ' ', 'g')))
+				LIMIT 2
+				""").setParameter("value", name).setParameter("whitespace", TEAM_WHITESPACE);
+		return rows(query).stream().map(row -> new McpTeamView((UUID) row[0], (String) row[1], (String) row[2])).toList();
 	}
 
 	@Override

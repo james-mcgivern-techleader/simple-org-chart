@@ -42,7 +42,7 @@ public final class McpToolExecutor {
 		}
 		catch (McpToolException exception) {
 			outcome = exception.code().name();
-			return results.failure(exception.code(), correlationId);
+			return results.failure(exception, correlationId);
 		}
 		catch (RuntimeException exception) {
 			// The correlation ID is the diagnostic handle. No exception data crosses this boundary.

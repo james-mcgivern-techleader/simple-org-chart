@@ -104,11 +104,11 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 				.extracting(McpPersonView::id).isEqualTo(id);
 		assertThat(repository.findPersonByEmail("ada@")).isEmpty();
 		assertThat(repository.findPersonById(UUID.randomUUID())).isEmpty();
-		assertThat(oneQuery(() -> repository.findTeamByName("équipe platform")))
+		assertThat(oneQuery(() -> repository.findTeamsByName("équipe platform")))
 				.contains(new McpTeamView(team, "Équipe Platform", "#abcdef"));
 		assertThat(oneQuery(() -> repository.findTeamById(team)))
 				.contains(new McpTeamView(team, "Équipe Platform", "#abcdef"));
-		assertThat(repository.findTeamByName("platform")).isEmpty();
+		assertThat(repository.findTeamsByName("platform")).isEmpty();
 		assertThat(repository.findTeamById(UUID.randomUUID())).isEmpty();
 	}
 
@@ -220,7 +220,7 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 	@ValueSource(strings = { "ÉQUIPE", "ΟΣ", "İPEK" })
 	void exactTeamLookupFoldsBothSidesInPostgreSql(String name) {
 		UUID team = team(name, "#123456");
-		assertThat(oneQuery(() -> repository.findTeamByName(name)))
+		assertThat(oneQuery(() -> repository.findTeamsByName(name)))
 				.contains(new McpTeamView(team, name, "#123456"));
 	}
 

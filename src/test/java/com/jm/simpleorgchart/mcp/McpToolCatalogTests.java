@@ -28,6 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.jm.simpleorgchart.orgimport.OrganisationDataSnapshotReader;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
+import com.jm.simpleorgchart.user.EmailAddress;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import tools.jackson.databind.JsonNode;
@@ -150,7 +151,6 @@ class McpToolCatalogTests {
 		}
 		assertFields(input(f, "get_person_by_email"), "email");
 		assertThat(input(f, "get_person_by_email").get("required")).isEqualTo(MAPPER.valueToTree(List.of("email")));
-		assertThat(input(f, "get_person_by_email").at("/properties/email/format").asString()).isEqualTo("email");
 		assertFields(input(f, "get_person_by_id"), "personId");
 		assertThat(input(f, "get_person_by_id").get("required")).isEqualTo(MAPPER.valueToTree(List.of("personId")));
 		assertThat(input(f, "get_person_by_id").at("/properties/personId/format").asString()).isEqualTo("uuid");
@@ -187,6 +187,41 @@ class McpToolCatalogTests {
 				assertInvalid(input, badLimit);
 			}
 		}
+	}
+
+	@Test
+	void maximumApplicationEmailRemainsSchemaValidInPersonAndManagerOutput() {
+		String email = maximumApplicationEmail();
+		var person = new McpPersonView(PERSON.id(), PERSON.fullName(), email, null, null, null,
+				new McpManagerView(MANAGER.id(), MANAGER.fullName(), email), 0);
+		Fixture f = fixture();
+		when(f.repository.findPersonByEmail(email)).thenReturn(Optional.of(person));
+		var result = f.call("get_person_by_email", Map.of("email", email));
+		assertThat(result.isError()).isFalse();
+		var facts = MAPPER.valueToTree(result.structuredContent());
+		assertThat(facts.get("email").asString()).isEqualTo(email);
+		assertValid(MAPPER.valueToTree(f.tool("get_person_by_email").tool().outputSchema()), facts);
+		assertValid(MAPPER.valueToTree(f.tool("get_person_by_id").tool().outputSchema()), facts);
+		for (String tool : List.of("search_people_by_name", "search_people_by_email", "search_people_by_team",
+				"list_direct_reports", "list_team_members")) {
+			assertValid(MAPPER.valueToTree(f.tool(tool).tool().outputSchema()), new McpPage<>(List.of(person), false, null));
+		}
+		assertValid(MAPPER.valueToTree(f.tool("get_reporting_chain").tool().outputSchema()), Map.of("items", List.of(person)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "get_person_by_email", "list_direct_reports", "get_reporting_chain" })
+	void exactEmailInputSchemaAcceptsMaximumApplicationEmail(String tool) {
+		JsonNode schema = input(fixture(), tool);
+		String email = maximumApplicationEmail();
+		assertValid(schema, Map.of("email", email));
+		assertInvalid(schema, Map.of("email", "a" + email));
+	}
+
+	private static String maximumApplicationEmail() {
+		String email = "a".repeat(64) + "@" + String.join(".", java.util.Collections.nCopies(4, "b".repeat(63)));
+		assertThat(email).hasSize(320);
+		return EmailAddress.of(email).value();
 	}
 
 	@Test
@@ -352,7 +387,7 @@ class McpToolCatalogTests {
 			when(repository.findPersonById(PERSON.id())).thenReturn(Optional.of(PERSON));
 			when(repository.findPersonByEmail(PERSON.email())).thenReturn(Optional.of(PERSON));
 			when(repository.findTeamById(TEAM.id())).thenReturn(Optional.of(TEAM));
-			when(repository.findTeamByName(TEAM.name())).thenReturn(Optional.of(TEAM));
+			when(repository.findTeamsByName(TEAM.name())).thenReturn(List.of(TEAM));
 			when(repository.listDirectReports(PERSON.id(), null, 26)).thenReturn(people);
 			when(repository.listTeamMembers(TEAM.id(), null, 26)).thenReturn(people);
 			when(repository.countTeamMembers(TEAM.id())).thenReturn(7L);

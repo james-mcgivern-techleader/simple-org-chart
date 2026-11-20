@@ -43,10 +43,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.team.TeamService;
 
 class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 
 	@Autowired JobRoleService jobRoles;
+	@Autowired TeamService teams;
 	@MockitoSpyBean McpDirectoryRepositoryImpl repository;
 
 	@Test
@@ -143,6 +145,22 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 	}
 
 	@Test
+	void ambiguousTeamNamesReturnSafeActionableErrorsOverHttp() {
+		teams.create("Platform  Core", "#123456");
+		teams.create("Platform Core", "#abcdef");
+		try (var client = initializedClient()) {
+			for (String tool : List.of("list_team_members", "get_team_size")) {
+				var result = client.callTool(new CallToolRequest(tool, Map.of("teamName", "Platform Core")));
+				assertThat(result.isError()).isTrue();
+				var error = payload(result);
+				assertThat(error.get("code").asString()).isEqualTo("INVALID_ARGUMENT");
+				assertThat(error.get("message").asString()).contains("teamId").doesNotContain("Platform", "Core");
+				assertThat(error.get("correlationId").asString()).matches("[0-9a-f-]{36}");
+			}
+		}
+	}
+
+	@Test
 	void supportedWriteInvalidatesPersonAndRoleCursors() {
 		try (var client = initializedClient()) {
 			String people = success(client, "search_people_by_name", Map.of("query", "Person", "limit", 1)).get("nextCursor").asString();
@@ -187,6 +205,39 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 				}
 			}
 		}
+	}
+
+	@Test
+	void malformedAuthenticatedEnvelopeNeverLeaksIntoTransportOrRootLogs() throws Exception {
+		String marker = "private-malformed-envelope-" + UUID.randomUUID();
+		String envelope = MAPPER.writeValueAsString(Map.of("jsonrpc", "2.0", "id", 42,
+				"params", Map.of("arguments", Map.of("query", marker))));
+		Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+		ListAppender<ILoggingEvent> logs = new ListAppender<>();
+		logs.start();
+		root.addAppender(logs);
+		try (var http = HttpClient.newHttpClient()) {
+			var response = http.send(HttpRequest.newBuilder(URI.create(baseUrl() + "/mcp"))
+					.timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer " + TOKEN)
+					.header("Content-Type", "application/json")
+					.header("Accept", "application/json, text/event-stream")
+					.POST(HttpRequest.BodyPublishers.ofString(envelope)).build(), HttpResponse.BodyHandlers.ofString());
+			assertThat(response.statusCode()).isEqualTo(400);
+			assertThat(response.body()).contains("Invalid message format");
+			assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+			assertThat(response.body()).doesNotContain(marker, "query", "arguments", TOKEN, envelope);
+			for (var event : logs.list) {
+				assertThat(event.getFormattedMessage()).as(event.getLoggerName())
+						.doesNotContain(marker, "query", "arguments", TOKEN, envelope);
+				assertThat(event.getThrowableProxy()).as(event.getLoggerName()).isNull();
+			}
+			// Other diagnostics from this exact transport logger must remain observable.
+			LoggerFactory.getLogger("org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider")
+					.error("Safe transport diagnostic for privacy regression");
+			assertThat(logs.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+					.isEqualTo("Safe transport diagnostic for privacy regression"));
+		}
+		finally { root.detachAppender(logs); logs.stop(); }
 	}
 
 	@Test

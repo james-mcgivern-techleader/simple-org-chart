@@ -110,6 +110,8 @@ Open `http://localhost:5173`. Vite proxies `/api`, `/oauth2`, `/login`, `/logout
 
 MCP is disabled by default. When enabled, `/mcp` exposes ten read-only organisation tools to separately authenticated installation clients. Every accepted client can read the entire installation; browser login, user roles and browser cookies do not grant MCP access. Complete first-run setup before querying organisation data. Tool results exclude application roles and authentication data.
 
+The enabled MCP configuration installs `McpTransportLogPrivacyFilter` in the application's Logback context. It drops only `Failed to deserialize message:` diagnostics from `org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider` before they reach any appender: Spring AI 2.0.2 includes the raw envelope in those exception messages. Other transport/application errors remain enabled. Malformed envelopes remain observable as HTTP 400 with the safe `Invalid message format` response; arguments and exception details are not logged. Recheck the authenticated raw-HTTP privacy regression when upgrading Spring AI or changing the logging backend/configuration.
+
 ### Local credentials and startup
 
 Use the host Spring Boot workflow above for local HTTP acceptance, with PostgreSQL and OIDC in Compose. The endpoint is `http://127.0.0.1:8080/mcp`. Local HTTP requires both `MCP_ALLOW_INSECURE_LOOPBACK=true` and an actual loopback peer address. A Docker port published on loopback can still reach the application from a bridge address, so publishing port 8080 alone does not make container HTTP acceptable. Leave Compose MCP disabled unless configuring HTTPS or a trusted TLS proxy.

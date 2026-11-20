@@ -11,7 +11,9 @@ final class McpToolSchemas {
 	private static final String NON_WHITESPACE = "[^\\s\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
 	private static final Map<String, Object> STRING = Map.of("type", "string");
 	private static final Map<String, Object> UUID = Map.of("type", "string", "format", "uuid");
-	private static final Map<String, Object> EMAIL = Map.of("type", "string", "format", "email", "maxLength", 320);
+	// format:email enforces RFC mailbox limits stricter than EmailAddress's supported 320 characters.
+	// Keep normalization and exact validation in EmailAddress at the facade boundary.
+	private static final Map<String, Object> EMAIL = Map.of("type", "string", "maxLength", 320);
 	private static final Map<String, Object> COUNT = Map.of("type", "integer", "minimum", 0);
 	private static final Map<String, Object> LIMIT = Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 25);
 	private static final Map<String, Object> QUERY = Map.of("type", "string", "minLength", 3, "maxLength", 200,

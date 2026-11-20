@@ -140,10 +140,16 @@ public class McpDirectoryService {
 	}
 
 	private McpTeamView resolveTeam(McpTeamReference reference) {
-		return (switch (reference) {
-			case McpTeamReference.ById id -> repository.findTeamById(id.id());
-			case McpTeamReference.ByName name -> repository.findTeamByName(name.name());
-		}).orElseThrow(() -> new McpToolException(McpErrorCode.TEAM_NOT_FOUND));
+		return switch (reference) {
+			case McpTeamReference.ById id -> repository.findTeamById(id.id())
+					.orElseThrow(() -> new McpToolException(McpErrorCode.TEAM_NOT_FOUND));
+			case McpTeamReference.ByName name -> {
+				List<McpTeamView> matches = repository.findTeamsByName(name.name());
+				if (matches.isEmpty()) throw new McpToolException(McpErrorCode.TEAM_NOT_FOUND);
+				if (matches.size() > 1) throw McpToolException.ambiguousTeamName();
+				yield matches.getFirst();
+			}
+		};
 	}
 
 	private <T> McpPage<T> page(String tool, String subject, McpPageRequest request, long revision,

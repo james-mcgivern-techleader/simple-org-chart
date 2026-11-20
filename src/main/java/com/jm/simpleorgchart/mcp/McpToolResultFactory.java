@@ -32,8 +32,9 @@ public final class McpToolResultFactory {
 		return success(Map.of("items", people));
 	}
 
-	CallToolResult failure(McpErrorCode code, String correlationId) {
-		return error(code.name(), code.message(), correlationId);
+	CallToolResult failure(McpToolException failure, String correlationId) {
+		// McpToolException is final and permits only fixed application-owned messages.
+		return error(failure.code().name(), failure.getMessage(), correlationId);
 	}
 
 	CallToolResult unexpectedFailure(String correlationId) {

@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.mcp;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,8 +12,8 @@ public interface McpDirectoryRepository {
 
 	Optional<McpTeamView> findTeamById(UUID teamId);
 
-	/** Whitespace is normalized by the caller; preserve case for PostgreSQL LOWER matching. */
-	Optional<McpTeamView> findTeamByName(String normalizedName);
+	/** Normalize stored/input whitespace and case in PostgreSQL; return at most two matches to detect ambiguity. */
+	List<McpTeamView> findTeamsByName(String name);
 
 	/** Preserve case for PostgreSQL matching; escape ! as !!, % as !%, and _ as !_. */
 	McpRepositorySlice<McpPersonView> searchPeopleByName(String escapedQuery, McpCursor.OrderingKey after, int fetchSize);

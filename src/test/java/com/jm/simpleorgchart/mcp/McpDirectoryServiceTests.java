@@ -139,7 +139,7 @@ class McpDirectoryServiceTests {
 	@Test
 	void exactEmailAndTeamNameNormalizeWithoutLosingIncompletePeople() {
 		when(repository.findPersonByEmail("person@example.com")).thenReturn(Optional.of(PERSON));
-		when(repository.findTeamByName("ÉQUIPE Platform")).thenReturn(Optional.of(TEAM));
+		when(repository.findTeamsByName("ÉQUIPE Platform")).thenReturn(List.of(TEAM));
 		when(repository.countTeamMembers(TEAM_ID)).thenReturn(3L);
 		assertThat(service.getPersonByEmail("  PERSON@EXAMPLE.COM  ")).isEqualTo(PERSON);
 		assertThat(service.getTeamSize(null, "  ÉQUIPE\t  Platform \n")).isEqualTo(new McpTeamSizeView(TEAM, 3));
@@ -214,7 +214,7 @@ class McpDirectoryServiceTests {
 	void exactSubjectsBindResolvedIdsAcrossAlternativeSpellings() {
 		knownReferences();
 		when(repository.findPersonByEmail("person@example.com")).thenReturn(Optional.of(PERSON));
-		when(repository.findTeamByName("éQUIPE Platform")).thenReturn(Optional.of(TEAM));
+		when(repository.findTeamsByName("éQUIPE Platform")).thenReturn(List.of(TEAM));
 		stubPage("reports", true);
 		stubPage("members", true);
 		String reports = page("reports", 1, null).nextCursor();

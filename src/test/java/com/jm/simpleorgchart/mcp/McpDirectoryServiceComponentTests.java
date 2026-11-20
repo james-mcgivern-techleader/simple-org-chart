@@ -12,6 +12,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -30,6 +32,8 @@ import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.orgimport.OrganisationDataSnapshotReader;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.team.TeamService;
+import com.jm.simpleorgchart.team.TeamRepository;
 
 @DataJpaTest(properties = {
 		"app.mcp.enabled=true",
@@ -41,14 +45,64 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Import({ McpDirectoryService.class, McpDirectoryRepositoryImpl.class, McpServerConfiguration.class,
-		ApplicationSetupService.class, OrganisationWriteGuard.class, OrganisationDataSnapshotReader.class })
+		ApplicationSetupService.class, OrganisationWriteGuard.class, OrganisationDataSnapshotReader.class, TeamService.class })
 @ConfiguredApplicationTest
 class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 
 	@Autowired private McpDirectoryService service;
 	@Autowired private JdbcClient jdbc;
 	@Autowired private DataSource dataSource;
+	@Autowired private TeamService teams;
+	@Autowired private TeamRepository teamRepository;
 	@MockitoSpyBean private McpDirectoryRepositoryImpl repository;
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Platform  Core", "Platform\tCore", "\u00a0Platform\u2003Core\u202f" })
+	void ordinaryStoredTeamNamesResolveByReturnedAndNormalizedName(String storedName) {
+		var team = teams.create(storedName, "#123456");
+		teamRepository.flush();
+		UUID member = person("Member", "member@example.com", null, team.getId());
+		var returnedTeam = service.getPersonById(member.toString()).team();
+		assertThat(repository.findTeamsByName("\u0085pLATFORM\tCore\u00a0")).containsExactly(returnedTeam);
+		for (String name : java.util.List.of(returnedTeam.name(), "  pLATFORM Core  ")) {
+			assertThat(service.listTeamMembers(null, name, null, null).items())
+					.extracting(McpPersonView::id).containsExactly(member);
+			assertThat(service.getTeamSize(null, name)).isEqualTo(new McpTeamSizeView(returnedTeam, 1));
+		}
+	}
+
+	@Test
+	void normalizedTeamNamesPreserveUnicodeForPostgresCaseFolding() {
+		var team = teams.create("ΟΣ  Core", "#123456");
+		teamRepository.flush();
+		UUID member = person("Member", "member@example.com", null, team.getId());
+		assertThat(service.listTeamMembers(null, "ΟΣ Core", null, null).items())
+				.extracting(McpPersonView::id).containsExactly(member);
+		assertThat(service.getTeamSize(null, "οσ core").team().id()).isEqualTo(team.getId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "list_team_members", "get_team_size" })
+	void ambiguousOrdinaryTeamNamesRequireAnIdWithoutLeakingNames(String tool) {
+		var spaced = teams.create("Platform  Core", "#123456");
+		var single = teams.create("Platform Core", "#abcdef");
+		teamRepository.flush();
+		UUID member = person("Member", "member@example.com", null, spaced.getId());
+		for (String name : java.util.List.of(spaced.getName(), single.getName(), " PLATFORM\tCORE ")) {
+			assertThatThrownBy(() -> {
+				if (tool.equals("list_team_members")) service.listTeamMembers(null, name, null, null);
+				else service.getTeamSize(null, name);
+			}).isInstanceOfSatisfying(McpToolException.class, exception -> {
+				assertThat(exception.code()).isEqualTo(McpErrorCode.INVALID_ARGUMENT);
+				assertThat(exception.getMessage()).contains("teamId").doesNotContain("Platform", "Core", name);
+			});
+		}
+		assertThat(service.listTeamMembers(spaced.getId().toString(), null, null, null).items())
+				.extracting(McpPersonView::id).containsExactly(member);
+		assertThat(service.listTeamMembers(single.getId().toString(), null, null, null).items()).isEmpty();
+		assertThat(service.getTeamSize(spaced.getId().toString(), null).size()).isEqualTo(1);
+		assertThat(service.getTeamSize(single.getId().toString(), null).size()).isZero();
+	}
 
 	@Test
 	void allTenMethodsUseRealQueriesAndRetainIncompleteProfilesAndUnusedRoles() {

@@ -38,6 +38,11 @@ CREATE TABLE app_user (
 
 CREATE UNIQUE INDEX ux_app_user_email_lower ON app_user (LOWER(email));
 
+-- V1 is the consolidated development baseline: recreate existing local volumes after checksum changes.
+CREATE INDEX ix_app_user_mcp_person_order ON app_user (LOWER(full_name), LOWER(email), id);
+CREATE INDEX ix_app_user_mcp_manager_order ON app_user (manager_id, LOWER(full_name), LOWER(email), id);
+CREATE INDEX ix_app_user_mcp_team_order ON app_user (team_id, LOWER(full_name), LOWER(email), id);
+
 CREATE TABLE app_user_role (
     user_id UUID NOT NULL,
     role VARCHAR(32) NOT NULL,

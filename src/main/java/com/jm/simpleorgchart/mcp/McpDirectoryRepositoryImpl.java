@@ -1,0 +1,189 @@
+package com.jm.simpleorgchart.mcp;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@Transactional(readOnly = true)
+public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
+
+	private static final int MAXIMUM_CHAIN_PEOPLE = 1_000;
+
+	private static final String PERSON_COLUMNS = """
+			u.id, u.full_name, LOWER(u.email), u.supplier_name,
+			t.id, t.name, t.colour, jr.id, jr.name,
+			m.id, m.full_name, LOWER(m.email),
+			(SELECT COUNT(*) FROM app_user report WHERE report.manager_id = u.id)
+			""";
+
+	private static final String PERSON_JOINS = """
+			 LEFT JOIN team t ON t.id = u.team_id
+			 LEFT JOIN job_role jr ON jr.id = u.job_role_id
+			 LEFT JOIN app_user m ON m.id = u.manager_id
+			""";
+
+	private static final String PERSON_ORDER = " ORDER BY LOWER(u.full_name), LOWER(u.email), u.id";
+	private static final String PERSON_AFTER = """
+			 AND (LOWER(u.full_name), LOWER(u.email), u.id) > (:primary, :secondary, :afterId)
+			""";
+	private static final String ROLE_AFTER = """
+			 WHERE (LOWER(name), name, id) > (:primary, :secondary, :afterId)
+			""";
+
+	private static final String CHAIN_CTE = """
+			WITH RECURSIVE management_chain AS (
+			    SELECT id, manager_id, ARRAY[id] AS path, 1 AS depth
+			    FROM app_user WHERE id = :personId
+			    UNION ALL
+			    SELECT manager.id, manager.manager_id, chain.path || manager.id, chain.depth + 1
+			    FROM management_chain chain
+			    JOIN app_user manager ON manager.id = chain.manager_id
+			    WHERE NOT (manager.id = ANY(chain.path)) AND chain.depth < :fetchSize
+			)
+			""";
+
+	private final EntityManager entityManager;
+
+	public McpDirectoryRepositoryImpl(EntityManager entityManager) {
+		this.entityManager = entityManager;
+	}
+
+	@Override
+	public Optional<McpPersonView> findPersonById(UUID personId) {
+		return people("u.id = :value", personId, null, 1).rows().stream().findFirst();
+	}
+
+	@Override
+	public Optional<McpPersonView> findPersonByEmail(String normalizedEmail) {
+		return people("LOWER(u.email) = :value", normalizedEmail, null, 1).rows().stream().findFirst();
+	}
+
+	@Override
+	public Optional<McpTeamView> findTeamById(UUID teamId) {
+		return team("id = :value", teamId);
+	}
+
+	@Override
+	public Optional<McpTeamView> findTeamByName(String normalizedName) {
+		return team("LOWER(name) = LOWER(:value)", normalizedName);
+	}
+
+	@Override
+	public McpRepositorySlice<McpPersonView> searchPeopleByName(String escapedQuery,
+			McpCursor.OrderingKey after, int fetchSize) {
+		return people("LOWER(u.full_name) LIKE LOWER(CONCAT('%', :value, '%')) ESCAPE '!'",
+				escapedQuery, after, fetchSize);
+	}
+
+	@Override
+	public McpRepositorySlice<McpPersonView> searchPeopleByEmail(String escapedQuery,
+			McpCursor.OrderingKey after, int fetchSize) {
+		return people("LOWER(u.email) LIKE LOWER(CONCAT('%', :value, '%')) ESCAPE '!'",
+				escapedQuery, after, fetchSize);
+	}
+
+	@Override
+	public McpRepositorySlice<McpPersonView> searchPeopleByTeam(String escapedQuery,
+			McpCursor.OrderingKey after, int fetchSize) {
+		return people("LOWER(t.name) LIKE LOWER(CONCAT('%', :value, '%')) ESCAPE '!'",
+				escapedQuery, after, fetchSize);
+	}
+
+	@Override
+	public McpRepositorySlice<McpPersonView> listDirectReports(UUID personId,
+			McpCursor.OrderingKey after, int fetchSize) {
+		return people("u.manager_id = :value", personId, after, fetchSize);
+	}
+
+	@Override
+	public McpRepositorySlice<McpPersonView> listTeamMembers(UUID teamId,
+			McpCursor.OrderingKey after, int fetchSize) {
+		return people("u.team_id = :value", teamId, after, fetchSize);
+	}
+
+	@Override
+	public long countTeamMembers(UUID teamId) {
+		return ((Number) entityManager.createNativeQuery("SELECT COUNT(*) FROM app_user WHERE team_id = :teamId")
+				.setParameter("teamId", teamId).getSingleResult()).longValue();
+	}
+
+	@Override
+	public McpRepositorySlice<McpJobRoleView> listJobRoles(McpCursor.OrderingKey after, int fetchSize) {
+		Query query = entityManager.createNativeQuery("SELECT id, name, LOWER(name) FROM job_role"
+				+ (after == null ? "" : ROLE_AFTER) + " ORDER BY LOWER(name), name, id LIMIT :fetchSize");
+		bindPage(query, after, fetchSize);
+		List<Object[]> rows = rows(query);
+		return new McpRepositorySlice<>(rows.stream()
+				.map(row -> new McpJobRoleView((UUID) row[0], (String) row[1])).toList(),
+				rows.stream().map(row -> new McpCursor.OrderingKey((String) row[2], (String) row[1], (UUID) row[0])).toList());
+	}
+
+	@Override
+	public McpReportingChainRead reportingChain(UUID personId, int maximumRows) {
+		int permittedPeople = Math.min(maximumRows, MAXIMUM_CHAIN_PEOPLE);
+		Query query = entityManager.createNativeQuery(CHAIN_CTE + " SELECT " + PERSON_COLUMNS + """
+				, COALESCE(chain.manager_id = ANY(chain.path), FALSE) AS cycle_detected,
+				chain.manager_id IS NOT NULL AND m.id IS NULL AS dangling_manager,
+				chain.depth > :maximumRows AS limit_exceeded
+				FROM management_chain chain
+				JOIN app_user u ON u.id = chain.id
+				""" + PERSON_JOINS + " ORDER BY chain.depth LIMIT :fetchSize");
+		query.setParameter("personId", personId);
+		query.setParameter("maximumRows", permittedPeople);
+		query.setParameter("fetchSize", permittedPeople + 1);
+		List<Object[]> rows = rows(query);
+		return new McpReportingChainRead(rows.stream().map(McpDirectoryRepositoryImpl::person).toList(),
+				rows.stream().anyMatch(row -> (Boolean) row[13]),
+				rows.stream().anyMatch(row -> (Boolean) row[14]),
+				rows.stream().anyMatch(row -> (Boolean) row[15]));
+	}
+
+	private McpRepositorySlice<McpPersonView> people(String predicate, Object value,
+			McpCursor.OrderingKey after, int fetchSize) {
+		Query query = entityManager.createNativeQuery("SELECT " + PERSON_COLUMNS + ", LOWER(u.full_name) FROM app_user u"
+				+ PERSON_JOINS + " WHERE " + predicate + (after == null ? "" : PERSON_AFTER)
+				+ PERSON_ORDER + " LIMIT :fetchSize");
+		query.setParameter("value", value);
+		bindPage(query, after, fetchSize);
+		List<Object[]> rows = rows(query);
+		return new McpRepositorySlice<>(rows.stream().map(McpDirectoryRepositoryImpl::person).toList(),
+				rows.stream().map(row -> new McpCursor.OrderingKey((String) row[13], (String) row[2], (UUID) row[0])).toList());
+	}
+
+	private Optional<McpTeamView> team(String predicate, Object value) {
+		Query query = entityManager.createNativeQuery("SELECT id, name, colour FROM team WHERE " + predicate + " LIMIT 1")
+				.setParameter("value", value);
+		return rows(query).stream().findFirst()
+				.map(row -> new McpTeamView((UUID) row[0], (String) row[1], (String) row[2]));
+	}
+
+	private static void bindPage(Query query, McpCursor.OrderingKey after, int fetchSize) {
+		query.setParameter("fetchSize", fetchSize);
+		if (after != null) {
+			query.setParameter("primary", after.primaryFolded());
+			query.setParameter("secondary", after.secondary());
+			query.setParameter("afterId", after.id());
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object[]> rows(Query query) {
+		return (List<Object[]>) query.getResultList();
+	}
+
+	private static McpPersonView person(Object[] row) {
+		McpTeamView team = row[4] == null ? null : new McpTeamView((UUID) row[4], (String) row[5], (String) row[6]);
+		McpJobRoleView role = row[7] == null ? null : new McpJobRoleView((UUID) row[7], (String) row[8]);
+		McpManagerView manager = row[9] == null ? null
+				: new McpManagerView((UUID) row[9], (String) row[10], (String) row[11]);
+		return new McpPersonView((UUID) row[0], (String) row[1], (String) row[2], (String) row[3],
+				team, role, manager, ((Number) row[12]).longValue());
+	}
+}

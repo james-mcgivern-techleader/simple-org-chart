@@ -28,6 +28,12 @@ public final class McpBearerAuthenticationFilter extends OncePerRequestFilter {
 	}
 
 	@Override
+	protected boolean shouldNotFilterAsyncDispatch() {
+		// Streamable HTTP completes SSE responses on a servlet redispatch with a fresh security context.
+		return false;
+	}
+
+	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		// Browser/session authentication never substitutes for a credential on this boundary.

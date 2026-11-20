@@ -87,21 +87,37 @@ class McpToolExecutorTests {
 				ignored -> 1, results::success);
 		CallToolResult serialization = executor.execute("get_person_by_id", () -> "value", ignored -> 1,
 				ignored -> { throw new IllegalArgumentException(sensitive); });
-		CallToolResult count = executor.execute("get_person_by_id", () -> "value",
-				ignored -> { throw new IllegalStateException(sensitive); }, results::success);
-		for (CallToolResult result : List.of(invocation, serialization, count)) {
+		for (CallToolResult result : List.of(invocation, serialization)) {
 			McpToolCatalogTests.assertError(result, "INTERNAL_ERROR");
 			assertThat(MAPPER.valueToTree(result.structuredContent()).get("message").asString())
 					.isEqualTo("The tool could not be completed.");
 			assertThat(MAPPER.writeValueAsString(result)).doesNotContain(sensitive, "IllegalStateException", "IllegalArgumentException", "db.internal");
 		}
-		assertThat(correlations.get()).isEqualTo(3);
-		assertThat(logs.list).hasSize(3);
+		assertThat(correlations.get()).isEqualTo(2);
+		assertThat(logs.list).hasSize(2);
 		for (var event : logs.list) {
 			assertThat(event.getThrowableProxy()).isNull();
 			assertThat(event.getFormattedMessage()).doesNotContain(sensitive, "SQL", "Person Example", "person@example.com");
 			assertThat(MAPPER.readTree(event.getFormattedMessage()).get("outcome").asString()).isEqualTo("INTERNAL_ERROR");
 		}
+	}
+
+	@Test
+	void resultCountFailureIsSafeAndAudited() {
+		AtomicInteger countCalls = new AtomicInteger();
+		String sensitive = "SQL SELECT secret FROM people on db.internal token=raw-bearer-token Person Example person@example.com";
+		CallToolResult result = executor.execute("get_person_by_id", () -> McpToolCatalogTests.PERSON, ignored -> {
+			countCalls.incrementAndGet();
+			throw new IllegalStateException(sensitive);
+		}, results::success);
+
+		assertThat(countCalls.get()).isEqualTo(1);
+		McpToolCatalogTests.assertError(result, "INTERNAL_ERROR");
+		assertThat(MAPPER.valueToTree(result.structuredContent()).get("message").asString())
+				.isEqualTo("The tool could not be completed.");
+		assertThat(MAPPER.writeValueAsString(result)).doesNotContain(sensitive, "IllegalStateException", "db.internal");
+		assertFailureAudit("INTERNAL_ERROR");
+		assertThat(logs.list.getFirst().getFormattedMessage()).doesNotContain(sensitive, "SQL", "Person Example", "person@example.com");
 	}
 
 	@Test

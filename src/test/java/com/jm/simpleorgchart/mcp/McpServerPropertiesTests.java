@@ -6,11 +6,16 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 class McpServerPropertiesTests {
 
@@ -112,6 +117,24 @@ class McpServerPropertiesTests {
 
 		contextRunner.withPropertyValues("app.mcp.cursor-ttl=24h")
 				.run(context -> assertThat(context).hasNotFailed());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "APP_MCP_CLIENTS_0_TOKEN_DIGEST", "APP_MCP_CLIENTS_0_TOKENDIGEST" })
+	void bindsIndexedEnvironmentClientCredentials(String digestVariable) {
+		contextRunner.withPropertyValues(
+				"app.mcp.enabled=true",
+				"app.mcp.cursor-encryption-key=" + VALID_KEY)
+				.withInitializer(context -> context.getEnvironment().getPropertySources().addFirst(
+						new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of(
+								"APP_MCP_CLIENTS_0_ID", "codex",
+								digestVariable, FIRST_DIGEST,
+								"APP_MCP_CLIENTS_0_ENABLED", "true"))))
+				.run(context -> {
+					assertThat(context).hasNotFailed();
+					assertThat(context.getBean(McpServerProperties.class).clients()).containsExactly(
+							new McpServerProperties.ClientCredential("codex", FIRST_DIGEST, true));
+				});
 	}
 
 	@Test

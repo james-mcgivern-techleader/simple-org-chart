@@ -10,6 +10,7 @@ The root [README](../../README.md) is the operational source of truth for setup,
 - **Implemented and superseded:** The plan was delivered, but its defining behavior or artifact was subsequently removed or replaced.
 - **Implemented and partially superseded:** The plan combined outcomes; some remain current while others were removed or replaced.
 - **Completed:** Documentation-maintenance work was carried out and has no product implementation lifecycle.
+- **Automated implementation complete; manual acceptance pending:** Automated implementation and focused checks are delivered, but the design's required human/client acceptance has not been exercised. This is not an implemented/accepted status.
 
 Unchecked task boxes inside an implemented, superseded, or completed plan preserve its original execution procedure. They are not a current backlog or an authoritative record of delivery; use the plan's status banner, this index, current source, and Git history instead.
 
@@ -61,6 +62,7 @@ Unchecked task boxes inside an implemented, superseded, or completed plan preser
 | 2026-11-04 | [Import API Documentation and Seeder Status](plans/2026-11-04-import-api-docs-and-seeder-status.md) | Completed | Corrected the public import contract and recorded seeder removal. |
 | 2026-11-04 | [OIDC v1 Scope Documentation](plans/2026-11-04-oidc-v1-scope-documentation.md) | Completed | Recorded accepted authentication, session, test, and recovery boundaries. |
 | 2026-11-06 | [Organisation JSON Import and Export](plans/2026-11-06-organisation-json-import-export.md) | Implemented | [Design](specs/2026-11-06-organisation-json-import-export-design.md): portable v1 export, reviewed non-destructive merge, explicit colour decisions, and durable confirmation replay. |
+| 2026-11-19 | [Read-only MCP Prototype](plans/2026-11-19-read-only-mcp-prototype.md) | Automated implementation complete; manual acceptance pending | [Design disposition](specs/2026-11-15-read-only-mcp-prototype-design.md#current-disposition): ten read-only tools, official Java-client verification and 10,000-person scale/payload checks delivered. Real macOS ChatGPT/Codex acceptance remains open; see the root [checklist](../../README.md#acceptance-checklist-and-status). |
 
 ## Current follow-up boundaries
 
@@ -72,4 +74,5 @@ These are the documented areas that may still require work; they are not all com
 - **Persistent or distributed sessions:** consider for v2 only if multi-instance operation, failover, rolling upgrades, or measured session-loss costs justify it.
 - **Immediate active-session revocation and real-provider browser E2E:** both are deliberate v1 omissions and should be reconsidered only if deployment risk or recurring regressions justify them.
 - **Scale-driven enhancements:** pagination, specialist search indexes, richer role metadata, and additional performance work remain conditional on measured need.
+- **MCP manual acceptance:** complete the real macOS ChatGPT/Codex checklist before marking the prototype accepted; automated Java-client journeys do not substitute for it.
 

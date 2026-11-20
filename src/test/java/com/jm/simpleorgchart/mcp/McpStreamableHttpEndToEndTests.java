@@ -382,7 +382,7 @@ abstract class McpHttpTestSupport extends PostgresIntegrationTest {
 		var json = MAPPER.valueToTree(result.structuredContent());
 		assertThat(result.content()).hasSize(1);
 		assertThat(result.content().getFirst()).isInstanceOf(TextContent.class);
-		assertThat(MAPPER.readTree(((TextContent) result.content().getFirst()).text())).isEqualTo(json);
+		McpTextAssertions.assertEquivalent(MAPPER.readTree(((TextContent) result.content().getFirst()).text()), json);
 		assertThat(json.toString()).doesNotContain("onboardingState", "rowVersion", "private-subject", "private-issuer", "ADMIN", "tokenDigest");
 		return json;
 	}

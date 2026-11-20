@@ -22,8 +22,15 @@ services:
       OIDC_SCOPES: openid,profile,email
       OIDC_REDIRECT_URI: "{baseUrl}/login/oauth2/code/{registrationId}"
       SESSION_COOKIE_SECURE: "false"
+      # Opt-in only. Supply independently generated secrets through the operator environment.
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_ALLOW_INSECURE_LOOPBACK: ${MCP_ALLOW_INSECURE_LOOPBACK:-false}
+      MCP_CURSOR_ENCRYPTION_KEY: ${MCP_CURSOR_ENCRYPTION_KEY:-}
+      APP_MCP_CLIENTS_0_ID: ${APP_MCP_CLIENTS_0_ID:-local-codex}
+      APP_MCP_CLIENTS_0_TOKENDIGEST: ${APP_MCP_CLIENTS_0_TOKENDIGEST:-}
+      APP_MCP_CLIENTS_0_ENABLED: ${APP_MCP_CLIENTS_0_ENABLED:-false}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
   db:
     image: postgres:17-alpine

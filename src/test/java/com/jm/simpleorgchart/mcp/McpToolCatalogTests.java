@@ -201,7 +201,7 @@ class McpToolCatalogTests {
 			assertThat(result.content()).hasSize(1);
 			String text = ((TextContent) result.content().getFirst()).text();
 			assertThat(text).isNotBlank();
-			assertThat(MAPPER.readTree(text)).isEqualTo(MAPPER.readTree(MAPPER.writeValueAsString(facts)));
+			McpTextAssertions.assertEquivalent(MAPPER.readTree(text), facts);
 			if (name.equals("get_team_size")) {
 				assertThat(facts.get("size").longValue()).isEqualTo(7);
 				assertThat(facts.get("team")).isEqualTo(MAPPER.valueToTree(TEAM));

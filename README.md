@@ -43,7 +43,7 @@ The browser starts login at `/oauth2/authorization/simple-org-chart`. Spring Boo
 
 ## Database migration
 
-Flyway creates the complete user, setup, and import-confirmation schema from the consolidated `V1`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. The confirmation receipt table changed the `V1` checksum, so local databases created from the earlier baseline must be discarded and recreated. Fresh databases start unclaimed and enter the first-login setup flow.
+Flyway creates the complete user, setup, and import-confirmation schema from the consolidated `V1`. This development version assumes an initially blank database; reset the database rather than upgrading data created by an older schema. The confirmation receipt table and MCP ordering indexes changed the `V1` checksum, so local databases created from an earlier baseline must be discarded and recreated. Fresh databases start unclaimed and enter the first-login setup flow.
 
 Persistence distinguishes automatically provisioned users from manually created users awaiting their first profile save. Provisioned users may temporarily have no job role; manual users must always have one. Successful profile or setup completion moves either incomplete state to complete, and completion is idempotent. The public session contract remains the `profileComplete` boolean rather than exposing these persistence states.
 
@@ -105,6 +105,106 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. Vite proxies `/api`, `/oauth2`, `/login`, `/logout`, and `/app-config.js` to Spring Boot while preserving the browser-visible origin, so the callback and post-logout redirect return through port 5173 without CORS or browser-side OIDC code and runtime branding matches the packaged application.
+
+## Read-only MCP prototype
+
+MCP is disabled by default. When enabled, `/mcp` exposes ten read-only organisation tools to separately authenticated installation clients. Every accepted client can read the entire installation; browser login, user roles and browser cookies do not grant MCP access. Complete first-run setup before querying organisation data. Tool results exclude application roles and authentication data.
+
+### Local credentials and startup
+
+Use the host Spring Boot workflow above for local HTTP acceptance, with PostgreSQL and OIDC in Compose. The endpoint is `http://127.0.0.1:8080/mcp`. Local HTTP requires both `MCP_ALLOW_INSECURE_LOOPBACK=true` and an actual loopback peer address. A Docker port published on loopback can still reach the application from a bridge address, so publishing port 8080 alone does not make container HTTP acceptable. Leave Compose MCP disabled unless configuring HTTPS or a trusted TLS proxy.
+
+`.env.example` contains disabled flags and invalid placeholders only. If using an operator-owned `.env`, keep it local and private (`chmod 600 .env`); `.env` and `.env.local` are ignored. Never store the raw bearer token there or in project/client configuration. The following commands generate a disposable 32-byte random token and a separate 32-byte AES cursor key without printing either secret. Run with shell tracing disabled and do not run `env`, `set`, or configuration-dump commands in captured logs:
+
+```shell
+set +x
+export SIMPLE_ORG_CHART_MCP_TOKEN="$(openssl rand -hex 32)"
+export APP_MCP_CLIENTS_0_ID=local-codex
+export APP_MCP_CLIENTS_0_TOKENDIGEST="sha256:$(printf %s "$SIMPLE_ORG_CHART_MCP_TOKEN" | shasum -a 256 | awk '{print $1}')"
+export MCP_CURSOR_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
+export APP_MCP_CLIENTS_0_ENABLED=true
+export MCP_ENABLED=true
+export MCP_ALLOW_INSECURE_LOOPBACK=true
+export SERVER_ADDRESS=127.0.0.1
+```
+
+Keep the database and OIDC exports from the host workflow, then start Spring from this shell, omitting the raw client credential from the server process:
+
+```shell
+(unset SIMPLE_ORG_CHART_MCP_TOKEN; ./mvnw spring-boot:run) &
+```
+
+The application receives only `sha256:` plus 64 lowercase digest characters, the stable non-secret client ID and the independent Base64URL cursor key. Use separate credentials and indexed `APP_MCP_CLIENTS_1_*` entries for additional clients. The optional cursor TTL is `MCP_CURSOR_TTL` (default `15m`, supported range `1m`–`24h`). Native clients need no `Origin`; browser origins are rejected unless explicitly listed in `MCP_ALLOWED_ORIGINS`.
+
+To rotate a credential, generate a new token and digest, replace that client's digest, restart the application and restart/reconnect the client with the new environment. The previous token must then return HTTP 401. Disable or remove a client and restart to revoke it; if it is the last enabled client, also disable MCP. Cursor-key rotation requires a separately generated key and restart and invalidates outstanding cursors. Organisation writes invalidate cursors through the revision; restart the query after `STALE_CURSOR`. Do not reuse the bearer token as a cursor key. After the session, stop the server/client and unset the token, digest and key variables.
+
+For non-loopback access, use HTTPS. Keep forwarded-header processing off on directly reachable HTTP deployments. Enable a servlet/container forwarding strategy only behind a trusted proxy that strips incoming forwarding headers, supplies its own values and is the only network path to the application. For example, `SERVER_FORWARD_HEADERS_STRATEGY=framework` trusts forwarded headers and therefore requires that external network boundary; it is not a remedy for the Docker loopback restriction. Never trust client-supplied `Forwarded` or `X-Forwarded-*` headers. The Compose example deliberately does not enable forwarding.
+
+### Local ChatGPT/Codex configuration
+
+The current [official MCP guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) documents shared local MCP configuration for ChatGPT desktop, Codex CLI and the IDE on the same host. It is normally `~/.codex/config.toml`; ChatGPT web does not read this local file. The installed `codex-cli 0.146.0` also confirms `--url` and `--bearer-token-env-var` in `codex mcp add --help` (checked 2026-11-20).
+
+From the shell holding the token environment, register the URL and environment-variable name only:
+
+```shell
+codex mcp add simple-org-chart \
+  --url http://127.0.0.1:8080/mcp \
+  --bearer-token-env-var SIMPLE_ORG_CHART_MCP_TOKEN
+codex
+```
+
+The equivalent user-level configuration is:
+
+```toml
+[mcp_servers.simple-org-chart]
+url = "http://127.0.0.1:8080/mcp"
+bearer_token_env_var = "SIMPLE_ORG_CHART_MCP_TOKEN"
+```
+
+The client process must inherit the variable. A desktop app already running from Finder may not inherit a terminal export; do not paste the token into static `http_headers` to work around this. Use a supported local launch environment or the documented `http_headers_helper`, which runs a local command returning a JSON header object. For this local acceptance profile, a helper must obtain its raw token from its environment, never a file or checked-in literal, and its output must not be captured in logs. Helper authentication is an alternative to the bearer environment setting; explicit bearer credentials take precedence. See the [official configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference). Restart the desktop MCP connection after changes and use `/mcp` to inspect connected tools. This prototype uses bearer authentication; no MCP OAuth login is required.
+
+### Acceptance checklist and status
+
+Automated server/client journeys cover all ten tools, rejection paths, audit non-disclosure and browser-security regressions. On 2026-11-20, `./mvnw test -ntp` passed all 1,670 Java tests, frontend lint/type checks and 1,083 frontend tests. The scale test below checks the 10,000-person target. **A real macOS ChatGPT/Codex acceptance session remains pending; the prototype is not yet fully accepted.** Record client/version, date, outcomes and any failures when completing this checklist. Do not record credentials, employee payloads or cursors in the acceptance report.
+
+Use a disposable installation with known people, at least one multi-page team, a manager with multiple pages of reports, incomplete profiles and an unused job role. Match the names below to the fixture:
+
+| Manual question or action | Expected tools / outcome | Status |
+| --- | --- | --- |
+| “Find people whose name contains Ada, email contains example, or team contains Platform.” | `search_people_by_name`, `search_people_by_email`, `search_people_by_team`; retain ambiguous matches and resolve IDs | Pending |
+| “Show ada@example.test, then look up the same person by their UUID.” | `get_person_by_email`, `get_person_by_id`; identical person facts | Pending |
+| “Who reports directly to Ada? Continue until everyone is listed.” | Exact person lookup + `list_direct_reports`; follow every cursor, no duplicates or descendants | Pending |
+| “Show Ada's reporting chain.” | `get_reporting_chain`; requested person first, then each manager to the root | Pending |
+| “Who is on Platform and how many people are on it?” | `search_people_by_team` if needed, then `list_team_members` + `get_team_size`; exhaust pages and compare count | Pending |
+| “List every job role, including roles nobody currently holds.” | `list_all_job_roles`; exhaust cursors and retain unused roles | Pending |
+| Unknown person/team, incomplete profile, empty search | `PERSON_NOT_FOUND`, `TEAM_NOT_FOUND`, explicit null fields, or empty page as appropriate | Pending |
+| Reuse a cursor with changed inputs; modify organisation through the browser then continue | `INVALID_CURSOR` / `STALE_CURSOR`; restart query, do not guess omitted results | Pending |
+| Query before first-run setup completes | `INSTALLATION_NOT_READY`, no organisation data | Pending |
+| Remove token, disable one client while another stays enabled, rotate digest/restart | HTTP 401 for missing/disabled/old tokens; fresh token works, no browser login redirect | Pending |
+| Inspect tool discovery, error output and audit logs; request a mutation | Exactly ten read-only tools; no mutation capability; audit only timestamp/correlation/client/tool/outcome/duration/count, no arguments or employee data | Pending |
+| Browser login, setup, profile save and CSRF-protected logout with MCP enabled | Existing OIDC/browser behaviour still works | Pending |
+
+### Repeatable scale diagnostics
+
+```shell
+./mvnw -Dtest=McpScaleComponentTests test -ntp
+./mvnw test -ntp
+```
+
+The PostgreSQL fixture uses bulk SQL for 10,000 people, 100 teams of 100, 337 roles (37 unused) and a 1,000-person chain. Keyset journeys cover every page, including first/middle/final boundaries, with at most 101 repository rows per query and no JPA entity hydration. After `ANALYZE`, actual repository SQL is explained with `ANALYZE, BUFFERS, FORMAT JSON`; diagnostics are regenerated under `target/mcp-scale/` and are not employee-data logs. Exact, person-order, selective manager and team paths assert their intended indexes. Leading-wildcard discovery can scan the 10,000-person catalogue; this prototype accepts that measured trade-off without PostgreSQL search extensions. Timings are diagnostic, not machine-dependent pass/fail thresholds.
+
+One PostgreSQL 17 test run on 2026-11-20 measured name/email substring misses as sequential scans rejecting all 10,000 people (3.156/3.661 ms, 1,924 shared buffer hits each). A selective team substring scanned 100 teams and fetched 100 members through the team index (0.346 ms); the recursive chain returned 1,000 people in 18.483 ms. A manager owning most of the catalogue used the general ordering index, while a selective 300-report manager used the manager index. These observations describe this fixture and environment, not a latency guarantee.
+
+Payload tests include JSON-RPC overhead, full structured results, the fact-equivalent text fallback and a real encrypted continuation cursor. The representative maximum-length fixtures below satisfy 768 KiB per 100-person page and 8 MiB per 1,000-person chain, preserving every field through a wire round trip. Name/supplier/team/role limits are the application's 200 UTF-16-unit limits; emails are valid maximum-length 320-character ASCII addresses. Four-byte Unicode uses surrogate pairs within those limits. The text fallback for person collections is a JSON object containing `format: "csv"`, explicit `columns`, CSV `items`, and optional zero-based `[row, column]` coordinates in `nullCells`; these distinguish absent values from empty strings. Pagination metadata is retained. Structured output keeps its normal objects and explicit nulls.
+
+| Maximum-field fixture | 100-person page (budget 786,432 bytes) | 1,000-person chain (budget 8,388,608 bytes) |
+| --- | ---: | ---: |
+| ASCII | 383,170 bytes | 3,803,370 bytes |
+| Four-byte Unicode within application limits | 583,704 bytes | 5,803,370 bytes |
+| Three-byte BMP Unicode within application limits | 784,238 bytes | 7,803,370 bytes |
+| Backslash ASCII (JSON escaping) | 783,704 bytes | 7,803,370 bytes |
+
+These are observed serialized UTF-8 sizes, not compressed sizes; cursor timestamp precision can vary the page count slightly between runs. They are **representative fixture budgets, not a mathematical bound for every accepted control-character string**: JSON escaping can enlarge such values further. Before production adoption, constrain supported display characters or revisit the byte budgets. No fields are truncated. Direct SQL data exceeding application validation limits is also outside this evidence.
 
 ## Application branding
 

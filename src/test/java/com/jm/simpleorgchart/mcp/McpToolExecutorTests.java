@@ -132,6 +132,16 @@ class McpToolExecutorTests {
 	}
 
 	@Test
+	void textTableRetainsCsvDelimitersQuotesNewlinesAndDistinguishesNullFromEmpty() {
+		McpPersonView source = McpToolCatalogTests.PERSON;
+		McpPersonView unusual = new McpPersonView(source.id(), "Ada, \"Lovelace\"\nSecond line", source.email(), "",
+				source.team(), source.jobRole(), source.manager(), source.directReportCount());
+		CallToolResult result = results.success(new McpPage<>(List.of(unusual, McpToolCatalogTests.ROOT), true, "cursor"));
+		McpTextAssertions.assertEquivalent(MAPPER.readTree(((TextContent) result.content().getFirst()).text()),
+				MAPPER.valueToTree(result.structuredContent()));
+	}
+
+	@Test
 	void managedMcpWireMapperPreservesExplicitNullProfileFields() {
 		var wireMapper = new org.springframework.ai.mcp.server.common.autoconfigure.McpServerJsonMapperAutoConfiguration().mcpServerJsonMapper();
 		for (Object value : List.of(McpToolCatalogTests.ROOT, new McpPage<>(List.of(McpToolCatalogTests.ROOT), false, null))) {
@@ -143,7 +153,7 @@ class McpToolExecutorTests {
 				assertThat(person.has(field)).as("wire keeps %s", field).isTrue();
 				assertThat(person.get(field).isNull()).isTrue();
 			}
-			assertThat(wireMapper.readTree(((TextContent) result.content().getFirst()).text())).isEqualTo(facts);
+			McpTextAssertions.assertEquivalent(wireMapper.readTree(((TextContent) result.content().getFirst()).text()), facts);
 		}
 	}
 

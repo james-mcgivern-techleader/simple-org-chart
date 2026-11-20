@@ -1,5 +1,11 @@
 # Read-only MCP prototype design
 
+## Current disposition
+
+As of 2026-11-20, the automated implementation and focused verification are complete: the ten tools run through the official Java MCP client, retain the read-only/security boundaries, and pass the 10,000-person query/payload checks. **Real macOS ChatGPT/Codex acceptance is pending. This design is not yet fully implemented/accepted against its success criteria.** Follow the root [operator guide and manual checklist](../../../README.md#read-only-mcp-prototype); record an actual client/version/date and results before changing this disposition. Official Java-client tests and CLI configuration help are evidence of server/configuration support, not evidence that the reference desktop session passed.
+
+Scale verification uses bulk PostgreSQL fixtures, bounded keyset pages and a single recursive query for a 1,000-person chain. Plans and byte counts are regenerated under `target/mcp-scale/`. Leading-wildcard name/email discovery can scan all 10,000 rows; selective team discovery scans the team catalogue and uses the team membership index. No search extension or timing threshold was added. Maximum-length ASCII, supplementary Unicode, three-byte BMP and backslash fixtures fit the planned wire budgets after compacting the fact-equivalent text fallback into a column-described CSV table; structured results and every field/cursor remain intact. The measurements use application UTF-16 limits and valid ASCII emails. They are representative evidence, not a mathematical bound for all accepted control-character strings. Production adoption must constrain display characters or revisit these budgets; direct SQL data exceeding application validation is also outside this evidence. See the root [scale diagnostics](../../../README.md#repeatable-scale-diagnostics).
+
 ## Intent
 
 Prove that a remote AI assistant can answer simple chat questions about an installation's organisation structure by calling a small, explicit set of read-only tools. The MCP server lives inside the existing Spring Boot application, uses the application's query services and database, and is deployed with the application rather than as a separate service.

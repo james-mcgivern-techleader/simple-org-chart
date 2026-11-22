@@ -121,9 +121,8 @@ describe("HomeRoute", () => {
     const pending = deferred<Response>();
     renderHome([pending.promise]);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Organisation health" }))
+    expect(await screen.findByRole("status", { name: "Loading organisation health" }))
       .toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Loading organisation health" })).toBeInTheDocument();
     expect(screen.queryByText("What would you like to do?")).toBeNull();
 
     pending.resolve(jsonResponse(health));

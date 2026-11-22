@@ -39,15 +39,14 @@ export function HomeRoute(): ReactElement {
       <Box>
         <Typography
           color="primary.main"
-          sx={{ fontSize: "0.78rem", fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase" }}
+          sx={{
+            fontSize: { xs: "1.15rem", sm: "1.35rem" },
+            fontWeight: 800,
+            letterSpacing: "0.1em",
+            textTransform: "uppercase",
+          }}
         >
           Welcome back, {firstName}
-        </Typography>
-        <Typography component="h1" variant="h1" sx={{ fontSize: { xs: "2.5rem", md: "4rem" }, mt: 1.25 }}>
-          Organisation health
-        </Typography>
-        <Typography color="text.secondary" sx={{ fontSize: { xs: "1rem", sm: "1.12rem" }, mt: 1.5, maxWidth: 700 }}>
-          A live view of your people, teams, and reporting structure.
         </Typography>
       </Box>
 

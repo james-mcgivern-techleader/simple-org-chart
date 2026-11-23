@@ -120,4 +120,3 @@ For each link in ADR-0009 and ADR-0010, resolve the path relative to `docs/adr/`
 git add docs/adr/0010-authenticate-mcp-clients-with-installation-issued-opaque-bearer-credentials.md docs/adr/README.md docs/superpowers/specs/2026-11-22-mcp-architecture-decision-records-design.md docs/superpowers/plans/2026-11-22-mcp-architecture-decision-records.md
 git commit -m "docs: record MCP authentication decision"
 ```
-

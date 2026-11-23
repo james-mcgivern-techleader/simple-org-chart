@@ -76,4 +76,3 @@ advice.
 - Confirm the accepted-decision index contains ADR-0009 and ADR-0010 with the original decision
   date.
 - Confirm only the two ADRs, the ADR index, this design, and its implementation plan changed.
-

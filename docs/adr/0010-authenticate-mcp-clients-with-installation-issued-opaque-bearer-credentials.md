@@ -22,9 +22,10 @@ attribution. Disabling or removing one configured credential revokes that client
 the shared installation-wide read authority or any other client's credential.
 
 Accept credentials only from one bearer header, never from URLs, cookies, tool arguments, or MCP
-payload fields. Keep `/mcp` stateless and require HTTPS for every non-loopback connection. Plain HTTP
-is permitted only for explicitly enabled development access whose actual remote address is a genuine
-loopback address.
+payload fields. Keep MCP authentication stateless, without browser or servlet authentication
+sessions; MCP transport sessions never replace bearer authentication. Require HTTPS for every
+non-loopback connection. Plain HTTP is permitted only for explicitly enabled development access
+whose actual remote address is a genuine loopback address.
 
 ## Context
 
@@ -61,8 +62,10 @@ HTTP request, including follow-up and asynchronous dispatches.
     even though their data authority is identical.
   * Adopted because: digest-only configuration and comparison across all entries reduce plaintext
     secret exposure and simple credential-matching timing signals.
-  * Adopted because: a stateless bearer check works with Streamable HTTP and the reference local
-    client without adding an authorization server.
+  * Adopted because: a stateless bearer check works with Streamable HTTP and fits the reference local
+    client's documented bearer-token configuration without adding an authorization server.
+  * Adopted with: real macOS ChatGPT/Codex acceptance still pending; configuration support and
+    automated Java-client verification do not prove that manual client journey.
   * Adopted despite: long-lived bearer tokens do not provide automatic expiry, refresh, discovery,
     consent, or proof-of-possession; possession is sufficient to exercise the read authority.
   * Adopted despite: provisioning and rotation are manual operator tasks, and configuration changes

@@ -72,6 +72,17 @@ public class PositionService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public List<PositionListItem> listWithOccupants() {
+		return repository.findAllWithOccupantOrderById().stream()
+				.map(projection -> new PositionListItem(
+						projection.getId(),
+						projection.getManagerPositionId(),
+						projection.getTeamId(),
+						projection.getJobRoleId(),
+						occupant(projection)))
+				.toList();
+	}
+
 	public Optional<User> findOccupant(UUID positionId) {
 		return userRepository.findByPositionId(positionId);
 	}
@@ -121,6 +132,17 @@ public class PositionService {
 			teamService.get(command.teamId());
 		}
 		return jobRoleService.get(command.jobRoleId());
+	}
+
+	private static PositionListItem.Occupant occupant(
+			PositionRepository.PositionListProjection projection) {
+		if (projection.getOccupantId() == null) {
+			return null;
+		}
+		return new PositionListItem.Occupant(
+				projection.getOccupantId(),
+				projection.getOccupantFullName(),
+				projection.getOccupantEmail().value());
 	}
 
 	private static boolean causeContains(Throwable throwable, String value) {

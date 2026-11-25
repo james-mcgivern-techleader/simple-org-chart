@@ -21,10 +21,23 @@ public record PositionResponse(
 				occupant.map(Occupant::from).orElse(null));
 	}
 
+	static PositionResponse from(PositionListItem item) {
+		return new PositionResponse(
+				item.id(),
+				item.managerPositionId(),
+				item.teamId(),
+				item.jobRoleId(),
+				item.occupant() == null ? null : Occupant.from(item.occupant()));
+	}
+
 	public record Occupant(UUID id, String fullName, String email) {
 
 		private static Occupant from(User user) {
 			return new Occupant(user.getId(), user.getFullName(), user.getEmail().value());
+		}
+
+		private static Occupant from(PositionListItem.Occupant occupant) {
+			return new Occupant(occupant.id(), occupant.fullName(), occupant.email());
 		}
 	}
 }

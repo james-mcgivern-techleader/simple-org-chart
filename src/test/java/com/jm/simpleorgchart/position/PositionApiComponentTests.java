@@ -13,10 +13,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,9 +49,10 @@ import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
 @Sql(statements = {
@@ -62,6 +68,7 @@ class PositionApiComponentTests extends PostgresIntegrationTest {
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired EntityManagerFactory entityManagerFactory;
 	@Autowired PositionRepository positions;
 	@Autowired UserRepository users;
 	@Autowired TeamRepository teams;
@@ -125,6 +132,28 @@ class PositionApiComponentTests extends PostgresIntegrationTest {
 		performAs(administrator, delete("/api/positions/{id}", createdId))
 				.andExpect(status().isNoContent());
 		assertThat(positions.findById(createdId)).isEmpty();
+	}
+
+	@Test
+	void listQueryCountIsConstantAndMapsOccupiedAndVacantPositionsInUuidOrder() throws Exception {
+		Position occupied = position(null, null, role);
+		User occupant = user("Listed Person", "listed@example.com", occupied, Set.of(UserRole.USER));
+		Position vacant = position(null, null, role);
+
+		ListResult initial = listWithQueryCount();
+		assertPositionRow(initial.body(), occupied.getId(), occupant);
+		assertPositionRow(initial.body(), vacant.getId(), null);
+		assertUuidOrder(initial.body());
+
+		for (int index = 0; index < 12; index++) {
+			position(null, null, role);
+		}
+
+		ListResult expanded = listWithQueryCount();
+		assertThat(expanded.queryCount()).isEqualTo(initial.queryCount());
+		assertPositionRow(expanded.body(), occupied.getId(), occupant);
+		assertPositionRow(expanded.body(), vacant.getId(), null);
+		assertUuidOrder(expanded.body());
 	}
 
 	@Test
@@ -258,6 +287,47 @@ class PositionApiComponentTests extends PostgresIntegrationTest {
 	private UUID responseId(MvcResult result) throws Exception {
 		return UUID.fromString(jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").stringValue());
 	}
+
+	private ListResult listWithQueryCount() throws Exception {
+		var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.clear();
+		MvcResult result = performAs(administrator, get("/api/positions"))
+				.andExpect(status().isOk())
+				.andReturn();
+		return new ListResult(
+				jsonMapper.readTree(result.getResponse().getContentAsString()),
+				statistics.getPrepareStatementCount());
+	}
+
+	private static void assertPositionRow(JsonNode body, UUID positionId, User occupant) {
+		JsonNode row = null;
+		for (JsonNode candidate : body) {
+			if (positionId.toString().equals(candidate.get("id").stringValue())) {
+				row = candidate;
+				break;
+			}
+		}
+		assertThat(row).isNotNull();
+		assertThat(row.size()).isEqualTo(5);
+		if (occupant == null) {
+			assertThat(row.get("occupant").isNull()).isTrue();
+			return;
+		}
+		assertThat(row.get("occupant").size()).isEqualTo(3);
+		assertThat(row.get("occupant").get("id").stringValue()).isEqualTo(occupant.getId().toString());
+		assertThat(row.get("occupant").get("fullName").stringValue()).isEqualTo(occupant.getFullName());
+		assertThat(row.get("occupant").get("email").stringValue()).isEqualTo(occupant.getEmail().value());
+	}
+
+	private static void assertUuidOrder(JsonNode body) {
+		List<UUID> ids = new ArrayList<>();
+		for (JsonNode row : body) {
+			ids.add(UUID.fromString(row.get("id").stringValue()));
+		}
+		assertThat(ids).isSorted();
+	}
+
+	private record ListResult(JsonNode body, long queryCount) {}
 
 	private long revision() {
 		return jdbc.queryForObject("SELECT organisation_revision FROM application_setup WHERE id = 1", Long.class);

@@ -35,7 +35,7 @@ public class PositionController {
 	@GetMapping
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
 	public List<PositionResponse> list() {
-		return positionService.list().stream().map(this::response).toList();
+		return positionService.listWithOccupants().stream().map(PositionResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")

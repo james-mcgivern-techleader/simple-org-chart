@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.jm</groupId>
 	<artifactId>simple-org-chart</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>0.0.2-SNAPSHOT</version>
 	<name>simple-org-chart</name>
 	<description/>
 	<url/>

@@ -57,7 +57,7 @@ class McpCapabilityConfigurationTests {
 							org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties.class);
 			assertThat(properties.isEnabled()).isTrue();
 			assertThat(properties.getName()).isEqualTo("simple-org-chart");
-			assertThat(properties.getVersion()).isEqualTo("0.0.1-SNAPSHOT");
+			assertThat(properties.getVersion()).isEqualTo("0.0.2-SNAPSHOT");
 			assertThat(properties.getProtocol()).isEqualTo(ServerProtocol.STREAMABLE);
 			assertThat(properties.getType()).isEqualTo(ApiType.SYNC);
 			assertThat(properties.getCapabilities().isTool()).isTrue();

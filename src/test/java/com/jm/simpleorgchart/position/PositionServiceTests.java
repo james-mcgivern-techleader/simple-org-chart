@@ -1,0 +1,126 @@
+package com.jm.simpleorgchart.position;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.team.TeamService;
+
+@ExtendWith(MockitoExtension.class)
+class PositionServiceTests {
+
+	@Mock
+	private PositionRepository repository;
+
+	@Mock
+	private TeamService teamService;
+
+	@Mock
+	private JobRoleService jobRoleService;
+
+	@Mock
+	private PositionReportingLineValidator reportingLineValidator;
+
+	@Mock
+	private OrganisationWriteGuard organisationWriteGuard;
+
+	@Mock
+	private OrganisationWrite organisationWrite;
+
+	private PositionService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new PositionService(
+				repository,
+				teamService,
+				jobRoleService,
+				reportingLineValidator,
+				organisationWriteGuard);
+		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		lenient().when(repository.save(any(Position.class)))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+	}
+
+	@Test
+	void createsPositionWithUuidV7() {
+		JobRole role = JobRole.create("Engineer");
+		PositionCommand command = new PositionCommand(null, null, role.getId());
+		when(jobRoleService.get(role.getId())).thenReturn(role);
+
+		Position created = service.create(command);
+
+		assertThat(created.getId().version()).isEqualTo(7);
+		assertThat(created.getManagerPositionId()).isNull();
+		assertThat(created.getTeamId()).isNull();
+		assertThat(created.getJobRole()).isSameAs(role);
+		verify(repository).save(created);
+		verify(organisationWrite).markChanged();
+	}
+
+	@Test
+	void preservesImportedPositionId() {
+		UUID importedId = UUID.fromString("12345678-1234-4234-9234-123456789abc");
+		JobRole role = JobRole.create("Engineer");
+		PositionCommand command = new PositionCommand(null, null, role.getId());
+		when(jobRoleService.get(role.getId())).thenReturn(role);
+
+		Position created = service.createImported(importedId, command);
+
+		assertThat(created.getId()).isEqualTo(importedId);
+		verify(repository).save(created);
+		verify(organisationWrite).markChanged();
+	}
+
+	@Test
+	void effectiveIdenticalReplaceDoesNotMarkOrganisationChanged() {
+		JobRole role = JobRole.create("Engineer");
+		Position position = Position.create(null, null, role);
+		PositionCommand command = new PositionCommand(null, null, role.getId());
+		when(repository.findById(position.getId())).thenReturn(Optional.of(position));
+		when(jobRoleService.get(role.getId())).thenReturn(role);
+
+		Position replaced = service.replace(position.getId(), command);
+
+		assertThat(replaced).isSameAs(position);
+		verify(organisationWrite, never()).markChanged();
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void changedReplaceUpdatesStructureAndMarksOrganisationChanged() {
+		JobRole oldRole = JobRole.create("Engineer");
+		JobRole newRole = JobRole.create("Principal Engineer");
+		UUID managerPositionId = UUID.randomUUID();
+		UUID teamId = UUID.randomUUID();
+		Position position = Position.create(null, null, oldRole);
+		PositionCommand command = new PositionCommand(managerPositionId, teamId, newRole.getId());
+		when(repository.findById(position.getId())).thenReturn(Optional.of(position));
+		when(jobRoleService.get(newRole.getId())).thenReturn(newRole);
+
+		Position replaced = service.replace(position.getId(), command);
+
+		assertThat(replaced.getManagerPositionId()).isEqualTo(managerPositionId);
+		assertThat(replaced.getTeamId()).isEqualTo(teamId);
+		assertThat(replaced.getJobRole()).isSameAs(newRole);
+		verify(teamService).get(teamId);
+		verify(reportingLineValidator).validate(position.getId(), managerPositionId);
+		verify(organisationWrite).markChanged();
+	}
+}

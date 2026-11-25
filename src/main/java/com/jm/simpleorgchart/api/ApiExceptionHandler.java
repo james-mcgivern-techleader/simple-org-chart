@@ -45,6 +45,8 @@ import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
+import com.jm.simpleorgchart.position.PositionNotFoundException;
+import com.jm.simpleorgchart.position.PositionReportingCycleException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
@@ -70,6 +72,9 @@ public class ApiExceptionHandler {
 	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
 	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
 	private static final String JOB_ROLE_USER_CONSTRAINT = "fk_app_user_job_role";
+	private static final String JOB_ROLE_POSITION_CONSTRAINT = "fk_org_position_job_role";
+	private static final String POSITION_MANAGER_CONSTRAINT = "fk_org_position_manager";
+	private static final String POSITION_TEAM_CONSTRAINT = "fk_org_position_team";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 	private static final String USER_MANAGER_CONSTRAINT = "fk_app_user_manager";
 	private static final String USER_TEAM_CONSTRAINT = "fk_app_user_team";
@@ -113,6 +118,11 @@ public class ApiExceptionHandler {
 		return error(HttpStatus.NOT_FOUND, "JOB_ROLE_NOT_FOUND", exception.getMessage(), request);
 	}
 
+	@ExceptionHandler(PositionNotFoundException.class)
+	ResponseEntity<ApiError> handlePositionNotFound(PositionNotFoundException exception, HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", exception.getMessage(), request);
+	}
+
 	@ExceptionHandler(DuplicateEmailException.class)
 	ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
@@ -126,6 +136,17 @@ public class ApiExceptionHandler {
 				HttpStatus.CONFLICT,
 				"REPORTING_CYCLE",
 				"Reporting line would create a cycle",
+				request);
+	}
+
+	@ExceptionHandler(PositionReportingCycleException.class)
+	ResponseEntity<ApiError> handlePositionReportingCycle(
+			PositionReportingCycleException exception,
+			HttpServletRequest request) {
+		return error(
+				HttpStatus.CONFLICT,
+				"POSITION_REPORTING_CYCLE",
+				exception.getMessage(),
 				request);
 	}
 
@@ -252,6 +273,19 @@ public class ApiExceptionHandler {
 					"JOB_ROLE_IN_USE",
 					"Job role is assigned to one or more users",
 					request);
+		}
+		if (causeContains(exception, JOB_ROLE_POSITION_CONSTRAINT)) {
+			return error(
+					HttpStatus.CONFLICT,
+					"JOB_ROLE_IN_USE",
+					"Job role is assigned to one or more positions",
+					request);
+		}
+		if (causeContains(exception, POSITION_MANAGER_CONSTRAINT)) {
+			return error(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", "Manager position does not exist", request);
+		}
+		if (causeContains(exception, POSITION_TEAM_CONSTRAINT)) {
+			return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", "Team does not exist", request);
 		}
 		if (causeContains(exception, USER_MANAGER_CONSTRAINT)) {
 			return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Manager does not exist", request);

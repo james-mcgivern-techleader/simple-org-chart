@@ -14,6 +14,25 @@ CREATE TABLE team (
 
 CREATE UNIQUE INDEX ux_team_name_lower ON team (LOWER(name));
 
+CREATE TABLE org_position (
+    id UUID PRIMARY KEY,
+    manager_position_id UUID,
+    team_id UUID,
+    job_role_id UUID NOT NULL,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT fk_org_position_manager
+        FOREIGN KEY (manager_position_id) REFERENCES org_position (id),
+    CONSTRAINT fk_org_position_team
+        FOREIGN KEY (team_id) REFERENCES team (id),
+    CONSTRAINT fk_org_position_job_role
+        FOREIGN KEY (job_role_id) REFERENCES job_role (id),
+    CONSTRAINT ck_org_position_not_own_manager
+        CHECK (manager_position_id IS NULL OR manager_position_id <> id)
+);
+
+CREATE INDEX ix_org_position_manager_order ON org_position (manager_position_id, id);
+CREATE INDEX ix_org_position_team_order ON org_position (team_id, id);
+
 CREATE TABLE app_user (
     id UUID PRIMARY KEY,
     full_name VARCHAR(200) NOT NULL,

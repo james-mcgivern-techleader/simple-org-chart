@@ -9,6 +9,8 @@ public interface PositionRepository extends JpaRepository<Position, UUID> {
 
 	List<Position> findAllByOrderByIdAsc();
 
+	boolean existsByManagerPositionId(UUID managerPositionId);
+
 	boolean existsByTeamId(UUID teamId);
 
 	boolean existsByJobRoleId(UUID jobRoleId);

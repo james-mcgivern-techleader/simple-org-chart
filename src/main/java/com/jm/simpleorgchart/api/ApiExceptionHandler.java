@@ -43,6 +43,7 @@ import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
+import com.jm.simpleorgchart.position.PositionInUseException;
 import com.jm.simpleorgchart.position.PositionNotFoundException;
 import com.jm.simpleorgchart.position.PositionOccupiedException;
 import com.jm.simpleorgchart.position.PositionReportingCycleException;
@@ -141,6 +142,13 @@ public class ApiExceptionHandler {
 			PositionOccupiedException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "POSITION_OCCUPIED", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(PositionInUseException.class)
+	ResponseEntity<ApiError> handlePositionInUse(
+			PositionInUseException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "POSITION_IN_USE", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(SelfAdminChangeNotAllowedException.class)

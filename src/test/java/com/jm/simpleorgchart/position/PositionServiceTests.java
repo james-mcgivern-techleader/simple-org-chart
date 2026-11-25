@@ -21,6 +21,7 @@ import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.TeamService;
+import com.jm.simpleorgchart.user.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PositionServiceTests {
@@ -43,6 +44,9 @@ class PositionServiceTests {
 	@Mock
 	private OrganisationWrite organisationWrite;
 
+	@Mock
+	private UserRepository userRepository;
+
 	private PositionService service;
 
 	@BeforeEach
@@ -52,7 +56,8 @@ class PositionServiceTests {
 				teamService,
 				jobRoleService,
 				reportingLineValidator,
-				organisationWriteGuard);
+				organisationWriteGuard,
+				userRepository);
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		lenient().when(repository.save(any(Position.class)))
 				.thenAnswer(invocation -> invocation.getArgument(0));

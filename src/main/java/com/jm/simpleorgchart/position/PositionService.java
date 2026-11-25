@@ -1,8 +1,10 @@
 package com.jm.simpleorgchart.position;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +13,8 @@ import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.TeamService;
+import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.user.UserRepository;
 
 @Service
 @Transactional(readOnly = true)
@@ -21,18 +25,21 @@ public class PositionService {
 	private final JobRoleService jobRoleService;
 	private final PositionReportingLineValidator reportingLineValidator;
 	private final OrganisationWriteGuard organisationWriteGuard;
+	private final UserRepository userRepository;
 
 	public PositionService(
 			PositionRepository repository,
 			TeamService teamService,
 			JobRoleService jobRoleService,
 			PositionReportingLineValidator reportingLineValidator,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			UserRepository userRepository) {
 		this.repository = repository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
 		this.reportingLineValidator = reportingLineValidator;
 		this.organisationWriteGuard = organisationWriteGuard;
+		this.userRepository = userRepository;
 	}
 
 	@Transactional
@@ -65,6 +72,10 @@ public class PositionService {
 		return repository.findAllByOrderByIdAsc();
 	}
 
+	public Optional<User> findOccupant(UUID positionId) {
+		return userRepository.findByPositionId(positionId);
+	}
+
 	@Transactional
 	public Position replace(UUID id, PositionCommand command) {
 		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
@@ -79,10 +90,45 @@ public class PositionService {
 		return position;
 	}
 
+	@Transactional
+	public void delete(UUID id) {
+		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
+		Position position = get(id);
+		if (userRepository.existsByPositionId(id)) {
+			throw new PositionOccupiedException(id);
+		}
+		if (repository.existsByManagerPositionId(id)) {
+			throw new PositionInUseException(id);
+		}
+		try {
+			repository.delete(position);
+			repository.flush();
+		}
+		catch (DataIntegrityViolationException exception) {
+			if (causeContains(exception, "fk_app_user_position")) {
+				throw new PositionOccupiedException(id);
+			}
+			if (causeContains(exception, "fk_org_position_manager")) {
+				throw new PositionInUseException(id);
+			}
+			throw exception;
+		}
+		organisationWrite.markChanged();
+	}
+
 	private JobRole validateReferences(PositionCommand command) {
 		if (command.teamId() != null) {
 			teamService.get(command.teamId());
 		}
 		return jobRoleService.get(command.jobRoleId());
+	}
+
+	private static boolean causeContains(Throwable throwable, String value) {
+		for (Throwable current = throwable; current != null; current = current.getCause()) {
+			if (current.getMessage() != null && current.getMessage().contains(value)) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

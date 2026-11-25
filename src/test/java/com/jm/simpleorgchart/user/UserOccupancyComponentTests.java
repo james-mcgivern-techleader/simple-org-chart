@@ -3,10 +3,9 @@ package com.jm.simpleorgchart.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-
-import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +46,6 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 	@Autowired JobRoleRepository jobRoles;
 	@Autowired TeamRepository teams;
 	@Autowired JdbcTemplate jdbc;
-	@Autowired EntityManager entityManager;
 
 	@Test
 	void persistenceAllowsOnlyProvisionedUsersWithoutAPositionAndOnlyOneOccupantPerPosition() {
@@ -146,26 +144,42 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void failedReferenceAndCycleUpdatesLeaveUserPositionAndRevisionUnchanged() {
-		JobRole role = role("Engineer");
-		Position root = position(null, null, role);
-		Position child = position(root.getId(), null, role);
+	void failedReferenceAndNewCycleUpdatesRestoreExactUserAndPositionRows() {
+		JobRole originalRole = role("Engineer");
+		JobRole changedRole = role("Architect");
+		Team originalTeam = teams.saveAndFlush(Team.create("Original Team", "#123456"));
+		Team changedTeam = teams.saveAndFlush(Team.create("Changed Team", "#654321"));
+		Position root = position(null, originalTeam.getId(), originalRole);
+		Position child = position(root.getId(), null, originalRole);
 		User user = users.saveAndFlush(User.create(
-				"Original", EmailAddress.of("person@example.com"), root.getId(), "Supplier", Set.of(UserRole.USER)));
-		root.replaceDetails(child.getId(), null, role);
-		positions.saveAndFlush(root);
-		entityManager.clear();
-		long before = revision();
+				"Original", EmailAddress.of("person@example.com"), root.getId(), "Supplier",
+				Set.of(UserRole.USER, UserRole.ADMIN)));
+		StateSnapshot before = snapshot(user.getId());
 
 		assertThatThrownBy(() -> profileService.update(user.getId(), new UserProfileCommand(
-				"Changed", null, UUID.randomUUID(), role.getId(), null)))
+				"Changed for missing team", child.getId(), UUID.randomUUID(), changedRole.getId(), null)))
 				.isInstanceOf(TeamNotFoundException.class);
-		assertUnchanged(user.getId(), root.getId(), "Original", "Supplier", before);
+		assertThat(snapshot(user.getId())).isEqualTo(before);
 
 		assertThatThrownBy(() -> profileService.update(user.getId(), new UserProfileCommand(
-				"Changed", child.getId(), null, role.getId(), null)))
+				"Changed for cycle", child.getId(), changedTeam.getId(), changedRole.getId(), null)))
 				.isInstanceOf(PositionReportingCycleException.class);
-		assertUnchanged(user.getId(), root.getId(), "Original", "Supplier", before);
+		assertThat(snapshot(user.getId())).isEqualTo(before);
+	}
+
+	@Test
+	void failedFirstCompletionLeavesProvisionedUserAndPositionSetExactlyUnchanged() {
+		JobRole role = role("Engineer");
+		Position existing = position(null, null, role);
+		User provisioned = users.saveAndFlush(User.provision(
+				"Provisioned", EmailAddress.of("provisioned@example.com"), Set.of(UserRole.USER)));
+		StateSnapshot before = snapshot(provisioned.getId());
+
+		assertThatThrownBy(() -> profileService.update(provisioned.getId(), new UserProfileCommand(
+				"Attempted completion", existing.getId(), UUID.randomUUID(), role.getId(), "New Supplier")))
+				.isInstanceOf(TeamNotFoundException.class);
+
+		assertThat(snapshot(provisioned.getId())).isEqualTo(before);
 	}
 
 	@Test
@@ -185,16 +199,53 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 		assertThat(revision()).isEqualTo(before);
 	}
 
-	private void assertUnchanged(UUID userId, UUID positionId, String name, String supplier, long revision) {
-		entityManager.clear();
-		User restored = users.findById(userId).orElseThrow();
-		Position restoredPosition = positions.findById(positionId).orElseThrow();
-		assertThat(restored.getFullName()).isEqualTo(name);
-		assertThat(restored.getSupplierName()).isEqualTo(supplier);
-		assertThat(restored.getPositionId()).isEqualTo(positionId);
-		assertThat(restoredPosition.getManagerPositionId()).isNotNull();
-		assertThat(this.revision()).isEqualTo(revision);
+	private StateSnapshot snapshot(UUID userId) {
+		UserRow user = jdbc.queryForObject("""
+				SELECT id, full_name, email, position_id, supplier_name, onboarding_state, row_version
+				FROM app_user
+				WHERE id = ?
+				""", (result, row) -> new UserRow(
+				(UUID) result.getObject("id"),
+				result.getString("full_name"),
+				result.getString("email"),
+				(UUID) result.getObject("position_id"),
+				result.getString("supplier_name"),
+				result.getString("onboarding_state"),
+				result.getLong("row_version"),
+				jdbc.queryForList(
+						"SELECT role FROM app_user_role WHERE user_id = ? ORDER BY role", String.class, userId)),
+				userId);
+		List<PositionRow> positionRows = jdbc.query("""
+				SELECT id, manager_position_id, team_id, job_role_id, row_version
+				FROM org_position
+				ORDER BY id
+				""", (result, row) -> new PositionRow(
+				(UUID) result.getObject("id"),
+				(UUID) result.getObject("manager_position_id"),
+				(UUID) result.getObject("team_id"),
+				(UUID) result.getObject("job_role_id"),
+				result.getLong("row_version")));
+		return new StateSnapshot(user, positionRows, revision());
 	}
+
+	private record StateSnapshot(UserRow user, List<PositionRow> positions, long revision) {}
+
+	private record UserRow(
+			UUID id,
+			String fullName,
+			String email,
+			UUID positionId,
+			String supplierName,
+			String onboardingState,
+			long rowVersion,
+			List<String> roles) {}
+
+	private record PositionRow(
+			UUID id,
+			UUID managerPositionId,
+			UUID teamId,
+			UUID jobRoleId,
+			long rowVersion) {}
 
 	private JobRole role(String name) {
 		return jobRoles.saveAndFlush(JobRole.create(name + " " + UUID.randomUUID()));

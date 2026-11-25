@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
 @Service
@@ -15,15 +15,15 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 public class TeamService {
 
 	private final TeamRepository repository;
-	private final UserRepository userRepository;
+	private final PositionRepository positionRepository;
 	private final OrganisationWriteGuard organisationWriteGuard;
 
 	public TeamService(
 			TeamRepository repository,
-			UserRepository userRepository,
+			PositionRepository positionRepository,
 			OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
-		this.userRepository = userRepository;
+		this.positionRepository = positionRepository;
 		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
@@ -71,7 +71,7 @@ public class TeamService {
 	public void delete(UUID id) {
 		organisationWriteGuard.lock().markChanged();
 		Team team = get(id);
-		if (userRepository.existsByTeamId(id)) {
+		if (positionRepository.existsByTeamId(id)) {
 			throw new TeamInUseException(id);
 		}
 		try {
@@ -79,7 +79,7 @@ public class TeamService {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException exception) {
-			if (causeContains(exception, "fk_app_user_team")) {
+			if (causeContains(exception, "fk_org_position_team")) {
 				throw new TeamInUseException(id);
 			}
 			throw exception;

@@ -23,11 +23,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 
 @SpringBootTest
 @Sql(statements = {
 		"UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1",
-		"DELETE FROM app_user"
+		"DELETE FROM app_user",
+		"DELETE FROM org_position",
+		"DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 
@@ -40,6 +44,8 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 	private UserRepository userRepository;
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -163,13 +169,14 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 
 	private User saveAdministrator(String name, String email) {
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Role " + email + " " + java.util.UUID.randomUUID()));
+		Position position = positionRepository.saveAndFlush(Position.create(null, null, role));
 		return userRepository.saveAndFlush(User.create(
-				name, EmailAddress.of(email), null, null, role, Set.of(UserRole.USER, UserRole.ADMIN)));
+				name, EmailAddress.of(email), position.getId(), Set.of(UserRole.USER, UserRole.ADMIN)));
 	}
 
 	private static UserCommand demotion(User user) {
 		return new UserCommand(
-				user.getFullName(), user.getEmail().value(), null, null, user.getJobRole().getId(), Set.of(UserRole.USER));
+				user.getFullName(), user.getEmail().value(), user.getPositionId(), Set.of(UserRole.USER));
 	}
 
 	private static void await(CountDownLatch latch, String description) {

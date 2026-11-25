@@ -1,7 +1,6 @@
 package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -30,6 +29,8 @@ import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserOnboardingState;
@@ -41,6 +42,7 @@ import com.jm.simpleorgchart.user.UserRole;
 @Sql(statements = {
 		"UPDATE application_setup SET owner_user_id = NULL, step = 'UNCLAIMED', job_role_id = NULL, team_id = NULL WHERE id = 1",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM job_role",
 		"DELETE FROM team"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -49,6 +51,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 	@Autowired MockMvc mockMvc;
 	@Autowired UserRepository userRepository;
 	@Autowired JobRoleRepository jobRoleRepository;
+	@Autowired PositionRepository positionRepository;
 	@Autowired ApplicationSetupRepository setupRepository;
 	private User owner;
 
@@ -117,7 +120,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void failedProfileUpdateRollsBackWithoutCompletingSetup() throws Exception {
+	void invalidProfileUpdateDoesNotCompleteSetup() throws Exception {
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk());
@@ -127,7 +130,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Changed", owner.getId(), null, jobRoleRepository.findAll().getFirst().getId())))
+				.content(profileJson("", UUID.randomUUID(), null, jobRoleRepository.findAll().getFirst().getId())))
 				.andExpect(status().isBadRequest());
 
 		assertThat(revision()).isEqualTo(revisionBeforeRejectedProfile);
@@ -138,40 +141,30 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void reportingCycleRollsBackOwnerProfileAndSetupCompletion() throws Exception {
-		JobRole descendantRole = jobRoleRepository.saveAndFlush(JobRole.create("Descendant Role"));
-		User descendant = userRepository.saveAndFlush(User.create(
-				"Descendant",
-				EmailAddress.of("descendant@example.com"),
-				owner.getId(),
-				null,
-				descendantRole,
-				Set.of(UserRole.USER)));
+	void setupIgnoresSubmittedStructureAndCreatesARootPosition() throws Exception {
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk());
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
 				.andExpect(status().isOk());
 		UUID jobRoleId = setupRepository.findSingleton().orElseThrow().getJobRoleId();
-		long revisionBeforeRejectedProfile = revision();
+		long revisionBeforeProfile = revision();
 
 		mockMvc.perform(put("/api/setup/profile").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(profileJson("Changed", descendant.getId(), null, jobRoleId)))
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.*", hasSize(4)))
-				.andExpect(jsonPath("$.status").value(409))
-				.andExpect(jsonPath("$.code").value("REPORTING_CYCLE"))
-				.andExpect(jsonPath("$.message").value("Reporting line would create a cycle"))
-				.andExpect(jsonPath("$.path").value("/api/setup/profile"));
+				.content(profileJson("Changed", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.step").value("COMPLETE"));
 
-		assertThat(revision()).isEqualTo(revisionBeforeRejectedProfile);
-		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
+		assertThat(revision()).isEqualTo(revisionBeforeProfile + 1);
+		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
 		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
-		assertThat(persistedOwner.getFullName()).isEqualTo("Setup Owner");
-		assertThat(persistedOwner.getManagerId()).isNull();
-		assertThat(persistedOwner.getJobRole()).isNull();
-		assertThat(persistedOwner.getOnboardingState()).isNotEqualTo(UserOnboardingState.COMPLETE);
+		Position root = positionRepository.findById(persistedOwner.getPositionId()).orElseThrow();
+		assertThat(persistedOwner.getFullName()).isEqualTo("Changed");
+		assertThat(root.getManagerPositionId()).isNull();
+		assertThat(root.getTeamId()).isNull();
+		assertThat(root.getJobRole().getId()).isEqualTo(jobRoleId);
+		assertThat(persistedOwner.getOnboardingState()).isEqualTo(UserOnboardingState.COMPLETE);
 	}
 
 	private static RequestPostProcessor localLogin(UUID userId) {
@@ -181,10 +174,10 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 		return oidcLogin().oidcUser(new LocalOidcUser(userId, new DefaultOidcUser(Set.of(), token)));
 	}
 
-	private static String profileJson(String name, UUID managerId, UUID teamId, UUID jobRoleId) {
+	private static String profileJson(String name, UUID managerPositionId, UUID teamId, UUID jobRoleId) {
 		return """
-				{"fullName":"%s","managerId":%s,"teamId":%s,"jobRoleId":"%s","supplierName":null}
-				""".formatted(name, json(managerId), json(teamId), jobRoleId);
+				{"fullName":"%s","managerPositionId":%s,"teamId":%s,"jobRoleId":"%s","supplierName":null}
+				""".formatted(name, json(managerPositionId), json(teamId), jobRoleId);
 	}
 
 	private static String json(UUID value) {

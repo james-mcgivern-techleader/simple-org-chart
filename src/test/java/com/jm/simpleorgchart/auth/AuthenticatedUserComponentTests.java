@@ -29,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetup;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.SetupStep;
@@ -61,6 +63,9 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private TeamRepository teamRepository;
+
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private ApplicationSetupRepository applicationSetupRepository;
@@ -135,10 +140,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	void emailSynchronizationPreservesProfileEditCommittedByAnOverlappingTransaction() {
 		User linked = authenticatedUserService.provision(identity("before@example.com"));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Edited Role"));
-		UUID manager = userRepository.saveAndFlush(User.provision(
-				"Manager", EmailAddress.of("manager@example.com"), Set.of(UserRole.USER)))
-				.getId();
 		UUID team = teamRepository.saveAndFlush(Team.create("Edited Team", "#123456")).getId();
+		Position position = positionRepository.saveAndFlush(Position.create(null, team, jobRole));
 		TransactionTemplate loginTransaction = new TransactionTemplate(transactionManager);
 		TransactionTemplate profileTransaction = new TransactionTemplate(transactionManager);
 		profileTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -148,7 +151,8 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 			assertThat(userRepository.findById(linked.getId()).orElseThrow().getFullName()).isEqualTo("Original Name");
 			profileTransaction.executeWithoutResult(profileStatus -> {
 				User edited = userRepository.findById(linked.getId()).orElseThrow();
-				edited.replaceDetails("Edited Name", edited.getEmail(), manager, team, jobRole,
+				edited.assignPosition(position.getId());
+				edited.replaceDetails("Edited Name", edited.getEmail(), position.getId(), null,
 						Set.of(UserRole.USER, UserRole.ADMIN));
 			});
 			return authenticatedUserService.provision(identity("after@example.com"));
@@ -158,9 +162,7 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 		for (User user : List.of(persisted, synchronizedUser)) {
 			assertThat(user.getEmail()).isEqualTo(EmailAddress.of("after@example.com"));
 			assertThat(user.getFullName()).isEqualTo("Edited Name");
-			assertThat(user.getJobRole().getId()).isEqualTo(jobRole.getId());
-			assertThat(user.getManagerId()).isEqualTo(manager);
-			assertThat(user.getTeamId()).isEqualTo(team);
+			assertThat(user.getPositionId()).isEqualTo(position.getId());
 			assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		}
 	}

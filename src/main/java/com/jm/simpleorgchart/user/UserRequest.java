@@ -13,15 +13,11 @@ import jakarta.validation.constraints.Size;
 public record UserRequest(
 		@NotBlank @Size(max = 200) String fullName,
 		@NotBlank String email,
-		UUID managerId,
-		UUID teamId,
-		@NotNull UUID jobRoleId,
+		@NotNull UUID positionId,
 		@Size(max = 200) String supplierName,
 		@NotEmpty List<@NotNull UserRole> roles) {
 
-	public UserRequest {
-		supplierName = SupplierNames.normalize(supplierName);
-	}
+	public UserRequest { supplierName = SupplierNames.normalize(supplierName); }
 
 	UserCommand toCommand() {
 		if (roles == null || roles.isEmpty()) {
@@ -32,6 +28,6 @@ public record UserRequest(
 				|| new HashSet<>(copiedRoles).size() != copiedRoles.size()) {
 			throw new IllegalArgumentException("User roles must be non-empty, unique, and include USER");
 		}
-		return new UserCommand(fullName, email, managerId, teamId, jobRoleId, supplierName, Set.copyOf(copiedRoles));
+		return new UserCommand(fullName, email, positionId, supplierName, Set.copyOf(copiedRoles));
 	}
 }

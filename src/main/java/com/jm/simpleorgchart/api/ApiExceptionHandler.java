@@ -19,11 +19,9 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import com.jm.simpleorgchart.user.DuplicateEmailException;
-import com.jm.simpleorgchart.user.ReportingCycleException;
 import com.jm.simpleorgchart.user.AdministratorRequiredException;
 import com.jm.simpleorgchart.user.SelfAdminChangeNotAllowedException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
-import com.jm.simpleorgchart.user.UserInUseException;
 import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
 import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
 import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
@@ -46,6 +44,7 @@ import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesExcep
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
 import com.jm.simpleorgchart.position.PositionNotFoundException;
+import com.jm.simpleorgchart.position.PositionOccupiedException;
 import com.jm.simpleorgchart.position.PositionReportingCycleException;
 import com.jm.simpleorgchart.team.DuplicateTeamNameException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
@@ -71,13 +70,11 @@ public class ApiExceptionHandler {
 
 	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
 	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
-	private static final String JOB_ROLE_USER_CONSTRAINT = "fk_app_user_job_role";
 	private static final String JOB_ROLE_POSITION_CONSTRAINT = "fk_org_position_job_role";
+	private static final String POSITION_OCCUPANT_CONSTRAINT = "ux_app_user_position_id";
 	private static final String POSITION_MANAGER_CONSTRAINT = "fk_org_position_manager";
 	private static final String POSITION_TEAM_CONSTRAINT = "fk_org_position_team";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
-	private static final String USER_MANAGER_CONSTRAINT = "fk_app_user_manager";
-	private static final String USER_TEAM_CONSTRAINT = "fk_app_user_team";
 
 	@ExceptionHandler(OrganisationExportLimitExceededException.class)
 	ResponseEntity<OrganisationExportLimitError> handleOrganisationExportLimitExceeded(
@@ -128,17 +125,6 @@ public class ApiExceptionHandler {
 		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
 	}
 
-	@ExceptionHandler(ReportingCycleException.class)
-	ResponseEntity<ApiError> handleReportingCycle(
-			ReportingCycleException exception,
-			HttpServletRequest request) {
-		return error(
-				HttpStatus.CONFLICT,
-				"REPORTING_CYCLE",
-				"Reporting line would create a cycle",
-				request);
-	}
-
 	@ExceptionHandler(PositionReportingCycleException.class)
 	ResponseEntity<ApiError> handlePositionReportingCycle(
 			PositionReportingCycleException exception,
@@ -148,6 +134,13 @@ public class ApiExceptionHandler {
 				"POSITION_REPORTING_CYCLE",
 				exception.getMessage(),
 				request);
+	}
+
+	@ExceptionHandler(PositionOccupiedException.class)
+	ResponseEntity<ApiError> handlePositionOccupied(
+			PositionOccupiedException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.CONFLICT, "POSITION_OCCUPIED", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(SelfAdminChangeNotAllowedException.class)
@@ -181,11 +174,6 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(JobRoleInUseException.class)
 	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
 		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(UserInUseException.class)
-	ResponseEntity<ApiError> handleUserInUse(UserInUseException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "USER_IN_USE", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(TeamInUseException.class)
@@ -267,13 +255,6 @@ public class ApiExceptionHandler {
 					"Job role name is already in use",
 					request);
 		}
-		if (causeContains(exception, JOB_ROLE_USER_CONSTRAINT)) {
-			return error(
-					HttpStatus.CONFLICT,
-					"JOB_ROLE_IN_USE",
-					"Job role is assigned to one or more users",
-					request);
-		}
 		if (causeContains(exception, JOB_ROLE_POSITION_CONSTRAINT)) {
 			return error(
 					HttpStatus.CONFLICT,
@@ -281,17 +262,14 @@ public class ApiExceptionHandler {
 					"Job role is assigned to one or more positions",
 					request);
 		}
+		if (causeContains(exception, POSITION_OCCUPANT_CONSTRAINT)) {
+			return error(HttpStatus.CONFLICT, "POSITION_OCCUPIED", "Position is already occupied", request);
+		}
 		if (causeContains(exception, POSITION_MANAGER_CONSTRAINT)) {
 			return error(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", "Manager position does not exist", request);
 		}
 		if (causeContains(exception, POSITION_TEAM_CONSTRAINT)) {
-			return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", "Team does not exist", request);
-		}
-		if (causeContains(exception, USER_MANAGER_CONSTRAINT)) {
-			return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Manager does not exist", request);
-		}
-		if (causeContains(exception, USER_TEAM_CONSTRAINT)) {
-			return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", "Team does not exist", request);
+			return error(HttpStatus.CONFLICT, "TEAM_IN_USE", "Team is assigned to one or more positions", request);
 		}
 		throw exception;
 	}

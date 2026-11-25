@@ -136,16 +136,16 @@ class TeamControllerTests {
 	}
 
 	@Test
-	void translatesDatabaseTeamConstraintRaceWithoutSqlDetails() throws Exception {
+	void translatesDatabasePositionTeamConstraintRaceWithoutSqlDetails() throws Exception {
 		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
-				"write failed", new RuntimeException("constraint fk_app_user_team SQL details")));
+				"write failed", new RuntimeException("constraint fk_org_position_team SQL details")));
 
 		mockMvc.perform(post("/api/teams").with(oidcLogin().oidcUser(principal())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Engineering\",\"colour\":\"#ffffff\"}"))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"))
-				.andExpect(jsonPath("$.message").value("Team does not exist"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"))
+				.andExpect(jsonPath("$.message").value("Team is assigned to one or more positions"))
 				.andExpect(jsonPath("$.message").value(not(org.hamcrest.Matchers.containsString("SQL"))));
 	}
 

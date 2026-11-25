@@ -6,12 +6,12 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
-import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserOnboardingState;
@@ -58,8 +58,7 @@ class SessionControllerTests {
 	@Test
 	void returnsCompletedProfileStateForAuthenticatedSession() throws Exception {
 		User user = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null,
-				com.jm.simpleorgchart.jobrole.JobRole.create("Engineer"), Set.of(UserRole.USER));
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), UUID.randomUUID(), Set.of(UserRole.USER));
 		user.completeProfile();
 		Authentication authentication = authentication(user);
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
@@ -72,8 +71,7 @@ class SessionControllerTests {
 	@Test
 	void returnsIncompleteProfileStateForProfilePendingSession() throws Exception {
 		User user = User.create(
-				"Ada Lovelace", EmailAddress.of("ada@example.com"), null, null,
-				JobRole.create("Engineer"), Set.of(UserRole.USER));
+				"Ada Lovelace", EmailAddress.of("ada@example.com"), UUID.randomUUID(), Set.of(UserRole.USER));
 		Authentication authentication = authentication(user);
 		when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(setupService.statusFor(user.getId())).thenReturn(Optional.empty());

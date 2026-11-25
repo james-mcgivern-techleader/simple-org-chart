@@ -25,13 +25,13 @@ public class UserProfileController {
 	}
 
 	@GetMapping
-	public UserResponse get(Authentication authentication) {
-		return UserResponse.from(service.get(localUserId(authentication)));
+	public UserProfileResponse get(Authentication authentication) {
+		return service.get(localUserId(authentication));
 	}
 
 	@PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-	public UserResponse update(Authentication authentication, @Valid @RequestBody UserProfileRequest request) {
-		return UserResponse.from(service.update(localUserId(authentication), request.toCommand()));
+	public UserProfileResponse update(Authentication authentication, @Valid @RequestBody UserProfileRequest request) {
+		return service.update(localUserId(authentication), request.toCommand());
 	}
 
 	private static java.util.UUID localUserId(Authentication authentication) {

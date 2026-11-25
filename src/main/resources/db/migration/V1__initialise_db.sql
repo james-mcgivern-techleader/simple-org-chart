@@ -37,30 +37,24 @@ CREATE TABLE app_user (
     id UUID PRIMARY KEY,
     full_name VARCHAR(200) NOT NULL,
     email VARCHAR(320) NOT NULL,
-    manager_id UUID,
-    team_id UUID,
-    job_role_id UUID,
+    position_id UUID,
     supplier_name VARCHAR(200),
     onboarding_state VARCHAR(32) NOT NULL,
     row_version BIGINT NOT NULL DEFAULT 0,
-    CONSTRAINT fk_app_user_manager
-        FOREIGN KEY (manager_id) REFERENCES app_user (id),
-    CONSTRAINT fk_app_user_team
-        FOREIGN KEY (team_id) REFERENCES team (id),
-    CONSTRAINT fk_app_user_job_role
-        FOREIGN KEY (job_role_id) REFERENCES job_role (id),
+    CONSTRAINT fk_app_user_position
+        FOREIGN KEY (position_id) REFERENCES org_position (id),
     CONSTRAINT ck_app_user_onboarding_state
         CHECK (onboarding_state IN ('PROVISIONED', 'PROFILE_PENDING', 'COMPLETE')),
-    CONSTRAINT ck_app_user_job_role_required
-        CHECK (job_role_id IS NOT NULL OR onboarding_state = 'PROVISIONED')
+    CONSTRAINT ck_app_user_position_required
+        CHECK (position_id IS NOT NULL OR onboarding_state = 'PROVISIONED')
 );
 
 CREATE UNIQUE INDEX ux_app_user_email_lower ON app_user (LOWER(email));
+CREATE UNIQUE INDEX ux_app_user_position_id ON app_user (position_id) WHERE position_id IS NOT NULL;
 
 -- V1 is the consolidated development baseline: recreate existing local volumes after checksum changes.
 CREATE INDEX ix_app_user_mcp_person_order ON app_user (LOWER(full_name), LOWER(email), id);
-CREATE INDEX ix_app_user_mcp_manager_order ON app_user (manager_id, LOWER(full_name), LOWER(email), id);
-CREATE INDEX ix_app_user_mcp_team_order ON app_user (team_id, LOWER(full_name), LOWER(email), id);
+CREATE INDEX ix_app_user_mcp_position_order ON app_user (position_id, LOWER(full_name), LOWER(email), id);
 
 CREATE TABLE app_user_role (
     user_id UUID NOT NULL,

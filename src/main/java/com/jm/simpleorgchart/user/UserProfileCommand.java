@@ -5,7 +5,7 @@ import java.util.Objects;
 
 public record UserProfileCommand(
 		String fullName,
-		UUID managerId,
+		UUID managerPositionId,
 		UUID teamId,
 		UUID jobRoleId,
 		String supplierName) {

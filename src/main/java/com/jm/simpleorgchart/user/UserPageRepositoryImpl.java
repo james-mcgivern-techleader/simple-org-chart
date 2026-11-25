@@ -13,8 +13,9 @@ public class UserPageRepositoryImpl implements UserPageRepository {
 
 	private static final String FROM_CLAUSE = """
 			 FROM app_user u
-			 LEFT JOIN team t ON t.id = u.team_id
-			 LEFT JOIN job_role jr ON jr.id = u.job_role_id
+			 LEFT JOIN org_position p ON p.id = u.position_id
+			 LEFT JOIN team t ON t.id = p.team_id
+			 LEFT JOIN job_role jr ON jr.id = p.job_role_id
 			""";
 
 	private final EntityManager entityManager;
@@ -59,7 +60,6 @@ public class UserPageRepositoryImpl implements UserPageRepository {
 		List<User> hydrated = entityManager.createQuery("""
 				SELECT DISTINCT u
 				FROM User u
-				LEFT JOIN FETCH u.jobRole
 				LEFT JOIN FETCH u.roles
 				WHERE u.id IN :ids
 				""", User.class)
@@ -84,10 +84,10 @@ public class UserPageRepositoryImpl implements UserPageRepository {
 					.append(") LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!'");
 		}
 		if (query.healthFilter() == UserListQuery.HealthFilter.WITHOUT_TEAM) {
-			where.append(" AND u.team_id IS NULL");
+			where.append(" AND p.team_id IS NULL");
 		}
 		else if (query.healthFilter() == UserListQuery.HealthFilter.INCOMPLETE_PROFILE) {
-			where.append(" AND u.job_role_id IS NULL");
+			where.append(" AND u.onboarding_state <> 'COMPLETE'");
 		}
 		return where.toString();
 	}

@@ -59,7 +59,12 @@ public class SetupWorkflowService {
 	@Transactional
 	public SetupStatus completeProfile(UUID userId, UserProfileCommand command) {
 		ApplicationSetup setup = ownedAt(userId, SetupStep.PROFILE);
-		profileService.update(userId, command);
+		profileService.update(userId, new UserProfileCommand(
+				command.fullName(),
+				null,
+				setup.getTeamId(),
+				setup.getJobRoleId(),
+				command.supplierName()));
 		setup.complete();
 		return SetupStatus.owner(setup);
 	}

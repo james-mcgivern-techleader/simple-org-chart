@@ -8,16 +8,22 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.position.PositionRepository;
 
 @Service
 @Transactional(readOnly = true)
 public class JobRoleService {
 
 	private final JobRoleRepository repository;
+	private final PositionRepository positionRepository;
 	private final OrganisationWriteGuard organisationWriteGuard;
 
-	public JobRoleService(JobRoleRepository repository, OrganisationWriteGuard organisationWriteGuard) {
+	public JobRoleService(
+			JobRoleRepository repository,
+			PositionRepository positionRepository,
+			OrganisationWriteGuard organisationWriteGuard) {
 		this.repository = repository;
+		this.positionRepository = positionRepository;
 		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
@@ -55,12 +61,15 @@ public class JobRoleService {
 	public void delete(UUID id) {
 		organisationWriteGuard.lock().markChanged();
 		JobRole role = get(id);
+		if (positionRepository.existsByJobRoleId(id)) {
+			throw new JobRoleInUseException(id);
+		}
 		try {
 			repository.delete(role);
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException exception) {
-			if (causeContains(exception, "fk_app_user_job_role")) {
+			if (causeContains(exception, "fk_org_position_job_role")) {
 				throw new JobRoleInUseException(id);
 			}
 			throw exception;

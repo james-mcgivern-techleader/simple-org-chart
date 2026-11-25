@@ -25,7 +25,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
@@ -36,7 +36,7 @@ class TeamServiceTests {
 	private TeamRepository repository;
 
 	@Mock
-	private UserRepository userRepository;
+	private PositionRepository positionRepository;
 
 	@Mock
 	private OrganisationWriteGuard organisationWriteGuard;
@@ -48,7 +48,7 @@ class TeamServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new TeamService(repository, userRepository, organisationWriteGuard);
+		service = new TeamService(repository, positionRepository, organisationWriteGuard);
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
@@ -103,7 +103,7 @@ class TeamServiceTests {
 		assertThat(service.listWithTeamSize()).containsExactly(
 				new TeamListItem(first, 2),
 				new TeamListItem(second, 0));
-		verify(userRepository, never()).existsByTeamId(any());
+		verify(positionRepository, never()).existsByTeamId(any());
 	}
 
 	@Test
@@ -119,7 +119,7 @@ class TeamServiceTests {
 	void deleteRejectsReferencedTeam() {
 		Team team = Team.create("Platform", "#123456");
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
-		when(userRepository.existsByTeamId(team.getId())).thenReturn(true);
+		when(positionRepository.existsByTeamId(team.getId())).thenReturn(true);
 
 		assertThatThrownBy(() -> service.delete(team.getId())).isInstanceOf(TeamInUseException.class);
 		verify(repository, never()).delete(any());
@@ -135,7 +135,7 @@ class TeamServiceTests {
 
 		verify(repository).delete(team);
 		verify(repository).flush();
-		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository, userRepository);
+		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository, positionRepository);
 		writeOrder.verify(organisationWriteGuard).lock();
 		writeOrder.verify(organisationWrite).markChanged();
 		writeOrder.verify(repository).findById(team.getId());
@@ -146,7 +146,7 @@ class TeamServiceTests {
 		Team team = Team.create("Platform", "#123456");
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
 		doThrow(new DataIntegrityViolationException(
-				"write failed", new RuntimeException("constraint fk_app_user_team")))
+				"write failed", new RuntimeException("constraint fk_org_position_team")))
 				.when(repository).flush();
 
 		assertThatThrownBy(() -> service.delete(team.getId())).isInstanceOf(TeamInUseException.class);

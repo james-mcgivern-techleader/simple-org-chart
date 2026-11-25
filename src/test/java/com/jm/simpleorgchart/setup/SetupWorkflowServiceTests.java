@@ -2,7 +2,6 @@ package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,7 +23,6 @@ import com.jm.simpleorgchart.team.TeamRequest;
 import com.jm.simpleorgchart.team.TeamService;
 import com.jm.simpleorgchart.user.UserProfileCommand;
 import com.jm.simpleorgchart.user.UserProfileService;
-import com.jm.simpleorgchart.user.ReportingCycleException;
 
 @ExtendWith(MockitoExtension.class)
 class SetupWorkflowServiceTests {
@@ -128,19 +126,20 @@ class SetupWorkflowServiceTests {
 	}
 
 	@Test
-	void reportingCycleDoesNotCompleteSetup() {
+	void completionForcesTheSetupSelectedRootStructure() {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = atTeam(owner);
-		setup.skipTeam();
+		UUID selectedTeam = UUID.randomUUID();
+		setup.recordTeam(selectedTeam);
 		UserProfileCommand command = new UserProfileCommand(
-				"Ada", UUID.randomUUID(), null, setup.getJobRoleId(), null);
+				"Ada", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Supplier");
 		when(organisationWrite.setup()).thenReturn(setup);
-		doThrow(new ReportingCycleException()).when(profileService).update(owner, command);
 
-		assertThatThrownBy(() -> service.completeProfile(owner, command))
-				.isInstanceOf(ReportingCycleException.class);
+		SetupStatus status = service.completeProfile(owner, command);
 
-		assertThat(setup.getStep()).isEqualTo(SetupStep.PROFILE);
+		assertThat(status.step()).isEqualTo(SetupStep.COMPLETE);
+		verify(profileService).update(owner, new UserProfileCommand(
+				"Ada", null, selectedTeam, setup.getJobRoleId(), "Supplier"));
 	}
 
 	private static ApplicationSetup claimed(UUID owner) {

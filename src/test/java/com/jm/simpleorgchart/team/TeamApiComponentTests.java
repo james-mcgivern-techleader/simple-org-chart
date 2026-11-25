@@ -38,6 +38,8 @@ import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -50,7 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
-@Sql(statements = { "DELETE FROM app_user", "DELETE FROM team" },
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team" },
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class TeamApiComponentTests extends PostgresIntegrationTest {
 
@@ -69,6 +71,8 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	private ApplicationSetupRepository setupRepository;
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	private User administrator;
 
@@ -83,12 +87,13 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void blocksTeamDeletionUntilUserAssignmentIsCleared() throws Exception {
 		UUID teamId = create("Assigned Team");
-		User assigned = User.provision(
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Assigned Role"));
+		Position position = positionRepository.saveAndFlush(Position.create(null, teamId, role));
+		User assigned = userRepository.saveAndFlush(User.create(
 				"Assigned User",
 				EmailAddress.of("assigned@example.com"),
-				Set.of(UserRole.USER));
-		org.springframework.test.util.ReflectionTestUtils.setField(assigned, "teamId", teamId);
-		assigned = userRepository.saveAndFlush(assigned);
+				position.getId(),
+				Set.of(UserRole.USER)));
 		long revisionBeforeRejectedDelete = revision();
 
 		perform(delete("/api/teams/{id}", teamId))
@@ -98,10 +103,8 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 		assertThat(userRepository.existsById(assigned.getId())).isTrue();
 		assertThat(revision()).isEqualTo(revisionBeforeRejectedDelete);
 
-		assigned.replaceDetails(
-				assigned.getFullName(), assigned.getEmail(), null, null,
-				jobRoleRepository.saveAndFlush(JobRole.create("Assigned Role")), assigned.getRoles());
-		userRepository.saveAndFlush(assigned);
+		position.replaceDetails(null, null, role);
+		positionRepository.saveAndFlush(position);
 		long revisionBeforeDelete = revision();
 		perform(delete("/api/teams/{id}", teamId)).andExpect(status().isNoContent());
 		assertThat(teamRepository.existsById(teamId)).isFalse();
@@ -157,7 +160,9 @@ class TeamApiComponentTests extends PostgresIntegrationTest {
 				"Direct Member",
 				EmailAddress.of("direct-member@example.com"),
 				Set.of(UserRole.USER));
-		org.springframework.test.util.ReflectionTestUtils.setField(assigned, "teamId", assignedTeamId);
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Direct Member Role"));
+		Position position = positionRepository.saveAndFlush(Position.create(null, assignedTeamId, role));
+		assigned.assignPosition(position.getId());
 		userRepository.saveAndFlush(assigned);
 		createdIds.sort(Comparator.naturalOrder());
 

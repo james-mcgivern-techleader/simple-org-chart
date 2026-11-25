@@ -5,56 +5,65 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.jm.simpleorgchart.jobrole.JobRole;
-import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionCommand;
+import com.jm.simpleorgchart.position.PositionService;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
-import com.jm.simpleorgchart.team.TeamService;
 
 @Service
 @Transactional(readOnly = true)
 public class UserProfileService {
 
 	private final UserRepository userRepository;
-	private final TeamService teamService;
-	private final JobRoleService jobRoleService;
-	private final ReportingLineValidator reportingLineValidator;
+	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
 
 	public UserProfileService(
 			UserRepository userRepository,
-			TeamService teamService,
-			JobRoleService jobRoleService,
-			ReportingLineValidator reportingLineValidator,
+			PositionService positionService,
 			OrganisationWriteGuard organisationWriteGuard) {
 		this.userRepository = userRepository;
-		this.teamService = teamService;
-		this.jobRoleService = jobRoleService;
-		this.reportingLineValidator = reportingLineValidator;
+		this.positionService = positionService;
 		this.organisationWriteGuard = organisationWriteGuard;
 	}
 
-	public User get(UUID userId) {
-		return userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+	public UserProfileResponse get(UUID userId) {
+		User user = getUser(userId);
+		return response(user);
 	}
 
 	@Transactional
-	public User update(UUID userId, UserProfileCommand command) {
-		organisationWriteGuard.lock().markChanged();
-		User user = get(userId);
-		if (userId.equals(command.managerId())) {
-			throw new IllegalArgumentException("A user cannot be their own manager");
+	public UserProfileResponse update(UUID userId, UserProfileCommand command) {
+		OrganisationWrite write = organisationWriteGuard.lock();
+		User user = getUser(userId);
+		Position position;
+		if (user.getPositionId() == null) {
+			position = positionService.create(new PositionCommand(
+					command.managerPositionId(), command.teamId(), command.jobRoleId()));
+			user.assignPosition(position.getId());
 		}
-		reportingLineValidator.validate(userId, command.managerId());
-		validateTeam(command.teamId());
-		JobRole jobRole = jobRoleService.get(command.jobRoleId());
-		user.replaceProfile(command.fullName(), command.managerId(), command.teamId(), jobRole, command.supplierName());
-		user.completeProfile();
-		return user;
+		else {
+			position = positionService.replace(user.getPositionId(), new PositionCommand(
+					command.managerPositionId(), command.teamId(), command.jobRoleId()));
+		}
+
+		boolean userChanged = !user.hasEffectiveProfile(command.fullName(), command.supplierName())
+				|| !user.isProfileComplete();
+		if (userChanged) {
+			user.replaceProfile(command.fullName(), command.supplierName());
+			user.completeProfile();
+			write.markChanged();
+		}
+		return UserProfileResponse.from(user, position);
 	}
 
-	private void validateTeam(UUID teamId) {
-		if (teamId != null) {
-			teamService.get(teamId);
-		}
+	private User getUser(UUID userId) {
+		return userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+	}
+
+	private UserProfileResponse response(User user) {
+		Position position = user.getPositionId() == null ? null : positionService.get(user.getPositionId());
+		return UserProfileResponse.from(user, position);
 	}
 }

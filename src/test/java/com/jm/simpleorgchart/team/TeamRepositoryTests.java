@@ -19,6 +19,10 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -34,6 +38,10 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+	@Autowired
+	private PositionRepository positionRepository;
+	@Autowired
+	private JobRoleRepository jobRoleRepository;
 
 	@Autowired
 	private EntityManager entityManager;
@@ -74,9 +82,12 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 	void listsTeamsWithDirectAssignmentCountsIncludingZero() {
 		Team assigned = repository.saveAndFlush(Team.create("Assigned", "#ffffff"));
 		Team empty = repository.saveAndFlush(Team.create("Empty", "#ffffff"));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Member"));
+		Position firstPosition = positionRepository.saveAndFlush(Position.create(null, assigned.getId(), role));
+		Position secondPosition = positionRepository.saveAndFlush(Position.create(null, assigned.getId(), role));
 		userRepository.saveAllAndFlush(List.of(
-				assignedUser("First User", "first@example.com", assigned.getId()),
-				assignedUser("Second User", "second@example.com", assigned.getId())));
+				assignedUser("First User", "first@example.com", firstPosition.getId()),
+				assignedUser("Second User", "second@example.com", secondPosition.getId())));
 		entityManager.clear();
 
 		List<TeamRepository.TeamSizeProjection> result = repository.findAllWithTeamSize();
@@ -138,9 +149,9 @@ class TeamRepositoryTests extends PostgresIntegrationTest {
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
-	private static User assignedUser(String name, String email, UUID teamId) {
+	private static User assignedUser(String name, String email, UUID positionId) {
 		User user = User.provision(name, EmailAddress.of(email), Set.of(UserRole.USER));
-		org.springframework.test.util.ReflectionTestUtils.setField(user, "teamId", teamId);
+		user.assignPosition(positionId);
 		return user;
 	}
 }

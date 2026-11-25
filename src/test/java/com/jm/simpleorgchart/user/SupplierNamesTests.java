@@ -2,6 +2,7 @@ package com.jm.simpleorgchart.user;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,13 +82,13 @@ class SupplierNamesTests {
 				() -> assertSupplier(createUser(input), expected),
 				() -> {
 					User user = createUser("Existing Supplier");
-					user.replaceDetails("Example User", EmailAddress.of("example@example.com"), null, null, TEST_ROLE,
+					user.replaceDetails("Example User", EmailAddress.of("example@example.com"), user.getPositionId(),
 							input, Set.of(UserRole.USER));
 					assertSupplier(user, expected);
 				},
 				() -> {
 					User user = createUser("Existing Supplier");
-					user.replaceProfile("Example User", null, null, TEST_ROLE, input);
+					user.replaceProfile("Example User", input);
 					assertSupplier(user, expected);
 				},
 				() -> assertThat(adminRequest(input).toCommand().supplierName()).isEqualTo(expected),
@@ -100,12 +101,12 @@ class SupplierNamesTests {
 	}
 
 	private static User createUser(String supplierName) {
-		return User.create("Example User", EmailAddress.of("example@example.com"), null, null, TEST_ROLE,
+		return User.create("Example User", EmailAddress.of("example@example.com"), UUID.randomUUID(),
 				supplierName, Set.of(UserRole.USER));
 	}
 
 	private static UserRequest adminRequest(String supplierName) {
-		return new UserRequest("Example User", "example@example.com", null, null, TEST_ROLE.getId(), supplierName,
+		return new UserRequest("Example User", "example@example.com", UUID.randomUUID(), supplierName,
 				List.of(UserRole.USER));
 	}
 

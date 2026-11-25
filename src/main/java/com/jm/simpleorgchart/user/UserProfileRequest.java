@@ -12,7 +12,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 @JsonIgnoreProperties(ignoreUnknown = false)
 public record UserProfileRequest(
 		@NotBlank @Size(max = 200) String fullName,
-		UUID managerId,
+		UUID managerPositionId,
 		UUID teamId,
 		@NotNull UUID jobRoleId,
 		@Size(max = 200) String supplierName) {
@@ -22,7 +22,7 @@ public record UserProfileRequest(
 	}
 
 	public UserProfileCommand toCommand() {
-		return new UserProfileCommand(fullName, managerId, teamId, jobRoleId, supplierName);
+		return new UserProfileCommand(fullName, managerPositionId, teamId, jobRoleId, supplierName);
 	}
 
 	@JsonAnySetter

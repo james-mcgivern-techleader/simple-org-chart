@@ -22,12 +22,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.position.PositionRepository;
 
 @ExtendWith(MockitoExtension.class)
 class JobRoleServiceTests {
 
 	@Mock
 	private JobRoleRepository repository;
+
+	@Mock
+	private PositionRepository positionRepository;
 
 	@Mock
 	private OrganisationWriteGuard organisationWriteGuard;
@@ -39,7 +43,7 @@ class JobRoleServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new JobRoleService(repository, organisationWriteGuard);
+		service = new JobRoleService(repository, positionRepository, organisationWriteGuard);
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
@@ -127,11 +131,11 @@ class JobRoleServiceTests {
 	}
 
 	@Test
-	void rejectsDeletingJobRoleReferencedByAUser() {
+	void rejectsDeletingJobRoleReferencedByAPosition() {
 		JobRole role = JobRole.create("Engineer");
 		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
 		org.mockito.Mockito.doThrow(new DataIntegrityViolationException(
-				"constraint fk_app_user_job_role"))
+				"constraint fk_org_position_job_role"))
 				.when(repository).flush();
 
 		assertThatThrownBy(() -> service.delete(role.getId()))

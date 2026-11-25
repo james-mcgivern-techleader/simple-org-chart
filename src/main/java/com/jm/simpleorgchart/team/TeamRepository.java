@@ -23,7 +23,8 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 	@Query("""
 			SELECT t AS team, COUNT(u) AS teamSize
 			FROM Team t
-			LEFT JOIN User u ON u.teamId = t.id
+			LEFT JOIN Position p ON p.teamId = t.id
+			LEFT JOIN User u ON u.positionId = p.id
 			GROUP BY t
 			ORDER BY t.id
 			""")

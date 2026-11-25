@@ -1,29 +1,22 @@
 package com.jm.simpleorgchart.user;
 
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.Objects;
 
 public record UserCommand(
 		String fullName,
 		String email,
-		UUID managerId,
-		UUID teamId,
-		UUID jobRoleId,
+		UUID positionId,
 		String supplierName,
 		Set<UserRole> roles) {
 
 	public UserCommand {
-		Objects.requireNonNull(jobRoleId, "Job role is required");
+		Objects.requireNonNull(positionId, "Position is required");
 	}
 
-	public UserCommand(
-			String fullName,
-			String email,
-			UUID managerId,
-			UUID teamId,
-			UUID jobRoleId,
-			Set<UserRole> roles) {
-		this(fullName, email, managerId, teamId, jobRoleId, null, roles);
+	public UserCommand(String fullName, String email, UUID positionId, Set<UserRole> roles) {
+		this(fullName, email, positionId, null, roles);
 	}
+
 }

@@ -13,14 +13,11 @@ import org.springframework.data.repository.query.Param;
 public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepository {
 
 	boolean existsByEmail(EmailAddress email);
-
 	Optional<User> findByEmail(EmailAddress email);
-
 	boolean existsByEmailAndIdNot(EmailAddress email, UUID id);
-
-	boolean existsByManagerId(UUID managerId);
-
-	boolean existsByTeamId(UUID teamId);
+	boolean existsByPositionId(UUID positionId);
+	Optional<User> findByPositionId(UUID positionId);
+	List<User> findAllByPositionIdIn(Collection<UUID> positionIds);
 
 	@Query("""
 			SELECT COUNT(u) > 0
@@ -35,18 +32,12 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 	@Query("update User u set u.email = :email where u.id = :id")
 	int synchronizeEmail(UUID id, EmailAddress email);
 
-	@Query("""
-			SELECT u
-			FROM User u
-			LEFT JOIN FETCH u.jobRole
-			ORDER BY u.id
-			""")
+	@Query("SELECT u FROM User u ORDER BY u.id")
 	List<User> findAllForImportSnapshot();
 
 	@Query("""
 			SELECT u
 			FROM User u
-			LEFT JOIN FETCH u.jobRole
 			WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :escapedQuery, '%')) ESCAPE '!'
 			ORDER BY LOWER(u.fullName), LOWER(u.email), u.id
 			""")
@@ -54,22 +45,20 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 
 	List<User> findAllByOrderByIdAsc();
 
-	List<User> findAllByManagerIdIsNullOrderByIdAsc();
+	@Deprecated
+	default boolean existsByManagerId(UUID managerId) { return false; }
+	@Deprecated
+	default boolean existsByTeamId(UUID teamId) { return false; }
+	@Deprecated
+	default List<User> findAllByManagerIdIsNullOrderByIdAsc() { return List.of(); }
+	@Deprecated
+	default List<User> findAllByManagerIdOrderByIdAsc(UUID managerId) { return List.of(); }
+	@Deprecated
+	default List<ReportCount> countReportsByManagerIds(Collection<UUID> managerIds) { return List.of(); }
 
-	List<User> findAllByManagerIdOrderByIdAsc(UUID managerId);
-
-	@Query("""
-			SELECT u.managerId AS managerId, COUNT(u) AS reportCount
-			FROM User u
-			WHERE u.managerId IN :managerIds
-			GROUP BY u.managerId
-			""")
-	List<ReportCount> countReportsByManagerIds(Collection<UUID> managerIds);
-
+	@Deprecated
 	interface ReportCount {
-
 		UUID getManagerId();
-
 		long getReportCount();
 	}
 }

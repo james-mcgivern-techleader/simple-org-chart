@@ -24,6 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.SetupStep;
 import com.jm.simpleorgchart.user.EmailAddress;
@@ -36,7 +38,9 @@ import com.jm.simpleorgchart.user.UserService;
 @SpringBootTest
 @Sql(statements = {
 		"UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1",
-		"DELETE FROM app_user"
+		"DELETE FROM app_user",
+		"DELETE FROM org_position",
+		"DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 
@@ -52,6 +56,8 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 	private UserRepository userRepository;
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private UserIdentityRepository identityRepository;
@@ -73,8 +79,8 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 		long revisionBefore = committedRevision();
 
 		User loggedIn = raceWithRepeatLogin(() -> userService.replace(actor.getId(), linked.getId(),
-				new UserCommand("Edited Name", "linked@example.com", null, null,
-						linked.getJobRole().getId(), Set.of(UserRole.USER))),
+				new UserCommand(
+						"Edited Name", "linked@example.com", linked.getPositionId(), Set.of(UserRole.USER))),
 				loginEmail);
 
 		User persisted = userRepository.findById(linked.getId()).orElseThrow();
@@ -182,8 +188,9 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 
 	private User saveLinkedUser() {
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Linked Role " + java.util.UUID.randomUUID()));
+		Position position = positionRepository.saveAndFlush(Position.create(null, null, role));
 		User user = userRepository.saveAndFlush(User.create("Original Name", EmailAddress.of("linked@example.com"),
-				null, null, role, Set.of(UserRole.USER)));
+				position.getId(), Set.of(UserRole.USER)));
 		identityRepository.saveAndFlush(UserIdentity.link(user, "https://issuer.example.com", "linked-subject"));
 		return user;
 	}

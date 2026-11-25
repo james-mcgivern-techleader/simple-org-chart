@@ -43,6 +43,8 @@ import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -61,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ConfiguredApplicationTest
-@Sql(statements = { "DELETE FROM app_user", "DELETE FROM job_role" },
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM job_role" },
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class SecurityComponentTests extends PostgresIntegrationTest {
 
@@ -72,6 +74,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	private UserRepository userRepository;
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private TeamRepository teamRepository;
@@ -623,9 +627,10 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	private String userJson(String email) {
+		Position position = positionRepository.saveAndFlush(Position.create(null, null, requiredRole()));
 		return """
-				{"fullName":"Created User","email":"%s","managerId":null,"teamId":null,"jobRoleId":"%s","roles":["USER"]}
-				""".formatted(email, requiredRole().getId());
+				{"fullName":"Created User","email":"%s","positionId":"%s","roles":["USER"]}
+				""".formatted(email, position.getId());
 	}
 
 	private JobRole requiredRole() {

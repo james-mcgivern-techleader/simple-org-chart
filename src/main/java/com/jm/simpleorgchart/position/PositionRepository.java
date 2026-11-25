@@ -8,4 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PositionRepository extends JpaRepository<Position, UUID> {
 
 	List<Position> findAllByOrderByIdAsc();
+
+	boolean existsByTeamId(UUID teamId);
+
+	boolean existsByJobRoleId(UUID jobRoleId);
 }

@@ -35,6 +35,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -60,6 +62,8 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private ApplicationSetupRepository setupRepository;
@@ -69,6 +73,7 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		userRepository.deleteAll();
+		positionRepository.deleteAll();
 		jobRoleRepository.deleteAll();
 		administrator = userRepository.save(User.provision(
 				"Job Role Administrator",
@@ -201,12 +206,11 @@ class JobRoleApiComponentTests extends PostgresIntegrationTest {
 	void rejectsDeletingAJobRoleAssignedToAUser() throws Exception {
 		UUID roleId = create("Assigned Role");
 		JobRole role = jobRoleRepository.findById(roleId).orElseThrow();
+		Position position = positionRepository.saveAndFlush(Position.create(null, null, role));
 		userRepository.save(User.create(
 				"Assigned User",
 				EmailAddress.of("assigned@example.com"),
-				null,
-				null,
-				role,
+				position.getId(),
 				Set.of(UserRole.USER)));
 		long revisionBeforeRejectedDelete = revision();
 

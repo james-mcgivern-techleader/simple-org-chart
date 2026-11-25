@@ -24,9 +24,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 
 @SpringBootTest
-@Sql(statements = "DELETE FROM app_user", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = { "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM job_role" },
+		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -38,6 +41,8 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 	private UserRepository userRepository;
 	@Autowired
 	private JobRoleRepository jobRoleRepository;
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -47,7 +52,8 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 	@Test
 	void concurrentProfileSavesSerializeAndPreserveCompletedState() throws Exception {
-		User user = saveUser();
+		Fixture fixture = saveUser();
+		User user = fixture.user();
 		CountDownLatch firstUpdated = new CountDownLatch(1);
 		CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
 		CountDownLatch secondTransactionStarted = new CountDownLatch(1);
@@ -58,7 +64,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 			Future<Void> first = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					firstBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
-					profileService.update(user.getId(), unchanged(user));
+					profileService.update(user.getId(), unchanged(fixture));
 					firstUpdated.countDown();
 					await(releaseFirstTransaction, "release the first profile save");
 				});
@@ -70,7 +76,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					secondBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
 					secondTransactionStarted.countDown();
-					profileService.update(user.getId(), unchanged(user));
+					profileService.update(user.getId(), unchanged(fixture));
 				});
 				return null;
 			});
@@ -117,7 +123,8 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 
 	@Test
 	void staleAdministratorEditCannotClearAConcurrentProfileCompletion() throws Exception {
-		User user = saveUser();
+		Fixture fixture = saveUser();
+		User user = fixture.user();
 		CountDownLatch administratorLoaded = new CountDownLatch(1);
 		CountDownLatch commitAdministrator = new CountDownLatch(1);
 		ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -126,7 +133,8 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					User stale = userRepository.findById(user.getId()).orElseThrow();
 					stale.replaceDetails(
-							"Administrator edit", stale.getEmail(), null, null, stale.getJobRole(), Set.of(UserRole.USER));
+							"Administrator edit", stale.getEmail(), stale.getPositionId(), null,
+							Set.of(UserRole.USER));
 					administratorLoaded.countDown();
 					await(commitAdministrator, "commit the administrator edit");
 				});
@@ -135,7 +143,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 			assertThat(administratorLoaded.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
 			new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-					profileService.update(user.getId(), unchanged(user)));
+					profileService.update(user.getId(), unchanged(fixture)));
 			UserOnboardingState completion = userRepository.findById(user.getId()).orElseThrow().getOnboardingState();
 			assertThat(completion).isEqualTo(UserOnboardingState.COMPLETE);
 
@@ -152,15 +160,20 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 		}
 	}
 
-	private User saveUser() {
+	private Fixture saveUser() {
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Engineer " + java.util.UUID.randomUUID()));
-		return userRepository.saveAndFlush(User.create(
-				"Person", EmailAddress.of("person@example.com"), null, null, role, Set.of(UserRole.USER)));
+		Position position = positionRepository.saveAndFlush(Position.create(null, null, role));
+		User user = userRepository.saveAndFlush(User.create(
+				"Person", EmailAddress.of("person@example.com"), position.getId(), Set.of(UserRole.USER)));
+		return new Fixture(user, role);
 	}
 
-	private static UserProfileCommand unchanged(User user) {
-		return new UserProfileCommand(user.getFullName(), null, null, user.getJobRole().getId(), null);
+	private static UserProfileCommand unchanged(Fixture fixture) {
+		return new UserProfileCommand(
+				fixture.user().getFullName(), null, null, fixture.role().getId(), null);
 	}
+
+	private record Fixture(User user, JobRole role) {}
 
 	private static void await(CountDownLatch latch, String description) {
 		try {

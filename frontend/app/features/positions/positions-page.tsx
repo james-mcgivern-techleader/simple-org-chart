@@ -49,7 +49,13 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
   const [params, setParams] = useSearchParams();
   const [action, setAction] = useState<Action | null>(null);
   const editIds = params.getAll("editPositionId");
-  const editId = editIds.length === 1 && isUuid(editIds[0]) ? editIds[0] : null;
+  const editId = editIds.length === 1 && isUuid(editIds[0]) ? editIds[0].toLowerCase() : null;
+  useEffect(() => {
+    if (editId === null || params.get("editPositionId") === editId) return;
+    const next = new URLSearchParams(params);
+    next.set("editPositionId", editId);
+    setParams(next, { replace: true });
+  }, [editId, params, setParams]);
   const editedPosition =
     positions.state.status === "loaded" && editId !== null
       ? positions.state.positions.find((position) => position.id === editId)

@@ -40,6 +40,21 @@ const positions: PositionOption[] = [
 const positionsState = { status: "loaded" as const, positions };
 
 describe("UserDialog", () => {
+  it("submits the intended same-role vacancy using its team and manager context", async () => {
+    const onSubmit = vi.fn().mockResolvedValue("success");
+    const platform = { ...positions[1], teamId: ids.user, teamName: "Platform", managerPositionId: positions[0].id };
+    const finance = { ...platform, id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480", teamId: ids.occupied, teamName: "Finance", managerPositionId: positions[2].id };
+    renderWithTheme(<UserDialog mode="create" onClose={vi.fn()} onSubmit={onSubmit}
+      positionsState={{ status: "loaded", positions: [positions[0], positions[2], platform, finance] }} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "New Person" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "new@example.com" } });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
+    fireEvent.click(screen.getByRole("option", { name: /Vacant — Principal Engineer.*Team: Finance.*Manager: Grace Hopper/ }));
+    expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue("Vacant — Principal Engineer — Team: Finance — Manager: Grace Hopper — Director");
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ fullName: "New Person", email: "new@example.com", positionId: finance.id, supplierName: null, roles: ["USER"] }));
+  });
+
   it("requires a vacant position when creating a person", async () => {
     const onSubmit = vi.fn().mockResolvedValue("success");
     renderWithTheme(<UserDialog

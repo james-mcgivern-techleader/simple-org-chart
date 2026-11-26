@@ -77,10 +77,39 @@ type PositionPickerProps = {
   allowVacantManagers?: boolean;
 };
 
-function label(option: PositionOption): string {
-  return option.occupant === null
-    ? `Vacant — ${option.jobRoleName}`
-    : `${option.occupant.fullName} — ${option.jobRoleName}`;
+function positionLabels(positions: PositionOption[]): Map<string, string> {
+  const nameCounts = new Map<string, number>();
+  for (const { occupant } of positions) {
+    if (occupant !== null) {
+      nameCounts.set(occupant.fullName, (nameCounts.get(occupant.fullName) ?? 0) + 1);
+    }
+  }
+  const summaries = new Map(positions.map((position) => {
+    const occupant = position.occupant;
+    const name = occupant === null ? "Vacant" : occupant.fullName;
+    const email = occupant !== null && (nameCounts.get(name) ?? 0) > 1
+      ? ` (${occupant.email})` : "";
+    const team = position.teamName === null ? "" : ` — Team: ${position.teamName}`;
+    return [position.id, `${name}${email} — ${position.jobRoleName}${team}`];
+  }));
+  const labels = new Map<string, string>();
+  const matchingLabels = new Map<string, string[]>();
+  for (const position of positions) {
+    const manager = position.managerPositionId === null
+      ? undefined : summaries.get(position.managerPositionId);
+    const label = `${summaries.get(position.id)}${manager === undefined ? "" : ` — Manager: ${manager}`}`;
+    labels.set(position.id, label);
+    const matches = matchingLabels.get(label) ?? [];
+    matches.push(position.id);
+    matchingLabels.set(label, matches);
+  }
+  // Identical human context is possible. Number only those collisions, using
+  // opaque identity for deterministic order across filtering/catalogue reorders.
+  for (const [label, ids] of matchingLabels) {
+    if (ids.length < 2) continue;
+    ids.sort().forEach((id, index) => labels.set(id, `${label} — Position ${index + 1}`));
+  }
+  return labels;
 }
 
 export function PositionPicker({
@@ -95,6 +124,7 @@ export function PositionPicker({
   required = false,
 }: PositionPickerProps): ReactElement {
   const positions = positionsState.status === "loaded" ? positionsState.positions : [];
+  const labels = positionLabels(positions);
   const options = mode === "manager"
     ? positions.filter((position) => position.id !== currentPositionId
       && (allowVacantManagers || position.occupant !== null))
@@ -110,7 +140,8 @@ export function PositionPicker({
         getOptionDisabled={(option) => mode === "assignment"
           && option.occupant !== null
           && option.id !== currentPositionId}
-        getOptionLabel={label}
+        getOptionKey={(option) => option.id}
+        getOptionLabel={(option) => labels.get(option.id) ?? ""}
         isOptionEqualToValue={(option, value) => option.id === value.id}
         loading={positionsState.status === "loading"}
         noOptionsText={mode === "assignment" ? "No vacant positions found" : "No managers found"}

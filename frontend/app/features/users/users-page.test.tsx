@@ -176,7 +176,7 @@ describe("UsersPage position occupancy", () => {
     await screen.findByRole("row", { name: /Ada Lovelace/ });
     fireEvent.click(screen.getByRole("button", { name: "Edit Ada Lovelace" }));
     fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Position" }));
-    fireEvent.click(screen.getByRole("option", { name: "Vacant — Director" }));
+    fireEvent.click(screen.getByRole("option", { name: "Vacant — Director — Team: Platform — Manager: Grace Hopper — Director" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(fetchMock.mock.calls.filter(([input, init]) => (
       path(input) === `/api/users/${ids.user}` && (init as RequestInit | undefined)?.method === "PUT"

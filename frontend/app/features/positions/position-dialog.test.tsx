@@ -15,6 +15,20 @@ const base = {
   teamsState,
 };
 describe("PositionDialog", () => {
+  it("submits the intended same-name manager using the occupant email", async () => {
+    const submit = vi.fn().mockResolvedValue(true);
+    const duplicate = { ...options[1], id: "018f09e0-7c21-7a12-9c4e-1f41d80e1490",
+      occupant: { ...options[1].occupant!, id: "018f09e0-7c21-7a12-9c4e-1f41d80e1491", email: "other.ada@example.com" } };
+    renderWithTheme(<PositionDialog {...base} positionsState={{ status: "loaded", positions: [...options, duplicate] }} onSubmit={submit} onClose={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Job role" }));
+    fireEvent.click(screen.getByRole("option", { name: "Engineer" }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
+    fireEvent.click(screen.getByRole("option", { name: /Ada Lovelace.*other.ada@example.com/ }));
+    expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue("Ada Lovelace (other.ada@example.com) — Engineer — Team: Platform — Manager: Vacant — Director");
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ jobRoleId: ids.otherRole, teamId: null, managerPositionId: duplicate.id }));
+  });
+
   it("requires a resolved role and submits optional team and manager references", async () => {
     const submit = vi.fn().mockResolvedValue(true);
     renderWithTheme(

@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter, useNavigate } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../../auth/session-context";
 import { AuthBoundary } from "../../auth/auth-boundary";
@@ -21,8 +21,10 @@ import {
 } from "./test-support";
 function Navigate() {
   const navigate = useNavigate();
+  const location = useLocation();
   return (
     <>
+      <output aria-label="Current location">{location.pathname}{location.search}</output>
       <button
         onClick={() => navigate(`/positions?editPositionId=${ids.occupied}`)}
       >
@@ -104,6 +106,19 @@ describe("PositionsPage", () => {
     expect(
       screen.getByRole("button", { name: "Create position" }),
     ).toBeEnabled();
+  });
+  it.each(["save", "cancel"])("canonicalizes uppercase deep links and preserves unrelated query parameters on %s", async (action) => {
+    const fetch = mockFetch((_path, init) => init?.method === "PUT" ? json(positions[0]) : undefined);
+    renderPage(`/positions?editPositionId=${ids.vacant.toUpperCase()}&view=all`);
+    expect(await screen.findByRole("dialog", { name: "Edit position" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Director");
+    expect(screen.getByLabelText("Current location")).toHaveTextContent(`/positions?editPositionId=${ids.vacant}&view=all`);
+    fireEvent.click(screen.getByRole("button", { name: action === "save" ? "Save changes" : "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("Current location")).toHaveTextContent("/positions?view=all");
+    const writes = fetch.mock.calls.filter(([, init]) => init?.method === "PUT");
+    if (action === "save") expect(writes.map(([path]) => path)).toEqual([`/api/positions/${ids.vacant}`]);
+    else expect(writes).toHaveLength(0);
   });
   it("opens the exact deep-linked position and changes drafts on navigation", async () => {
     mockFetch();

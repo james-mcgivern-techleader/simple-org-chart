@@ -18,13 +18,13 @@ const ids = {
 const attention: OrganisationHealthAttention = {
   additionalRootCount: 2,
   rootCandidates: [
-    { userId: ids.root, fullName: "Ada Lovelace" },
-    { userId: ids.person, fullName: "Grace Hopper" },
-    { userId: "00000000-0000-4000-8000-000000000007", fullName: "Katherine Johnson" },
+    { positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false },
+    { positionId: ids.person, jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false },
+    { positionId: "00000000-0000-4000-8000-000000000007", jobRoleName: "Researcher", occupantFullName: null, vacant: true },
   ],
-  peopleWithoutTeams: [
-    { userId: ids.root, fullName: "Ada Lovelace" },
-    { userId: ids.person, fullName: "Grace Hopper" },
+  positionsWithoutTeams: [
+    { positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false },
+    { positionId: ids.person, jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false },
   ],
   incompleteProfiles: [],
   onePersonTeams: [
@@ -37,7 +37,8 @@ const attention: OrganisationHealthAttention = {
     secondRoleId: ids.secondRole,
     secondRoleName: "Software Enginer",
   }],
-  wideManagerSpans: [{ userId: ids.root, fullName: "Ada Lovelace", directReportCount: 11 }],
+  vacantManagers: [{ positionId: ids.secondRole, jobRoleName: "Manager", occupantFullName: null, vacant: true, directReportCount: 2 }],
+  wideManagerSpans: [{ positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false, directReportCount: 11 }],
 };
 
 function renderAttention(value = attention) {
@@ -60,10 +61,11 @@ describe("OrganisationAttention", () => {
     expect(region).not.toHaveTextContent("These signals are advisory");
     expect(headings.map((heading) => heading.textContent)).toEqual([
       "Additional organisation roots",
-      "People without teams",
+      "Positions without teams",
       "One-person teams",
       "Suspiciously similar job roles",
       "Wide manager spans",
+      "Vacant management positions",
     ]);
     for (const heading of headings) {
       const card = heading.closest("article");
@@ -76,18 +78,20 @@ describe("OrganisationAttention", () => {
   it("uses the approved focused and filtered destinations for every result", () => {
     renderAttention();
 
-    expect(screen.getByRole("link", { name: "Review organisation roots in org chart" }))
-      .toHaveAttribute("href", "/org-chart");
-    expect(screen.getByRole("link", { name: "Review 2 people without teams" }))
-      .toHaveAttribute("href", "/users?healthFilter=without-team");
+    expect(screen.getAllByRole("link", { name: "Edit Director — Ada Lovelace position" })[0])
+      .toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
+    expect(screen.getByRole("link", { name: "Edit Researcher — Vacant position" }))
+      .toHaveAttribute("href", "/positions?editPositionId=00000000-0000-4000-8000-000000000007");
+    expect(screen.getByRole("link", { name: "Edit Manager — Vacant position (2 direct-report positions)" }))
+      .toHaveAttribute("href", `/positions?editPositionId=${ids.secondRole}`);
     expect(screen.getByRole("link", { name: "View Research team in org chart" }))
       .toHaveAttribute("href", `/org-chart?teamId=${ids.team}`);
     expect(screen.getByRole("link", { name: "View Security team in org chart" }))
       .toHaveAttribute("href", `/org-chart?teamId=${ids.otherTeam}`);
     expect(screen.getByRole("link", { name: "Review Software Engineer and Software Enginer job roles" }))
       .toHaveAttribute("href", "/job-roles");
-    expect(screen.getByRole("link", { name: "View Ada Lovelace in org chart" }))
-      .toHaveAttribute("href", `/org-chart?userId=${ids.root}`);
+    expect(screen.getByRole("link", { name: "Edit Director — Ada Lovelace position (11 direct-report positions)" }))
+      .toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
   });
 
   it("moves zero-count categories into healthy signals with their destination available when active", () => {
@@ -97,12 +101,12 @@ describe("OrganisationAttention", () => {
     const toggle = within(healthy).getByRole("button", { name: "Healthy signals" });
 
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(within(healthy).getByText("Everyone has a job role")).not.toBeVisible();
+    expect(within(healthy).getByText(/Everyone has completed their profile/)).not.toBeVisible();
 
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(within(healthy).getByText("Everyone has a job role")).toBeVisible();
+    expect(within(healthy).getByText(/Everyone has completed their profile/)).toBeVisible();
     expect(screen.queryByRole("link", { name: /incomplete profiles/i })).toBeNull();
 
     renderAttention({

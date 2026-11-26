@@ -4,20 +4,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InjectMocks;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamService;
@@ -28,207 +32,179 @@ import com.jm.simpleorgchart.user.UserService;
 
 @ExtendWith(MockitoExtension.class)
 class OrganisationHealthServiceTests {
+	@Mock UserService userService;
+	@Mock TeamService teamService;
+	@Mock JobRoleService jobRoleService;
+	@Mock PositionRepository positions;
+	@InjectMocks OrganisationHealthService service;
+	final JobRole role = JobRole.create("Engineer");
 
-	@Mock
-	private UserService userService;
-
-	@Mock
-	private TeamService teamService;
-
-	@Mock
-	private JobRoleService jobRoleService;
-
-	private OrganisationHealthService service;
-
-	@BeforeEach
-	void setUp() {
-		service = new OrganisationHealthService(userService, teamService, jobRoleService);
+	@Test
+	void emptyOrganisationHasFiniteZeroMetricsAndNoPrivateFindings() {
+		var result = service.calculate(false);
+		assertThat(result.overview().totalPeople()).isZero();
+		assertThat(result.overview().structure().averageManagerSpan()).isZero();
+		assertThat(result.overview().structure().averageReportingDepth()).isZero();
+		assertThat(result.attention()).isNull();
+		assertThat(result.overview().vacancyRate()).isZero();
+		assertThat(result.overview().totalPositions()).isZero();
+		assertThat(result.overview().occupiedPositions()).isZero();
+		assertThat(result.overview().vacantPositions()).isZero();
 	}
 
 	@Test
-	void returnsFiniteZeroOverviewForAnEmptyOrganisationWithoutLoadingAdminData() {
-		when(userService.list()).thenReturn(List.of());
-		when(teamService.list()).thenReturn(List.of());
-
-		OrganisationHealthSnapshot snapshot = service.calculate(false);
-
-		assertThat(snapshot.overview().totalPeople()).isZero();
-		assertThat(snapshot.overview().contractorCount()).isZero();
-		assertThat(snapshot.overview().totalTeams()).isZero();
-		assertThat(snapshot.overview().teamSizes()).isEmpty();
-		assertThat(snapshot.overview().structure().managerCount()).isZero();
-		assertThat(snapshot.overview().structure().averageManagerSpan()).isZero().isFinite();
-		assertThat(snapshot.overview().structure().maximumManagerSpan()).isZero();
-		assertThat(snapshot.overview().structure().averageReportingDepth()).isZero().isFinite();
-		assertThat(snapshot.overview().structure().maximumReportingDepth()).isZero();
-		assertThat(snapshot.attention()).isNull();
-		verifyNoInteractions(jobRoleService);
+	void vacantPositionsParticipateInStructureEvenWithoutPeople() {
+		var root = Position.create(null, null, role);
+		var manager = Position.create(root.getId(), null, role);
+		var leaf = Position.create(manager.getId(), null, role);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, manager, leaf));
+		var result = service.calculate(false);
+		assertThat(result.overview().structure().managerCount()).isEqualTo(2);
+		assertThat(result.overview().structure().maximumReportingDepth()).isEqualTo(2);
 	}
 
 	@Test
-	void calculatesStructureContractorsAndDeterministicallyOrderedTeamSizes() {
-		JobRole role = JobRole.create("Engineer");
-		Team engineering = Team.create("Engineering", "#3157d5");
-		Team alpha = Team.create("Alpha", "#123abc");
-		Team zulu = Team.create("Zulu", "#abcdef");
-		Team empty = Team.create("Empty", "#ffffff");
-		User root = user("Root", null, engineering.getId(), role, null);
-		User firstReport = user("First", root.getId(), engineering.getId(), role, null);
-		User secondReport = user("Second", root.getId(), zulu.getId(), role, "External Ltd");
-		User grandchild = user("Grandchild", firstReport.getId(), alpha.getId(), role, null);
-		when(userService.list()).thenReturn(List.of(root, firstReport, secondReport, grandchild));
-		when(teamService.list()).thenReturn(List.of(zulu, empty, engineering, alpha));
-
-		OrganisationHealthSnapshot snapshot = service.calculate(false);
-
-		assertThat(snapshot.overview().totalPeople()).isEqualTo(4);
-		assertThat(snapshot.overview().contractorCount()).isOne();
-		assertThat(snapshot.overview().totalTeams()).isEqualTo(4);
-		assertThat(snapshot.overview().teamSizes())
-				.extracting(OrganisationHealthSnapshot.TeamSize::teamName)
-				.containsExactly("Engineering", "Alpha", "Zulu", "Empty");
-		assertThat(snapshot.overview().teamSizes())
-				.extracting(OrganisationHealthSnapshot.TeamSize::memberCount)
-				.containsExactly(2L, 1L, 1L, 0L);
-		OrganisationHealthSnapshot.Structure structure = snapshot.overview().structure();
-		assertThat(structure.managerCount()).isEqualTo(2);
-		assertThat(structure.averageManagerSpan()).isEqualTo(1.5);
-		assertThat(structure.maximumManagerSpan()).isEqualTo(2);
-		assertThat(structure.averageReportingDepth()).isEqualTo(1.0);
-		assertThat(structure.maximumReportingDepth()).isEqualTo(2);
-		assertThat(snapshot.attention()).isNull();
-		verifyNoInteractions(jobRoleService);
-	}
-
-	@Test
-	void treatsZeroOrOneRootAsHealthy() {
-		when(userService.list()).thenReturn(List.of());
-		when(teamService.list()).thenReturn(List.of());
-		when(jobRoleService.list()).thenReturn(List.of());
-
-		OrganisationHealthSnapshot.Attention emptyAttention = service.calculate(true).attention();
-
-		assertThat(emptyAttention.additionalRootCount()).isZero();
-		assertThat(emptyAttention.rootCandidates()).isEmpty();
-
-		JobRole role = JobRole.create("Director");
-		User root = user("Root", null, null, role, null);
-		when(userService.list()).thenReturn(List.of(root));
+	void separatesPeopleFromPositionsAndCountsTeamsByOccupancy() {
+		var team = Team.create("Engineering", "#123abc");
+		var root = Position.create(null, team.getId(), role);
+		var manager = Position.create(root.getId(), team.getId(), role);
+		var leaf = Position.create(manager.getId(), team.getId(), role);
+		var vacantLeaf = Position.create(manager.getId(), team.getId(), role);
+		var secondRoot = Position.create(null, null, role);
+		var person = User.create("Ada", EmailAddress.of("ada@example.com"), leaf.getId(), "Supplier", Set.of(UserRole.USER));
+		person.completeProfile();
+		var pending = User.provision("Pending", EmailAddress.of("pending@example.com"), Set.of(UserRole.USER));
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, manager, leaf, vacantLeaf, secondRoot));
+		when(userService.list()).thenReturn(List.of(person, pending));
+		when(teamService.list()).thenReturn(List.of(team));
 		when(jobRoleService.list()).thenReturn(List.of(role));
-
-		OrganisationHealthSnapshot.Attention attention = service.calculate(true).attention();
-
-		assertThat(attention.additionalRootCount()).isZero();
-		assertThat(attention.rootCandidates()).isEmpty();
-	}
-
-	@Test
-	void calculatesAttentionListsWithStableOrderingAndAllRootCandidates() {
-		JobRole engineer = JobRole.create("Software Engineer");
-		JobRole typo = JobRole.create("Software Enginer");
-		Team alphaSolo = Team.create("Alpha Solo", "#111111");
-		Team zuluSolo = Team.create("Zulu Solo", "#222222");
-		Team pair = Team.create("Pair", "#333333");
-		Team empty = Team.create("Empty", "#444444");
-		User charlieRoot = user("Charlie", null, alphaSolo.getId(), engineer, null);
-		User aliceRoot = user("Alice", null, zuluSolo.getId(), engineer, null);
-		User bobRoot = user("Bob", null, pair.getId(), engineer, null);
-		User pairMember = user("Pair Member", bobRoot.getId(), pair.getId(), engineer, null);
-		User withoutTeam = user("Aaron No Team", bobRoot.getId(), null, engineer, null);
-		User incomplete = User.provision(
-				"Zelda Incomplete",
-				EmailAddress.of("zelda@example.com"),
-				Set.of(UserRole.USER));
-		when(userService.list()).thenReturn(List.of(
-				charlieRoot, aliceRoot, bobRoot, pairMember, withoutTeam, incomplete));
-		when(teamService.list()).thenReturn(List.of(zuluSolo, empty, pair, alphaSolo));
-		when(jobRoleService.list()).thenReturn(List.of(typo, engineer));
-
-		OrganisationHealthSnapshot.Attention attention = service.calculate(true).attention();
-
-		assertThat(attention.additionalRootCount()).isEqualTo(3);
-		assertThat(attention.rootCandidates())
-				.extracting(OrganisationHealthSnapshot.Person::fullName)
-				.containsExactly("Alice", "Bob", "Charlie", "Zelda Incomplete");
-		assertThat(attention.peopleWithoutTeams())
-				.extracting(OrganisationHealthSnapshot.Person::fullName)
-				.containsExactly("Aaron No Team", "Zelda Incomplete");
-		assertThat(attention.incompleteProfiles())
-				.extracting(OrganisationHealthSnapshot.Person::fullName)
-				.containsExactly("Zelda Incomplete");
-		assertThat(attention.onePersonTeams())
-				.extracting(OrganisationHealthSnapshot.TeamIndicator::teamName)
-				.containsExactly("Alpha Solo", "Zulu Solo");
-		assertThat(attention.similarJobRoles()).singleElement().satisfies(pairing -> {
-			assertThat(pairing.firstRoleName()).isEqualTo("Software Engineer");
-			assertThat(pairing.secondRoleName()).isEqualTo("Software Enginer");
-		});
+		var result = service.calculate(true);
+		assertThat(result.overview().totalPeople()).isEqualTo(2);
+		assertThat(result.overview().contractorCount()).isOne();
+		assertThat(result.overview().totalPositions()).isEqualTo(5);
+		assertThat(result.overview().occupiedPositions()).isOne();
+		assertThat(result.overview().vacantPositions()).isEqualTo(4);
+		assertThat(result.overview().vacancyRate()).isEqualTo(80.0);
+		assertThat(result.overview().teamSizes()).singleElement().satisfies(t -> assertThat(t.memberCount()).isOne());
+		assertThat(result.overview().structure().averageManagerSpan()).isEqualTo(1.5);
+		assertThat(result.overview().structure().averageReportingDepth()).isEqualTo(1.0);
+		assertThat(result.overview().structure().maximumManagerSpan()).isEqualTo(2);
+		assertThat(result.attention().additionalRootCount()).isOne();
+		assertThat(result.attention().rootCandidates()).extracting(OrganisationHealthSnapshot.PositionIndicator::positionId)
+				.containsExactlyInAnyOrder(root.getId(), secondRoot.getId());
+		assertThat(result.attention().rootCandidates()).allSatisfy(p -> assertThat(p.vacant()).isTrue());
+		assertThat(result.attention().vacantManagers()).extracting(OrganisationHealthSnapshot.ManagerSpan::directReportCount).containsExactly(2L, 1L);
+		assertThat(result.attention().positionsWithoutTeams()).singleElement().satisfies(p -> assertThat(p.positionId()).isEqualTo(secondRoot.getId()));
+		assertThat(result.attention().incompleteProfiles()).singleElement().satisfies(p -> assertThat(p.userId()).isEqualTo(pending.getId()));
+		assertThat(result.attention().onePersonTeams()).hasSize(1);
+		verify(positions).findAllByOrderByIdAsc();
+		verify(userService).list();
+		verify(teamService).list();
 		verify(jobRoleService).list();
+		verifyNoMoreInteractions(positions, userService, teamService, jobRoleService);
 	}
 
 	@Test
-	void flagsOnlyManagerSpansAboveTenAndOrdersWiderManagersFirst() {
-		JobRole role = JobRole.create("Manager");
-		User root = user("Root", null, null, role, null);
-		User managerTen = user("Zed Ten", root.getId(), null, role, null);
-		User managerEleven = user("Amy Eleven", root.getId(), null, role, null);
-		User managerTwelve = user("Bea Twelve", root.getId(), null, role, null);
-		List<User> users = new java.util.ArrayList<>(List.of(root, managerTen, managerEleven, managerTwelve));
-		addReports(users, managerTen, 10, role);
-		addReports(users, managerEleven, 11, role);
-		addReports(users, managerTwelve, 12, role);
-		when(userService.list()).thenReturn(users);
-		when(teamService.list()).thenReturn(List.of());
-		when(jobRoleService.list()).thenReturn(List.of(role));
-
-		OrganisationHealthSnapshot.Attention attention = service.calculate(true).attention();
-
-		assertThat(attention.wideManagerSpans())
-				.extracting(span -> span.fullName() + ":" + span.directReportCount())
-				.containsExactly("Bea Twelve:12", "Amy Eleven:11");
+	void roundsPercentAndAverageDepthHalfUpToOneDecimalOnTheServer() {
+		var root = Position.create(null, null, role);
+		var first = Position.create(root.getId(), null, role);
+		var second = Position.create(root.getId(), null, role);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, first, second));
+		when(userService.list()).thenReturn(List.of(User.create("Ada", EmailAddress.of("ada@example.com"), root.getId(), Set.of(UserRole.USER))));
+		var result = service.calculate(false);
+		assertThat(result.overview().vacancyRate()).isEqualTo(66.7);
+		assertThat(result.overview().structure().averageReportingDepth()).isEqualTo(0.7);
+		verifyNoInteractions(jobRoleService);
 	}
 
 	@Test
-	void rejectsMissingManagersAndDisconnectedCycles() {
-		JobRole role = JobRole.create("Engineer");
-		User missingManager = user("Missing", UUID.randomUUID(), null, role, null);
-		when(userService.list()).thenReturn(List.of(missingManager));
-		when(teamService.list()).thenReturn(List.of());
-
-		assertThatThrownBy(() -> service.calculate(true))
-				.isInstanceOf(InvalidOrgChartException.class)
-				.hasMessageContaining("manager");
-
-		User root = user("Root", null, null, role, null);
-		User first = user("First", null, null, role, null);
-		User second = user("Second", first.getId(), null, role, null);
-		first.replaceProfile("First", second.getId(), null, role);
-		when(userService.list()).thenReturn(List.of(root, first, second));
-
-		assertThatThrownBy(() -> service.calculate(true))
-				.isInstanceOf(InvalidOrgChartException.class)
-				.hasMessageContaining("cycle");
-	}
-
-	private static void addReports(List<User> users, User manager, int count, JobRole role) {
-		for (int index = 0; index < count; index++) {
-			users.add(user(manager.getFullName() + " Report " + index, manager.getId(), null, role, null));
+	void flagsWidePositionsIncludingVacantManagersOnlyAboveTen() {
+		var root = Position.create(null, null, role);
+		var ten = Position.create(root.getId(), null, role);
+		var eleven = Position.create(root.getId(), null, role);
+		var graph = new ArrayList<>(List.of(root, ten, eleven));
+		for (int i = 0; i < 10; i++) {
+			graph.add(Position.create(ten.getId(), null, role));
 		}
+		for (int i = 0; i < 11; i++) {
+			graph.add(Position.create(eleven.getId(), null, role));
+		}
+		when(positions.findAllByOrderByIdAsc()).thenReturn(graph);
+		when(jobRoleService.list()).thenReturn(List.of(role));
+		var result = service.calculate(true);
+		assertThat(result.attention().wideManagerSpans()).singleElement().satisfies(p -> {
+			assertThat(p.positionId()).isEqualTo(eleven.getId());
+			assertThat(p.directReportCount()).isEqualTo(11);
+			assertThat(p.vacant()).isTrue();
+		});
+		assertThat(result.overview().vacancyRate()).isEqualTo(100);
 	}
 
-	private static User user(
-			String fullName,
-			UUID managerId,
-			UUID teamId,
-			JobRole role,
-			String supplierName) {
-		return User.create(
-				fullName,
-				EmailAddress.of(fullName.toLowerCase().replace(' ', '.') + "@example.com"),
-				managerId,
-				teamId,
-				role,
-				supplierName,
-				Set.of(UserRole.USER));
+	@Test
+	void validatesEveryComponentForOrphansCyclesAndDuplicatePositions() {
+		var root = Position.create(null, null, role);
+		var orphan = Position.create(UUID.randomUUID(), null, role);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, orphan));
+		assertThatThrownBy(() -> service.calculate(false)).isInstanceOf(InvalidOrgChartException.class).hasMessageContaining("manager");
+		var first = Position.create(null, null, role);
+		var second = Position.create(first.getId(), null, role);
+		first.replaceDetails(second.getId(), null, role);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, first, second));
+		assertThatThrownBy(() -> service.calculate(false)).isInstanceOf(InvalidOrgChartException.class).hasMessageContaining("cycle");
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, root));
+		assertThatThrownBy(() -> service.calculate(false)).isInstanceOf(InvalidOrgChartException.class).hasMessageContaining("Duplicate position");
 	}
+
+	@Test
+	void rejectsUnknownAndDuplicateOccupancyRatherThanReportingImpossibleTotals() {
+		var root = Position.create(null, null, role);
+		var person = User.create("Ada", EmailAddress.of("ada@example.com"), root.getId(), Set.of(UserRole.USER));
+		when(userService.list()).thenReturn(List.of(person));
+		assertThatThrownBy(() -> service.calculate(false)).isInstanceOf(InvalidOrgChartException.class);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root));
+		var other = User.create("Other", EmailAddress.of("other@example.com"), root.getId(), Set.of(UserRole.USER));
+		when(userService.list()).thenReturn(List.of(person, other));
+		assertThatThrownBy(() -> service.calculate(false)).isInstanceOf(InvalidOrgChartException.class);
+	}
+
+	@Test
+	void handlesDeepVacantHierarchyIteratively() {
+		List<Position> graph = new ArrayList<>();
+		UUID manager = null;
+		for (int i = 0; i < 20000; i++) {
+			var position = Position.create(manager, null, role);
+			graph.add(position);
+			manager = position.getId();
+		}
+		Collections.reverse(graph);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(graph);
+		assertThat(service.calculate(false).overview().structure().maximumReportingDepth()).isEqualTo(19999);
+	}
+
+
+	@Test
+	void incompleteProfilesMatchTheExistingOnboardingFilterIncludingOccupiedPendingUsers() {
+		var position = Position.create(null, null, role);
+		var pending = User.create("Pending", EmailAddress.of("pending@example.com"), position.getId(), Set.of(UserRole.USER));
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(position));
+		when(userService.list()).thenReturn(List.of(pending));
+		when(jobRoleService.list()).thenReturn(List.of(role));
+		assertThat(service.calculate(true).attention().incompleteProfiles()).singleElement()
+				.satisfies(person -> assertThat(person.userId()).isEqualTo(pending.getId()));
+		pending.completeProfile();
+		assertThat(service.calculate(true).attention().incompleteProfiles()).isEmpty();
+	}
+
+	@Test
+	void roundsAverageSpanHalfUpAtTheExactTie() {
+		var root = Position.create(null, null, role);
+		var first = Position.create(root.getId(), null, role);
+		var second = Position.create(first.getId(), null, role);
+		var third = Position.create(second.getId(), null, role);
+		var fourth = Position.create(third.getId(), null, role);
+		var leaf = Position.create(root.getId(), null, role);
+		when(positions.findAllByOrderByIdAsc()).thenReturn(List.of(root, first, second, third, fourth, leaf));
+		assertThat(service.calculate(false).overview().structure().averageManagerSpan()).isEqualTo(1.3);
+	}
+
 }

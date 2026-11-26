@@ -8,6 +8,7 @@ import { OrganisationOverview } from "./organisation-overview";
 
 const overview: OrganisationHealthOverview = {
   totalPeople: 18,
+  totalPositions: 21, occupiedPositions: 18, vacantPositions: 3, vacancyRate: 14.3,
   contractorCount: 4,
   totalTeams: 3,
   teamSizes: [
@@ -48,6 +49,13 @@ function renderOverview(value = overview) {
 }
 
 describe("OrganisationOverview", () => {
+  it("displays vacancy and exact server averages without client rounding", () => {
+    const { container } = renderOverview();
+    expect(screen.getByText("Vacant positions").parentElement).toHaveTextContent("3Vacant positions");
+    expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("14.3%Vacancy rate");
+    expect(container).toHaveTextContent("Average position manager span2.666");
+  });
+
   it("shows headline totals and complete structure metrics", () => {
     const { container } = renderOverview();
     const totals = within(container.querySelector("[data-overview-grid]") as HTMLElement);
@@ -57,11 +65,17 @@ describe("OrganisationOverview", () => {
     expect(totals.getByText("Contractors").parentElement).toHaveTextContent("4Contractors");
 
     const structure = screen.getByRole("region", { name: "Organisation structure" });
-    expect(structure).toHaveTextContent("People managers5");
-    expect(structure).toHaveTextContent("Average manager span2.7");
-    expect(structure).toHaveTextContent("Maximum manager span7");
-    expect(structure).toHaveTextContent("Average reporting depth1.4");
-    expect(structure).toHaveTextContent("Maximum reporting depth4");
+    expect(structure).toHaveTextContent("Management positions5");
+    expect(structure).toHaveTextContent("Average position manager span2.666");
+    expect(structure).toHaveTextContent("Maximum position manager span7");
+    expect(structure).toHaveTextContent("Average position reporting depth1.444");
+    expect(structure).toHaveTextContent("Maximum position reporting depth4");
+  });
+
+  it("keeps an all-vacant organisation distinct from an empty organisation", () => {
+    renderOverview({ ...overview, totalPeople: 0, occupiedPositions: 0, totalPositions: 3, vacantPositions: 3, vacancyRate: 100 });
+    expect(screen.queryByText("Your organisation is ready to grow")).toBeNull();
+    expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("100%");
   });
 
   it("renders every team as a labelled focused-chart link in API order", () => {
@@ -96,7 +110,7 @@ describe("OrganisationOverview", () => {
 
   it("shows a calm finite getting-started state for an empty organisation", () => {
     const empty: OrganisationHealthOverview = {
-      totalPeople: 0,
+      totalPeople: 0, totalPositions: 0, occupiedPositions: 0, vacantPositions: 0, vacancyRate: 0,
       contractorCount: 0,
       totalTeams: 0,
       teamSizes: [],
@@ -111,7 +125,7 @@ describe("OrganisationOverview", () => {
 
     const { container } = renderOverview(empty);
 
-    expect(screen.getByText("Organisation data will appear here as people are added.")).toBeInTheDocument();
+    expect(screen.getByText("Organisation data will appear here as people and positions are added.")).toBeInTheDocument();
     expect(container).not.toHaveTextContent("NaN");
     expect(container).not.toHaveTextContent("Infinity");
     expect(container).not.toHaveTextContent(/warning/i);

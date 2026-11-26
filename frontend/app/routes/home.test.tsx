@@ -25,6 +25,7 @@ const adminSession = {
 
 const health = {
   overview: {
+    totalPositions: 18, occupiedPositions: 18, vacantPositions: 0, vacancyRate: 0,
     totalPeople: 18,
     contractorCount: 4,
     totalTeams: 1,
@@ -47,14 +48,14 @@ const health = {
 const attention = {
   additionalRootCount: 0,
   rootCandidates: [],
-  peopleWithoutTeams: [{
-    userId: "00000000-0000-4000-8000-000000000002",
-    fullName: "Grace Hopper",
+  positionsWithoutTeams: [{
+    positionId: "00000000-0000-4000-8000-000000000002",
+    jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false,
   }],
   incompleteProfiles: [],
   onePersonTeams: [],
   similarJobRoles: [],
-  wideManagerSpans: [],
+  wideManagerSpans: [], vacantManagers: [],
 };
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -138,7 +139,7 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("1Teams");
     expect(main).toHaveTextContent("4Contractors");
     expect(within(main).getByRole("region", { name: "Organisation structure" }))
-      .toHaveTextContent("Average manager span2.6");
+      .toHaveTextContent("Average position manager span2.6");
     expect(within(main).queryByText(/needs attention/i)).toBeNull();
     expect(within(main).queryByText("Administration")).toBeNull();
     expect(screen.queryByText("What would you like to do?")).toBeNull();
@@ -187,6 +188,7 @@ describe("HomeRoute", () => {
   it("offers import and create routes when an administrator organisation is empty", async () => {
     const emptyHealth = {
       overview: {
+        totalPositions: 0, occupiedPositions: 0, vacantPositions: 0, vacancyRate: 0,
         totalPeople: 0,
         contractorCount: 0,
         totalTeams: 0,
@@ -202,11 +204,11 @@ describe("HomeRoute", () => {
       attention: {
         additionalRootCount: 0,
         rootCandidates: [],
-        peopleWithoutTeams: [],
+        positionsWithoutTeams: [],
         incompleteProfiles: [],
         onePersonTeams: [],
         similarJobRoles: [],
-        wideManagerSpans: [],
+        wideManagerSpans: [], vacantManagers: [],
       },
     };
     renderHome([jsonResponse(emptyHealth)], adminSession);
@@ -214,6 +216,30 @@ describe("HomeRoute", () => {
     expect(await screen.findByRole("link", { name: "Import people" }))
       .toHaveAttribute("href", "/organisation-data/csv");
     expect(screen.getByRole("link", { name: "Create a position" })).toHaveAttribute("href", "/positions");
+  });
+
+  it("shows an all-vacant hierarchy without the empty-organisation setup prompt", async () => {
+    const vacantHealth = {
+      overview: {
+        totalPositions: 3, occupiedPositions: 0, vacantPositions: 3, vacancyRate: 100,
+        totalPeople: 0, contractorCount: 0, totalTeams: 0, teamSizes: [],
+        structure: { managerCount: 1, averageManagerSpan: 2, maximumManagerSpan: 2,
+          averageReportingDepth: 0.7, maximumReportingDepth: 1 },
+      },
+      attention: {
+        additionalRootCount: 0, rootCandidates: [], positionsWithoutTeams: [], incompleteProfiles: [],
+        onePersonTeams: [], similarJobRoles: [], wideManagerSpans: [],
+        vacantManagers: [{ positionId: "00000000-0000-4000-8000-000000000009", jobRoleName: "Director",
+          occupantFullName: null, vacant: true, directReportCount: 2 }],
+      },
+    };
+    renderHome([jsonResponse(vacantHealth)], adminSession);
+
+    expect(await screen.findByRole("link", { name: "Edit Director — Vacant position (2 direct-report positions)" }))
+      .toHaveAttribute("href", "/positions?editPositionId=00000000-0000-4000-8000-000000000009");
+    expect(screen.queryByRole("heading", { name: "Add your first people" })).toBeNull();
+    expect(screen.queryByText("Your organisation is ready to grow")).toBeNull();
+    expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("100%");
   });
 
   it("treats missing attention in an administrator response as a retryable error", async () => {

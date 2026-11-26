@@ -165,6 +165,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	void organisationHealthUsesPersistedLocalRolesForAttentionDetails() throws Exception {
 		User user = saveUser("health-user@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("health-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Health root"));
+		positionRepository.saveAndFlush(Position.create(null, null, role));
+		positionRepository.saveAndFlush(Position.create(null, null, role));
 
 		mockMvc.perform(get("/api/organisation-health"))
 				.andExpect(status().isUnauthorized())
@@ -177,7 +180,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.overview.totalPeople").value(2))
 				.andExpect(jsonPath("$.attention").exists())
-				.andExpect(jsonPath("$.attention.additionalRootCount").value(1));
+				.andExpect(jsonPath("$.attention.additionalRootCount").value(1))
+				.andExpect(jsonPath("$.attention.rootCandidates[0].vacant").value(true));
 	}
 
 	@Test

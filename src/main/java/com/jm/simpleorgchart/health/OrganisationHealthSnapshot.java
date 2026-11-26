@@ -6,6 +6,10 @@ import java.util.UUID;
 public record OrganisationHealthSnapshot(Overview overview, Attention attention) {
 
 	public record Overview(
+			long totalPositions,
+			long occupiedPositions,
+			long vacantPositions,
+			double vacancyRate,
 			long totalPeople,
 			long contractorCount,
 			long totalTeams,
@@ -30,20 +34,22 @@ public record OrganisationHealthSnapshot(Overview overview, Attention attention)
 
 	public record Attention(
 			int additionalRootCount,
-			List<Person> rootCandidates,
-			List<Person> peopleWithoutTeams,
+			List<PositionIndicator> rootCandidates,
+			List<PositionIndicator> positionsWithoutTeams,
 			List<Person> incompleteProfiles,
 			List<TeamIndicator> onePersonTeams,
 			List<SimilarJobRoles> similarJobRoles,
-			List<WideManagerSpan> wideManagerSpans) {
+			List<ManagerSpan> wideManagerSpans,
+			List<ManagerSpan> vacantManagers) {
 
 		public Attention {
 			rootCandidates = List.copyOf(rootCandidates);
-			peopleWithoutTeams = List.copyOf(peopleWithoutTeams);
+			positionsWithoutTeams = List.copyOf(positionsWithoutTeams);
 			incompleteProfiles = List.copyOf(incompleteProfiles);
 			onePersonTeams = List.copyOf(onePersonTeams);
 			similarJobRoles = List.copyOf(similarJobRoles);
 			wideManagerSpans = List.copyOf(wideManagerSpans);
+			vacantManagers = List.copyOf(vacantManagers);
 		}
 	}
 
@@ -60,6 +66,9 @@ public record OrganisationHealthSnapshot(Overview overview, Attention attention)
 			String secondRoleName) {
 	}
 
-	public record WideManagerSpan(UUID userId, String fullName, long directReportCount) {
+	public record PositionIndicator(UUID positionId, String jobRoleName, String occupantFullName, boolean vacant) {
+	}
+
+	public record ManagerSpan(UUID positionId, String jobRoleName, String occupantFullName, boolean vacant, long directReportCount) {
 	}
 }

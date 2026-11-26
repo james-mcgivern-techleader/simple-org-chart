@@ -15,6 +15,10 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 	}
 
 	public record Overview(
+			long totalPositions,
+			long occupiedPositions,
+			long vacantPositions,
+			double vacancyRate,
 			long totalPeople,
 			long contractorCount,
 			long totalTeams,
@@ -23,6 +27,10 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 
 		private static Overview from(OrganisationHealthSnapshot.Overview overview) {
 			return new Overview(
+					overview.totalPositions(),
+					overview.occupiedPositions(),
+					overview.vacantPositions(),
+					overview.vacancyRate(),
 					overview.totalPeople(),
 					overview.contractorCount(),
 					overview.totalTeams(),
@@ -57,22 +65,24 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 
 	public record Attention(
 			int additionalRootCount,
-			List<Person> rootCandidates,
-			List<Person> peopleWithoutTeams,
+			List<PositionIndicator> rootCandidates,
+			List<PositionIndicator> positionsWithoutTeams,
 			List<Person> incompleteProfiles,
 			List<TeamIndicator> onePersonTeams,
 			List<SimilarJobRoles> similarJobRoles,
-			List<WideManagerSpan> wideManagerSpans) {
+			List<ManagerSpan> wideManagerSpans,
+			List<ManagerSpan> vacantManagers) {
 
 		private static Attention from(OrganisationHealthSnapshot.Attention attention) {
 			return new Attention(
 					attention.additionalRootCount(),
-					attention.rootCandidates().stream().map(Person::from).toList(),
-					attention.peopleWithoutTeams().stream().map(Person::from).toList(),
+					attention.rootCandidates().stream().map(PositionIndicator::from).toList(),
+					attention.positionsWithoutTeams().stream().map(PositionIndicator::from).toList(),
 					attention.incompleteProfiles().stream().map(Person::from).toList(),
 					attention.onePersonTeams().stream().map(TeamIndicator::from).toList(),
 					attention.similarJobRoles().stream().map(SimilarJobRoles::from).toList(),
-					attention.wideManagerSpans().stream().map(WideManagerSpan::from).toList());
+					attention.wideManagerSpans().stream().map(ManagerSpan::from).toList(),
+					attention.vacantManagers().stream().map(ManagerSpan::from).toList());
 		}
 	}
 
@@ -105,10 +115,24 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
-	public record WideManagerSpan(UUID userId, String fullName, long directReportCount) {
+	public record PositionIndicator(UUID positionId, String jobRoleName, String occupantFullName, boolean vacant) {
 
-		private static WideManagerSpan from(OrganisationHealthSnapshot.WideManagerSpan span) {
-			return new WideManagerSpan(span.userId(), span.fullName(), span.directReportCount());
+		private static PositionIndicator from(OrganisationHealthSnapshot.PositionIndicator position) {
+			return new PositionIndicator(position.positionId(), position.jobRoleName(),
+					position.occupantFullName(), position.vacant());
+		}
+	}
+
+	public record ManagerSpan(
+			UUID positionId,
+			String jobRoleName,
+			String occupantFullName,
+			boolean vacant,
+			long directReportCount) {
+
+		private static ManagerSpan from(OrganisationHealthSnapshot.ManagerSpan span) {
+			return new ManagerSpan(span.positionId(), span.jobRoleName(), span.occupantFullName(),
+					span.vacant(), span.directReportCount());
 		}
 	}
 }

@@ -13,7 +13,7 @@ vi.mock("../../auth/session-context", () => ({
 function health(totalPeople: number) {
   return {
     overview: {
-      totalPeople,
+      totalPeople, totalPositions: totalPeople, occupiedPositions: totalPeople, vacantPositions: 0, vacancyRate: 0,
       contractorCount: 0,
       totalTeams: 0,
       teamSizes: [],

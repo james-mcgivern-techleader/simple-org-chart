@@ -4,7 +4,7 @@ import { Link as RouterLink } from "react-router";
 
 import type { OrganisationHealthOverview } from "./model";
 
-function SummaryMetric({ label, value }: { label: string; value: number }): ReactElement {
+function SummaryMetric({ label, value }: { label: string; value: string | number }): ReactElement {
   return (
     <Paper
       elevation={0}
@@ -39,7 +39,7 @@ export function OrganisationOverview({ overview }: {
 
   return (
     <Stack spacing={{ xs: 3, md: 4 }}>
-      {overview.totalPeople === 0 && (
+      {overview.totalPeople === 0 && overview.totalPositions === 0 && (
         <Paper
           elevation={0}
           sx={{ bgcolor: "rgba(49, 87, 213, 0.06)", border: "1px solid",
@@ -47,7 +47,7 @@ export function OrganisationOverview({ overview }: {
         >
           <Typography component="h2" variant="h6">Your organisation is ready to grow</Typography>
           <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-            Organisation data will appear here as people are added.
+            Organisation data will appear here as people and positions are added.
           </Typography>
         </Paper>
       )}
@@ -56,6 +56,10 @@ export function OrganisationOverview({ overview }: {
         data-overview-grid
         sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" } }}
       >
+        <SummaryMetric label="Total positions" value={overview.totalPositions} />
+        <SummaryMetric label="Occupied positions" value={overview.occupiedPositions} />
+        <SummaryMetric label="Vacant positions" value={overview.vacantPositions} />
+        <SummaryMetric label="Vacancy rate" value={`${overview.vacancyRate}%`} />
         <SummaryMetric label="People" value={overview.totalPeople} />
         <SummaryMetric label="Teams" value={overview.totalTeams} />
         <SummaryMetric label="Contractors" value={overview.contractorCount} />
@@ -120,14 +124,18 @@ export function OrganisationOverview({ overview }: {
           p: { xs: 2.25, sm: 3 } }}
       >
         <Typography component="h2" id="structure-title" variant="h6">Organisation structure</Typography>
+        <Typography color="text.secondary" sx={{ mt: 1 }}>
+          Includes occupied and vacant positions. Span counts direct-report positions; depth counts reporting links from a root.
+          Averages and vacancy percentage are rounded to one decimal.
+        </Typography>
         <Box sx={{ display: "grid", gap: { xs: 2.5, md: 3 }, gridTemplateColumns: {
           xs: "repeat(2, minmax(0, 1fr))", md: "repeat(5, minmax(0, 1fr))",
         }, mt: 2.5 }}>
-          <StructureMetric label="People managers" value={overview.structure.managerCount} />
-          <StructureMetric label="Average manager span" value={overview.structure.averageManagerSpan.toFixed(1)} />
-          <StructureMetric label="Maximum manager span" value={overview.structure.maximumManagerSpan} />
-          <StructureMetric label="Average reporting depth" value={overview.structure.averageReportingDepth.toFixed(1)} />
-          <StructureMetric label="Maximum reporting depth" value={overview.structure.maximumReportingDepth} />
+          <StructureMetric label="Management positions" value={overview.structure.managerCount} />
+          <StructureMetric label="Average position manager span" value={overview.structure.averageManagerSpan} />
+          <StructureMetric label="Maximum position manager span" value={overview.structure.maximumManagerSpan} />
+          <StructureMetric label="Average position reporting depth" value={overview.structure.averageReportingDepth} />
+          <StructureMetric label="Maximum position reporting depth" value={overview.structure.maximumReportingDepth} />
         </Box>
       </Box>
     </Stack>

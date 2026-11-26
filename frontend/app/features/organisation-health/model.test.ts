@@ -11,6 +11,10 @@ const ids = {
 
 const overview = {
   totalPeople: 12,
+  totalPositions: 15,
+  occupiedPositions: 12,
+  vacantPositions: 3,
+  vacancyRate: 20,
   contractorCount: 3,
   totalTeams: 1,
   teamSizes: [{ teamId: ids.team, teamName: "Platform", colour: "#123abc", memberCount: 7 }],
@@ -25,8 +29,11 @@ const overview = {
 
 const attention = {
   additionalRootCount: 1,
-  rootCandidates: [{ userId: ids.user, fullName: "Ada Lovelace" }],
-  peopleWithoutTeams: [{ userId: ids.user, fullName: "Ada Lovelace" }],
+  rootCandidates: [
+    { positionId: ids.user, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false },
+    { positionId: ids.firstRole, jobRoleName: "Lead", occupantFullName: null, vacant: true },
+  ],
+  positionsWithoutTeams: [{ positionId: ids.user, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false }],
   incompleteProfiles: [{ userId: ids.user, fullName: "Ada Lovelace" }],
   onePersonTeams: [{ teamId: ids.team, teamName: "Platform" }],
   similarJobRoles: [{
@@ -35,7 +42,8 @@ const attention = {
     secondRoleId: ids.secondRole,
     secondRoleName: "Software Enginer",
   }],
-  wideManagerSpans: [{ userId: ids.user, fullName: "Ada Lovelace", directReportCount: 11 }],
+  wideManagerSpans: [{ positionId: ids.user, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false, directReportCount: 11 }],
+  vacantManagers: [{ positionId: ids.firstRole, jobRoleName: "Lead", occupantFullName: null, vacant: true, directReportCount: 2 }],
 };
 
 describe("organisation health model", () => {
@@ -48,6 +56,26 @@ describe("organisation health model", () => {
   });
 
   it.each([
+    ["root count without candidates", { overview, attention: { ...attention, rootCandidates: [] } }],
+    ["average above maximum", { overview: { ...overview, structure: { ...overview.structure, averageManagerSpan: 6 } } }],
+    ["more managers than positions", { overview: { ...overview, structure: { ...overview.structure, managerCount: 16 } } }],
+    ["vacancy rate with no vacancies", { overview: { ...overview, totalPositions: 12, vacantPositions: 0 } }],
+    ["unknown position field", { overview, attention: { ...attention, rootCandidates: [{ ...attention.rootCandidates[0], userId: ids.user }, attention.rootCandidates[1]] } }],
+    ["missing vacancy display", { overview, attention: { ...attention, vacantManagers: [{ ...attention.vacantManagers[0], occupantFullName: undefined }] } }],
+    ["explicit undefined attention", { overview, attention: undefined }],
+    ["unknown overview field", { overview: { ...overview, surprise: 1 } }],
+    ["unknown envelope field", { overview, surprise: 1 }],
+    ["unknown structure field", { overview: { ...overview, structure: { ...overview.structure, surprise: 1 } } }],
+    ["missing vacant managers", { overview, attention: { ...attention, vacantManagers: undefined } }],
+    ["contradictory vacancy", { overview, attention: { ...attention, vacantManagers: [{ ...attention.vacantManagers[0], occupantFullName: "Ada" }] } }],
+    ["occupied vacant manager", { overview, attention: { ...attention, vacantManagers: [{ ...attention.wideManagerSpans[0] }] } }],
+    ["zero manager reports", { overview, attention: { ...attention, vacantManagers: [{ ...attention.vacantManagers[0], directReportCount: 0 }] } }],
+    ["duplicate position", { overview, attention: { ...attention, rootCandidates: [attention.rootCandidates[0], attention.rootCandidates[0]] } }],
+    ["contradictory position totals", { overview: { ...overview, vacantPositions: 2 } }],
+    ["missing vacancy rate", { overview: { ...overview, vacancyRate: undefined } }],
+    ["non-finite vacancy rate", { overview: { ...overview, vacancyRate: Infinity } }],
+    ["excessive vacancy rate", { overview: { ...overview, vacancyRate: 101 } }],
+    ["fractional positions", { overview: { ...overview, totalPositions: 1.5 } }],
     ["negative count", { overview: { ...overview, totalPeople: -1 } }],
     ["fractional count", { overview: { ...overview, totalTeams: 1.5 } }],
     ["unsafe count", { overview: { ...overview, contractorCount: Number.MAX_SAFE_INTEGER + 1 } }],

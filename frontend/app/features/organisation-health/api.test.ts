@@ -5,6 +5,7 @@ import { loadOrganisationHealth } from "./api";
 
 const health = {
   overview: {
+    totalPositions: 0, occupiedPositions: 0, vacantPositions: 0, vacancyRate: 0,
     totalPeople: 0,
     contractorCount: 0,
     totalTeams: 0,

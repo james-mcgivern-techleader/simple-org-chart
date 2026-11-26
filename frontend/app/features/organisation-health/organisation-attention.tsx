@@ -2,7 +2,7 @@ import { Accordion, AccordionDetails, AccordionSummary, Box, Paper, Stack, SvgIc
 import type { ReactElement, ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 
-import type { OrganisationHealthAttention } from "./model";
+import type { OrganisationHealthAttention, OrganisationHealthPosition } from "./model";
 
 const linkSx = {
   borderRadius: 1.5,
@@ -40,6 +40,16 @@ function FindingCard({ children, description, title }: {
   );
 }
 
+function positionLabel(position: OrganisationHealthPosition): string {
+  return `${position.jobRoleName} — ${position.vacant ? "Vacant" : position.occupantFullName}`;
+}
+
+function PositionLink({ position, reports }: { position: OrganisationHealthPosition; reports?: number }): ReactElement {
+  return <Box component={RouterLink} sx={linkSx} to={`/positions?editPositionId=${encodeURIComponent(position.positionId)}`}>
+    Edit {positionLabel(position)} position{reports === undefined ? "" : ` (${reports} direct-report positions)`}
+  </Box>;
+}
+
 function plural(count: number, singular: string, pluralValue = `${singular}s`): string {
   return count === 1 ? singular : pluralValue;
 }
@@ -49,19 +59,21 @@ export function OrganisationAttention({ attention }: {
 }): ReactElement {
   const categoryCounts = [
     attention.additionalRootCount,
-    attention.peopleWithoutTeams.length,
+    attention.positionsWithoutTeams.length,
     attention.incompleteProfiles.length,
     attention.onePersonTeams.length,
     attention.similarJobRoles.length,
     attention.wideManagerSpans.length,
+    attention.vacantManagers.length,
   ];
   const activeCategoryCount = categoryCounts.filter((count) => count > 0).length;
   const healthySignals = [
-    attention.additionalRootCount === 0 ? "One or fewer top-level people" : null,
-    attention.peopleWithoutTeams.length === 0 ? "Everyone belongs to a team" : null,
-    attention.incompleteProfiles.length === 0 ? "Everyone has a job role" : null,
+    attention.additionalRootCount === 0 ? "One or fewer root positions" : null,
+    attention.positionsWithoutTeams.length === 0 ? "Every position belongs to a team" : null,
+    attention.incompleteProfiles.length === 0 ? "Everyone has completed their profile" : null,
     attention.onePersonTeams.length === 0 ? "No one-person teams" : null,
     attention.similarJobRoles.length === 0 ? "Job-role names look distinct" : null,
+    attention.vacantManagers.length === 0 ? "No vacant management positions" : null,
     attention.wideManagerSpans.length === 0 ? "Manager spans are within the current guideline" : null,
   ].filter((signal): signal is string => signal !== null);
 
@@ -72,27 +84,23 @@ export function OrganisationAttention({ attention }: {
           <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" } }}>
             {attention.additionalRootCount > 0 && (
               <FindingCard
-                description={`${attention.additionalRootCount} additional ${plural(attention.additionalRootCount, "root")} may need review. Candidates: ${attention.rootCandidates.map((person) => person.fullName).join(", ")}.`}
+                description={`${attention.additionalRootCount} additional ${plural(attention.additionalRootCount, "root")} may need review. Candidates: ${attention.rootCandidates.map(positionLabel).join(", ")}.`}
                 title="Additional organisation roots"
               >
-                <Box component={RouterLink} sx={linkSx} to="/org-chart">
-                  Review organisation roots in org chart
-                </Box>
+                {attention.rootCandidates.map(position => <PositionLink key={position.positionId} position={position} />)}
               </FindingCard>
             )}
-            {attention.peopleWithoutTeams.length > 0 && (
+            {attention.positionsWithoutTeams.length > 0 && (
               <FindingCard
-                description={`${attention.peopleWithoutTeams.length} ${plural(attention.peopleWithoutTeams.length, "person", "people")} may be missing a team.`}
-                title="People without teams"
+                description={`${attention.positionsWithoutTeams.length} ${plural(attention.positionsWithoutTeams.length, "position")} may be missing a team.`}
+                title="Positions without teams"
               >
-                <Box component={RouterLink} sx={linkSx} to="/users?healthFilter=without-team">
-                  Review {attention.peopleWithoutTeams.length} {plural(attention.peopleWithoutTeams.length, "person", "people")} without teams
-                </Box>
+                {attention.positionsWithoutTeams.map(position => <PositionLink key={position.positionId} position={position} />)}
               </FindingCard>
             )}
             {attention.incompleteProfiles.length > 0 && (
               <FindingCard
-                description={`${attention.incompleteProfiles.length} ${plural(attention.incompleteProfiles.length, "profile")} may be missing a job role.`}
+                description={`${attention.incompleteProfiles.length} ${plural(attention.incompleteProfiles.length, "profile")} await profile completion.`}
                 title="Incomplete profiles"
               >
                 <Box component={RouterLink} sx={linkSx} to="/users?healthFilter=incomplete-profile">
@@ -136,18 +144,19 @@ export function OrganisationAttention({ attention }: {
             )}
             {attention.wideManagerSpans.length > 0 && (
               <FindingCard
-                description={`${attention.wideManagerSpans.length} ${plural(attention.wideManagerSpans.length, "manager")} has more than 10 direct reports.`}
+                description={`${attention.wideManagerSpans.length} ${plural(attention.wideManagerSpans.length, "management position")} with more than 10 direct-report positions.`}
                 title="Wide manager spans"
               >
-                {attention.wideManagerSpans.map((manager) => (
-                  <Box
-                    component={RouterLink}
-                    key={manager.userId}
-                    sx={linkSx}
-                    to={`/org-chart?userId=${encodeURIComponent(manager.userId)}`}
-                  >
-                    View {manager.fullName} in org chart
-                  </Box>
+                {attention.wideManagerSpans.map(manager => (
+                  <PositionLink key={manager.positionId} position={manager} reports={manager.directReportCount} />
+                ))}
+              </FindingCard>
+            )}
+            {attention.vacantManagers.length > 0 && (
+              <FindingCard title="Vacant management positions"
+                description={`${attention.vacantManagers.length} vacant management ${plural(attention.vacantManagers.length, "position")} with reporting positions.`}>
+                {attention.vacantManagers.map(manager => (
+                  <PositionLink key={manager.positionId} position={manager} reports={manager.directReportCount} />
                 ))}
               </FindingCard>
             )}

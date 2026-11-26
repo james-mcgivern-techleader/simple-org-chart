@@ -57,8 +57,12 @@ class OrganisationHealthControllerTests {
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.*", hasSize(1)))
-				.andExpect(jsonPath("$.overview.*", hasSize(5)))
+				.andExpect(jsonPath("$.overview.*", hasSize(9)))
 				.andExpect(jsonPath("$.overview.totalPeople").value(12))
+				.andExpect(jsonPath("$.overview.totalPositions").value(15))
+				.andExpect(jsonPath("$.overview.occupiedPositions").value(12))
+				.andExpect(jsonPath("$.overview.vacantPositions").value(3))
+				.andExpect(jsonPath("$.overview.vacancyRate").value(20))
 				.andExpect(jsonPath("$.overview.contractorCount").value(3))
 				.andExpect(jsonPath("$.overview.totalTeams").value(2))
 				.andExpect(jsonPath("$.overview.teamSizes", hasSize(1)))
@@ -82,23 +86,24 @@ class OrganisationHealthControllerTests {
 		when(authorization.hasRole(any(), eq(UserRole.ADMIN))).thenReturn(true);
 		OrganisationHealthSnapshot.Attention attention = new OrganisationHealthSnapshot.Attention(
 				2,
-				List.of(person()),
-				List.of(person()),
+				List.of(position()),
+				List.of(position()),
 				List.of(person()),
 				List.of(new OrganisationHealthSnapshot.TeamIndicator(TEAM_ID, "Platform")),
 				List.of(new OrganisationHealthSnapshot.SimilarJobRoles(
 						FIRST_ROLE_ID, "Software Engineer", SECOND_ROLE_ID, "Software Enginer")),
-				List.of(new OrganisationHealthSnapshot.WideManagerSpan(USER_ID, "Ada Lovelace", 11)));
+				List.of(new OrganisationHealthSnapshot.ManagerSpan(USER_ID, "Engineer", "Ada Lovelace", false, 11)),
+				List.of(new OrganisationHealthSnapshot.ManagerSpan(TEAM_ID, "Director", null, true, 2)));
 		when(service.calculate(true)).thenReturn(snapshot(attention));
 
 		mockMvc.perform(get("/api/organisation-health").with(oidcLogin().oidcUser(principal())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.*", hasSize(2)))
-				.andExpect(jsonPath("$.attention.*", hasSize(7)))
+				.andExpect(jsonPath("$.attention.*", hasSize(8)))
 				.andExpect(jsonPath("$.attention.additionalRootCount").value(2))
-				.andExpect(jsonPath("$.attention.rootCandidates[0].userId").value(USER_ID.toString()))
-				.andExpect(jsonPath("$.attention.rootCandidates[0].fullName").value("Ada Lovelace"))
-				.andExpect(jsonPath("$.attention.peopleWithoutTeams", hasSize(1)))
+				.andExpect(jsonPath("$.attention.rootCandidates[0].positionId").value(USER_ID.toString()))
+				.andExpect(jsonPath("$.attention.rootCandidates[0].occupantFullName").value("Ada Lovelace"))
+				.andExpect(jsonPath("$.attention.positionsWithoutTeams", hasSize(1)))
 				.andExpect(jsonPath("$.attention.incompleteProfiles", hasSize(1)))
 				.andExpect(jsonPath("$.attention.onePersonTeams[0].teamId").value(TEAM_ID.toString()))
 				.andExpect(jsonPath("$.attention.onePersonTeams[0].teamName").value("Platform"))
@@ -106,9 +111,13 @@ class OrganisationHealthControllerTests {
 				.andExpect(jsonPath("$.attention.similarJobRoles[0].firstRoleName").value("Software Engineer"))
 				.andExpect(jsonPath("$.attention.similarJobRoles[0].secondRoleId").value(SECOND_ROLE_ID.toString()))
 				.andExpect(jsonPath("$.attention.similarJobRoles[0].secondRoleName").value("Software Enginer"))
-				.andExpect(jsonPath("$.attention.wideManagerSpans[0].userId").value(USER_ID.toString()))
-				.andExpect(jsonPath("$.attention.wideManagerSpans[0].fullName").value("Ada Lovelace"))
-				.andExpect(jsonPath("$.attention.wideManagerSpans[0].directReportCount").value(11));
+				.andExpect(jsonPath("$.attention.wideManagerSpans[0].positionId").value(USER_ID.toString()))
+				.andExpect(jsonPath("$.attention.wideManagerSpans[0].occupantFullName").value("Ada Lovelace"))
+				.andExpect(jsonPath("$.attention.wideManagerSpans[0].directReportCount").value(11))
+				.andExpect(jsonPath("$.attention.vacantManagers[0].*", hasSize(5)))
+				.andExpect(jsonPath("$.attention.vacantManagers[0].vacant").value(true))
+				.andExpect(jsonPath("$.attention.vacantManagers[0].positionId").value(TEAM_ID.toString()))
+				.andExpect(jsonPath("$.attention.vacantManagers[0].directReportCount").value(2));
 
 		verify(service).calculate(true);
 	}
@@ -116,12 +125,17 @@ class OrganisationHealthControllerTests {
 	private static OrganisationHealthSnapshot snapshot(OrganisationHealthSnapshot.Attention attention) {
 		return new OrganisationHealthSnapshot(
 				new OrganisationHealthSnapshot.Overview(
+						15, 12, 3, 20,
 						12,
 						3,
 						2,
 						List.of(new OrganisationHealthSnapshot.TeamSize(TEAM_ID, "Platform", "#123abc", 7)),
 						new OrganisationHealthSnapshot.Structure(4, 2.25, 5, 1.5, 3)),
 				attention);
+	}
+
+	private static OrganisationHealthSnapshot.PositionIndicator position() {
+		return new OrganisationHealthSnapshot.PositionIndicator(USER_ID, "Engineer", "Ada Lovelace", false);
 	}
 
 	private static OrganisationHealthSnapshot.Person person() {

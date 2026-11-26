@@ -60,7 +60,7 @@ export function HomeRoute(): ReactElement {
           {isAdmin && state.health.attention !== undefined && (
             <OrganisationAttention attention={state.health.attention} />
           )}
-          {isAdmin && state.health.overview.totalPeople === 0 && <EmptyAdminActions />}
+          {isAdmin && state.health.overview.totalPeople === 0 && state.health.overview.totalPositions === 0 && <EmptyAdminActions />}
           <OrganisationOverview overview={state.health.overview} />
         </Stack>
       )}

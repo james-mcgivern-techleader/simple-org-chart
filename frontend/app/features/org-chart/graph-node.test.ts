@@ -93,7 +93,7 @@ describe("OrgChartEmployeeNode", () => {
   it("renders explicit vacancy and role in compact cards without personal details or person edit", () => {
     const attributes = { employeeId: "position", vacant: true, fullName: "Vacant", email: "", supplierName: "",
       contractor: false, jobRoleName: "Engineering Lead", textColour: "#ffffff", reportCount: 2,
-      collapsed: true, detailed: false, selected: true, onEditUser: vi.fn(), onToggleReports: vi.fn() };
+      collapsed: true, detailed: false, selected: true, onToggleReports: vi.fn() };
     new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
     expect(g6.shapes.name?.text).toBe("Vacant");
     expect(g6.shapes.role?.text).toBe("Engineering Lead");
@@ -147,7 +147,7 @@ describe("OrgChartEmployeeNode", () => {
       collapsed: false,
       detailed: true,
       selected: false,
-      onEditUser: vi.fn(),
+      onEditPosition: vi.fn(),
     };
     const renderNode = (overrides: Partial<typeof attributes> = {}): void => {
       new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
@@ -170,13 +170,13 @@ describe("OrgChartEmployeeNode", () => {
     expect(g6.shapes["edit-hit-area"]?.y).toBeLessThan(0);
     expect(g6.shapes["edit-icon"]).toMatchObject({ text: "✎", pointerEvents: "none" });
 
-    renderNode({ onEditUser: undefined, selected: true });
+    renderNode({ onEditPosition: undefined, selected: true });
     expect(g6.shapes["edit-hit-area"]).toBeUndefined();
     expect(g6.shapes["edit-icon"]).toBeUndefined();
   });
 
   it("invokes edit once for the clicked employee and stops propagation", () => {
-    const onEditUser = vi.fn();
+    const onEditPosition = vi.fn();
     const attributes = {
       employeeId: "employee-1",
       fullName: "Ada Lovelace",
@@ -189,7 +189,7 @@ describe("OrgChartEmployeeNode", () => {
       collapsed: false,
       detailed: true,
       selected: true,
-      onEditUser,
+      onEditPosition,
     };
     const node = new (
       OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
@@ -198,15 +198,15 @@ describe("OrgChartEmployeeNode", () => {
 
     g6.click("edit-hit-area", event);
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
-    expect(onEditUser).toHaveBeenCalledWith("employee-1", event);
+    expect(onEditPosition).toHaveBeenCalledWith("employee-1", event);
 
     (node as unknown as { parsedAttributes: typeof attributes }).parsedAttributes = {
       ...attributes,
       employeeId: "employee-2",
     };
     g6.click("edit-hit-area", event);
-    expect(onEditUser).toHaveBeenLastCalledWith("employee-2", event);
-    expect(onEditUser).toHaveBeenCalledTimes(2);
+    expect(onEditPosition).toHaveBeenLastCalledWith("employee-2", event);
+    expect(onEditPosition).toHaveBeenCalledTimes(2);
   });
 
   it("reserves name space for the selected edit control", () => {
@@ -222,7 +222,7 @@ describe("OrgChartEmployeeNode", () => {
       collapsed: false,
       detailed: true,
       selected: true,
-      onEditUser: vi.fn(),
+      onEditPosition: vi.fn(),
     };
 
     new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
@@ -257,7 +257,7 @@ describe("OrgChartEmployeeNode", () => {
       collapsed: false,
       detailed: true,
       selected: true,
-      onEditUser: vi.fn(),
+      onEditPosition: vi.fn(),
     };
     new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
 

@@ -40,10 +40,9 @@ type OrgChartGraphProps = {
   focusedPositionId?: string | null;
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
-  onEditUser?: (userId: string) => void;
   onEditPosition?: (positionId: string) => void;
   onRenderError: () => void;
-  onReportsLoaded?: (reports: PositionTreeNode[]) => void;
+  onReportsLoaded?: (reports: PositionTreeNode[], managerPositionId: string) => void;
 };
 
 type GraphEventHandler = (event: unknown) => void;
@@ -58,7 +57,6 @@ export function OrgChartGraph({
   focusedPositionId,
   initialExpansion = "progressive",
   loadReports,
-  onEditUser,
   onEditPosition,
   onRenderError,
   onReportsLoaded,
@@ -249,7 +247,7 @@ export function OrgChartGraph({
                   if (!active || currentGeneration !== generation) {
                     return;
                   }
-                  onReportsLoaded?.(result.roots);
+                  onReportsLoaded?.(result.roots, id);
                   if (result.roots.length === 0) {
                     collapsedIds.delete(id);
                     await syncVisibility(currentGeneration);
@@ -338,8 +336,7 @@ export function OrgChartGraph({
               collapsed: node.style?.collapsed ?? false,
               detailed: false,
               selected: false,
-              onEditUser: data.kind === "employee" && onEditUser ? () => onEditUser(data.id) : undefined,
-              onEditPosition: data.kind === "vacant" && onEditPosition ? () => onEditPosition(node.id) : undefined,
+              onEditPosition: onEditPosition ? () => onEditPosition(node.id) : undefined,
               lineDash: data.kind === "vacant" ? [6, 4] : undefined,
               onToggleReports: toggleReports,
             };
@@ -479,7 +476,7 @@ export function OrgChartGraph({
       onRenderError();
       return;
     }
-  }, [focusedPositionId, focusedUserId, initialExpansion, loadReports, onEditPosition, onEditUser, onRenderError, onReportsLoaded, roots]);
+  }, [focusedPositionId, focusedUserId, initialExpansion, loadReports, onEditPosition, onRenderError, onReportsLoaded, roots]);
 
   return (
     <Paper

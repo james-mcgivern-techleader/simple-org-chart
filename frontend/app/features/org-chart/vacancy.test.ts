@@ -21,6 +21,34 @@ const occupied = {
   reportCount: 0,
 };
 describe("position chart contract", () => {
+  it("atomically rejects a mixed batch that reuses an existing occupant", () => {
+    const root = { ...occupied, id: rootId, managerPositionId: null, reportCount: 2 };
+    const graph = flattenOrgChart([root]);
+    const before = structuredClone(graph);
+    const valid = { ...vacancy, id: "10000000-0000-0000-0000-000000000003", managerPositionId: rootId };
+    expect(() => mergeDirectReports(graph, rootId, [valid, occupied])).toThrow(/duplicate occupant/);
+    expect(graph).toEqual(before);
+  });
+
+  it("atomically rejects duplicate occupants within one incoming batch", () => {
+    const graph = flattenOrgChart([vacancy]);
+    const before = structuredClone(graph);
+    expect(() => mergeDirectReports(graph, rootId, [occupied, {
+      ...occupied, id: "10000000-0000-0000-0000-000000000003",
+    }])).toThrow(/duplicate occupant/);
+    expect(graph).toEqual(before);
+  });
+
+  it("rejects an occupant already added through a different progressive branch", () => {
+    const otherId = "10000000-0000-0000-0000-000000000003";
+    const graph = mergeDirectReports(flattenOrgChart([vacancy, { ...vacancy, id: otherId }]), rootId, [occupied]);
+    const before = structuredClone(graph);
+    const valid = { ...vacancy, id: "10000000-0000-0000-0000-000000000004", managerPositionId: otherId };
+    const duplicate = { ...occupied, id: "10000000-0000-0000-0000-000000000005", managerPositionId: otherId };
+    expect(() => mergeDirectReports(graph, otherId, [valid, duplicate])).toThrow(/duplicate occupant/);
+    expect(graph).toEqual(before);
+  });
+
   it("decodes a vacant manager and occupied report without losing position identities", () => {
     const roots = [{ ...vacancy, reports: [occupied] }];
     expect(decodePositionTree(roots)).toEqual(roots);

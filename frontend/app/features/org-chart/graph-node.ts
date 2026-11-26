@@ -24,7 +24,7 @@ export type ToggleReports = (
   event: ReportAffordanceEvent,
 ) => void;
 
-export type EditUser = (
+export type EditPosition = (
   id: string,
   event: ReportAffordanceEvent,
 ) => void;
@@ -42,8 +42,7 @@ type EmployeeNodeAttributes = Required<RectStyleProps> & {
   collapsed: boolean;
   detailed?: boolean;
   selected?: boolean;
-  onEditUser?: EditUser;
-  onEditPosition?: EditUser;
+  onEditPosition?: EditPosition;
   onToggleReports?: ToggleReports;
 };
 
@@ -69,7 +68,7 @@ export class OrgChartEmployeeNode extends Rect {
   private handleEditClick(event: FederatedPointerEvent): void {
     event.stopPropagation();
     const attributes = this.parsedAttributes as EmployeeNodeAttributes;
-    (attributes.vacant ? attributes.onEditPosition : attributes.onEditUser)?.(attributes.employeeId, event);
+    attributes.onEditPosition?.(attributes.employeeId, event);
   }
 
   private handleReportClick(event: FederatedPointerEvent): void {
@@ -82,7 +81,7 @@ export class OrgChartEmployeeNode extends Rect {
 
   override render(attributes: Required<RectStyleProps>, container: Group): void {
     const employee = attributes as EmployeeNodeAttributes;
-    const editable = Boolean(employee.selected && (employee.vacant ? employee.onEditPosition : employee.onEditUser));
+    const editable = Boolean(employee.selected && employee.onEditPosition);
     super.render(attributes, container);
 
     this.upsert("name", Text, {

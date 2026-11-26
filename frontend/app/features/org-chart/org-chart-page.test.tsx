@@ -16,7 +16,7 @@ const graphBoundary = vi.hoisted(() => ({
   initialExpansion: [] as ("progressive" | "all" | undefined)[],
   loadReports: [] as (((managerPositionId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>) | undefined)[],
   onEditUsers: [] as (((userId: string) => void) | undefined)[],
-  onReportsLoaded: [] as (((reports: PositionTreeNode[]) => void) | undefined)[],
+  onReportsLoaded: [] as (((reports: PositionTreeNode[], managerPositionId: string) => void) | undefined)[],
 }));
 
 vi.mock("./graph", () => ({
@@ -39,7 +39,7 @@ vi.mock("./graph", () => ({
     initialExpansion?: "progressive" | "all";
     loadReports?: (managerPositionId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
     onEditUser?: (userId: string) => void;
-    onReportsLoaded?: (reports: PositionTreeNode[]) => void;
+    onReportsLoaded?: (reports: PositionTreeNode[], managerPositionId: string) => void;
   }) => {
     graphBoundary.roots.push(roots);
     graphBoundary.focusedPositionIds.push(focusedPositionId);
@@ -211,25 +211,40 @@ describe("OrgChartPage", () => {
     vi.unstubAllGlobals();
   });
 
+  it("refreshes an unteamed vacancy report count after each accepted load, including no reports", async () => {
+    const root: PositionTreeNode = { ...orgChart[0], occupancy: "VACANT", occupant: null, team: null, reports: [], reportCount: 4 };
+    renderOrgChart(jsonResponse([root]));
+    const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    expect(within(hierarchy).getByText("Vacant, Director, 4 reports")).toBeInTheDocument();
+    const report: PositionTreeNode = { ...orgChart[0].reports[0], occupancy: "VACANT", occupant: null, reports: [], reportCount: 0 };
+    act(() => graphBoundary.onReportsLoaded.at(-1)?.([report], root.id));
+    expect(within(hierarchy).getByText("Vacant, Director, 1 report")).toBeInTheDocument();
+    expect(within(hierarchy).getByText("Vacant, Engineering Lead, 0 reports")).toBeInTheDocument();
+    act(() => graphBoundary.onReportsLoaded.at(-1)?.([], root.id));
+    expect(within(hierarchy).getByText("Vacant, Director, 0 reports")).toBeInTheDocument();
+    expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(1);
+    expect(hierarchy).not.toHaveTextContent(/grace@|supplier|contractor/i);
+  });
+
   it("includes progressively loaded vacancies in the accessible hierarchy", async () => {
     const root: PositionTreeNode = { ...orgChart[0], reports: [] };
     renderOrgChart(jsonResponse([root]));
     await screen.findByRole("region", { name: "Organisation reporting forest" });
     const vacancy: PositionTreeNode = { ...orgChart[0].reports[0], occupancy: "VACANT", occupant: null, team: null, reports: [] };
-    act(() => graphBoundary.onReportsLoaded.at(-1)?.([vacancy]));
+    act(() => graphBoundary.onReportsLoaded.at(-1)?.([vacancy], root.id));
     const hierarchy = screen.getByRole("list", { name: "Organisation reporting hierarchy" });
-    expect(within(hierarchy).getByText("Vacant, Engineering Lead")).toBeInTheDocument();
+    expect(within(hierarchy).getByText("Vacant, Engineering Lead, 1 report")).toBeInTheDocument();
     expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("exposes vacancy role accessibly and lets admins edit the focused position", async () => {
-    const vacant: PositionTreeNode = { ...orgChart[0], occupancy: "VACANT", occupant: null };
+    const vacant: PositionTreeNode = { ...orgChart[0], occupancy: "VACANT", occupant: null, reports: [], reportCount: 3 };
     const fetchMock = renderOrgChart(jsonResponse(vacant), `/org-chart?positionId=${vacant.id}`, {
       ...authenticatedSession, user: { ...authenticatedSession.user, roles: ["USER", "ADMIN"] },
     });
     const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     const rootLabel = hierarchy.querySelector("li > span");
-    expect(rootLabel).toHaveTextContent("Vacant, Director");
+    expect(rootLabel).toHaveTextContent("Vacant, Director, Platform, 3 reports");
     expect(rootLabel).not.toHaveTextContent(/grace@|supplier|contractor/i);
     expect(chartPaths(fetchMock)).toEqual([`/api/org-chart/focused-position/${vacant.id}`]);
     expect(graphBoundary.focusedPositionIds.at(-1)).toBe(vacant.id);
@@ -262,24 +277,27 @@ describe("OrgChartPage", () => {
     expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/teams")).toBe(false);
   });
 
-  it("omits user editing for non-admin sessions", async () => {
+  it("omits position editing for non-admin sessions", async () => {
     renderOrgChart(jsonResponse(orgChart));
 
     await screen.findByRole("region", { name: "Organisation reporting forest" });
-    expect(graphBoundary.onEditUsers.at(-1)).toBeUndefined();
+    expect(graphBoundary.onEditPositions.at(-1)).toBeUndefined();
   });
 
-  it("lets admins navigate from an employee to the encoded edit-user deep link", async () => {
-    renderOrgChart(jsonResponse(orgChart), "/org-chart", {
-      ...authenticatedSession,
-      user: { ...authenticatedSession.user, roles: ["USER", "ADMIN"] },
+
+  it("lets admins edit an occupied position without routing to its distinct person UUID", async () => {
+    const occupantId = "40000000-0000-0000-0000-000000000001";
+    const positionId = "10000000-0000-0000-0000-000000000001";
+    const occupied: PositionTreeNode = { ...orgChart[0], id: positionId, reports: [], reportCount: 0,
+      occupancy: "OCCUPIED", occupant: { ...orgChart[0].occupant!, id: occupantId } };
+    renderOrgChart(jsonResponse([occupied]), "/org-chart", {
+      ...authenticatedSession, user: { ...authenticatedSession.user, roles: ["USER", "ADMIN"] },
     });
     await screen.findByRole("region", { name: "Organisation reporting forest" });
-
-    act(() => graphBoundary.onEditUsers.at(-1)?.("employee/id ?"));
-
-    expect(screen.getByLabelText("Current URL"))
-      .toHaveTextContent("/users?editUserId=employee%2Fid%20%3F");
+    expect(graphBoundary.onEditUsers.at(-1)).toBeUndefined();
+    act(() => graphBoundary.onEditPositions.at(-1)?.(positionId));
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(`/positions?editPositionId=${positionId}`);
+    expect(screen.getByLabelText("Current URL")).not.toHaveTextContent(occupantId);
   });
 
   it("wires the authenticated direct-report loader only for the default chart", async () => {
@@ -375,7 +393,7 @@ describe("OrgChartPage", () => {
       reports: [],
     };
 
-    act(() => graphBoundary.onReportsLoaded.at(-1)?.([newlyLoadedReport]));
+    act(() => graphBoundary.onReportsLoaded.at(-1)?.([newlyLoadedReport], newlyLoadedReport.managerPositionId!));
 
     expect(within(key).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Analytics",

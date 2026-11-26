@@ -44,7 +44,9 @@ function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
         {user.occupancy === "VACANT" ? "Vacant" : user.occupant.fullName}
         {user.occupancy === "OCCUPIED" && user.occupant.supplierName !== null ? `, contractor, supplier ${user.occupant.supplierName}` : ""}
         {user.jobRole ? `, ${user.jobRole.name}` : ""}
-        {user.occupancy === "OCCUPIED" ? `, ${user.occupant.email}` : ""}
+        {user.occupancy === "OCCUPIED"
+          ? `, ${user.occupant.email}`
+          : `${user.team ? `, ${user.team.name}` : ""}, ${user.reportCount} ${user.reportCount === 1 ? "report" : "reports"}`}
       </span>
       {user.reports.length > 0 && (
         <ul>
@@ -138,26 +140,24 @@ export function OrgChartPage(): ReactElement {
   const loadedRoots = loadState.status === "loaded" ? loadState.roots : null;
   const [dynamicallyLoadedReports, setDynamicallyLoadedReports] = useState<{
     roots: PositionTreeNode[] | null;
-    reports: PositionTreeNode[];
-  }>({ roots: null, reports: [] });
+    reportsByParent: Map<string, PositionTreeNode[]>;
+  }>({ roots: null, reportsByParent: new Map() });
   const teams = useMemo(() => mergeTeamKeyItems(
     loadedRoots === null ? [] : teamKeyItems(loadedRoots),
-    dynamicallyLoadedReports.roots === loadedRoots ? teamKeyItems(dynamicallyLoadedReports.reports) : [],
+    dynamicallyLoadedReports.roots === loadedRoots ? teamKeyItems([...dynamicallyLoadedReports.reportsByParent.values()].flat()) : [],
   ), [dynamicallyLoadedReports, loadedRoots]);
   const accessibleRoots = useMemo(() => {
-    const childrenByParent = new Map<string, PositionTreeNode[]>();
-    if (dynamicallyLoadedReports.roots === loadedRoots) {
-      for (const report of dynamicallyLoadedReports.reports) {
-        if (report.managerPositionId === null) continue;
-        const siblings = childrenByParent.get(report.managerPositionId) ?? [];
-        siblings.push(report);
-        childrenByParent.set(report.managerPositionId, siblings);
-      }
-    }
-    const includeReports = (position: PositionTreeNode): PositionTreeNode => ({
-      ...position,
-      reports: (childrenByParent.get(position.id) ?? position.reports).map(includeReports),
-    });
+    const childrenByParent = dynamicallyLoadedReports.roots === loadedRoots
+      ? dynamicallyLoadedReports.reportsByParent
+      : new Map<string, PositionTreeNode[]>();
+    const includeReports = (position: PositionTreeNode): PositionTreeNode => {
+      const loadedReports = childrenByParent.get(position.id);
+      return {
+        ...position,
+        reportCount: loadedReports?.length ?? position.reportCount,
+        reports: (loadedReports ?? position.reports).map(includeReports),
+      };
+    };
     return loadedRoots?.map(includeReports) ?? [];
   }, [dynamicallyLoadedReports, loadedRoots]);
   const hydratedUserOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
@@ -225,18 +225,13 @@ export function OrgChartPage(): ReactElement {
     (managerId: string, signal: AbortSignal) => loadReportsByPositionId(request, managerId, signal),
     [request],
   );
-  const handleReportsLoaded = useCallback((reports: PositionTreeNode[]): void => {
+  const handleReportsLoaded = useCallback((reports: PositionTreeNode[], managerPositionId: string): void => {
     setDynamicallyLoadedReports((current) => ({
       roots: loadedRoots,
-      reports: [
-        ...(current.roots === loadedRoots ? current.reports : []).filter((node) => !reports.some((report) => report.id === node.id)),
-        ...reports,
-      ],
+      reportsByParent: new Map(current.roots === loadedRoots ? current.reportsByParent : [])
+        .set(managerPositionId, reports),
     }));
   }, [loadedRoots]);
-  const handleEditUser = useCallback((editedUserId: string): void => {
-    navigate(`/users?editUserId=${encodeURIComponent(editedUserId)}`);
-  }, [navigate]);
   const handleEditPosition = useCallback((editedPositionId: string): void => {
     navigate(`/positions?editPositionId=${encodeURIComponent(editedPositionId)}`);
   }, [navigate]);
@@ -354,7 +349,6 @@ export function OrgChartPage(): ReactElement {
                 focusedUserId={focus?.kind === "user" ? focus.id : undefined}
                 initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
                 loadReports={focus === null ? handleLoadReports : undefined}
-                onEditUser={isAdmin ? handleEditUser : undefined}
                 onEditPosition={isAdmin ? handleEditPosition : undefined}
                 onRenderError={handleGraphRenderError}
                 onReportsLoaded={handleReportsLoaded}

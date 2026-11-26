@@ -206,6 +206,8 @@ export function mergeDirectReports(
   }
 
   const existingIds = new Set(model.nodes.map((node) => node.id));
+  const occupantIds = new Set(model.nodes.flatMap((node) =>
+    node.data.kind === "employee" ? [node.data.id] : []));
   const reportIds = new Set<string>();
   for (const report of reports) {
     if (report.managerPositionId !== managerId) {
@@ -216,6 +218,12 @@ export function mergeDirectReports(
     }
     if (existingIds.has(report.id) || reportIds.has(report.id)) {
       throw new Error(`Org chart contains duplicate employee id: ${report.id}`);
+    }
+    if (report.occupancy === "OCCUPIED") {
+      if (occupantIds.has(report.occupant.id)) {
+        throw new Error(`Org chart contains duplicate occupant id: ${report.occupant.id}`);
+      }
+      occupantIds.add(report.occupant.id);
     }
     reportIds.add(report.id);
   }

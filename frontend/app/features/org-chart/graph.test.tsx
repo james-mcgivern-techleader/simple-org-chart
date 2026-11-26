@@ -387,9 +387,8 @@ describe("OrgChartGraph", () => {
 
   it("keeps vacant position styling and editing separate from occupied person actions", async () => {
     const vacant: PositionTreeNode = { ...roots[0], occupancy: "VACANT", occupant: null };
-    const onEditUser = vi.fn();
     const onEditPosition = vi.fn();
-    render(<OrgChartGraph roots={[vacant]} focusedPositionId={vacant.id} onEditUser={onEditUser}
+    render(<OrgChartGraph roots={[vacant]} focusedPositionId={vacant.id}
       onEditPosition={onEditPosition} onRenderError={vi.fn()} />);
     await waitFor(() => expect(latestGraph().render).toHaveBeenCalled());
     const graph = latestGraph();
@@ -399,24 +398,27 @@ describe("OrgChartGraph", () => {
     expect(style.onEditUser).toBeUndefined();
     (style.onEditPosition as () => void)();
     expect(onEditPosition).toHaveBeenCalledWith(vacant.id);
-    expect(onEditUser).not.toHaveBeenCalled();
     toggleReports(graph, vacant.id);
     await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith(vacant.id, expect.anything()));
   });
 
-  it("maps user focus and person edits to the occupant while retaining position node identities", async () => {
-    const occupantId = "person-not-position";
-    const position: PositionTreeNode = { ...roots[0], occupancy: "OCCUPIED", occupant: { ...roots[0].occupant!, id: occupantId } };
-    const onEditUser = vi.fn();
-    render(<OrgChartGraph roots={[position]} focusedUserId={occupantId} onEditUser={onEditUser} onRenderError={vi.fn()} />);
+
+  it("maps user focus to the occupant but edits the occupied position", async () => {
+    const occupantId = "40000000-0000-0000-0000-000000000001";
+    const positionId = "10000000-0000-0000-0000-000000000001";
+    const position: PositionTreeNode = { ...roots[0], id: positionId, reports: [], reportCount: 0,
+      occupancy: "OCCUPIED", occupant: { ...roots[0].occupant!, id: occupantId } };
+    const onEditPosition = vi.fn();
+    render(<OrgChartGraph roots={[position]} focusedUserId={occupantId} onEditPosition={onEditPosition} onRenderError={vi.fn()} />);
     await waitFor(() => expect(latestGraph().setElementState).toHaveBeenCalled());
     const graph = latestGraph();
-    const style = (graph.options.node as { style: (node: Record<string, unknown>) => { onEditUser?: () => void } })
+    const style = (graph.options.node as { style: (node: Record<string, unknown>) => { onEditPosition?: () => void; onEditUser?: unknown } })
       .style(graphData(graph).nodes[1]);
-    style.onEditUser?.();
-    expect(onEditUser).toHaveBeenCalledWith(occupantId);
-    expect(graphData(graph).nodes[1].id).toBe(position.id);
-    expect(graph.setElementState).toHaveBeenCalledWith(expect.objectContaining({ [position.id]: expect.arrayContaining(["selected"]) }), false);
+    style.onEditPosition?.();
+    expect(onEditPosition).toHaveBeenCalledWith(positionId);
+    expect(style.onEditUser).toBeUndefined();
+    expect(graphData(graph).nodes[1].id).toBe(positionId);
+    expect(graph.setElementState).toHaveBeenCalledWith(expect.objectContaining({ [positionId]: expect.arrayContaining(["selected"]) }), false);
   });
 
   it("rejects user focus that only matches a vacant position UUID", async () => {
@@ -669,32 +671,32 @@ describe("OrgChartGraph", () => {
     ));
   });
 
-  it("forwards edit requests for the current employee only when editing is enabled", async () => {
-    const onEditUser = vi.fn();
-    render(<OrgChartGraph onEditUser={onEditUser} onRenderError={vi.fn()} roots={roots} />);
+  it("forwards edit requests for the current position only when editing is enabled", async () => {
+    const onEditPosition = vi.fn();
+    render(<OrgChartGraph onEditPosition={onEditPosition} onRenderError={vi.fn()} roots={roots} />);
     const graph = latestGraph();
     await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
     act(() => graph.emit("node:click", { target: { id: "depth-1" } }));
     const nodeOptions = graph.options.node as {
       style: (datum: Record<string, unknown>) => {
-        onEditUser?: (id: string, event: { stopPropagation: () => void }) => void;
+        onEditPosition?: (id: string, event: { stopPropagation: () => void }) => void;
       };
     };
     const event = { stopPropagation: vi.fn() };
 
-    nodeOptions.style(graphData(graph).nodes[2]!).onEditUser?.("depth-1", event);
+    nodeOptions.style(graphData(graph).nodes[2]!).onEditPosition?.("depth-1", event);
 
-    expect(onEditUser).toHaveBeenCalledOnce();
-    expect(onEditUser).toHaveBeenCalledWith("depth-1");
+    expect(onEditPosition).toHaveBeenCalledOnce();
+    expect(onEditPosition).toHaveBeenCalledWith("depth-1");
     expect(event.stopPropagation).not.toHaveBeenCalled();
 
     const view = render(<OrgChartGraph onRenderError={vi.fn()} roots={roots} />);
     const graphWithoutEditing = latestGraph();
     await waitFor(() => expect(graphWithoutEditing.render).toHaveBeenCalledTimes(1));
     const optionsWithoutEditing = graphWithoutEditing.options.node as {
-      style: (datum: Record<string, unknown>) => { onEditUser?: unknown };
+      style: (datum: Record<string, unknown>) => { onEditPosition?: unknown };
     };
-    expect(optionsWithoutEditing.style(graphData(graphWithoutEditing).nodes[1]!).onEditUser).toBeUndefined();
+    expect(optionsWithoutEditing.style(graphData(graphWithoutEditing).nodes[1]!).onEditPosition).toBeUndefined();
     view.unmount();
   });
 
@@ -907,7 +909,7 @@ describe("OrgChartGraph", () => {
     toggleReports(graph, "depth-1");
 
     await waitFor(() => expect(graph.setData).toHaveBeenCalledTimes(1));
-    expect(onReportsLoaded).toHaveBeenCalledWith([loadedReport]);
+    expect(onReportsLoaded).toHaveBeenCalledWith([loadedReport], "depth-1");
   });
 
   it("renders a newly loaded manager as collapsed until its own reports are fetched", async () => {

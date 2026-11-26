@@ -114,7 +114,7 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 		UUID member = person("Ada", "ada@example.com", root, team);
 		UUID second = person("Ada Second", "second@example.com", root, otherTeam);
 		McpPersonView person = service.getPersonById(member.toString());
-		assertThat(person.jobRole()).isNull();
+		assertThat(person.jobRole()).isEqualTo(new McpJobRoleView(new UUID(0, 1), "Fixture Role"));
 		assertThat(person.supplierName()).isNull();
 		assertThat(service.getPersonByEmail(" ADA@EXAMPLE.COM ")).isEqualTo(person);
 		assertThat(service.searchPeopleByName("Ada", null, null).items()).extracting(McpPersonView::id).containsExactly(member, second);
@@ -126,7 +126,23 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 		assertThat(service.getReportingChain(null, "director@example.com")).extracting(McpPersonView::id).containsExactly(root);
 		assertThat(service.listTeamMembers(null, "  éQUIPE\tPlatform  ", null, null).items()).containsExactly(person);
 		assertThat(service.getTeamSize(team.toString(), null)).isEqualTo(new McpTeamSizeView(person.team(), 1));
-		assertThat(service.listAllJobRoles(null, null).items()).containsExactly(new McpJobRoleView(role, "Unused Role"));
+		assertThat(service.listAllJobRoles(null, null).items()).containsExactly(new McpJobRoleView(new UUID(0, 1), "Fixture Role"), new McpJobRoleView(role, "Unused Role"));
+	}
+
+	@Test
+	void vacantIntermediateManagerStopsPeopleChainAndDoesNotCountAsAMemberOrReport() {
+		UUID team = team("Vacancy Team");
+		UUID root = person("Root", "root@example.com", null, team);
+		UUID manager = person("Manager", "manager@example.com", root, team);
+		UUID leaf = person("Leaf", "leaf@example.com", manager, team);
+		jdbc.sql("DELETE FROM app_user WHERE id = :id").param("id", manager).update();
+		assertThat(service.getPersonById(leaf.toString()).manager()).isNull();
+		assertThat(service.getReportingChain(leaf.toString(), null)).extracting(McpPersonView::id).containsExactly(leaf);
+		assertThat(service.getPersonById(root.toString()).directReportCount()).isZero();
+		assertThat(service.listDirectReports(root.toString(), null, null, null).items()).isEmpty();
+		assertThat(service.listTeamMembers(team.toString(), null, null, null).items())
+				.extracting(McpPersonView::id).containsExactly(leaf, root);
+		assertThat(service.getTeamSize(team.toString(), null).size()).isEqualTo(2);
 	}
 
 	@Test
@@ -163,6 +179,37 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void committedChangeBetweenTeamMetadataAndCountDiscardsMixedSnapshot() {
+		UUID team = team("Snapshot Team");
+		doAnswer(invocation -> {
+			Object result = invocation.callRealMethod();
+			try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+				statement.executeUpdate("UPDATE application_setup SET organisation_revision = organisation_revision + 1 WHERE id = 1");
+			}
+			return result;
+		}).when(repository).countTeamMembers(team);
+		assertThatThrownBy(() -> service.getTeamSize(team.toString(), null)).isInstanceOfSatisfying(McpToolException.class,
+				exception -> assertThat(exception.code()).isEqualTo(McpErrorCode.STALE_CURSOR));
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void committedChangeAfterResolvingPersonDiscardsReportingChain() {
+		UUID person = person("Snapshot Person", "snapshot@example.com", null, null);
+		doAnswer(invocation -> {
+			Object result = invocation.callRealMethod();
+			try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+				statement.executeUpdate("UPDATE application_setup SET organisation_revision = organisation_revision + 1 WHERE id = 1");
+			}
+			return result;
+		}).when(repository).reportingChain(person, 1_000);
+		assertThatThrownBy(() -> service.getReportingChain(null, "snapshot@example.com"))
+				.isInstanceOfSatisfying(McpToolException.class,
+						exception -> assertThat(exception.code()).isEqualTo(McpErrorCode.STALE_CURSOR));
+	}
+
+	@Test
 	void productionCodecWiringIsConditionalAndConfiguredKeyIsUsable() {
 		new ApplicationContextRunner().withUserConfiguration(McpServerConfiguration.class).run(context -> {
 			assertThat(context).hasNotFailed();
@@ -191,8 +238,12 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 
 	private UUID person(String name, String email, UUID manager, UUID team) {
 		UUID id = UUID.randomUUID();
-		jdbc.sql("INSERT INTO app_user(id, full_name, email, manager_id, team_id, onboarding_state) VALUES (:id, :name, :email, :manager, :team, 'PROVISIONED')")
-				.param("id", id).param("name", name).param("email", email).param("manager", manager).param("team", team).update();
+		UUID position = UUID.randomUUID();
+		jdbc.sql("INSERT INTO job_role(id, name) VALUES (:id, 'Fixture Role') ON CONFLICT DO NOTHING").param("id", new UUID(0, 1)).update();
+		jdbc.sql("INSERT INTO org_position(id, manager_position_id, team_id, job_role_id) VALUES (:id, (SELECT position_id FROM app_user WHERE id = :manager), :team, :role)")
+				.param("id", position).param("manager", manager).param("team", team).param("role", new UUID(0, 1)).update();
+		jdbc.sql("INSERT INTO app_user(id, full_name, email, position_id, onboarding_state) VALUES (:id, :name, :email, :position, 'PROVISIONED')")
+				.param("id", id).param("name", name).param("email", email).param("position", position).update();
 		return id;
 	}
 }

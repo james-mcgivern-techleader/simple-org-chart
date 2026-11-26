@@ -23,13 +23,17 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 			u.id, u.full_name, LOWER(u.email), u.supplier_name,
 			t.id, t.name, t.colour, jr.id, jr.name,
 			m.id, m.full_name, LOWER(m.email),
-			(SELECT COUNT(*) FROM app_user report WHERE report.manager_id = u.id)
+			(SELECT COUNT(*) FROM org_position report_position
+			 JOIN app_user report ON report.position_id = report_position.id
+			 WHERE report_position.manager_position_id = p.id)
 			""";
 
 	private static final String PERSON_JOINS = """
-			 LEFT JOIN team t ON t.id = u.team_id
-			 LEFT JOIN job_role jr ON jr.id = u.job_role_id
-			 LEFT JOIN app_user m ON m.id = u.manager_id
+			 LEFT JOIN org_position p ON p.id = u.position_id
+			 LEFT JOIN team t ON t.id = p.team_id
+			 LEFT JOIN job_role jr ON jr.id = p.job_role_id
+			 LEFT JOIN org_position mp ON mp.id = p.manager_position_id
+			 LEFT JOIN app_user m ON m.position_id = mp.id
 			""";
 
 	private static final String PERSON_ORDER = " ORDER BY LOWER(u.full_name), LOWER(u.email), u.id";
@@ -42,13 +46,16 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 
 	private static final String CHAIN_CTE = """
 			WITH RECURSIVE management_chain AS (
-			    SELECT id, manager_id, ARRAY[id] AS path, 1 AS depth
-			    FROM app_user WHERE id = :personId
+			    SELECT u.id, p.manager_position_id, ARRAY[p.id] AS path, 1 AS depth
+			    FROM app_user u LEFT JOIN org_position p ON p.id = u.position_id
+			    WHERE u.id = :personId
 			    UNION ALL
-			    SELECT manager.id, manager.manager_id, chain.path || manager.id, chain.depth + 1
+			    SELECT manager.id, manager_position.manager_position_id,
+			           chain.path || manager_position.id, chain.depth + 1
 			    FROM management_chain chain
-			    JOIN app_user manager ON manager.id = chain.manager_id
-			    WHERE NOT (manager.id = ANY(chain.path)) AND chain.depth < :fetchSize
+			    JOIN org_position manager_position ON manager_position.id = chain.manager_position_id
+			    JOIN app_user manager ON manager.position_id = manager_position.id
+			    WHERE NOT (manager_position.id = ANY(chain.path)) AND chain.depth < :fetchSize
 			)
 			""";
 
@@ -108,18 +115,22 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 	@Override
 	public McpRepositorySlice<McpPersonView> listDirectReports(UUID personId,
 			McpCursor.OrderingKey after, int fetchSize) {
-		return people("u.manager_id = :value", personId, after, fetchSize);
+		return people("p.manager_position_id = (SELECT position_id FROM app_user WHERE id = :value)",
+				personId, after, fetchSize);
 	}
 
 	@Override
 	public McpRepositorySlice<McpPersonView> listTeamMembers(UUID teamId,
 			McpCursor.OrderingKey after, int fetchSize) {
-		return people("u.team_id = :value", teamId, after, fetchSize);
+		return peopleAtPositions("team_id = :value", teamId, after, fetchSize);
 	}
 
 	@Override
 	public long countTeamMembers(UUID teamId) {
-		return ((Number) entityManager.createNativeQuery("SELECT COUNT(*) FROM app_user WHERE team_id = :teamId")
+		return ((Number) entityManager.createNativeQuery("""
+				SELECT COUNT(*) FROM org_position p JOIN app_user u ON u.position_id = p.id
+				WHERE p.team_id = :teamId
+				""")
 				.setParameter("teamId", teamId).getSingleResult()).longValue();
 	}
 
@@ -138,8 +149,8 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 	public McpReportingChainRead reportingChain(UUID personId, int maximumRows) {
 		int permittedPeople = Math.min(maximumRows, MAXIMUM_CHAIN_PEOPLE);
 		Query query = entityManager.createNativeQuery(CHAIN_CTE + " SELECT " + PERSON_COLUMNS + """
-				, COALESCE(chain.manager_id = ANY(chain.path), FALSE) AS cycle_detected,
-				chain.manager_id IS NOT NULL AND m.id IS NULL AS dangling_manager,
+				, COALESCE(chain.manager_position_id = ANY(chain.path), FALSE) AS cycle_detected,
+				chain.manager_position_id IS NOT NULL AND mp.id IS NULL AS dangling_manager,
 				chain.depth > :maximumRows AS limit_exceeded
 				FROM management_chain chain
 				JOIN app_user u ON u.id = chain.id
@@ -154,9 +165,24 @@ public class McpDirectoryRepositoryImpl implements McpDirectoryRepository {
 				rows.stream().anyMatch(row -> (Boolean) row[15]));
 	}
 
+	private McpRepositorySlice<McpPersonView> peopleAtPositions(String positionPredicate, Object value,
+			McpCursor.OrderingKey after, int fetchSize) {
+		// Materialize the selective position set before joining occupants, so the planner does not
+		// scan the global person ordering and discard thousands of unrelated positions per page.
+		String prefix = "WITH matching_positions AS MATERIALIZED (SELECT id FROM org_position WHERE "
+				+ positionPredicate + ") ";
+		return people(prefix, "app_user u JOIN matching_positions matched ON matched.id = u.position_id",
+				"TRUE", value, after, fetchSize);
+	}
+
 	private McpRepositorySlice<McpPersonView> people(String predicate, Object value,
 			McpCursor.OrderingKey after, int fetchSize) {
-		Query query = entityManager.createNativeQuery("SELECT " + PERSON_COLUMNS + ", LOWER(u.full_name) FROM app_user u"
+		return people("", "app_user u", predicate, value, after, fetchSize);
+	}
+
+	private McpRepositorySlice<McpPersonView> people(String prefix, String source, String predicate, Object value,
+			McpCursor.OrderingKey after, int fetchSize) {
+		Query query = entityManager.createNativeQuery(prefix + "SELECT " + PERSON_COLUMNS + ", LOWER(u.full_name) FROM " + source
 				+ PERSON_JOINS + " WHERE " + predicate + (after == null ? "" : PERSON_AFTER)
 				+ PERSON_ORDER + " LIMIT :fetchSize");
 		query.setParameter("value", value);

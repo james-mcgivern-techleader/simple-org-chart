@@ -122,6 +122,24 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 	}
 
 	@Test
+	void vacantManagerAndVacantTeamPositionsRemainPeopleShapedOverHttp() {
+		jdbc.sql("DELETE FROM app_user WHERE id = :id").param("id", UUID.fromString(ROOT)).update();
+		jdbc.sql("INSERT INTO org_position(id, manager_position_id, team_id, job_role_id) VALUES (:id, :manager, :team, :role)")
+				.param("id", UUID.randomUUID()).param("manager", UUID.fromString("50000000-0000-0000-0000-000000000002"))
+				.param("team", UUID.fromString(TEAM)).param("role", UUID.fromString(ENGINEER)).update();
+		try (var client = initializedClient()) {
+			JsonNode person = success(client, "get_person_by_id", Map.of("personId", ADA));
+			assertThat(person.get("manager").isNull()).isTrue();
+			assertThat(person.get("directReportCount").asLong()).isZero();
+			assertThat(person.toString()).doesNotContain("position", "50000000");
+			assertThat(success(client, "get_reporting_chain", Map.of("personId", ADA)).get("items")).hasSize(1);
+			assertThat(success(client, "list_direct_reports", Map.of("personId", ADA)).get("items")).isEmpty();
+			assertThat(success(client, "list_team_members", Map.of("teamId", TEAM)).get("items")).hasSize(2);
+			assertThat(success(client, "get_team_size", Map.of("teamId", TEAM)).get("size").asLong()).isEqualTo(2);
+		}
+	}
+
+	@Test
 	void domainErrorsAndArgumentFailuresRemainStructuredAndDoNotEchoPrivateInput() {
 		try (var client = initializedClient()) {
 			error(client, "get_person_by_email", Map.of("email", "private-missing@example.test"), "PERSON_NOT_FOUND");
@@ -254,7 +272,9 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 				error(client, "search_people_by_name", Map.of("query", "private-search", "cursor", "private-cursor"), "INVALID_CURSOR");
 				error(client, "search_people_by_name", Map.of("query", "Person", "private-extra-field", "private-extra-value"), "INVALID_ARGUMENT");
 				// Inject only an otherwise unpredictable repository failure; transport, executor and serialization stay real.
-				doThrow(new IllegalStateException("private-exception SQL database.internal " + TOKEN + " " + digest(TOKEN)))
+				doThrow(new org.hibernate.exception.SQLGrammarException("private-exception database.internal " + TOKEN + " " + digest(TOKEN),
+						new java.sql.SQLException("Ada Person ada@example.test 50000000-0000-0000-0000-000000000002"),
+						"SELECT private-query FROM org_position"))
 						.when(repository).findPersonById(UUID.fromString(ADA));
 				var internal = client.callTool(new CallToolRequest("get_person_by_id", Map.of("personId", ADA)));
 				assertThat(internal.isError()).isTrue();
@@ -264,7 +284,7 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 				assertThat(failure.get("message").asString()).isEqualTo("The tool could not be completed.");
 				failureCorrelationId = failure.get("correlationId").asString();
 				assertThat(failureCorrelationId).matches("[0-9a-f-]{36}");
-				assertThat(failure.toString()).doesNotContain("private-exception", "SQL", "database.internal", TOKEN, "sha256:", "IllegalStateException");
+				assertThat(failure.toString()).doesNotContain("private-exception", "SQL", "database.internal", "Ada Person", "ada@example.test", "50000000-0000-0000-0000-000000000002", TOKEN, "sha256:", "IllegalStateException", "SQLGrammarException", "private-query");
 				cursor = success(client, "search_people_by_name", Map.of("query", "Person", "limit", 1)).get("nextCursor").asString();
 				success(client, "search_people_by_name", Map.of("query", "Person", "limit", 1, "cursor", cursor));
 				assertThat(client.closeGracefully()).isTrue();
@@ -290,7 +310,7 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 				assertThat(event.getFormattedMessage()).doesNotContain(TOKEN, DISABLED_TOKEN, REVOKED_TOKEN, digest(TOKEN), cursor,
 						"private-search", "private-cursor", "Ada Person", "Bob Person", "Zed Person", "ada@example.test",
 						"Supplier Private", "fullName", "nextCursor", "directReportCount", "arguments=", "private-extra-field",
-						"private-extra-value", "private-exception", "SQL", "database.internal", "IllegalStateException",
+						"private-extra-value", "private-exception", "50000000-0000-0000-0000-000000000002", "SQL", "database.internal", "IllegalStateException", "SQLGrammarException", "private-query",
 						"Platform Private", "Engineer", "Unused Role", ADA, BOB, ROOT, TEAM, ENGINEER, "\"items\"", "\"hasMore\"");
 			}
 		}
@@ -336,11 +356,18 @@ abstract class McpHttpTestSupport extends PostgresIntegrationTest {
 		jdbc.sql("INSERT INTO application_setup(id, step) VALUES (1, 'COMPLETE')").update();
 		jdbc.sql("INSERT INTO team(id, name, colour) VALUES (:id, 'Platform Private', '#123456')").param("id", UUID.fromString(TEAM)).update();
 		jdbc.sql("INSERT INTO job_role(id, name) VALUES ('30000000-0000-0000-0000-000000000001', 'Analyst'), ('30000000-0000-0000-0000-000000000002', 'Engineer'), ('30000000-0000-0000-0000-000000000003', 'Unused Role')").update();
-		jdbc.sql("INSERT INTO app_user(id, full_name, email, onboarding_state) VALUES (:id, 'Zed Person', 'zed@example.test', 'PROVISIONED')").param("id", UUID.fromString(ROOT)).update();
-		jdbc.sql("INSERT INTO app_user(id, full_name, email, manager_id, team_id, job_role_id, supplier_name, onboarding_state) VALUES (:id, 'Ada Person', 'ada@example.test', :manager, :team, :role, 'Supplier Private', 'COMPLETE')")
-				.param("id", UUID.fromString(ADA)).param("manager", UUID.fromString(ROOT)).param("team", UUID.fromString(TEAM)).param("role", UUID.fromString(ENGINEER)).update();
-		jdbc.sql("INSERT INTO app_user(id, full_name, email, manager_id, team_id, onboarding_state) VALUES (:id, 'Bob Person', 'bob@example.test', :manager, :team, 'PROVISIONED')")
-				.param("id", UUID.fromString(BOB)).param("manager", UUID.fromString(ROOT)).param("team", UUID.fromString(TEAM)).update();
+		UUID rootPosition = UUID.fromString("50000000-0000-0000-0000-000000000001");
+		UUID adaPosition = UUID.fromString("50000000-0000-0000-0000-000000000002");
+		UUID bobPosition = UUID.fromString("50000000-0000-0000-0000-000000000003");
+		jdbc.sql("INSERT INTO org_position(id, manager_position_id, team_id, job_role_id) VALUES (:root, NULL, NULL, :role), (:ada, :root, :team, :role), (:bob, :root, :team, :role)")
+				.param("root", rootPosition).param("ada", adaPosition).param("bob", bobPosition)
+				.param("team", UUID.fromString(TEAM)).param("role", UUID.fromString(ENGINEER)).update();
+		jdbc.sql("INSERT INTO app_user(id, full_name, email, position_id, onboarding_state) VALUES (:id, 'Zed Person', 'zed@example.test', :position, 'PROVISIONED')")
+				.param("id", UUID.fromString(ROOT)).param("position", rootPosition).update();
+		jdbc.sql("INSERT INTO app_user(id, full_name, email, position_id, supplier_name, onboarding_state) VALUES (:id, 'Ada Person', 'ada@example.test', :position, 'Supplier Private', 'COMPLETE')")
+				.param("id", UUID.fromString(ADA)).param("position", adaPosition).update();
+		jdbc.sql("INSERT INTO app_user(id, full_name, email, position_id, onboarding_state) VALUES (:id, 'Bob Person', 'bob@example.test', :position, 'PROVISIONED')")
+				.param("id", UUID.fromString(BOB)).param("position", bobPosition).update();
 		jdbc.sql("INSERT INTO app_user_role(user_id, role) VALUES (:id, 'ADMIN')").param("id", UUID.fromString(ADA)).update();
 		jdbc.sql("INSERT INTO user_identity(id, user_id, issuer, subject) VALUES ('40000000-0000-0000-0000-000000000001', :id, 'https://private-issuer.test', 'private-subject')")
 				.param("id", UUID.fromString(ADA)).update();
@@ -383,7 +410,7 @@ abstract class McpHttpTestSupport extends PostgresIntegrationTest {
 		assertThat(ada.get("manager").get("id").asString()).isEqualTo(ROOT);
 		JsonNode root = success(client, TOOLS.get(4), arguments(TOOLS.get(4)));
 		assertThat(root.get("id").asString()).isEqualTo(ROOT);
-		for (String field : List.of("supplierName", "team", "jobRole", "manager")) {
+		for (String field : List.of("supplierName", "team", "manager")) {
 			assertThat(root.has(field)).as("explicit null: %s", field).isTrue();
 			assertThat(root.get(field).isNull()).isTrue();
 		}

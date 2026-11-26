@@ -75,18 +75,30 @@ class McpScaleComponentTests extends PostgresIntegrationTest {
 				FROM generate_series(1, 337) AS n
 				""").update();
 		jdbc.sql("""
-				INSERT INTO app_user(id, full_name, email, manager_id, team_id, job_role_id, onboarding_state)
+				INSERT INTO org_position(id, manager_position_id, team_id, job_role_id)
+				SELECT ('00000000-0000-0003-0000-' || lpad(to_hex(n), 12, '0'))::uuid,
+				       CASE WHEN n IN (1, 1001) THEN NULL ELSE
+				           ('00000000-0000-0003-0000-' || lpad(to_hex(CASE WHEN n <= 1000 THEN n - 1 WHEN n > 9700 THEN 1000 ELSE 1001 END), 12, '0'))::uuid END,
+				       ('00000000-0000-0001-0000-' || lpad(to_hex((n - 1) / 100 + 1), 12, '0'))::uuid,
+				       ('00000000-0000-0002-0000-' || lpad(to_hex((n - 1) % 300 + 1), 12, '0'))::uuid
+				FROM generate_series(1, 10000) AS n
+				""").update();
+		jdbc.sql("""
+				INSERT INTO app_user(id, full_name, email, position_id, onboarding_state)
 				SELECT ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid,
 				       CASE WHEN n % 2 = 0 THEN 'Person ' ELSE 'pERSON ' END || lpad((n / 2)::text, 5, '0'),
 				       'person' || lpad(n::text, 5, '0') || '@example.test',
-				       CASE WHEN n IN (1, 1001) THEN NULL ELSE
-				           ('00000000-0000-0000-0000-' || lpad(to_hex(CASE WHEN n <= 1000 THEN n - 1 WHEN n > 9700 THEN 1000 ELSE 1001 END), 12, '0'))::uuid END,
-				       ('00000000-0000-0001-0000-' || lpad(to_hex((n - 1) / 100 + 1), 12, '0'))::uuid,
-				       ('00000000-0000-0002-0000-' || lpad(to_hex((n - 1) % 300 + 1), 12, '0'))::uuid,
+				       ('00000000-0000-0003-0000-' || lpad(to_hex(n), 12, '0'))::uuid,
 				       'COMPLETE'
 				FROM generate_series(1, 10000) AS n
 				""").update();
-		for (String table : List.of("app_user", "team", "job_role")) jdbc.sql("ANALYZE " + table).update();
+		// Interleaved vacancies must never affect people ordering, counts, or page boundaries.
+		jdbc.sql("""
+				INSERT INTO org_position(id, manager_position_id, team_id, job_role_id)
+				SELECT ('00000000-0000-0004-0000-' || lpad(to_hex(n), 12, '0'))::uuid,
+				       :manager, :team, :role FROM generate_series(1, 1000) AS n
+				""").param("manager", id(3, 1000)).param("team", id(1, 50)).param("role", id(2, 1)).update();
+		for (String table : List.of("app_user", "org_position", "team", "job_role")) jdbc.sql("ANALYZE " + table).update();
 	}
 
 	@AfterEach
@@ -142,6 +154,18 @@ class McpScaleComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void deepChainStopsAtVacancyWithoutSkippingToAnOccupiedAncestor() {
+		jdbc.sql("DELETE FROM app_user WHERE id = :id").param("id", id(0, 500)).update();
+		McpReportingChainRead chain = oneQuery(() -> repository.reportingChain(id(0, 1_000), 1_000));
+		assertThat(chain.people()).extracting(McpPersonView::id)
+				.containsExactlyElementsOf(IntStream.iterate(1_000, n -> n > 500, n -> n - 1).mapToObj(n -> id(0, n)).toList());
+		assertThat(chain.people().getLast().manager()).isNull();
+		assertThat(chain.cycleDetected()).isFalse();
+		assertThat(chain.danglingManager()).isFalse();
+		assertThat(chain.limitExceeded()).isFalse();
+	}
+
+	@Test
 	void recordsActualQueryPlansAndUsesIndexesForSelectiveAndOrderedPaths() throws Exception {
 		assertPlan("exact-id", () -> repository.findPersonById(id(0, 5_000)), "app_user_pkey", id(0, 5_000), 1);
 		assertPlan("exact-email", () -> repository.findPersonByEmail("person05000@example.test"),
@@ -149,11 +173,11 @@ class McpScaleComponentTests extends PostgresIntegrationTest {
 		assertPlan("person-order", () -> repository.searchPeopleByName("person", null, 101),
 				"ix_app_user_mcp_person_order", "person", 101);
 		assertPlan("manager-order", () -> repository.listDirectReports(id(0, 1_000), null, 101),
-				"ix_app_user_mcp_manager_order", id(0, 1_000), 101);
+				"ix_org_position_manager_order", id(0, 1_000), 101);
 		// A manager with most of the catalogue can legitimately use the general person-order index.
 		assertPlan("manager-broad", () -> repository.listDirectReports(id(0, 1_001), null, 101), null, id(0, 1_001), 101);
 		assertPlan("team-order", () -> repository.listTeamMembers(id(1, 50), null, 26),
-				"ix_app_user_mcp_team_order", id(1, 50), 26);
+				"ix_org_position_team_order", id(1, 50), 26);
 		assertPlan("chain", () -> repository.reportingChain(id(0, 1_000), 1_000), null, id(0, 1_000), 1_001, 1_000, 1_001);
 		assertPlan("team-substring", () -> repository.searchPeopleByTeam("0100", null, 101), null, "0100", 101);
 		assertPlan("name-substring-miss", () -> repository.searchPeopleByName("absent", null, 101), null, "absent", 101);
@@ -212,7 +236,6 @@ class McpScaleComponentTests extends PostgresIntegrationTest {
 				plan.get("Execution Time"), plan.get("Plan").get("Shared Hit Blocks"), DIAGNOSTICS.resolve(label + ".json"));
 		if (expectedIndex != null) {
 			assertThat(nodes(plan.get("Plan"))).anySatisfy(node -> {
-				assertThat(node.path("Alias").asString()).isEqualTo("u");
 				assertThat(node.path("Index Name").asString()).isEqualTo(expectedIndex);
 			});
 		}

@@ -84,6 +84,7 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 	@Test
 	void includesIncompleteProfilesAndSerializesMissingFieldsAsExplicitNull() {
 		UUID id = person("Incomplete", "incomplete@example.com", null, null, null, null);
+		jdbc.sql("UPDATE app_user SET position_id = NULL WHERE id = :id").param("id", id).update();
 		McpPersonView result = oneQuery(() -> repository.findPersonById(id).orElseThrow());
 		assertThat(result).isEqualTo(new McpPersonView(id, "Incomplete", "incomplete@example.com",
 				null, null, null, null, 0));
@@ -203,14 +204,14 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 	void returnsDatabaseFoldedKeysForUnicodePersonAndRoleContinuation(String name) {
 		String databaseFolded = jdbc.sql("SELECT LOWER(:name)").param("name", name).query(String.class).single();
 		assertThat(databaseFolded).isNotEqualTo(name.toLowerCase(Locale.ROOT));
-		UUID first = person(name, "ALPHA@example.com", null, null, null, null);
-		UUID second = person(name, "BETA@example.com", null, null, null, null);
+		UUID role = role(name);
+		UUID first = person(name, "ALPHA@example.com", null, null, role, null);
+		UUID second = person(name, "BETA@example.com", null, null, role, null);
 		McpRepositorySlice<McpPersonView> people = oneQuery(() -> repository.searchPeopleByName(name, null, 1));
 		assertThat(people.rows()).extracting(McpPersonView::id).containsExactly(first);
 		assertThat(people.orderingKeys()).containsExactly(new McpCursor.OrderingKey(databaseFolded, "alpha@example.com", first));
 		assertThat(repository.searchPeopleByName(name, people.orderingKeys().getFirst(), 1).rows())
 				.extracting(McpPersonView::id).containsExactly(second);
-		UUID role = role(name);
 		McpRepositorySlice<McpJobRoleView> roles = oneQuery(() -> repository.listJobRoles(null, 1));
 		assertThat(roles.orderingKeys()).containsExactly(new McpCursor.OrderingKey(databaseFolded, name, role));
 		assertThat(repository.listJobRoles(roles.orderingKeys().getFirst(), 1).rows()).isEmpty();
@@ -266,6 +267,7 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 		assertThat(cycle.cycleDetected()).isTrue();
 		assertThat(cycle.danglingManager()).isFalse();
 		assertThat(cycle.limitExceeded()).isFalse();
+		jdbc.sql("ALTER TABLE org_position DROP CONSTRAINT ck_org_position_not_own_manager").update();
 		setManager(first, first);
 		assertThat(repository.reportingChain(first, 1_000).cycleDetected()).isTrue();
 		assertThat(repository.reportingChain(first, 1_000).people()).hasSize(1);
@@ -276,8 +278,9 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 		UUID manager = person("Manager", "manager@example.com", null, null, null, null);
 		UUID leaf = person("Leaf", "leaf@example.com", manager, null, null, null);
 		// Transaction rollback restores the constraint after deliberately corrupting this fixture.
-		jdbc.sql("ALTER TABLE app_user DROP CONSTRAINT fk_app_user_manager").update();
-		setManager(manager, UUID.randomUUID());
+		jdbc.sql("ALTER TABLE org_position DROP CONSTRAINT fk_org_position_manager").update();
+		jdbc.sql("UPDATE org_position SET manager_position_id = :missing WHERE id = :id")
+				.param("missing", UUID.randomUUID()).param("id", positionOf(manager)).update();
 		McpReportingChainRead result = oneQuery(() -> repository.reportingChain(leaf, 1_000));
 		assertThat(result.people()).extracting(McpPersonView::id).containsExactly(leaf, manager);
 		assertThat(result.danglingManager()).isTrue();
@@ -323,15 +326,44 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void installsTheThreeMcpOrderingIndexes() {
+	void installsPositionJoinAndPeopleOrderingIndexes() {
 		List<String> definitions = jdbc.sql("""
-				SELECT indexdef FROM pg_indexes WHERE tablename = 'app_user' AND indexname LIKE 'ix_app_user_mcp_%'
-				ORDER BY indexname
+				SELECT indexdef FROM pg_indexes
+				WHERE tablename IN ('app_user', 'org_position')
 				""").query(String.class).list();
-		assertThat(definitions).hasSize(3);
-		assertThat(definitions.get(0)).contains("ix_app_user_mcp_manager_order", "(manager_id, lower(", "lower((email)", ", id)");
-		assertThat(definitions.get(1)).contains("ix_app_user_mcp_person_order", "(lower((full_name)", "lower((email)", ", id)");
-		assertThat(definitions.get(2)).contains("ix_app_user_mcp_team_order", "(team_id, lower(", "lower((email)", ", id)");
+		assertThat(definitions).anySatisfy(def -> assertThat(def).contains("ix_app_user_mcp_person_order", "lower((full_name)", "lower((email)", ", id)"));
+		assertThat(definitions).anySatisfy(def -> assertThat(def).contains("ix_app_user_mcp_position_order", "(position_id, lower("));
+		assertThat(definitions).anySatisfy(def -> assertThat(def).contains("ux_app_user_position_id", "UNIQUE", "(position_id)"));
+		assertThat(definitions).anySatisfy(def -> assertThat(def).contains("ix_org_position_manager_order", "(manager_position_id, id)"));
+		assertThat(definitions).anySatisfy(def -> assertThat(def).contains("ix_org_position_team_order", "(team_id, id)"));
+	}
+
+	@Test
+	void vacanciesExcludeReportsAndMembersAndStopTheChainAtTheFirstVacantManager() {
+		UUID team = team("Vacancy Team", "#123456");
+		UUID root = person("Root", "root@example.com", null, team, null, null);
+		UUID vacancy = position(positionOf(root), team, fixtureRole());
+		UUID manager = person("Manager", "manager@example.com", null, team, null, null);
+		jdbc.sql("UPDATE org_position SET manager_position_id = :vacancy WHERE id = :id")
+				.param("vacancy", vacancy).param("id", positionOf(manager)).update();
+		UUID leaf = person("Leaf", "leaf@example.com", manager, team, null, null);
+		position(positionOf(manager), team, fixtureRole());
+
+		McpPersonView managerView = oneQuery(() -> repository.findPersonById(manager).orElseThrow());
+		assertThat(managerView.manager()).isNull();
+		assertThat(managerView.directReportCount()).isEqualTo(1);
+		assertThat(repository.findPersonById(vacancy)).isEmpty();
+		assertThat(oneQuery(() -> repository.listDirectReports(root, null, 26)).rows()).isEmpty();
+		assertThat(repository.findPersonById(root).orElseThrow().directReportCount()).isZero();
+		assertThat(oneQuery(() -> repository.listDirectReports(manager, null, 26)).rows())
+				.extracting(McpPersonView::id).containsExactly(leaf);
+		assertThat(oneQuery(() -> repository.listTeamMembers(team, null, 26)).rows())
+				.extracting(McpPersonView::id).containsExactly(leaf, manager, root);
+		assertThat(oneQuery(() -> repository.countTeamMembers(team))).isEqualTo(3);
+		McpReportingChainRead chain = oneQuery(() -> repository.reportingChain(leaf, 1_000));
+		assertThat(chain.people()).extracting(McpPersonView::id).containsExactly(leaf, manager);
+		assertHealthy(chain);
+		assertThat(repository.reportingChain(manager, 1_000).people()).containsExactly(managerView);
 	}
 
 	private McpRepositorySlice<McpPersonView> collection(String collection, UUID team, UUID manager,
@@ -379,18 +411,35 @@ class McpDirectoryRepositoryTests extends PostgresIntegrationTest {
 
 	private UUID person(String name, String email, UUID manager, UUID team, UUID role, String supplier) {
 		UUID id = UUID.randomUUID();
+		UUID position = position(manager == null ? null : positionOf(manager), team, role == null ? fixtureRole() : role);
 		jdbc.sql("""
-				INSERT INTO app_user(id, full_name, email, manager_id, team_id, job_role_id, supplier_name, onboarding_state)
-				VALUES (:id, :name, :email, :manager, :team, :role, :supplier, :state)
-				""").param("id", id).param("name", name).param("email", email).param("manager", manager)
-				.param("team", team).param("role", role).param("supplier", supplier)
-				.param("state", role == null ? "PROVISIONED" : "COMPLETE").update();
+				INSERT INTO app_user(id, full_name, email, position_id, supplier_name, onboarding_state)
+				VALUES (:id, :name, :email, :position, :supplier, :state)
+				""").param("id", id).param("name", name).param("email", email).param("position", position)
+				.param("supplier", supplier).param("state", role == null ? "PROVISIONED" : "COMPLETE").update();
 		return id;
 	}
 
+	private UUID fixtureRole() {
+		UUID id = new UUID(0, 1);
+		jdbc.sql("INSERT INTO job_role(id, name) VALUES (:id, 'Fixture Role') ON CONFLICT DO NOTHING").param("id", id).update();
+		return id;
+	}
+
+	private UUID position(UUID manager, UUID team, UUID role) {
+		UUID id = UUID.randomUUID();
+		jdbc.sql("INSERT INTO org_position(id, manager_position_id, team_id, job_role_id) VALUES (:id, :manager, :team, :role)")
+				.param("id", id).param("manager", manager).param("team", team).param("role", role).update();
+		return id;
+	}
+
+	private UUID positionOf(UUID person) {
+		return jdbc.sql("SELECT position_id FROM app_user WHERE id = :id").param("id", person).query(UUID.class).single();
+	}
+
 	private void setManager(UUID person, UUID manager) {
-		jdbc.sql("UPDATE app_user SET manager_id = :manager WHERE id = :id")
-				.param("manager", manager).param("id", person).update();
+		jdbc.sql("UPDATE org_position SET manager_position_id = :manager WHERE id = :id")
+				.param("manager", positionOf(manager)).param("id", positionOf(person)).update();
 	}
 
 	public static class SqlCapture implements StatementInspector {

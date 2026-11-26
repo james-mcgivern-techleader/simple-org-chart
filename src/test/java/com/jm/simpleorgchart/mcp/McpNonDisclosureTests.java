@@ -49,7 +49,7 @@ class McpNonDisclosureTests {
 				assertThat(f.call(name, McpToolCatalogTests.arguments(name)).isError()).isFalse();
 				when(f.setup.isComplete()).thenReturn(false);
 				McpToolCatalogTests.assertError(f.call(name, McpToolCatalogTests.arguments(name)), "INSTALLATION_NOT_READY");
-				when(f.setup.isComplete()).thenThrow(new IllegalStateException("SQL secret-config database.internal raw-token sha256:token-digest Person Example person@example.com"));
+				when(f.setup.isComplete()).thenThrow(new IllegalStateException("SQL secret-config database.internal raw-token sha256:token-digest Person Example person@example.com 50000000-0000-0000-0000-000000000002"));
 				McpToolCatalogTests.assertError(f.call(name, McpToolCatalogTests.arguments(name)), "INTERNAL_ERROR");
 				org.mockito.Mockito.reset(f.setup);
 			}
@@ -65,7 +65,7 @@ class McpNonDisclosureTests {
 				assertThat(json).doesNotContain("arguments", "private-search", "private-cursor", "Person Example", "person@example.com",
 						"Supplier Example", "Platform", "Engineer", "Manager Example", "manager@example.com",
 						McpToolCatalogTests.PERSON_ID, McpToolCatalogTests.TEAM_ID, "raw-bearer-token", "raw-token", "sha256:",
-						"token-digest", "SQL", "secret-config", "database.internal", "IllegalStateException", "directReportCount", "hasMore", "nextCursor");
+						"50000000-0000-0000-0000-000000000002", "token-digest", "SQL", "secret-config", "database.internal", "IllegalStateException", "directReportCount", "hasMore", "nextCursor");
 			}
 		}
 		finally {
@@ -76,6 +76,6 @@ class McpNonDisclosureTests {
 
 	private static void assertNoPrivateFields(String json) {
 		assertThat(json).doesNotContain("\"roles\"", "\"USER\"", "\"ADMIN\"", "administrator", "authentication", "session",
-				"setupOwner", "setup-owner", "importState", "importPreview", "tokenDigest", "accessToken");
+				"\"position\"", "positionId", "managerPositionId", "org_position", "position_id", "setupOwner", "setup-owner", "importState", "importPreview", "tokenDigest", "accessToken");
 	}
 }

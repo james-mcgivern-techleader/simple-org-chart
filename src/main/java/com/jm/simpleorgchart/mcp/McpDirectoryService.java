@@ -84,8 +84,11 @@ public class McpDirectoryService {
 
 	public List<McpPersonView> getReportingChain(String personId, String email) {
 		requireSetup();
-		UUID resolvedId = resolvePerson(McpPersonReference.of(personId, email)).id();
+		McpPersonReference reference = McpPersonReference.of(personId, email);
+		long revision = revisions.currentRevision();
+		UUID resolvedId = resolvePerson(reference).id();
 		McpReportingChainRead chain = repository.reportingChain(resolvedId, MAXIMUM_CHAIN_PEOPLE);
+		if (revisions.currentRevision() != revision) throw new McpToolException(McpErrorCode.STALE_CURSOR);
 		if (chain.cycleDetected() || chain.danglingManager()) throw invalidStructure();
 		List<McpPersonView> people = chain.people();
 		if (chain.limitExceeded() || people.size() > MAXIMUM_CHAIN_PEOPLE) {
@@ -118,8 +121,12 @@ public class McpDirectoryService {
 
 	public McpTeamSizeView getTeamSize(String teamId, String teamName) {
 		requireSetup();
-		McpTeamView team = resolveTeam(McpTeamReference.of(teamId, teamName));
-		return new McpTeamSizeView(team, repository.countTeamMembers(team.id()));
+		McpTeamReference reference = McpTeamReference.of(teamId, teamName);
+		long revision = revisions.currentRevision();
+		McpTeamView team = resolveTeam(reference);
+		long size = repository.countTeamMembers(team.id());
+		if (revisions.currentRevision() != revision) throw new McpToolException(McpErrorCode.STALE_CURSOR);
+		return new McpTeamSizeView(team, size);
 	}
 
 	public McpPage<McpJobRoleView> listAllJobRoles(Integer limit, String cursor) {

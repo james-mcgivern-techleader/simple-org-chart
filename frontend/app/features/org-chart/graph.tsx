@@ -23,39 +23,43 @@ import {
   flattenOrgChart,
   mergeDirectReports,
   type OrgChartEmployeeNodeData,
+  type OrgChartVacantNodeData,
   type OrgChartGraphNode,
   type OrgChartInitialExpansion,
-  type UserTreeNode,
+  type PositionTreeNode,
 } from "./model";
 import {
   ORG_CHART_EMPLOYEE_NODE_STYLE,
   ORG_CHART_EMPLOYEE_NODE_TYPE,
-  type EditUser,
   type ToggleReports,
 } from "./graph-node";
 
 type OrgChartGraphProps = {
-  roots: UserTreeNode[];
+  roots: PositionTreeNode[];
   focusedUserId?: string | null;
+  focusedPositionId?: string | null;
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
   onEditUser?: (userId: string) => void;
+  onEditPosition?: (positionId: string) => void;
   onRenderError: () => void;
-  onReportsLoaded?: (reports: UserTreeNode[]) => void;
+  onReportsLoaded?: (reports: PositionTreeNode[]) => void;
 };
 
 type GraphEventHandler = (event: unknown) => void;
 
-function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | null {
-  return node.data.kind === "employee" ? node.data : null;
+function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | OrgChartVacantNodeData | null {
+  return node.data.kind !== "synthetic" ? node.data : null;
 }
 
 export function OrgChartGraph({
   roots,
   focusedUserId,
+  focusedPositionId,
   initialExpansion = "progressive",
   loadReports,
   onEditUser,
+  onEditPosition,
   onRenderError,
   onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
@@ -74,7 +78,15 @@ export function OrgChartGraph({
     let resizeScheduled = false;
     let fitted = false;
     let userNavigated = false;
-    let selectedId: string | null = focusedUserId ?? null;
+    const findUserPosition = (nodes: PositionTreeNode[]): string | undefined => {
+      for (const node of nodes) {
+        if (node.occupant?.id === focusedUserId) return node.id;
+        const nested = findUserPosition(node.reports);
+        if (nested) return nested;
+      }
+    };
+    const focusId = focusedPositionId ?? (focusedUserId ? findUserPosition(roots) ?? null : null);
+    let selectedId: string | null = focusId;
     let generation = 0;
     let reportOperation = Promise.resolve();
     let reportAbortController: AbortController | null = null;
@@ -95,8 +107,11 @@ export function OrgChartGraph({
     };
 
     try {
-      const model = flattenOrgChart(roots, focusedUserId, initialExpansion);
-      const employeeNodes = model.nodes.filter((node) => node.data.kind === "employee");
+      if (focusedUserId != null && (focusId === null || focusedPositionId != null)) {
+        throw new Error("Org chart user focus is missing or contradictory");
+      }
+      const model = flattenOrgChart(roots, focusId, initialExpansion);
+      const employeeNodes = model.nodes.filter((node) => node.data.kind !== "synthetic");
       const employeeIds = new Set(employeeNodes.map((node) => node.id));
       const initiallyCollapsedNodes = [...employeeNodes
         .filter((node) => node.style?.collapsed)]
@@ -108,7 +123,7 @@ export function OrgChartGraph({
       const collapsedIds = new Set(initiallyCollapsedNodes.map((node) => node.id));
       let graphData = {
         ...model,
-        nodes: model.nodes.map((node) => node.data.kind === "employee"
+        nodes: model.nodes.map((node) => node.data.kind !== "synthetic"
           ? { ...node, style: { ...node.style, collapsed: false } }
           : node),
       };
@@ -225,7 +240,7 @@ export function OrgChartGraph({
                   }
                   graphData = {
                     ...merged,
-                    nodes: merged.nodes.map((node) => node.data.kind === "employee"
+                    nodes: merged.nodes.map((node) => node.data.kind !== "synthetic"
                       ? { ...node, style: { ...node.style, collapsed: collapsedIds.has(node.id) } }
                       : node),
                   };
@@ -262,9 +277,6 @@ export function OrgChartGraph({
           })
           .catch(() => failIfCurrent(currentGeneration));
       };
-      const editUser: EditUser | undefined = onEditUser
-        ? (id): void => onEditUser(id)
-        : undefined;
 
       graph = new Graph({
         container: viewport,
@@ -313,19 +325,22 @@ export function OrgChartGraph({
             return {
               ...ORG_CHART_EMPLOYEE_NODE_STYLE,
               employeeId: node.id,
-              fullName: data.fullName,
-              email: data.email,
-              supplierName: data.supplierName ?? "",
-              contractor: data.supplierName !== null,
+              vacant: data.kind === "vacant",
+              fullName: data.kind === "employee" ? data.fullName : "Vacant",
+              email: data.kind === "employee" ? data.email : "",
+              supplierName: data.kind === "employee" ? data.supplierName ?? "" : "",
+              contractor: data.kind === "employee" && data.supplierName !== null,
               jobRoleName: data.jobRoleName ?? "",
               reportCount: data.reportCount,
               textColour: data.textColour,
               fill: data.cardColour,
-              stroke: "rgba(49, 87, 213, 0.28)",
+              stroke: data.kind === "vacant" ? data.textColour : "rgba(49, 87, 213, 0.28)",
               collapsed: node.style?.collapsed ?? false,
               detailed: false,
               selected: false,
-              onEditUser: editUser,
+              onEditUser: data.kind === "employee" && onEditUser ? () => onEditUser(data.id) : undefined,
+              onEditPosition: data.kind === "vacant" && onEditPosition ? () => onEditPosition(node.id) : undefined,
+              lineDash: data.kind === "vacant" ? [6, 4] : undefined,
               onToggleReports: toggleReports,
             };
           },
@@ -391,13 +406,13 @@ export function OrgChartGraph({
             if (!active || currentGeneration !== generation || userNavigated) {
               return;
             }
-            if (focusedUserId != null) {
+            if (focusId != null) {
               // fitView respects minZoom, so a deep path can still put the focus offscreen.
-              const { min, max } = currentGraph.getElementRenderBounds(focusedUserId);
+              const { min, max } = currentGraph.getElementRenderBounds(focusId);
               const [left, top] = currentGraph.getViewportByCanvas([min[0], min[1]]);
               const [right, bottom] = currentGraph.getViewportByCanvas([max[0], max[1]]);
               if (left < 0 || top < 0 || right > viewport.clientWidth || bottom > viewport.clientHeight) {
-                await currentGraph.focusElement(focusedUserId, false);
+                await currentGraph.focusElement(focusId, false);
               }
             }
             if (active && currentGeneration === generation) {
@@ -464,7 +479,7 @@ export function OrgChartGraph({
       onRenderError();
       return;
     }
-  }, [focusedUserId, initialExpansion, loadReports, onEditUser, onRenderError, onReportsLoaded, roots]);
+  }, [focusedPositionId, focusedUserId, initialExpansion, loadReports, onEditPosition, onEditUser, onRenderError, onReportsLoaded, roots]);
 
   return (
     <Paper
@@ -494,7 +509,7 @@ export function OrgChartGraph({
           border: 0,
         }}
       >
-        Drag to pan and scroll to zoom. Select an employee to show details and use a manager’s report control to expand or collapse one level.
+        Drag to pan and scroll to zoom. Select a position to show details and use a manager’s report control to expand or collapse one level.
       </Typography>
       <div ref={viewportRef} style={{ height: "100%", width: "100%" }} />
     </Paper>

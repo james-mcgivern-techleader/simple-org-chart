@@ -2,7 +2,7 @@ import { act, render, waitFor } from "@testing-library/react";
 import hierarchy, { type CompactBoxOptions, type HierarchyData } from "@antv/hierarchy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ORG_CHART_DETAIL_ZOOM, ORG_CHART_NODE_HEIGHT, type UserTreeNode } from "./model";
+import { ORG_CHART_DETAIL_ZOOM, ORG_CHART_NODE_HEIGHT, type PositionTreeNode } from "./model";
 
 type GraphHandler = (event: unknown) => void;
 type RenderBounds = { min: [number, number, number]; max: [number, number, number] };
@@ -171,49 +171,65 @@ class ResizeObserverFake {
   }
 }
 
-const roots: UserTreeNode[] = [
+const roots: PositionTreeNode[] = [
   {
     id: "root-1",
-    fullName: "Grace Hopper",
-    email: "grace@example.com",
-    supplierName: "External Partners Ltd",
-    managerId: null,
+    occupancy: "OCCUPIED",
+    occupant: {
+      id: "root-1",
+      fullName: "Grace Hopper",
+      email: "grace@example.com",
+      supplierName: "External Partners Ltd",
+      roles: ["USER"],
+    },
+    managerPositionId: null,
     team: { id: "team-1", name: "Platform", colour: "#123456" },
     jobRole: { id: "role-1", name: "Director" },
-    roles: ["USER"],
     reportCount: 1,
     reports: [
       {
         id: "depth-1",
-        fullName: "Margaret Hamilton",
-        email: "margaret@example.com",
-        supplierName: null,
-        managerId: "root-1",
+        occupancy: "OCCUPIED",
+        occupant: {
+          id: "depth-1",
+          fullName: "Margaret Hamilton",
+          email: "margaret@example.com",
+          supplierName: null,
+          roles: ["USER"],
+        },
+        managerPositionId: "root-1",
         team: null,
         jobRole: { id: "role-2", name: "Lead" },
-        roles: ["USER"],
         reportCount: 1,
         reports: [
           {
             id: "depth-2",
-            fullName: "Katherine Johnson",
-            email: "katherine@example.com",
-            supplierName: null,
-            managerId: "depth-1",
+            occupancy: "OCCUPIED",
+            occupant: {
+              id: "depth-2",
+              fullName: "Katherine Johnson",
+              email: "katherine@example.com",
+              supplierName: null,
+              roles: ["USER"],
+            },
+            managerPositionId: "depth-1",
             team: null,
-            jobRole: null,
-            roles: ["USER"],
+            jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
             reportCount: 1,
             reports: [
               {
                 id: "depth-3",
-                fullName: "Mary Jackson",
-                email: "mary@example.com",
-                supplierName: null,
-                managerId: "depth-2",
+                occupancy: "OCCUPIED",
+                occupant: {
+                  id: "depth-3",
+                  fullName: "Mary Jackson",
+                  email: "mary@example.com",
+                  supplierName: null,
+                  roles: ["USER"],
+                },
+                managerPositionId: "depth-2",
                 team: null,
-                jobRole: null,
-                roles: ["USER"],
+                jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
                 reportCount: 0,
                 reports: [],
               },
@@ -225,13 +241,17 @@ const roots: UserTreeNode[] = [
   },
   {
     id: "root-2",
-    fullName: "Dorothy Vaughan",
-    email: "dorothy@example.com",
-    supplierName: null,
-    managerId: null,
+    occupancy: "OCCUPIED",
+    occupant: {
+      id: "root-2",
+      fullName: "Dorothy Vaughan",
+      email: "dorothy@example.com",
+      supplierName: null,
+      roles: ["USER"],
+    },
+    managerPositionId: null,
     team: null,
-    jobRole: null,
-    roles: ["USER"],
+    jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
     reportCount: 0,
     reports: [],
   },
@@ -310,19 +330,26 @@ function simulateViewportGeometry(graph: InstanceType<typeof g6.FakeGraph>) {
   };
 }
 
-function deepChain(depth: number): UserTreeNode[] {
-  let reports: UserTreeNode[] = [];
+function deepChain(depth: number): PositionTreeNode[] {
+  let reports: PositionTreeNode[] = [];
   for (let index = depth; index >= 0; index -= 1) {
     reports = [{
-      id: `employee-${index}`, fullName: `Employee ${index}`, email: `employee-${index}@example.com`,
-      supplierName: null, managerId: index === 0 ? null : `employee-${index - 1}`,
-      team: null, jobRole: null, roles: ["USER"], reportCount: reports.length, reports,
+      id: `employee-${index}`, occupancy: "OCCUPIED",
+      occupant: {
+        id: `employee-${index}`,
+        fullName: `Employee ${index}`,
+        email: `employee-${index}@example.com`,
+        supplierName: null,
+        roles: ["USER"],
+      },
+       managerPositionId: index === 0 ? null : `employee-${index - 1}`,
+      team: null, jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },  reportCount: reports.length, reports,
     }];
   }
   return reports;
 }
 
-const shallowRoots: UserTreeNode[] = [{
+const shallowRoots: PositionTreeNode[] = [{
   ...roots[0]!,
   reports: [{ ...roots[0]!.reports[0]!, reports: [], reportCount: 1 }],
 }];
@@ -356,6 +383,47 @@ describe("OrgChartGraph", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps vacant position styling and editing separate from occupied person actions", async () => {
+    const vacant: PositionTreeNode = { ...roots[0], occupancy: "VACANT", occupant: null };
+    const onEditUser = vi.fn();
+    const onEditPosition = vi.fn();
+    render(<OrgChartGraph roots={[vacant]} focusedPositionId={vacant.id} onEditUser={onEditUser}
+      onEditPosition={onEditPosition} onRenderError={vi.fn()} />);
+    await waitFor(() => expect(latestGraph().render).toHaveBeenCalled());
+    const graph = latestGraph();
+    const style = (graph.options.node as { style: (node: Record<string, unknown>) => Record<string, unknown> })
+      .style(graphData(graph).nodes[1]);
+    expect(style).toMatchObject({ vacant: true, fullName: "Vacant", jobRoleName: "Director", lineDash: [6, 4], fill: "#123456", textColour: "#ffffff" });
+    expect(style.onEditUser).toBeUndefined();
+    (style.onEditPosition as () => void)();
+    expect(onEditPosition).toHaveBeenCalledWith(vacant.id);
+    expect(onEditUser).not.toHaveBeenCalled();
+    toggleReports(graph, vacant.id);
+    await waitFor(() => expect(graph.collapseElement).toHaveBeenCalledWith(vacant.id, expect.anything()));
+  });
+
+  it("maps user focus and person edits to the occupant while retaining position node identities", async () => {
+    const occupantId = "person-not-position";
+    const position: PositionTreeNode = { ...roots[0], occupancy: "OCCUPIED", occupant: { ...roots[0].occupant!, id: occupantId } };
+    const onEditUser = vi.fn();
+    render(<OrgChartGraph roots={[position]} focusedUserId={occupantId} onEditUser={onEditUser} onRenderError={vi.fn()} />);
+    await waitFor(() => expect(latestGraph().setElementState).toHaveBeenCalled());
+    const graph = latestGraph();
+    const style = (graph.options.node as { style: (node: Record<string, unknown>) => { onEditUser?: () => void } })
+      .style(graphData(graph).nodes[1]);
+    style.onEditUser?.();
+    expect(onEditUser).toHaveBeenCalledWith(occupantId);
+    expect(graphData(graph).nodes[1].id).toBe(position.id);
+    expect(graph.setElementState).toHaveBeenCalledWith(expect.objectContaining({ [position.id]: expect.arrayContaining(["selected"]) }), false);
+  });
+
+  it("rejects user focus that only matches a vacant position UUID", async () => {
+    const vacant: PositionTreeNode = { ...roots[0], occupancy: "VACANT", occupant: null };
+    const onRenderError = vi.fn();
+    render(<OrgChartGraph roots={[vacant]} focusedUserId={vacant.id} onRenderError={onRenderError} />);
+    await waitFor(() => expect(onRenderError).toHaveBeenCalledOnce());
   });
 
   it("constructs one Canvas graph containing every forest root", async () => {
@@ -788,9 +856,9 @@ describe("OrgChartGraph", () => {
   });
 
   it("loads and merges missing direct reports before revealing them, then caches the result", async () => {
-    const loadedReport: UserTreeNode = {
+    const loadedReport: PositionTreeNode = {
       ...roots[0]!.reports[0]!.reports[0]!,
-      managerId: "depth-1",
+      managerPositionId: "depth-1",
       reportCount: 0,
       reports: [],
     };
@@ -816,9 +884,9 @@ describe("OrgChartGraph", () => {
   });
 
   it("reports newly merged direct reports to consumers", async () => {
-    const loadedReport: UserTreeNode = {
+    const loadedReport: PositionTreeNode = {
       ...roots[0]!.reports[0]!.reports[0]!,
-      managerId: "depth-1",
+      managerPositionId: "depth-1",
       team: { id: "team-2", name: "Analytics", colour: "#abcdef" },
       reportCount: 0,
       reports: [],
@@ -843,9 +911,9 @@ describe("OrgChartGraph", () => {
   });
 
   it("renders a newly loaded manager as collapsed until its own reports are fetched", async () => {
-    const loadedManager: UserTreeNode = {
+    const loadedManager: PositionTreeNode = {
       ...roots[0]!.reports[0]!.reports[0]!,
-      managerId: "depth-1",
+      managerPositionId: "depth-1",
       reportCount: 2,
       reports: [],
     };
@@ -889,14 +957,14 @@ describe("OrgChartGraph", () => {
   });
 
   it("serializes dynamic loads for different managers", async () => {
-    let resolveFirst!: (value: { status: "success"; roots: UserTreeNode[] }) => void;
-    const first = new Promise<{ status: "success"; roots: UserTreeNode[] }>((resolve) => { resolveFirst = resolve; });
-    const twoManagers: UserTreeNode[] = [{
+    let resolveFirst!: (value: { status: "success"; roots: PositionTreeNode[] }) => void;
+    const first = new Promise<{ status: "success"; roots: PositionTreeNode[] }>((resolve) => { resolveFirst = resolve; });
+    const twoManagers: PositionTreeNode[] = [{
       ...roots[0]!,
       reportCount: 2,
       reports: [
-        { ...roots[0]!.reports[0]!, id: "manager-1", managerId: "root-1", reports: [], reportCount: 1 },
-        { ...roots[0]!.reports[0]!, id: "manager-2", managerId: "root-1", reports: [], reportCount: 1 },
+        { ...roots[0]!.reports[0]!, id: "manager-1", managerPositionId: "root-1", reports: [], reportCount: 1 },
+        { ...roots[0]!.reports[0]!, id: "manager-2", managerPositionId: "root-1", reports: [], reportCount: 1 },
       ],
     }];
     const loadReports = vi.fn()
@@ -916,8 +984,8 @@ describe("OrgChartGraph", () => {
   });
 
   it("aborts and ignores an in-flight dynamic load after unmount", async () => {
-    let resolveLoad!: (value: { status: "success"; roots: UserTreeNode[] }) => void;
-    const pending = new Promise<{ status: "success"; roots: UserTreeNode[] }>((resolve) => { resolveLoad = resolve; });
+    let resolveLoad!: (value: { status: "success"; roots: PositionTreeNode[] }) => void;
+    const pending = new Promise<{ status: "success"; roots: PositionTreeNode[] }>((resolve) => { resolveLoad = resolve; });
     const loadReports = vi.fn().mockReturnValue(pending);
     const onRenderError = vi.fn();
     const view = render(<OrgChartGraph loadReports={loadReports} onRenderError={onRenderError} roots={shallowRoots} />);

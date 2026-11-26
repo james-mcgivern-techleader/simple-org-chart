@@ -1,21 +1,31 @@
 import type { LocalRole } from "../../auth/session";
 
-export type UserTreeNode = {
+export type PositionOccupant = {
   id: string;
   fullName: string;
   email: string;
   supplierName: string | null;
-  managerId: string | null;
-  team: { id: string; name: string; colour: string } | null;
-  jobRole: { id: string; name: string } | null;
   roles: LocalRole[];
-  reportCount: number;
-  reports: UserTreeNode[];
 };
+
+type PositionTreeBase = {
+  id: string;
+  managerPositionId: string | null;
+  team: { id: string; name: string; colour: string } | null;
+  jobRole: { id: string; name: string };
+  reportCount: number;
+  reports: PositionTreeNode[];
+};
+
+export type PositionTreeNode = PositionTreeBase & (
+  | { occupancy: "OCCUPIED"; occupant: PositionOccupant }
+  | { occupancy: "VACANT"; occupant: null }
+);
 
 export type OrgChartFocus =
   | { kind: "user"; id: string }
   | { kind: "team"; id: string }
+  | { kind: "position"; id: string }
   | null;
 
 export type OrgChartInitialExpansion = "progressive" | "all";
@@ -39,19 +49,16 @@ export type OrgChartSyntheticNodeData = {
   kind: "synthetic";
 };
 
-export type OrgChartEmployeeNodeData = {
-  kind: "employee";
-  fullName: string;
-  email: string;
-  supplierName: string | null;
-  jobRoleName: string | null;
+type OrgChartPositionData = {
+  jobRoleName: string;
   cardColour: string;
   textColour: string;
   reportCount: number;
   depth: number;
 };
-
-export type OrgChartNodeData = OrgChartSyntheticNodeData | OrgChartEmployeeNodeData;
+export type OrgChartEmployeeNodeData = OrgChartPositionData & PositionOccupant & { kind: "employee" };
+export type OrgChartVacantNodeData = OrgChartPositionData & { kind: "vacant" };
+export type OrgChartNodeData = OrgChartSyntheticNodeData | OrgChartEmployeeNodeData | OrgChartVacantNodeData;
 
 export type OrgChartGraphNode = {
   id: string;
@@ -78,7 +85,7 @@ export type OrgChartGraphModel = {
 };
 
 function employeeGraphNode(
-  user: UserTreeNode,
+  user: PositionTreeNode,
   depth: number,
   collapsed: boolean,
 ): OrgChartGraphNode {
@@ -87,11 +94,10 @@ function employeeGraphNode(
     id: user.id,
     children: user.reports.map((report) => report.id),
     data: {
-      kind: "employee",
-      fullName: user.fullName,
-      email: user.email,
-      supplierName: user.supplierName,
-      jobRoleName: user.jobRole?.name ?? null,
+      ...(user.occupancy === "OCCUPIED"
+        ? { ...user.occupant, kind: "employee" as const }
+        : { kind: "vacant" as const }),
+      jobRoleName: user.jobRole.name,
       cardColour,
       textColour: readableCardTextColour(cardColour),
       reportCount: user.reportCount,
@@ -113,8 +119,8 @@ export function readableCardTextColour(backgroundColour: string): string {
 }
 
 export function flattenOrgChart(
-  roots: UserTreeNode[],
-  focusedUserId?: string | null,
+  roots: PositionTreeNode[],
+  focusedPositionId?: string | null,
   initialExpansion: OrgChartInitialExpansion = "progressive",
 ): OrgChartGraphModel {
   const nodes: OrgChartGraphNode[] = [{
@@ -126,7 +132,7 @@ export function flattenOrgChart(
   const edges: OrgChartGraphEdge[] = [];
   const employeeIds = new Set<string>();
 
-  const visit = (user: UserTreeNode, depth: number, parentId: string | null): void => {
+  const visit = (user: PositionTreeNode, depth: number, parentId: string | null): void => {
     if (user.id === ORG_CHART_SYNTHETIC_ROOT_ID) {
       throw new Error(`Org chart employee id is reserved: ${user.id}`);
     }
@@ -167,14 +173,14 @@ export function flattenOrgChart(
     visit(root, 0, null);
   }
 
-  if (focusedUserId != null) {
-    const focus = nodes.find((node) => node.id === focusedUserId);
-    if (!focus || focus.data.kind !== "employee") {
-      throw new Error(`Org chart does not contain focused employee id: ${focusedUserId}`);
+  if (focusedPositionId != null) {
+    const focus = nodes.find((node) => node.id === focusedPositionId);
+    if (!focus || focus.data.kind === "synthetic") {
+      throw new Error(`Org chart does not contain focused employee id: ${focusedPositionId}`);
     }
     const focusDepth = focus.data.depth;
     for (const node of nodes) {
-      if (node.data.kind === "employee") {
+      if (node.data.kind !== "synthetic") {
         node.style = {
           ...node.style,
           collapsed: node.data.depth > focusDepth && node.data.reportCount > 0,
@@ -189,10 +195,10 @@ export function flattenOrgChart(
 export function mergeDirectReports(
   model: OrgChartGraphModel,
   managerId: string,
-  reports: UserTreeNode[],
+  reports: PositionTreeNode[],
 ): OrgChartGraphModel {
   const manager = model.nodes.find((node) => node.id === managerId);
-  if (!manager || manager.data.kind !== "employee") {
+  if (!manager || manager.data.kind === "synthetic") {
     throw new Error(`Org chart manager is missing: ${managerId}`);
   }
   if (manager.children.length > 0) {
@@ -202,8 +208,8 @@ export function mergeDirectReports(
   const existingIds = new Set(model.nodes.map((node) => node.id));
   const reportIds = new Set<string>();
   for (const report of reports) {
-    if (report.managerId !== managerId) {
-      throw new Error(`Org chart report has mismatched managerId: ${report.id}`);
+    if (report.managerPositionId !== managerId) {
+      throw new Error(`Org chart report has mismatched managerPositionId: ${report.id}`);
     }
     if (report.reports.length > 0) {
       throw new Error(`Org chart direct report contains embedded reports: ${report.id}`);

@@ -4,21 +4,26 @@ import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   flattenOrgChart,
   mergeDirectReports,
-  type UserTreeNode,
+  type PositionTreeNode,
+  type PositionOccupant,
 } from "./model";
 
 function employee(
-  overrides: Partial<UserTreeNode> & Pick<UserTreeNode, "id" | "fullName">,
-): UserTreeNode {
+  overrides: Partial<PositionTreeNode> & Partial<PositionOccupant> & { id: string; fullName: string },
+): PositionTreeNode {
   return {
     id: overrides.id,
-    fullName: overrides.fullName,
-    email: overrides.email ?? `${overrides.id}@example.com`,
-    supplierName: overrides.supplierName ?? null,
-    managerId: overrides.managerId ?? null,
+    occupancy: "OCCUPIED",
+    occupant: {
+      id: overrides.id,
+      fullName: overrides.fullName,
+      email: overrides.email ?? `${overrides.id}@example.com`,
+      supplierName: overrides.supplierName ?? null,
+      roles: overrides.roles ?? ["USER"],
+    },
+    managerPositionId: overrides.managerPositionId ?? null,
     team: overrides.team ?? null,
-    jobRole: overrides.jobRole ?? null,
-    roles: overrides.roles ?? ["USER"],
+    jobRole: overrides.jobRole ?? { id: "role", name: "Engineer" },
     reportCount: overrides.reportCount ?? overrides.reports?.length ?? 0,
     reports: overrides.reports ?? [],
   };
@@ -74,7 +79,7 @@ describe("flattenOrgChart", () => {
         employee({
           id: "child-1",
           fullName: "Margaret Hamilton",
-          managerId: "root-1",
+          managerPositionId: "root-1",
         }),
       ],
     });
@@ -120,18 +125,18 @@ describe("flattenOrgChart", () => {
     const depthThree = employee({
       id: "depth-3",
       fullName: "Depth Three",
-      managerId: "depth-2",
+      managerPositionId: "depth-2",
     });
     const depthTwo = employee({
       id: "depth-2",
       fullName: "Depth Two",
-      managerId: "depth-1",
+      managerPositionId: "depth-1",
       reports: [depthThree],
     });
     const depthOne = employee({
       id: "depth-1",
       fullName: "Depth One",
-      managerId: "root",
+      managerPositionId: "root",
       reports: [depthTwo],
     });
     const root = employee({ id: "root", fullName: "Root", reports: [depthOne] });
@@ -154,7 +159,7 @@ describe("flattenOrgChart", () => {
     const manager = employee({
       id: "manager",
       fullName: "Manager",
-      managerId: "root",
+      managerPositionId: "root",
       reportCount: 2,
       reports: [],
     });
@@ -197,7 +202,7 @@ describe("flattenOrgChart", () => {
 
   it("expandsAncestorsAndFocusedUserWhileCollapsingReportingBranchesBelowFocus", () => {
     const chain = ["root", "ancestor", "focus", "direct-manager", "deeper-manager", "leaf"];
-    const roots = chain.reduceRight<UserTreeNode[]>((reports, id) => [
+    const roots = chain.reduceRight<PositionTreeNode[]>((reports, id) => [
       employee({ id, fullName: id, reports }),
     ], []);
 
@@ -243,7 +248,7 @@ describe("flattenOrgChart", () => {
         employee({
           id: "duplicate",
           fullName: "Report",
-          managerId: "duplicate",
+          managerPositionId: "duplicate",
         }),
       ],
     });
@@ -274,15 +279,15 @@ describe("mergeDirectReports", () => {
       reports: [employee({
         id: "manager",
         fullName: "Manager",
-        managerId: "root",
+        managerPositionId: "root",
         reportCount: 2,
       })],
     }),
   ]);
 
   const directReports = [
-    employee({ id: "report-1", fullName: "Report One", managerId: "manager", reportCount: 1 }),
-    employee({ id: "report-2", fullName: "Report Two", managerId: "manager" }),
+    employee({ id: "report-1", fullName: "Report One", managerPositionId: "manager", reportCount: 1 }),
+    employee({ id: "report-2", fullName: "Report Two", managerPositionId: "manager" }),
   ];
 
   it("immutably inserts direct reports at the inherited depth with reporting edges", () => {
@@ -330,8 +335,8 @@ describe("mergeDirectReports", () => {
     const original = shallowModel();
     expect(() => mergeDirectReports(original, "missing", directReports)).toThrow("missing");
     expect(() => mergeDirectReports(original, "manager", [
-      { ...directReports[0]!, managerId: "elsewhere" },
-    ])).toThrow("managerId");
+      { ...directReports[0]!, managerPositionId: "elsewhere" },
+    ])).toThrow("managerPositionId");
     expect(() => mergeDirectReports(original, "manager", [directReports[0]!, directReports[0]!]))
       .toThrow("duplicate");
     expect(() => mergeDirectReports(original, "manager", [

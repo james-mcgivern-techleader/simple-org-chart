@@ -5,11 +5,18 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import com.jm.simpleorgchart.orgchart.OrgChartNode;
+import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.team.Team;
 
 /** A real child JVM; no shell or Graphviz installation is involved. */
 public final class GraphvizCommandFixtureMain {
 	public static void main(String[] args) throws Exception {
 		switch (args[0]) {
+			case "vacancy-dot" -> System.out.print(new OrgChartDotBuilder().build(vacancyForest()));
 			case "echo" -> {
 				System.in.transferTo(System.out);
 				System.err.print("diagnostic");
@@ -40,6 +47,14 @@ public final class GraphvizCommandFixtureMain {
 			}
 			default -> throw new IllegalArgumentException("Unknown fixture mode");
 		}
+	}
+
+	static List<OrgChartNode> vacancyForest() {
+		var role = JobRole.create("Lead <R&D>");
+		var leaf = new OrgChartNode(new UUID(0, 13), new UUID(0, 12), null, null, role, 0, List.of());
+		var manager = new OrgChartNode(new UUID(0, 12), new UUID(0, 11), null,
+				Team.create("Dark", "#123456"), role, 1, List.of(leaf));
+		return List.of(new OrgChartNode(new UUID(0, 11), null, null, null, role, 1, List.of(manager)));
 	}
 
 	private static void prepareStubbornChild(String ready) throws IOException {

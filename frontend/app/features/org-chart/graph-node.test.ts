@@ -90,6 +90,24 @@ import { OrgChartEmployeeNode } from "./graph-node";
 describe("OrgChartEmployeeNode", () => {
   beforeEach(() => g6.reset());
 
+  it("renders explicit vacancy and role in compact cards without personal details or person edit", () => {
+    const attributes = { employeeId: "position", vacant: true, fullName: "Vacant", email: "", supplierName: "",
+      contractor: false, jobRoleName: "Engineering Lead", textColour: "#ffffff", reportCount: 2,
+      collapsed: true, detailed: false, selected: true, onEditUser: vi.fn(), onToggleReports: vi.fn() };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    expect(g6.shapes.name?.text).toBe("Vacant");
+    expect(g6.shapes.role?.text).toBe("Engineering Lead");
+    expect(g6.shapes.email).toBeUndefined();
+    expect(g6.shapes.supplier).toBeUndefined();
+    expect(g6.shapes["edit-hit-area"]).toBeUndefined();
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({ ...attributes, detailed: true });
+    expect(g6.shapes.email).toBeUndefined();
+    expect(g6.shapes.supplier).toBeUndefined();
+    expect(g6.shapes["edit-hit-area"]).toBeUndefined();
+    g6.click("report-affordance", { stopPropagation: vi.fn() });
+    expect(attributes.onToggleReports).toHaveBeenCalled();
+  });
+
   it("keeps the report listener bound to the employee node when the Canvas event target invokes it", () => {
     const onToggleReports = vi.fn();
     const attributes = {

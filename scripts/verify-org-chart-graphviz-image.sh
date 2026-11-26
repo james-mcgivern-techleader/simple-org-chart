@@ -41,7 +41,9 @@ assert re.search(r'dot - graphviz version 2\.43\.0\b', (output / 'runtime.txt').
 assert not re.search(r'(?i)warning:|error:', (output / 'runtime.txt').read_text()), 'Packaged runtime emitted a warning/error'
 
 # Extract only application classes and dependencies into target. The script never writes outside target.
-jar = Path('target/simple-org-chart-0.0.1-SNAPSHOT.jar')
+jars = sorted(Path('target').glob('simple-org-chart-*.jar'))
+assert len(jars) == 1, 'Expected exactly one packaged application JAR'
+jar = jars[0]
 assert jar.is_file(), 'Run ./mvnw package first'
 with zipfile.ZipFile(jar) as archive:
     for name in archive.namelist():
@@ -71,10 +73,14 @@ public class GraphvizFixtures {
         var field = User.class.getDeclaredField("id");
         field.setAccessible(true);
         field.set(user, new UUID(0, id));
-        return new OrgChartNode(user, id % 3 == 0 ? Team.create("Team", "#2563eb") : null, job, children);
+        return new OrgChartNode(new UUID(0, id), null, user, id % 3 == 0 ? Team.create("Team", "#2563eb") : null, job, children.size(), children);
     }
     static OrgChartNode card(int id, List<OrgChartNode> children) throws Exception {
         return card(id, "Employee " + id, id % 4 == 0 ? "Consulting Ltd" : null, "Engineer", children);
+    }
+    static OrgChartNode vacancy(int id, List<OrgChartNode> children) {
+        return new OrgChartNode(new UUID(0, id), null, null, Team.create("Team", "#123456"),
+            JobRole.create("Lead <R&D>"), children.size(), children);
     }
     static OrgChartNode leaf(int id) throws Exception { return card(id, List.of()); }
     static void write(String name, List<OrgChartNode> roots) throws Exception {
@@ -91,14 +97,15 @@ public class GraphvizFixtures {
             return;
         }
         write("minimal", List.of(leaf(1)));
+        write("vacancies", List.of(vacancy(1, List.of(card(2, List.of(vacancy(3, List.of(leaf(4))))), vacancy(5, List.of())))));
         write("multi-root", List.of(
             card(1, List.of(card(3, List.of(leaf(7), leaf(8), leaf(9))), leaf(4), card(5, List.of(leaf(10))))),
             card(2, List.of(card(6, List.of(card(11, List.of(leaf(12))), leaf(13))))), leaf(14)));
         String wide = "W".repeat(34);
         var plain = card(1, wide, null, wide, List.of());
         var contractor = card(2, wide, wide, wide, List.of());
-        plain.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.test"));
-        contractor.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.test"));
+        plain.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.test"));
+        contractor.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.test"));
         String unknown = "\u1671".repeat(34);
         write("wide-glyph", List.of(plain, contractor, card(3, unknown, unknown, unknown, List.of()),
             card(4, "É\"\\<>&\r\ni\ni\ri", "Supplier & Co", "Research <Lead>", List.of())));
@@ -201,6 +208,13 @@ def validate(name, expected_nodes, expected_edges):
     assert len(nodes) == expected_nodes and len(edges) == expected_edges, name + ': incorrect visible counts'
     assert len({g.find('s:title', ns).text for g in nodes}) == expected_nodes, name + ': repeated employee'
     assert all('employee-card' in g.get('class', '').split() for g in nodes), name + ': unexpected node'
+    if name == 'vacancies':
+        vacant = [g for g in nodes if any(t.text == 'Vacant' for t in g.findall('.//s:text', ns))]
+        assert len(vacant) == 3, 'Vacant root, manager and leaf must remain visible'
+        for card in vacant:
+            assert any(p.get('stroke-dasharray') for p in card.findall('.//s:path', ns)), 'Vacancy needs dashed border'
+            labels = [t.text for t in card.findall('.//s:text', ns)]
+            assert 'Lead <R&D>' in labels and not any('@' in (t or '') for t in labels), 'Vacancy labels leak person data'
     viewbox = [float(x) for x in root.attrib['viewBox'].split()]
     assert len(viewbox) == 4 and all(math.isfinite(x) for x in viewbox) and min(viewbox[2:]) > 0
     assert root.attrib['width'].endswith('pt') and root.attrib['height'].endswith('pt'), 'Must retain natural point dimensions'
@@ -211,7 +225,7 @@ def validate(name, expected_nodes, expected_edges):
     if name == 'deep-10': assert height*4/3 > 720
 
     geometry = json.loads((output / (name + '.json')).read_text())
-    objects = {o['_gvid']: o for o in geometry['objects'] if o['name'].startswith('employee_')}
+    objects = {o['_gvid']: o for o in geometry['objects'] if o['name'].startswith('position_')}
     boxes = {}
     outlines = {}
     transform = root.find('s:g', ns).attrib['transform']
@@ -276,7 +290,7 @@ def validate(name, expected_nodes, expected_edges):
     return {'nodes': len(nodes), 'edges': len(edges), 'ranks': ranks, 'bytes': (output/(name+'.svg')).stat().st_size,
             'widthPt': width, 'heightPt': height, 'routingIssues': sorted(set(routing_issues))}
 
-fixtures = [('minimal',1,0), ('multi-root',14,11), ('wide-glyph',4,0),
+fixtures = [('vacancies',5,4), ('minimal',1,0), ('multi-root',14,11), ('wide-glyph',4,0),
             ('broad-999',999,998), ('star-999',999,998), ('deep-10',10,9),
             ('multi-root-ortho',14,11), ('multi-root-polyline',14,11)]
 results = {}

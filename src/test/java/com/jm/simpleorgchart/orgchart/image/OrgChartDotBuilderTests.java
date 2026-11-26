@@ -24,19 +24,38 @@ import com.jm.simpleorgchart.user.UserRole;
 class OrgChartDotBuilderTests {
 
 	@Test
+	void mixedTreeUsesPositionIdsEvenWhenOccupiedUserIdsDiffer() {
+		var leaf = new OrgChartNode(new UUID(0, 91), new UUID(0, 90), null, null, JobRole.create("Engineer"), 0, List.of());
+		var occupied = new OrgChartNode(new UUID(0, 90), null, node(1).occupant(), null, JobRole.create("Director"), 1, List.of(leaf));
+		String dot = new OrgChartDotBuilder().build(List.of(occupied));
+		assertThat(dot).contains("position_0000000000000000000000000000005a -> position_0000000000000000000000000000005b",
+				"<B>Person 1</B>", "<B>Vacant</B>", "DASHED");
+		assertThat(dot).doesNotContain("position_00000000000000000000000000000001");
+	}
+
+	@Test
+	void rendersVacantRootManagerAndLeafWithPositionIdentityEscapedRoleAndDashedBorders() {
+		String dot = new OrgChartDotBuilder().build(GraphvizCommandFixtureMain.vacancyForest());
+		assertThat(dot).contains("position_0000000000000000000000000000000b -> position_0000000000000000000000000000000c",
+				"position_0000000000000000000000000000000c -> position_0000000000000000000000000000000d",
+				"<B>Vacant</B>", "Lead &lt;R&amp;D&gt;", "DASHED", "#123456", "#ffffff");
+		assertThat(dot).doesNotContain("person@example.com", "◆", "null");
+	}
+
+	@Test
 	void ordersRootsAndReportsByStableUuidAndEmitsExactlyTheForestEdgesBeforeCards() {
 		var a = node(1, "Zed Root", null, null, List.of(node(4), node(3)));
 		var b = node(2, "Alice Root", null, null, List.of());
 		String dot = new OrgChartDotBuilder().build(List.of(b, a));
 		assertThat(dot.lines().filter(line -> line.contains(" -> ")).toList()).containsExactly(
-				"  org_root -> employee_00000000000000000000000000000001 [style=invis];",
-				"  employee_00000000000000000000000000000001 -> employee_00000000000000000000000000000003;",
-				"  employee_00000000000000000000000000000001 -> employee_00000000000000000000000000000004;",
-				"  org_root -> employee_00000000000000000000000000000002 [style=invis];");
+				"  org_root -> position_00000000000000000000000000000001 [style=invis];",
+				"  position_00000000000000000000000000000001 -> position_00000000000000000000000000000003;",
+				"  position_00000000000000000000000000000001 -> position_00000000000000000000000000000004;",
+				"  org_root -> position_00000000000000000000000000000002 [style=invis];");
 		assertThat(dot.lines().filter(line -> line.contains("class=\"employee-card\"")).map(line -> line.substring(0, line.indexOf(" ["))).toList())
-				.containsExactly("  employee_00000000000000000000000000000001", "  employee_00000000000000000000000000000003",
-						"  employee_00000000000000000000000000000004", "  employee_00000000000000000000000000000002");
-		assertThat(dot.indexOf("org_root -> employee_00000000000000000000000000000002"))
+				.containsExactly("  position_00000000000000000000000000000001", "  position_00000000000000000000000000000003",
+						"  position_00000000000000000000000000000004", "  position_00000000000000000000000000000002");
+		assertThat(dot.indexOf("org_root -> position_00000000000000000000000000000002"))
 				.isLessThan(dot.indexOf("class=\"employee-card\""));
 		assertThat(dot).contains("org_root [shape=point, width=0, height=0, label=\"\", style=invis]");
 		assertThat(new OrgChartDotBuilder().build(List.of(
@@ -73,7 +92,7 @@ class OrgChartDotBuilderTests {
 	@CsvSource({"#000000,#ffffff", "#ffffff,#000000", "#757575,#ffffff", "#767676,#000000", "#00ff00,#000000", "#0000ff,#ffffff"})
 	void derivesTextColourFromRelativeLuminance(String background, String foreground) {
 		var plain = node(1);
-		String dot = new OrgChartDotBuilder().build(List.of(new OrgChartNode(plain.user(), Team.create("Team", background), null, List.of())));
+		String dot = new OrgChartDotBuilder().build(List.of(new OrgChartNode(plain.id(), null, plain.occupant(), Team.create("Team", background), null, 0, List.of())));
 		assertThat(dot).contains("BGCOLOR=\"" + background + "\"", "<FONT COLOR=\"" + foreground + "\">");
 	}
 
@@ -81,7 +100,7 @@ class OrgChartDotBuilderTests {
 	void truncatesDisplayedFieldsAt34CharactersAndReservesContractorDiamonds() {
 		String longText = "i".repeat(36);
 		var user = node(1, longText, longText, JobRole.create(longText), List.of());
-		user.user().synchronizeEmail(EmailAddress.of("i".repeat(36) + "@example.com"));
+		user.occupant().synchronizeEmail(EmailAddress.of("i".repeat(36) + "@example.com"));
 		String dot = new OrgChartDotBuilder().build(List.of(user, node(2, longText, null, null, List.of())));
 		assertThat(dot).contains("<B>◆ " + "i".repeat(29) + "… ◆</B>",
 				"<B>" + "i".repeat(33) + "…</B>", ">" + "i".repeat(33) + "…</FONT>");
@@ -144,7 +163,7 @@ class OrgChartDotBuilderTests {
 		// The domain value rejects hostile email syntax; exercise the builder boundary with the same value accessor.
 		EmailAddress email = mock(EmailAddress.class);
 		when(email.value()).thenReturn(hostile);
-		employee.user().synchronizeEmail(email);
+		employee.occupant().synchronizeEmail(email);
 		String dot = new OrgChartDotBuilder().build(List.of(employee));
 		assertThat(dot).contains("<B>◆ É&quot;&#92;&lt;&gt;&amp; i i i ◆</B>",
 				"<B>É&quot;&#92;&lt;&gt;&amp; i i i</B>", ">É&quot;&#92;&lt;&gt;&amp; i i i</FONT>");
@@ -160,7 +179,7 @@ class OrgChartDotBuilderTests {
 	@Test
 	void rejectsColourAttributeInjectionWithoutIncludingPayloadInFailure() {
 		var employee = node(1);
-		var hostile = new OrgChartNode(employee.user(), Team.create("Team", "\" href=\"secret"), null, List.of());
+		var hostile = new OrgChartNode(employee.id(), null, employee.occupant(), Team.create("Team", "\" href=\"secret"), null, 0, List.of());
 		assertThatThrownBy(() -> new OrgChartDotBuilder().build(List.of(hostile)))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid team colour");
 	}
@@ -181,8 +200,8 @@ class OrgChartDotBuilderTests {
 		String wide = "W".repeat(34);
 		var employee = node(1, wide, null, JobRole.create(wide), List.of());
 		var contractor = node(2, wide, wide, JobRole.create(wide), List.of());
-		employee.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
-		contractor.user().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
+		employee.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
+		contractor.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
 		return List.of(employee, contractor);
 	}
 
@@ -193,6 +212,6 @@ class OrgChartDotBuilderTests {
 						Set.of(UserRole.USER));
 		if (role == null && supplier != null) ReflectionTestUtils.setField(user, "supplierName", supplier);
 		ReflectionTestUtils.setField(user, "id", new UUID(0, id));
-		return new OrgChartNode(user, null, role, reports);
+		return new OrgChartNode(new UUID(0, id), null, user, null, role, reports.size(), reports);
 	}
 }

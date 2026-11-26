@@ -13,7 +13,7 @@ import {
 } from "./org-chart-search";
 
 const option: UserSearchOption = {
-  id: "child-1", fullName: "Margaret Hamilton", email: "margaret@example.com",
+  id: "10000000-0000-0000-0000-000000000001", positionId: "20000000-0000-0000-0000-000000000001", fullName: "Margaret Hamilton", email: "margaret@example.com",
 };
 const teamOption: TeamSearchOption = { id: "team-1", name: "Marketing", colour: "#123456" };
 
@@ -52,7 +52,7 @@ function renderSearch(
 
 async function selectOption() {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
-  fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com.*Engineering Lead/i }));
+  fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
 }
 
 describe("OrgChartSearch", () => {

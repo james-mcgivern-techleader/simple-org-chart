@@ -35,12 +35,11 @@ export type UserPage = {
   totalPages: number;
 };
 
-// positionId remains optional until the staged chart focus model moves from users to positions in Task 5.
 export type UserSearchOption = {
   id: string;
   fullName: string;
   email: string;
-  positionId?: string | null;
+  positionId: string | null;
 };
 
 export type ManagerOption = UserSearchOption;

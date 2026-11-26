@@ -6,7 +6,7 @@ import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   ORG_CHART_NODE_HEIGHT,
   flattenOrgChart,
-  type UserTreeNode,
+  type PositionTreeNode,
 } from "./model";
 
 describe("G6 org-chart data contract", () => {
@@ -14,39 +14,51 @@ describe("G6 org-chart data contract", () => {
     { focusedUserId: null, reportCollapsed: true },
     { focusedUserId: "report", reportCollapsed: false },
   ])("establishes tree relationships and collapse data with focus $focusedUserId", ({ focusedUserId, reportCollapsed }) => {
-    const nestedReport: UserTreeNode = {
+    const nestedReport: PositionTreeNode = {
       id: "nested-report",
-      fullName: "Nested Report",
-      email: "nested@example.com",
-      supplierName: null,
-      managerId: "report",
+      occupancy: "OCCUPIED",
+      occupant: {
+        id: "nested-report",
+        fullName: "Nested Report",
+        email: "nested@example.com",
+        supplierName: null,
+        roles: ["USER"],
+      },
+      managerPositionId: "report",
       team: null,
-      jobRole: null,
-      roles: ["USER"],
+      jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
       reportCount: 0,
       reports: [],
     };
-    const report: UserTreeNode = {
+    const report: PositionTreeNode = {
       id: "report",
-      fullName: "Report",
-      email: "report@example.com",
-      supplierName: null,
-      managerId: "manager",
+      occupancy: "OCCUPIED",
+      occupant: {
+        id: "report",
+        fullName: "Report",
+        email: "report@example.com",
+        supplierName: null,
+        roles: ["USER"],
+      },
+      managerPositionId: "manager",
       team: null,
-      jobRole: null,
-      roles: ["USER"],
+      jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
       reportCount: 1,
       reports: [nestedReport],
     };
-    const manager: UserTreeNode = {
+    const manager: PositionTreeNode = {
       id: "manager",
-      fullName: "Manager",
-      email: "manager@example.com",
-      supplierName: "External Partners Ltd",
-      managerId: null,
+      occupancy: "OCCUPIED",
+      occupant: {
+        id: "manager",
+        fullName: "Manager",
+        email: "manager@example.com",
+        supplierName: "External Partners Ltd",
+        roles: ["USER"],
+      },
+      managerPositionId: null,
       team: null,
-      jobRole: null,
-      roles: ["USER"],
+      jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
       reportCount: 1,
       reports: [report],
     };

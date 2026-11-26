@@ -31,6 +31,7 @@ export type EditUser = (
 
 type EmployeeNodeAttributes = Required<RectStyleProps> & {
   employeeId: string;
+  vacant?: boolean;
   fullName: string;
   email: string;
   supplierName: string;
@@ -42,6 +43,7 @@ type EmployeeNodeAttributes = Required<RectStyleProps> & {
   detailed?: boolean;
   selected?: boolean;
   onEditUser?: EditUser;
+  onEditPosition?: EditUser;
   onToggleReports?: ToggleReports;
 };
 
@@ -67,7 +69,7 @@ export class OrgChartEmployeeNode extends Rect {
   private handleEditClick(event: FederatedPointerEvent): void {
     event.stopPropagation();
     const attributes = this.parsedAttributes as EmployeeNodeAttributes;
-    attributes.onEditUser?.(attributes.employeeId, event);
+    (attributes.vacant ? attributes.onEditPosition : attributes.onEditUser)?.(attributes.employeeId, event);
   }
 
   private handleReportClick(event: FederatedPointerEvent): void {
@@ -80,12 +82,12 @@ export class OrgChartEmployeeNode extends Rect {
 
   override render(attributes: Required<RectStyleProps>, container: Group): void {
     const employee = attributes as EmployeeNodeAttributes;
-    const editable = Boolean(employee.selected && employee.onEditUser);
+    const editable = Boolean(employee.selected && (employee.vacant ? employee.onEditPosition : employee.onEditUser));
     super.render(attributes, container);
 
     this.upsert("name", Text, {
       x: -ORG_CHART_NODE_WIDTH / 2 + 16,
-      y: employee.detailed ? -56 : 0,
+      y: employee.detailed ? -56 : employee.vacant ? -16 : 0,
       text: displayName(employee),
       fill: employee.textColour,
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
@@ -100,9 +102,9 @@ export class OrgChartEmployeeNode extends Rect {
       pointerEvents: "none",
     }, container);
 
-    this.upsert("role", Text, employee.detailed && employee.jobRoleName ? {
+    this.upsert("role", Text, (employee.detailed || employee.vacant) && employee.jobRoleName ? {
       x: -ORG_CHART_NODE_WIDTH / 2 + 16,
-      y: -28,
+      y: employee.detailed ? -28 : 12,
       text: truncate(employee.jobRoleName),
       fill: employee.textColour,
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
@@ -113,7 +115,7 @@ export class OrgChartEmployeeNode extends Rect {
       pointerEvents: "none",
     } : false, container);
 
-    this.upsert("email", Text, employee.detailed ? {
+    this.upsert("email", Text, employee.detailed && !employee.vacant ? {
       x: -ORG_CHART_NODE_WIDTH / 2 + 16,
       y: 0,
       text: truncate(employee.email),
@@ -125,7 +127,7 @@ export class OrgChartEmployeeNode extends Rect {
       pointerEvents: "none",
     } : false, container);
 
-    this.upsert("supplier", Text, employee.detailed && employee.supplierName ? {
+    this.upsert("supplier", Text, employee.detailed && !employee.vacant && employee.supplierName ? {
       x: ORG_CHART_NODE_WIDTH / 2 - 16,
       y: 28,
       text: truncate(employee.supplierName),

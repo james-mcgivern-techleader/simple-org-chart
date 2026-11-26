@@ -3,16 +3,17 @@ import { useEffect, useState } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
 import {
+  loadFocusedPositionOrgChart,
   loadFocusedTeamOrgChart,
   loadFocusedUserOrgChart,
   loadOrgChart,
 } from "./api";
-import type { OrgChartFocus, UserTreeNode } from "./model";
+import type { OrgChartFocus, PositionTreeNode } from "./model";
 
 export type OrgChartLoadState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "loaded"; roots: UserTreeNode[] }
+  | { status: "loaded"; roots: PositionTreeNode[] }
   | { status: "error" };
 
 export function useOrgChart(
@@ -25,7 +26,7 @@ export function useOrgChart(
   const focusId = focus?.id ?? null;
   const [requestState, setRequestState] = useState<{
     enabled: boolean;
-    focusKind: "user" | "team" | null;
+    focusKind: "user" | "team" | "position" | null;
     focusId: string | null;
     reloadGeneration: number;
     state: OrgChartLoadState;
@@ -68,7 +69,9 @@ export function useOrgChart(
       ? loadOrgChart(abortableRequest)
       : focusKind === "user"
         ? loadFocusedUserOrgChart(abortableRequest, focusId ?? "")
-        : loadFocusedTeamOrgChart(abortableRequest, focusId ?? "");
+        : focusKind === "position"
+          ? loadFocusedPositionOrgChart(abortableRequest, focusId ?? "")
+          : loadFocusedTeamOrgChart(abortableRequest, focusId ?? "");
 
     void load.then((result) => {
       if (controller.signal.aborted) {

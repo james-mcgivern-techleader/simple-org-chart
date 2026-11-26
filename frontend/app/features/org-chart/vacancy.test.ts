@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { decodePositionTree, decodeReportsByPositionId } from "./api";
+import { flattenOrgChart, mergeDirectReports } from "./model";
+const rootId = "10000000-0000-0000-0000-000000000001";
+const childId = "10000000-0000-0000-0000-000000000002";
+const vacancy = {
+  id: rootId, managerPositionId: null, occupancy: "VACANT" as const, occupant: null,
+  jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineering Lead" },
+  team: { id: "30000000-0000-0000-0000-000000000001", name: "Platform", colour: "#123456" },
+  reportCount: 1, reports: [],
+};
+const occupied = {
+  ...vacancy, id: childId, managerPositionId: rootId, occupancy: "OCCUPIED" as const,
+  occupant: {
+    id: "40000000-0000-0000-0000-000000000001",
+    fullName: "Ada Lovelace",
+    email: "ada@example.com",
+    supplierName: null,
+    roles: ["USER" as const],
+  },
+  reportCount: 0,
+};
+describe("position chart contract", () => {
+  it("decodes a vacant manager and occupied report without losing position identities", () => {
+    const roots = [{ ...vacancy, reports: [occupied] }];
+    expect(decodePositionTree(roots)).toEqual(roots);
+    expect(decodeReportsByPositionId([occupied], rootId)).toEqual([occupied]);
+  });
+  it.each([
+    { ...vacancy, occupancy: "OCCUPIED" }, { ...vacancy, occupant: occupied.occupant },
+    { ...vacancy, occupancy: "UNKNOWN" }, { ...vacancy, id: "not-a-uuid" },
+    { ...vacancy, jobRole: null }, { ...vacancy, reportCount: Number.MAX_SAFE_INTEGER + 1 },
+    { ...vacancy, fullName: "Legacy" }, { ...vacancy, reports: [{ ...occupied, id: rootId }] },
+  ])("rejects an invalid position atomically", (node) => expect(decodePositionTree([node])).toBeNull());
+  it("renders a vacancy as a distinct graph node and focuses its position", () => {
+    const graph = flattenOrgChart([vacancy], rootId);
+    expect(graph.nodes[1]).toMatchObject({ id: rootId, data: { kind: "vacant", jobRoleName: "Engineering Lead", textColour: "#ffffff" } });
+    expect(graph.nodes[1].data).not.toHaveProperty("email");
+  });
+  it("rejects a mixed progressive response atomically when any parent mismatches", () => {
+    const graph = flattenOrgChart([vacancy]);
+    const before = structuredClone(graph);
+    expect(() => mergeDirectReports(graph, rootId, [occupied, { ...vacancy, id: "10000000-0000-0000-0000-000000000003" }])).toThrow(/managerPositionId/);
+    expect(graph).toEqual(before);
+    expect(mergeDirectReports(graph, rootId, [occupied]).edges.at(-1)).toMatchObject({ source: rootId, target: childId });
+  });
+});

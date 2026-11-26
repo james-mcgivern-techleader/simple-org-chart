@@ -17,17 +17,4 @@ public record OrgChartNode(UUID id, UUID managerPositionId, User occupant, Team 
 		}
 	}
 
-	// Temporary source adapters for the image renderer, migrated in Task 6.
-	@Deprecated
-	public User user() { return occupant; }
-
-	@Deprecated
-	public OrgChartNode(User user, Team team, JobRole jobRole, long reportCount, List<OrgChartNode> reports) {
-		this(user.getId(), null, user, team, jobRole, reportCount, reports);
-	}
-
-	@Deprecated
-	public OrgChartNode(User user, Team team, JobRole jobRole, List<OrgChartNode> reports) {
-		this(user, team, jobRole, reports.size(), reports);
-	}
 }

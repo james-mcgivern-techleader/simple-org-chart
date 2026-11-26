@@ -89,14 +89,14 @@ class OrgChartImageServiceTests {
 				  node [shape=plain, fontname="DejaVu Sans"];
 				  edge [arrowhead=none, color="#98a2b8", penwidth=1.125];
 				  org_root [shape=point, width=0, height=0, label="", style=invis];
-				  org_root -> employee_00000000000000000000000000000001 [style=invis];
-				  employee_00000000000000000000000000000001 [class="employee-card", label=<<FONT COLOR="#000000"><TABLE WIDTH="195" HEIGHT="129" FIXEDSIZE="TRUE" STYLE="ROUNDED" BORDER="1" COLOR="#c5d0f3" CELLBORDER="0" CELLSPACING="0" CELLPADDING="12" BGCOLOR="#ffffff"><TR><TD><TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0"><TR><TD HEIGHT="21" ALIGN="LEFT"><FONT POINT-SIZE="12"><B>◆ Élodie ◆</B></FONT></TD></TR><TR><TD HEIGHT="21"> </TD></TR><TR><TD HEIGHT="21" ALIGN="LEFT"><FONT POINT-SIZE="9">person@example.com</FONT></TD></TR><TR><TD HEIGHT="21" ALIGN="RIGHT"><FONT POINT-SIZE="9">Private Supplier</FONT></TD></TR><TR><TD HEIGHT="19"> </TD></TR></TABLE></TD></TR></TABLE></FONT>>];
+				  org_root -> position_00000000000000000000000000000001 [style=invis];
+				  position_00000000000000000000000000000001 [class="employee-card", label=<<FONT COLOR="#000000"><TABLE WIDTH="195" HEIGHT="129" FIXEDSIZE="TRUE" STYLE="ROUNDED" BORDER="1" COLOR="#c5d0f3" CELLBORDER="0" CELLSPACING="0" CELLPADDING="12" BGCOLOR="#ffffff"><TR><TD><TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0"><TR><TD HEIGHT="21" ALIGN="LEFT"><FONT POINT-SIZE="12"><B>◆ Élodie ◆</B></FONT></TD></TR><TR><TD HEIGHT="21"> </TD></TR><TR><TD HEIGHT="21" ALIGN="LEFT"><FONT POINT-SIZE="9">person@example.com</FONT></TD></TR><TR><TD HEIGHT="21" ALIGN="RIGHT"><FONT POINT-SIZE="9">Private Supplier</FONT></TD></TR><TR><TD HEIGHT="19"> </TD></TR></TABLE></TD></TR></TABLE></FONT>>];
 				}
 				""";
 		assertThat(renderer.input).isEqualTo(bytes(expected));
 		assertThat(renderer.calls).isEqualTo(1);
 		assertThat(output.getOut()).contains("Org chart image category=COMPLETED", "elapsedMs=", "dotBytes=" + bytes(expected).length,
-				"svgBytes=" + bytes(DECORATED).length).doesNotContain("Élodie", "person@example.com", "Private Supplier", "digraph", "employee_");
+				"svgBytes=" + bytes(DECORATED).length).doesNotContain("Élodie", "person@example.com", "Private Supplier", "digraph", "position_");
 	}
 
 	@ParameterizedTest

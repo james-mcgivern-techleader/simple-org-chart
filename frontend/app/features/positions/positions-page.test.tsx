@@ -22,11 +22,18 @@ import {
 function Navigate() {
   const navigate = useNavigate();
   return (
-    <button
-      onClick={() => navigate(`/positions?editPositionId=${ids.occupied}`)}
-    >
-      Other position
-    </button>
+    <>
+      <button
+        onClick={() => navigate(`/positions?editPositionId=${ids.occupied}`)}
+      >
+        Other position
+      </button>
+      <button
+        onClick={() => navigate(`/positions?editPositionId=${ids.vacant}`)}
+      >
+        Original position
+      </button>
+    </>
   );
 }
 function renderPage(path = "/positions") {
@@ -276,4 +283,46 @@ it("keeps a newly opened edit draft when an older position save completes", asyn
     "Engineer",
   );
   expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
+});
+
+it("keeps a reopened same-position draft when its earlier editor save completes", async () => {
+  const pending = deferred<Response>();
+  const fetch = mockFetch((_path, init) =>
+    init?.method === "PUT" ? pending.promise : undefined,
+  );
+  renderPage(`/positions?editPositionId=${ids.vacant}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+  fireEvent.click(screen.getByText("Other position"));
+  expect(await screen.findByRole("combobox", { name: "Job role" })).toHaveValue(
+    "Engineer",
+  );
+  fireEvent.click(screen.getByText("Original position"));
+  expect(await screen.findByRole("combobox", { name: "Job role" })).toHaveValue(
+    "Director",
+  );
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Team" }));
+  fireEvent.click(screen.getByRole("option", { name: "Platform" }));
+
+  await act(async () => pending.resolve(json(positions[0])));
+
+  expect(
+    screen.getByRole("dialog", { name: "Edit position" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue(
+    "Director",
+  );
+  expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue(
+    "Platform",
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled(),
+  );
+  expect(
+    fetch.mock.calls.filter(
+      ([path, init]) => path === "/api/positions" && init?.method === "GET",
+    ),
+  ).toHaveLength(2);
+  expect(
+    fetch.mock.calls.filter(([, init]) => init?.method === "PUT"),
+  ).toHaveLength(1);
 });

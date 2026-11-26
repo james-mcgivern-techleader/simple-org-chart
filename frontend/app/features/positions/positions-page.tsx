@@ -54,9 +54,14 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
     positions.state.status === "loaded" && editId !== null
       ? positions.state.positions.find((position) => position.id === editId)
       : undefined;
-  const latestEditId = useRef(editId);
+  // Returning to the same UUID opens a new editor, so resource identity alone
+  // cannot authorize an earlier save to close the current draft.
+  const editGeneration = useRef(0);
   useEffect(() => {
-    latestEditId.current = editId;
+    editGeneration.current += 1;
+    return () => {
+      editGeneration.current += 1;
+    };
   }, [editId]);
   const invalidLink =
     editIds.length > 0 &&
@@ -165,8 +170,10 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
           teamsState={positions.teamsState}
           positionsState={positions.state}
           onSubmit={async (input) => {
+            const submittedGeneration = editGeneration.current;
             const success = await positions.update(editId, input);
-            if (success && latestEditId.current === editId) closeEdit();
+            if (success && editGeneration.current === submittedGeneration)
+              closeEdit();
             return success;
           }}
           onClose={closeEdit}

@@ -16,11 +16,11 @@ function EmptyAdminActions(): ReactElement {
     <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 3, p: 2.5 }}>
       <Typography component="h2" variant="h6">Add your first people</Typography>
       <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-        Import a list or create people one at a time to start building the organisation view.
+        Import a list or create a position and fill it to start building the organisation view.
       </Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 2 }}>
         <Button component={RouterLink} to="/organisation-data/csv" variant="contained">Import people</Button>
-        <Button component={RouterLink} to="/users" variant="outlined">Create a person</Button>
+        <Button component={RouterLink} to="/positions" variant="outlined">Create a position</Button>
       </Stack>
     </Paper>
   );

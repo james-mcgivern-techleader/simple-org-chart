@@ -22,6 +22,7 @@ const navigationItems: NavigationItem[] = [
   { label: "Home", to: "/" },
   { label: "Org chart", to: "/org-chart", activePaths: ["/full-org-chart"] },
   { label: "People", to: "/users", administratorOnly: true },
+  { label: "Positions", to: "/positions", administratorOnly: true },
   { label: "Teams", to: "/teams", administratorOnly: true },
   { label: "Job roles", to: "/job-roles", administratorOnly: true },
   { label: "Data", to: "/organisation-data", administratorOnly: true },

@@ -69,9 +69,14 @@ export function decodePosition(value: unknown): Position | null {
 export function decodePositions(value: unknown): Position[] | null {
   if (!Array.isArray(value)) return null;
   const positions: Position[] = [];
+  const positionIds = new Set<string>();
+  const occupantIds = new Set<string>();
   for (const candidate of value) {
     const position = decodePosition(candidate);
-    if (position === null) return null;
+    if (position === null || positionIds.has(position.id)
+      || (position.occupant !== null && occupantIds.has(position.occupant.id))) return null;
+    positionIds.add(position.id);
+    if (position.occupant !== null) occupantIds.add(position.occupant.id);
     positions.push(position);
   }
   return positions;

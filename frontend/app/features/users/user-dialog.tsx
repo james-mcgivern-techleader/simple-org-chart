@@ -32,13 +32,14 @@ type UserDialogProps = {
   onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
 } & (
-  | { mode: "create"; initialUser?: never; onDelete?: never }
-  | { mode: "edit"; initialUser: User; onDelete: () => void }
+  | { mode: "create"; initialUser?: never; initialPositionId?: string; onDelete?: never }
+  | { mode: "edit"; initialUser: User; initialPositionId?: never; onDelete: () => void }
 );
 
 export function UserDialog({
   mode,
   initialUser,
+  initialPositionId,
   positionsState,
   currentUserId,
   onSubmit,
@@ -54,7 +55,7 @@ export function UserDialog({
       supplierName: initialUser.supplierName,
       roles: [...initialUser.roles],
     }
-    : { fullName: "", email: "", positionId: null, supplierName: null, roles: ["USER"] });
+    : { fullName: "", email: "", positionId: initialPositionId ?? null, supplierName: null, roles: ["USER"] });
   const [saving, setSaving] = useState(false);
   const [confirmingMove, setConfirmingMove] = useState(false);
   const [saveError, setSaveError] = useState<Exclude<SaveUserResult["status"], "success"> | null>(null);

@@ -5,6 +5,7 @@ export default [
   route("org-chart", "routes/org-chart.tsx"),
   route("full-org-chart", "routes/full-org-chart.tsx"),
   route("profile", "routes/profile.tsx"),
+  route("positions", "routes/positions.tsx"),
   route("users", "routes/users.tsx"),
   route("organisation-data", "routes/organisation-data.tsx"),
   route("organisation-data/csv", "routes/organisation-data-csv.tsx"),

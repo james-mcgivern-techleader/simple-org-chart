@@ -84,6 +84,7 @@ describe("AppShell", () => {
     expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute("href", "/org-chart");
     expect(within(navigation).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(within(navigation).getByRole("link", { name: "People" })).toHaveAttribute("href", "/users");
+    expect(within(navigation).getByRole("link", { name: "Positions" })).toHaveAttribute("href", "/positions");
     expect(within(navigation).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teams");
     expect(within(navigation).getByRole("link", { name: "Job roles" })).toHaveAttribute("href", "/job-roles");
     expect(within(navigation).getByRole("link", { name: "Data" })).toHaveAttribute("aria-current", "page");
@@ -213,6 +214,7 @@ describe("AppShell", () => {
     expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute("aria-current", "page");
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "People" })).toBeNull();
+    expect(within(navigation).queryByRole("link", { name: "Positions" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Teams" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Job roles" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Data" })).toBeNull();

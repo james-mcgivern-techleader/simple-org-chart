@@ -84,3 +84,21 @@ export async function assignPositionOccupant(
     return { status: "failure" };
   }
 }
+
+export type DeletePositionResult = "deleted" | "occupied" | "has-reports" | "failure";
+
+export async function deletePosition(request: ApiRequest, id: string): Promise<DeletePositionResult> {
+  try {
+    const result = await request(`/api/positions/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (result.kind !== "success") return "failure";
+    if (result.response.status === 204) return "deleted";
+    if (result.response.status !== 409) return "failure";
+    const payload: unknown = await result.response.json();
+    if (typeof payload !== "object" || payload === null || !("code" in payload)) return "failure";
+    if (payload.code === "POSITION_OCCUPIED") return "occupied";
+    if (payload.code === "POSITION_IN_USE") return "has-reports";
+    return "failure";
+  } catch {
+    return "failure";
+  }
+}

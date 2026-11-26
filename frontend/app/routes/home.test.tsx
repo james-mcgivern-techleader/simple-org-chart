@@ -213,7 +213,7 @@ describe("HomeRoute", () => {
 
     expect(await screen.findByRole("link", { name: "Import people" }))
       .toHaveAttribute("href", "/organisation-data/csv");
-    expect(screen.getByRole("link", { name: "Create a person" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("link", { name: "Create a position" })).toHaveAttribute("href", "/positions");
   });
 
   it("treats missing attention in an administrator response as a retryable error", async () => {

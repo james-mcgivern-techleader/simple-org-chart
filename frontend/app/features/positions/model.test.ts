@@ -57,3 +57,8 @@ describe("position model", () => {
     expect(decodePositionOption({ ...option, legacyManagerId: ids.user })).toBeNull();
   });
 });
+
+it("rejects duplicate position and occupant identities before exposing a catalogue", () => {
+  expect(decodePositions([occupied, occupied])).toBeNull();
+  expect(decodePositions([occupied, { ...occupied, id: ids.manager }])).toBeNull();
+});

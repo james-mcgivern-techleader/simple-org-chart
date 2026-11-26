@@ -26,16 +26,19 @@ public final class AppliedOrganisationImportValidator {
 		try {
 			var expectedPeople = index(proposal.expectedState().people(), p -> resolve(p.reference(), references.people()), p ->
 				new OrganisationDataSnapshot.PersonSnapshot(resolve(p.reference(), references.people()), p.fullName(), p.email(),
-					resolve(p.manager(), references.people()), resolve(p.team(), references.teams()), resolve(p.jobRole(), references.jobRoles()),
 					p.supplierName(), p.roles(), p.onboardingState()));
 			var expectedTeams = index(proposal.expectedState().teams(), t -> resolve(t.reference(), references.teams()), t ->
 				new OrganisationDataSnapshot.TeamSnapshot(resolve(t.reference(), references.teams()), t.name(), t.colour()));
 			var expectedRoles = index(proposal.expectedState().jobRoles(), r -> resolve(r.reference(), references.jobRoles()), r ->
 				new OrganisationDataSnapshot.JobRoleSnapshot(resolve(r.reference(), references.jobRoles()), r.name()));
+			var expectedPositions = index(proposal.expectedState().positions(), ProposedOrganisationPosition::id, p ->
+				new OrganisationDataSnapshot.PositionSnapshot(p.id(), resolve(p.jobRole(), references.jobRoles()), resolve(p.team(), references.teams()),
+					p.managerPositionId(), resolve(p.occupant(), references.people())));
+			var positions = index(actual.positions(), OrganisationDataSnapshot.PositionSnapshot::id, Function.identity());
 			var people = index(actual.people(), OrganisationDataSnapshot.PersonSnapshot::id, Function.identity());
 			var teams = index(actual.teams(), OrganisationDataSnapshot.TeamSnapshot::id, Function.identity());
 			var roles = index(actual.jobRoles(), OrganisationDataSnapshot.JobRoleSnapshot::id, Function.identity());
-			require(expectedPeople.equals(people) && expectedTeams.equals(teams) && expectedRoles.equals(roles));
+			require(expectedPeople.equals(people) && expectedTeams.equals(teams) && expectedRoles.equals(roles) && expectedPositions.equals(positions));
 			var replacedIds = new HashSet<UUID>();
 			proposal.replacements().forEach(p -> replacedIds.add(resolve(p.reference(), references.people())));
 			for (var before : proposal.baseline().snapshot().people()) {
@@ -50,12 +53,12 @@ public final class AppliedOrganisationImportValidator {
 			require(people.values().stream().anyMatch(p -> p.roles().contains(ADMIN)));
 			require(people.get(proposal.actorId()).roles().contains(ADMIN));
 			Set<UUID> complete = new HashSet<>();
-			for (UUID start : people.keySet()) {
+			for (UUID start : positions.keySet()) {
 				Set<UUID> path = new HashSet<>();
 				UUID current = start;
 				while (current != null && !complete.contains(current)) {
-					require(path.add(current) && people.containsKey(current));
-					current = people.get(current).managerId();
+					require(path.add(current) && positions.containsKey(current));
+					current = positions.get(current).managerPositionId();
 				}
 				complete.addAll(path);
 			}

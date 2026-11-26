@@ -6,7 +6,6 @@ import static com.jm.simpleorgchart.user.UserRole.ADMIN;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -18,10 +17,9 @@ import com.jm.simpleorgchart.user.SupplierNames;
 public final class OrganisationImportReviewFactory {
 
 	public enum CatalogueAction { CREATE, REUSE, UPDATE, CONFLICT, INVALID }
-	public enum OverwriteField { FULL_NAME, TEAM, JOB_ROLE, MANAGER, SUPPLIER, ADMINISTRATOR }
+	public enum OverwriteField { FULL_NAME, SUPPLIER, ADMINISTRATOR }
 
-	public record PersonValues(String fullName, String email, String jobRole, String team, String managerEmail,
-			String supplierName, Boolean administrator) { }
+	public record PersonValues(String fullName, String email, String supplierName, Boolean administrator) { }
 	public record PersonRow(int sourceIndex, String location, OrganisationPersonAction action, PersonValues values,
 			List<OverwriteField> overwriteFields, List<OrganisationImportIssue> issues) {
 		public PersonRow { overwriteFields = List.copyOf(overwriteFields); issues = List.copyOf(issues); }
@@ -30,10 +28,16 @@ public final class OrganisationImportReviewFactory {
 			String currentColour, List<OrganisationImportIssue> issues) {
 		public CatalogueRow { issues = List.copyOf(issues); }
 	}
+	public record PositionValues(java.util.UUID id, String jobRole, String team, java.util.UUID managerPositionId,
+			String occupantEmail, String occupantName, boolean vacant) { }
+	public record PositionRow(int sourceIndex, String location, OrganisationPositionAction action,
+			PositionValues before, PositionValues after, boolean occupancyChanged, List<OrganisationImportIssue> issues) {
+		public PositionRow { issues = List.copyOf(issues); }
+	}
 	public record Review(List<CatalogueRow> teams, List<CatalogueRow> jobRoles, List<PersonRow> people,
-			List<OrganisationImportIssue> issues, long proposedAdministratorCount) {
+			List<PositionRow> positions, List<OrganisationImportIssue> issues, long proposedAdministratorCount, long proposedVacantPositionCount) {
 		public Review {
-			teams = List.copyOf(teams); jobRoles = List.copyOf(jobRoles); people = List.copyOf(people); issues = List.copyOf(issues);
+			teams = List.copyOf(teams); jobRoles = List.copyOf(jobRoles); people = List.copyOf(people); positions = List.copyOf(positions); issues = List.copyOf(issues);
 		}
 	}
 
@@ -42,13 +46,7 @@ public final class OrganisationImportReviewFactory {
 	}
 
 	Review create(OrganisationImportEvaluation.ReviewInput input, List<OrganisationImportIssue> evaluationIssues) {
-		var semanticIssues = new OrganisationDocumentValidator().validate(input.document());
-		var teamNames = input.expectedState().teams().stream().collect(Collectors.toMap(
-				OrganisationImportProposal.TeamState::reference, OrganisationImportProposal.TeamState::name));
-		var roleNames = input.expectedState().jobRoles().stream().collect(Collectors.toMap(
-				OrganisationImportProposal.JobRoleState::reference, OrganisationImportProposal.JobRoleState::name));
-		var emails = input.expectedState().people().stream().collect(Collectors.toMap(
-				ProposedOrganisationPerson::reference, person -> person.email().value()));
+		var semanticIssues = new OrganisationDocumentValidator().validate(input.document(), input.baseline().snapshot());
 		var baseline = input.baseline().snapshot().people().stream().collect(Collectors.toMap(
 				person -> existing(person.id()), Function.identity()));
 		List<PersonRow> people = new ArrayList<>();
@@ -58,15 +56,15 @@ public final class OrganisationImportReviewFactory {
 			var person = input.people().get(index);
 			var action = issues.isEmpty() ? input.actions().get(index) : OrganisationPersonAction.INVALID;
 			PersonValues values = person == null ? partialValues(input.document().people().get(index), location,
-					semanticIssues, teamNames, roleNames, emails)
-					: new PersonValues(person.fullName(), person.email().value(), roleNames.get(person.jobRole()),
-							teamNames.get(person.team()), emails.get(person.manager()), person.supplierName(), person.roles().contains(ADMIN));
+					semanticIssues)
+					: new PersonValues(person.fullName(), person.email().value(), person.supplierName(), person.roles().contains(ADMIN));
 			List<OverwriteField> overwrites = person != null && input.actions().get(index) == OrganisationPersonAction.REPLACE
 					? overwrites(person, baseline.get(person.reference())) : List.of();
 			people.add(new PersonRow(index, location, action, values, overwrites, issues));
 		}
 		return new Review(teamRows(input, evaluationIssues, semanticIssues), roleRows(input, evaluationIssues, semanticIssues),
-				people, evaluationIssues, input.expectedState().people().stream().filter(person -> person.roles().contains(ADMIN)).count());
+				people, positionRows(input, evaluationIssues), evaluationIssues, input.expectedState().people().stream().filter(person -> person.roles().contains(ADMIN)).count(),
+				input.expectedState().positions().stream().filter(position -> position.occupant() == null).count());
 	}
 
 	private static List<CatalogueRow> teamRows(OrganisationImportEvaluation.ReviewInput input,
@@ -114,32 +112,43 @@ public final class OrganisationImportReviewFactory {
 	}
 
 	private static PersonValues partialValues(OrganisationDocumentV1.PersonEntry entry, String location,
-			List<OrganisationImportIssue> semanticIssues, Map<OrganisationImportReference, String> teams,
-			Map<OrganisationImportReference, String> roles, Map<OrganisationImportReference, String> emails) {
+			List<OrganisationImportIssue> semanticIssues) {
 		String email = safe(entry.email(), location + "/email", semanticIssues);
-		String manager = safe(entry.managerEmail(), location + "/managerEmail", semanticIssues);
 		String supplier = safe(entry.supplierName(), location + "/supplierName", semanticIssues);
-		String resolvedManager = manager == null ? null : EmailAddress.of(manager).value();
 		return new PersonValues(safe(entry.fullName(), location + "/fullName", semanticIssues),
-				email == null ? null : EmailAddress.of(email).value(),
-				resolvedName(roles, safe(entry.jobRole(), location + "/jobRole", semanticIssues)),
-				resolvedName(teams, safe(entry.team(), location + "/team", semanticIssues)),
-				emails.containsValue(resolvedManager) ? resolvedManager : null,
-				SupplierNames.normalize(supplier), entry.administrator());
+				email == null ? null : EmailAddress.of(email).value(), SupplierNames.normalize(supplier), entry.administrator());
 	}
 
 	private static List<OverwriteField> overwrites(ProposedOrganisationPerson person, OrganisationDataSnapshot.PersonSnapshot before) {
 		List<OverwriteField> fields = new ArrayList<>();
 		if (!person.fullName().equals(before.fullName())) fields.add(OverwriteField.FULL_NAME);
-		if (!Objects.equals(person.team(), existing(before.teamId()))) fields.add(OverwriteField.TEAM);
-		if (!Objects.equals(person.jobRole(), existing(before.jobRoleId()))) fields.add(OverwriteField.JOB_ROLE);
-		if (!Objects.equals(person.manager(), existing(before.managerId()))) fields.add(OverwriteField.MANAGER);
 		if (!Objects.equals(person.supplierName(), before.supplierName())) fields.add(OverwriteField.SUPPLIER);
 		if (person.roles().contains(ADMIN) != before.roles().contains(ADMIN)) fields.add(OverwriteField.ADMINISTRATOR);
 		return fields;
 	}
-	private static String resolvedName(Map<OrganisationImportReference, String> names, String name) {
-		return name == null ? null : names.values().stream().filter(value -> normalizedKey(value).equals(normalizedKey(name))).findFirst().orElse(null);
+	private static List<PositionRow> positionRows(OrganisationImportEvaluation.ReviewInput input, List<OrganisationImportIssue> issues) {
+		var baseline = input.baseline().snapshot().positions().stream().collect(Collectors.toMap(OrganisationDataSnapshot.PositionSnapshot::id, Function.identity()));
+		List<PositionRow> rows = new ArrayList<>();
+		for (int index = 0; index < input.document().positions().size(); index++) {
+			String location = "/positions/" + index;
+			var rowIssues = rowIssues(issues, location);
+			var position = input.positions().get(index);
+			var old = position == null ? null : baseline.get(position.id());
+			var before = old == null ? null : positionValues(ProposedOrganisationPosition.retained(old, null), input, true);
+			var after = position == null ? null : positionValues(position, input, false);
+			rows.add(new PositionRow(index, location, rowIssues.isEmpty() ? input.positionActions().get(index) : OrganisationPositionAction.INVALID,
+					before, after, after != null && !Objects.equals(before == null ? null : before.occupantEmail(), after.occupantEmail()), rowIssues));
+		}
+		return rows;
+	}
+	private static PositionValues positionValues(ProposedOrganisationPosition position, OrganisationImportEvaluation.ReviewInput input, boolean before) {
+		var state = input.expectedState();
+		String role = state.jobRoles().stream().filter(r -> r.reference().equals(position.jobRole())).map(OrganisationImportProposal.JobRoleState::name).findFirst().orElse(null);
+		String team = state.teams().stream().filter(t -> t.reference().equals(position.team())).map(OrganisationImportProposal.TeamState::name).findFirst().orElse(null);
+		var people = before ? input.baseline().snapshot().people().stream().map(p -> ProposedOrganisationPerson.retained(p, null)).toList() : state.people();
+		var occupant = people.stream().filter(p -> p.reference().equals(position.occupant())).findFirst().orElse(null);
+		return new PositionValues(position.id(), role, team, position.managerPositionId(), occupant == null ? null : occupant.email().value(),
+				occupant == null ? null : occupant.fullName(), position.occupant() == null);
 	}
 	private static String safe(String value, String location, List<OrganisationImportIssue> issues) {
 		return value == null || issues.stream().anyMatch(issue -> location.equals(issue.location()) && switch (issue.code()) {

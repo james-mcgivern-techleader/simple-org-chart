@@ -29,7 +29,7 @@ public final class OrganisationCatalogueMergePlanner {
 		Objects.requireNonNull(snapshot, "Snapshot is required");
 		Objects.requireNonNull(resolutions, "Team colour resolutions are required");
 
-		List<OrganisationImportIssue> issues = new ArrayList<>(validator.validate(document));
+		List<OrganisationImportIssue> issues = new ArrayList<>(validator.validate(document, snapshot));
 		Set<String> invalidLocations = issues.stream().map(OrganisationImportIssue::location)
 				.filter(Objects::nonNull).collect(Collectors.toSet());
 		Map<String, OrganisationDataSnapshot.TeamSnapshot> existingTeams = indexTeams(snapshot.teams());
@@ -44,10 +44,10 @@ public final class OrganisationCatalogueMergePlanner {
 		planTeams(document.teams(), existingTeams, resolutions, invalidLocations, teamsToCreate, reusedTeams,
 				teamColourUpdates, conflicts);
 		planJobRoles(document.jobRoles(), existingJobRoles, invalidLocations, jobRolesToCreate, reusedJobRoles);
-		validatePersonReferences(document.people(), existingTeams, existingJobRoles, document, invalidLocations, issues);
+		validatePositionReferences(document.positions(), existingTeams, existingJobRoles, document, invalidLocations, issues);
 
 		return new OrganisationCataloguePlan(teamsToCreate, reusedTeams, teamColourUpdates, conflicts,
-				jobRolesToCreate, reusedJobRoles, issues);
+				jobRolesToCreate, reusedJobRoles, issues.stream().distinct().toList());
 	}
 
 	private static void planTeams(
@@ -116,8 +116,8 @@ public final class OrganisationCatalogueMergePlanner {
 		}
 	}
 
-	private static void validatePersonReferences(
-			List<OrganisationDocumentV1.PersonEntry> people,
+	private static void validatePositionReferences(
+			List<OrganisationDocumentV1.PositionEntry> people,
 			Map<String, OrganisationDataSnapshot.TeamSnapshot> existingTeams,
 			Map<String, OrganisationDataSnapshot.JobRoleSnapshot> existingJobRoles,
 			OrganisationDocumentV1 document,
@@ -126,19 +126,19 @@ public final class OrganisationCatalogueMergePlanner {
 		Set<String> declaredTeams = validTeamKeys(document.teams(), invalidLocations);
 		Set<String> declaredJobRoles = validJobRoleKeys(document.jobRoles(), invalidLocations);
 		for (int index = 0; index < people.size(); index++) {
-			OrganisationDocumentV1.PersonEntry person = people.get(index);
+			OrganisationDocumentV1.PositionEntry person = people.get(index);
 			if (validReferenceName(person.jobRole())) {
 				String key = OrganisationDocumentValidator.normalizedKey(person.jobRole());
 				if (!declaredJobRoles.contains(key) && !existingJobRoles.containsKey(key)) {
 					issues.add(new OrganisationImportIssue(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND,
-							"/people/" + index + "/jobRole"));
+							"/positions/" + index + "/jobRole"));
 				}
 			}
 			if (validReferenceName(person.team())) {
 				String key = OrganisationDocumentValidator.normalizedKey(person.team());
 				if (!declaredTeams.contains(key) && !existingTeams.containsKey(key)) {
 					issues.add(new OrganisationImportIssue(OrganisationImportIssueCode.TEAM_NOT_FOUND,
-							"/people/" + index + "/team"));
+							"/positions/" + index + "/team"));
 				}
 			}
 		}

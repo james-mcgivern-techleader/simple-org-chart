@@ -143,8 +143,8 @@ class OrganisationImportDraftControllerTests {
 		var cases = List.of(
 				Map.entry("{\"private@example.com\":1}", ""),
 				Map.entry(JSON.replace("\"colour\":", "\"private@example.com\":1,\"colour\":"), "/teams/0"),
-				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[{\"private@example.com\":1}],\"people\":[]}", "/jobRoles/0"),
-				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[{\"private@example.com\":1}]}", "/people/0"),
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[{\"private@example.com\":1}],\"positions\":[],\"people\":[]}", "/jobRoles/0"),
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"positions\":[],\"people\":[{\"private@example.com\":1}]}", "/people/0"),
 				Map.entry("{\"private@example.com\":1,\"private@example.com\":2}", ""),
 				Map.entry("{\"private@example.com\":{\"nested\":", ""),
 				Map.entry("{\"orgVersion\":1,\"teams\":[{\"private@example.com\":{\"nested\":", "/teams/0"));
@@ -160,7 +160,7 @@ class OrganisationImportDraftControllerTests {
 		var cases = List.of(
 				Map.entry("{\"orgVersion\":1,\"orgVersion\":1}", "/orgVersion"),
 				Map.entry(JSON.replace("\"#4f46e5\"", "42"), "/teams/0/colour"),
-				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[{\"email\":42}]}", "/people/0/email"));
+				Map.entry("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"positions\":[],\"people\":[{\"email\":42}]}", "/people/0/email"));
 		for (var entry : cases) {
 			mvc.perform(upload(new MockHttpSession(), entry.getKey(), SETTINGS))
 					.andExpect(status().isUnprocessableContent())

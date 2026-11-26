@@ -14,8 +14,19 @@ import ch.qos.logback.core.read.ListAppender;
 
 class OrganisationImportDraftServiceTests {
 	static final String JSON = """
-			{"orgVersion":1,"teams":[{"name":"Engineering","colour":"#4f46e5"}],"jobRoles":[],"people":[]}
-			""";
+{
+  "orgVersion": 1,
+  "teams": [
+	{
+	  "name": "Engineering",
+	  "colour": "#4f46e5"
+	}
+  ],
+  "jobRoles": [],
+  "people": [],
+  "positions": []
+}
+""";
 	final UUID actor = UUID.randomUUID();
 	final OrganisationImportWorkflowSession session = new OrganisationImportWorkflowSession();
 	final OrganisationDataSnapshotReader reader = mock(OrganisationDataSnapshotReader.class);
@@ -73,8 +84,10 @@ class OrganisationImportDraftServiceTests {
 		var teams = new ArrayList<>(snapshot().snapshot().teams());
 		teams.add(new OrganisationDataSnapshot.TeamSnapshot(UUID.randomUUID(), "Operations", "#ffffff"));
 		when(reader.read()).thenReturn(new RevisionedOrganisationDataSnapshot(12,
-				new OrganisationDataSnapshot(List.of(), teams, List.of())));
-		String json = JSON.replace("}],", "},{\"name\":\"Operations\",\"colour\":\"#000000\"},{}],");
+				OrganisationImportFixtures.snapshot(List.of(), teams, List.of())));
+		String json = """
+			{"orgVersion":1,"teams":[{"name":"Engineering","colour":"#4f46e5"},{"name":"Operations","colour":"#000000"},{}],"jobRoles":[],"positions":[],"people":[]}
+			""";
 		var initial = service.create(actor, json.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.ERROR);
 		assertThat(initial.draft().issues()).isNotEmpty();
 		assertThat(initial.draft().teamColourConflicts()).hasSize(2);
@@ -171,7 +184,7 @@ class OrganisationImportDraftServiceTests {
 
 	static TeamColourDecision decision() { return new TeamColourDecision("Engineering", "#2563eb", "#4f46e5", TeamColourResolution.KEEP_CURRENT); }
 	static RevisionedOrganisationDataSnapshot snapshot() {
-		return new RevisionedOrganisationDataSnapshot(12, new OrganisationDataSnapshot(List.of(),
+		return new RevisionedOrganisationDataSnapshot(12, OrganisationImportFixtures.snapshot(List.of(),
 				List.of(new OrganisationDataSnapshot.TeamSnapshot(UUID.fromString("00000000-0000-0000-0000-000000000002"), "Engineering", "#2563eb")), List.of()));
 	}
 	static StoredOrganisationImportDraft draft(UUID actor) {

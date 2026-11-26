@@ -80,17 +80,8 @@ public final class OrganisationImportEngine {
 				}
 				continue;
 			}
-			OrganisationImportReference manager = null;
-			if (entry.managerEmail() != null && !hasIssue(issues, location + "/managerEmail")) {
-				manager = personEmails.get(EmailAddress.of(entry.managerEmail()).value());
-				if (manager == null) issues.add(issue(OrganisationImportIssueCode.MANAGER_NOT_FOUND, location + "/managerEmail"));
-				else if (manager.equals(personEmails.get(email.value()))) {
-					issues.add(issue(OrganisationImportIssueCode.SELF_MANAGER, location + "/managerEmail"));
-				}
-			}
 			if (hasRowIssue(issues, location)) continue;
 			var person = new ProposedOrganisationPerson(personEmails.get(email.value()), index, entry.fullName(), email,
-					manager, optionalReference(teamNames, entry.team()), roleNames.get(normalizedKey(entry.jobRole())),
 					SupplierNames.normalize(entry.supplierName()), entry.administrator() ? Set.of(USER, ADMIN) : Set.of(USER),
 					old == null ? UserOnboardingState.PROFILE_PENDING : old.onboardingState());
 			resolved.put(index, person);
@@ -99,7 +90,31 @@ public final class OrganisationImportEngine {
 					: person.equals(ProposedOrganisationPerson.retained(old, index)) ? OrganisationPersonAction.NO_CHANGES
 					: OrganisationPersonAction.REPLACE);
 		}
-		validateGraph(finalPeople, issues);
+		Map<UUID, ProposedOrganisationPosition> finalPositions = new LinkedHashMap<>();
+		snapshot.snapshot().positions().forEach(position -> finalPositions.put(position.id(), ProposedOrganisationPosition.retained(position, null)));
+		Map<Integer, ProposedOrganisationPosition> resolvedPositions = new LinkedHashMap<>();
+		Map<Integer, OrganisationPositionAction> positionActions = new LinkedHashMap<>();
+		for (int index = 0; index < document.positions().size(); index++) {
+			String location = "/positions/" + index;
+			positionActions.put(index, OrganisationPositionAction.INVALID);
+			if (hasRowIssue(issues, location)) continue;
+			var entry = document.positions().get(index);
+			UUID id = UUID.fromString(entry.id());
+			var position = new ProposedOrganisationPosition(id, index,
+					entry.managerPositionId() == null ? null : UUID.fromString(entry.managerPositionId()),
+					optionalReference(teamNames, entry.team()), roleNames.get(normalizedKey(entry.jobRole())),
+					entry.occupantEmail() == null ? null : personEmails.get(EmailAddress.of(entry.occupantEmail()).value()));
+			var before = finalPositions.get(id);
+			resolvedPositions.put(index, position);
+			finalPositions.put(id, position);
+			positionActions.put(index, before == null ? OrganisationPositionAction.CREATE
+					: before.hasSameValues(position) ? OrganisationPositionAction.NO_CHANGES : OrganisationPositionAction.UPDATE);
+		}
+		validatePositions(finalPositions, finalPeople, teams.keySet(), jobRoles.keySet(), issues);
+		for (var count : List.of(Map.entry("/people", finalPeople.size()), Map.entry("/positions", finalPositions.size()),
+				Map.entry("/teams", teams.size()), Map.entry("/jobRoles", jobRoles.size()))) {
+			if (count.getValue() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) issues.add(issue(OrganisationImportIssueCode.TOO_MANY_ENTRIES, count.getKey()));
+		}
 		var actorBefore = snapshot.snapshot().people().stream().filter(person -> person.id().equals(actorId)).findFirst();
 		var actorAfter = finalPeople.get(existing(actorId));
 		if (actorBefore.isPresent() && actorBefore.get().roles().contains(ADMIN) && !actorAfter.roles().contains(ADMIN)) {
@@ -110,14 +125,17 @@ public final class OrganisationImportEngine {
 			issues.add(issue(OrganisationImportIssueCode.ADMINISTRATOR_REQUIRED, null));
 		}
 		var state = new OrganisationImportProposal.ExpectedState(List.copyOf(teams.values()), List.copyOf(jobRoles.values()),
-				List.copyOf(finalPeople.values()));
-		var reviewInput = new OrganisationImportEvaluation.ReviewInput(document, plan, resolved, actions, state, snapshot);
+				List.copyOf(finalPeople.values()), List.copyOf(finalPositions.values()));
+		var reviewInput = new OrganisationImportEvaluation.ReviewInput(document, plan, resolved, actions, resolvedPositions, positionActions, state, snapshot);
 		var review = new OrganisationImportReviewFactory().create(reviewInput, issues);
 		if (!issues.isEmpty()) return new OrganisationImportEvaluation.Rejected(issues, review);
 		var proposal = new OrganisationImportProposal(actorId, snapshot, plan.teamsToCreate(), plan.teamColourUpdates(),
 				plan.jobRolesToCreate(), selected(resolved, actions, OrganisationPersonAction.CREATE),
 				selected(resolved, actions, OrganisationPersonAction.REPLACE), selected(resolved, actions, OrganisationPersonAction.SKIP),
-				selected(resolved, actions, OrganisationPersonAction.NO_CHANGES), state);
+				selected(resolved, actions, OrganisationPersonAction.NO_CHANGES),
+				selectedPositions(resolvedPositions, positionActions, OrganisationPositionAction.CREATE),
+				selectedPositions(resolvedPositions, positionActions, OrganisationPositionAction.UPDATE),
+				selectedPositions(resolvedPositions, positionActions, OrganisationPositionAction.NO_CHANGES), state);
 		return new OrganisationImportEvaluation.Accepted(proposal, review);
 	}
 
@@ -139,36 +157,39 @@ public final class OrganisationImportEngine {
 		return roles;
 	}
 
-	private static void validateGraph(Map<OrganisationImportReference, ProposedOrganisationPerson> people,
-			List<OrganisationImportIssue> issues) {
-		for (var person : people.values()) {
-			if (person.manager() != null && !people.containsKey(person.manager())) {
-				issues.add(issue(OrganisationImportIssueCode.MANAGER_NOT_FOUND,
-						person.sourceIndex() == null ? null : "/people/" + person.sourceIndex() + "/managerEmail"));
+	private static void validatePositions(Map<UUID, ProposedOrganisationPosition> positions,
+			Map<OrganisationImportReference, ProposedOrganisationPerson> people, Set<OrganisationImportReference> teams,
+			Set<OrganisationImportReference> roles, List<OrganisationImportIssue> issues) {
+		Set<OrganisationImportReference> occupants = new HashSet<>();
+		for (var position : positions.values()) {
+			String location = position.sourceIndex() == null ? null : "/positions/" + position.sourceIndex();
+			if (position.managerPositionId() != null && !positions.containsKey(position.managerPositionId()))
+				issues.add(issue(OrganisationImportIssueCode.MANAGER_NOT_FOUND, location));
+			if (position.team() != null && !teams.contains(position.team())) issues.add(issue(OrganisationImportIssueCode.TEAM_NOT_FOUND, location));
+			if (position.jobRole() == null || !roles.contains(position.jobRole())) issues.add(issue(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, location));
+			if (position.occupant() != null) {
+				if (!people.containsKey(position.occupant())) issues.add(issue(OrganisationImportIssueCode.OCCUPANT_NOT_FOUND, location));
+				if (!occupants.add(position.occupant())) issues.add(issue(OrganisationImportIssueCode.DUPLICATE_OCCUPANT, location));
 			}
 		}
-		Set<OrganisationImportReference> completed = new HashSet<>();
-		for (var start : people.keySet()) {
-			Set<OrganisationImportReference> path = new java.util.LinkedHashSet<>();
-			var current = start;
-			while (current != null && !completed.contains(current) && path.add(current)) {
-				var person = people.get(current);
-				if (person == null) break;
-				current = person.manager();
-			}
-			if (current != null && path.contains(current)) {
-				// Report the actual cycle members, excluding people whose paths merely lead into it.
-				var member = current;
-				do {
-					var person = people.get(member);
-					if (person == null) break;
-					issues.add(issue(OrganisationImportIssueCode.REPORTING_CYCLE,
-							person.sourceIndex() == null ? null : "/people/" + person.sourceIndex() + "/managerEmail"));
-					member = person.manager();
-				} while (member != null && !member.equals(current));
-			}
+		for (var person : people.values()) {
+			if (person.onboardingState() != UserOnboardingState.PROVISIONED && !occupants.contains(person.reference()))
+				issues.add(issue(OrganisationImportIssueCode.PERSON_POSITION_REQUIRED,
+					person.sourceIndex() == null ? null : "/people/" + person.sourceIndex()));
+		}
+		Set<UUID> completed = new HashSet<>();
+		for (UUID start : positions.keySet()) {
+			Set<UUID> path = new HashSet<>();
+			UUID current = start;
+			while (current != null && positions.containsKey(current) && !completed.contains(current) && path.add(current))
+				current = positions.get(current).managerPositionId();
+			if (current != null && path.contains(current)) issues.add(issue(OrganisationImportIssueCode.REPORTING_CYCLE, "/positions"));
 			completed.addAll(path);
 		}
+	}
+	private static List<ProposedOrganisationPosition> selectedPositions(Map<Integer, ProposedOrganisationPosition> positions,
+			Map<Integer, OrganisationPositionAction> actions, OrganisationPositionAction action) {
+		return positions.entrySet().stream().filter(entry -> actions.get(entry.getKey()) == action).map(Map.Entry::getValue).toList();
 	}
 
 	private static List<ProposedOrganisationPerson> selected(Map<Integer, ProposedOrganisationPerson> people,

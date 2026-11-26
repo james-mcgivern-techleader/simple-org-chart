@@ -207,6 +207,14 @@ public class User {
 						jobRole == null ? null : jobRole.getId());
 	}
 
+	/** Replace only person-owned fields; occupancy is changed by position commands. */
+	public void replacePersonDetails(String fullName, EmailAddress email, String supplierName, Set<UserRole> roles) {
+		this.fullName = fullName;
+		this.email = email;
+		this.supplierName = SupplierNames.normalize(supplierName);
+		this.roles = validatedRoles(roles);
+	}
+
 	public void replaceProfile(String fullName, String supplierName) {
 		this.fullName = fullName;
 		this.supplierName = SupplierNames.normalize(supplierName);
@@ -238,6 +246,12 @@ public class User {
 
 	public void assignPosition(UUID positionId) {
 		this.positionId = Objects.requireNonNull(positionId, "Position is required");
+		this.position = null;
+	}
+
+	public void vacateProvisionedPosition() {
+		if (onboardingState != UserOnboardingState.PROVISIONED) throw new IllegalStateException("Position is required");
+		this.positionId = null;
 		this.position = null;
 	}
 

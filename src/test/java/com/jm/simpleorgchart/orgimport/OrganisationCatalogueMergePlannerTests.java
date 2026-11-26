@@ -92,25 +92,24 @@ class OrganisationCatalogueMergePlannerTests {
 	}
 
 	@Test
-	void reportsUnresolvedPersonCatalogueReferencesWithoutCreatingAnythingFromInvalidDeclarations() {
+	void reportsUnresolvedPositionCatalogueReferencesWithoutCreatingAnythingFromInvalidDeclarations() {
 		OrganisationCataloguePlan plan = planner.plan(document(
 				List.of(new OrganisationDocumentV1.TeamEntry("Engineering", "not-a-colour")),
 				List.of(new OrganisationDocumentV1.JobRoleEntry(" ")),
-				List.of(new OrganisationDocumentV1.PersonEntry("Ada", "ada@example.com", "Missing role", "Missing team",
-						null, null, false))), snapshot(), Map.of());
+				List.of(new OrganisationDocumentV1.PersonEntry("Ada", "ada@example.com", null, false))), snapshot(), Map.of());
 
 		assertThat(plan.teamsToCreate()).isEmpty();
 		assertThat(plan.teamColourConflicts()).isEmpty();
 		assertThat(plan.jobRolesToCreate()).isEmpty();
-		assertThat(plan.issues()).extracting(OrganisationImportIssue::code, OrganisationImportIssue::location).containsExactly(
+		assertThat(plan.issues()).extracting(OrganisationImportIssue::code, OrganisationImportIssue::location).contains(
 				tuple(OrganisationImportIssueCode.INVALID_COLOUR, "/teams/0/colour"),
 				tuple(OrganisationImportIssueCode.BLANK_VALUE, "/jobRoles/0/name"),
-				tuple(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, "/people/0/jobRole"),
-				tuple(OrganisationImportIssueCode.TEAM_NOT_FOUND, "/people/0/team"));
+				tuple(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, "/positions/0/jobRole"),
+				tuple(OrganisationImportIssueCode.TEAM_NOT_FOUND, "/positions/0/team"));
 	}
 
 	@Test
-	void doesNotLetANormalizedDuplicateDeclarationResolveAPersonReference() {
+	void doesNotLetANormalizedDuplicateDeclarationResolveAPositionReference() {
 		OrganisationCataloguePlan plan = planner.plan(document(
 				List.of(
 						new OrganisationDocumentV1.TeamEntry(" Engineering ", "#123456"),
@@ -118,25 +117,26 @@ class OrganisationCatalogueMergePlannerTests {
 				List.of(
 						new OrganisationDocumentV1.JobRoleEntry(" Engineer "),
 						new OrganisationDocumentV1.JobRoleEntry("engineer")),
-				List.of(new OrganisationDocumentV1.PersonEntry("Ada", "ada@example.com", "Engineer", "Engineering",
-						null, null, false))), new OrganisationDataSnapshot(List.of(), List.of(), List.of()), Map.of());
+				List.of(new OrganisationDocumentV1.PersonEntry("Ada", "ada@example.com", null, false))), OrganisationImportFixtures.snapshot(List.of(), List.of(), List.of()), Map.of());
 
 		assertThat(plan.teamsToCreate()).isEmpty();
 		assertThat(plan.jobRolesToCreate()).isEmpty();
 		assertThat(plan.issues()).extracting(OrganisationImportIssue::code, OrganisationImportIssue::location).contains(
-				tuple(OrganisationImportIssueCode.TEAM_NOT_FOUND, "/people/0/team"),
-				tuple(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, "/people/0/jobRole"));
+				tuple(OrganisationImportIssueCode.TEAM_NOT_FOUND, "/positions/0/team"),
+				tuple(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, "/positions/0/jobRole"));
 	}
 
 	private static OrganisationDocumentV1 document(
 			List<OrganisationDocumentV1.TeamEntry> teams,
 			List<OrganisationDocumentV1.JobRoleEntry> jobRoles,
 			List<OrganisationDocumentV1.PersonEntry> people) {
-		return new OrganisationDocumentV1(1, teams, jobRoles, people);
+		return new OrganisationDocumentV1(1, teams, jobRoles,
+			people.stream().map(person -> new OrganisationDocumentV1.PositionEntry(OrganisationImportFixtures.positionId(person.email()).toString(),
+				jobRoles.size() > 1 ? "Engineer" : "Missing role", teams.size() > 1 ? "Engineering" : "Missing team", null, person.email())).toList(), people);
 	}
 
 	private static OrganisationDataSnapshot snapshot() {
-		return new OrganisationDataSnapshot(List.of(),
+		return OrganisationImportFixtures.snapshot(List.of(),
 				List.of(new OrganisationDataSnapshot.TeamSnapshot(ENGINEERING_ID, "Engineering", "#123456")),
 				List.of(new OrganisationDataSnapshot.JobRoleSnapshot(ENGINEER_ID, "Engineer")));
 	}

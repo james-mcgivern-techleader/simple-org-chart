@@ -12,9 +12,6 @@ public record ProposedOrganisationPerson(
 		Integer sourceIndex,
 		String fullName,
 		EmailAddress email,
-		OrganisationImportReference manager,
-		OrganisationImportReference team,
-		OrganisationImportReference jobRole,
 		String supplierName,
 		Set<UserRole> roles,
 		UserOnboardingState onboardingState) {
@@ -25,7 +22,7 @@ public record ProposedOrganisationPerson(
 
 	static ProposedOrganisationPerson retained(OrganisationDataSnapshot.PersonSnapshot person, Integer sourceIndex) {
 		return new ProposedOrganisationPerson(existing(person.id()), sourceIndex, person.fullName(), person.email(),
-				existing(person.managerId()), existing(person.teamId()), existing(person.jobRoleId()), person.supplierName(),
+				person.supplierName(),
 				person.roles(), person.onboardingState());
 	}
 

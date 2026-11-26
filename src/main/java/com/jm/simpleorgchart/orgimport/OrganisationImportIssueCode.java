@@ -23,6 +23,7 @@ public enum OrganisationImportIssueCode {
 	DUPLICATE_PERSON_EMAIL("Organisation JSON contains duplicate person email addresses"),
 	INVALID_POSITION_ID("Organisation JSON contains an invalid position UUID"),
 	DUPLICATE_POSITION_ID("Organisation JSON contains duplicate position UUIDs"),
+	PERSON_POSITION_REQUIRED("Every completed person must occupy a position"),
 	DUPLICATE_OCCUPANT("A person cannot occupy more than one position"),
 	OCCUPANT_NOT_FOUND("Organisation JSON references a person that does not exist"),
 	TEAM_NOT_FOUND("Organisation JSON references a team that does not exist"),

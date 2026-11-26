@@ -21,7 +21,7 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 	@Autowired JsonMapper mapper;
 	record Preview(String location,String etag) { }
 	Preview upload(MockHttpSession session) throws Exception {
-		var document=new OrganisationDocumentV1(1,List.of(new OrganisationDocumentV1.TeamEntry("New team","#aabbcc")),List.of(new OrganisationDocumentV1.JobRoleEntry("New role")),List.of(person("New Person","new@example.com","admin@example.com")));
+		var document=OrganisationImportFixtures.document(List.of(new OrganisationDocumentV1.TeamEntry("New team","#aabbcc")),List.of(new OrganisationDocumentV1.JobRoleEntry("New role")),List.of(person("New Person","new@example.com")));
 		var draft=mvc.perform(multipart("/api/organisation-import-drafts")
 			.file(new MockMultipartFile("file","organisation.json","application/json",mapper.writeValueAsBytes(document)))
 			.file(new MockMultipartFile("settings","","application/json","{\"existingEmailStrategy\":\"REPLACE\"}".getBytes()))
@@ -37,8 +37,9 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 		var session=new MockHttpSession();var preview=upload(session);
 		var initial=mvc.perform(confirm(preview,session)).andExpect(status().isOk()).andExpect(jsonPath("$.createdPeople").value(1))
 			.andExpect(jsonPath("$.updatedPeople").value(0)).andExpect(jsonPath("$.createdTeams").value(1)).andExpect(jsonPath("$.recolouredTeams").value(0))
+			.andExpect(jsonPath("$.createdPositions").value(1)).andExpect(jsonPath("$.updatedPositions").value(0)).andExpect(jsonPath("$.vacantPositions").value(0))
 			.andExpect(jsonPath("$.createdJobRoles").value(1)).andExpect(jsonPath("$.organisationRevision").value(1)).andReturn();
-		assertThat(mapper.readTree(initial.getResponse().getContentAsString()).size()).isEqualTo(7);
+		assertThat(mapper.readTree(initial.getResponse().getContentAsString()).size()).isEqualTo(10);
 		mvc.perform(get(preview.location()).session(session).with(login(admin))).andExpect(jsonPath("$.confirmed").value(true));
 		var before=database();
 		mvc.perform(confirm(preview,new MockHttpSession())).andExpect(status().isOk()).andExpect(content().string(initial.getResponse().getContentAsString()));

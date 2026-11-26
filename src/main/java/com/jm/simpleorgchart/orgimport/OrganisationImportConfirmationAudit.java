@@ -23,9 +23,9 @@ final class OrganisationImportConfirmationAudit {
 	static void success(OrganisationImportConfirmationOutcome outcome) {
 		var result = outcome.result();
 		LOGGER.info("operation=organisation_import_confirmation outcome={} createdPeople={} updatedPeople={} "
-				+ "createdTeams={} recolouredTeams={} createdJobRoles={}",
+				+ "createdTeams={} recolouredTeams={} createdJobRoles={} createdPositions={} updatedPositions={} vacantPositions={}",
 				outcome.applied() ? "applied" : "replayed", result.createdPeople(), result.updatedPeople(),
-				result.createdTeams(), result.recolouredTeams(), result.createdJobRoles());
+				result.createdTeams(), result.recolouredTeams(), result.createdJobRoles(), result.createdPositions(), result.updatedPositions(), result.vacantPositions());
 	}
 
 	static void failure(Failure outcome) {

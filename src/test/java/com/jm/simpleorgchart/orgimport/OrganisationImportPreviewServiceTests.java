@@ -12,8 +12,19 @@ class OrganisationImportPreviewServiceTests {
  static final UUID TEAM = UUID.fromString("00000000-0000-0000-0000-000000000002");
  static final UUID ROLE = UUID.fromString("00000000-0000-0000-0000-000000000003");
  static final String JSON = """
- {"orgVersion":1,"teams":[{"name":"Engineering","colour":"#4f46e5"}],"jobRoles":[],"people":[]}
- """;
+{
+  "orgVersion": 1,
+  "teams": [
+	{
+	  "name": "Engineering",
+	  "colour": "#4f46e5"
+	}
+  ],
+  "jobRoles": [],
+  "people": [],
+  "positions": []
+}
+""";
  final OrganisationImportWorkflowSession session = new OrganisationImportWorkflowSession();
  final OrganisationDataSnapshotReader reader = mock(OrganisationDataSnapshotReader.class);
  final OrganisationImportDraftService drafts = new OrganisationImportDraftService(session, reader);
@@ -35,7 +46,7 @@ class OrganisationImportPreviewServiceTests {
   assertThatThrownBy(() -> preview.teamColourDecisions().clear()).isInstanceOf(UnsupportedOperationException.class);
  }
  @Test void semanticallyInvalidDocumentRemainsReviewable() {
-  var preview = generate(upload("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[{}]}"));
+  var preview = generate(upload("{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"positions\":[],\"people\":[{}]}"));
   var view = service.get(ACTOR, preview.id());
   assertThat(view.valid()).isFalse(); assertThat(view.confirmable()).isFalse();
   assertThat(preview.evaluation().issues()).anyMatch(issue -> "/people/0/email".equals(issue.location()));
@@ -96,19 +107,19 @@ class OrganisationImportPreviewServiceTests {
  StoredOrganisationImportDraft resolved() {
   var draft = upload(JSON);
   return drafts.updateResolutions(ACTOR, draft.id(), draftTag(draft), OrganisationExistingEmailStrategy.REPLACE,
-    List.of(new TeamColourDecision("Engineering", "#2563eb", "#4f46e5", TeamColourResolution.USE_IMPORTED))).draft();
+	List.of(new TeamColourDecision("Engineering", "#2563eb", "#4f46e5", TeamColourResolution.USE_IMPORTED))).draft();
  }
  StoredOrganisationImportPreview generate(StoredOrganisationImportDraft draft) { return (StoredOrganisationImportPreview) service.generate(ACTOR, draft.id(), draftTag(draft)); }
  static OrganisationImportDraftEtag draftTag(StoredOrganisationImportDraft draft) { return OrganisationImportDraftEtag.parse(OrganisationImportDraftEtag.from(draft)); }
  OrganisationImportPreviewEtag previewTag(StoredOrganisationImportPreview preview) { return OrganisationImportPreviewEtag.parse(OrganisationImportPreviewEtag.from(service.view(preview))); }
  static StoredOrganisationImportPreview stored(UUID id, UUID actor) {
-  var document = new OrganisationDocumentV1(1, List.of(), List.of(), List.of());
+  var document = OrganisationImportFixtures.document( List.of(), List.of(), List.of());
   var baseline = snapshot(12, "#2563eb");
   return new StoredOrganisationImportPreview(id, actor, document, OrganisationExistingEmailStrategy.ERROR, baseline, Map.of(),
-    new OrganisationImportEngine().evaluate(actor, document, OrganisationExistingEmailStrategy.ERROR, Map.of(), baseline), false);
+	new OrganisationImportEngine().evaluate(actor, document, OrganisationExistingEmailStrategy.ERROR, Map.of(), baseline), false);
  }
  static RevisionedOrganisationDataSnapshot snapshot(long revision, String colour) {
-  return new RevisionedOrganisationDataSnapshot(revision, new OrganisationDataSnapshot(List.of(new OrganisationDataSnapshot.PersonSnapshot(ACTOR, "Admin", EmailAddress.of("admin@example.com"), null, null, ROLE, null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROFILE_PENDING)),
-    List.of(new OrganisationDataSnapshot.TeamSnapshot(TEAM, "Engineering", colour)), List.of(new OrganisationDataSnapshot.JobRoleSnapshot(ROLE, "Engineer"))));
+  return new RevisionedOrganisationDataSnapshot(revision, OrganisationImportFixtures.snapshot(List.of(new OrganisationDataSnapshot.PersonSnapshot(ACTOR, "Admin", EmailAddress.of("admin@example.com"), null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROFILE_PENDING)),
+	List.of(new OrganisationDataSnapshot.TeamSnapshot(TEAM, "Engineering", colour)), List.of(new OrganisationDataSnapshot.JobRoleSnapshot(ROLE, "Engineer"))));
  }
 }

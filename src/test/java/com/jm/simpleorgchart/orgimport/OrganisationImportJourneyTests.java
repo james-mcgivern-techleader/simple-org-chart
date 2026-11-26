@@ -48,7 +48,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 				{"declaredPeople":3,"declaredTeams":1,"declaredJobRoles":1,
 				 "createdPeople":0,"replacedPeople":0,"noChangePeople":3,"skippedPeople":0,"invalidPeople":0,
 				 "newTeams":0,"recolouredTeams":0,"reusedTeams":1,"newJobRoles":0,"reusedJobRoles":1,
-				 "proposedAdministratorCount":1}
+				 "proposedAdministratorCount":1,"declaredPositions":3,"createdPositions":0,"updatedPositions":0,"noChangePositions":3,"invalidPositions":0,"occupancyChanges":0,"vacantPositions":0}
 				""");
 		assertThat(body(noOp).get("people")).allSatisfy(row ->
 				assertThat(row.get("action").asText()).isEqualTo("NO_CHANGES"));
@@ -56,21 +56,60 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		var noOpReceipt = confirm(noOp, session, noOpKey);
 		assertReceipt(noOpReceipt, noOp, 0, 0, 0, 0, 0, 0);
 		// Compare all persisted organisation rows, including versions and identity links, excluding only receipts.
-		assertThat(database().subList(0, 6)).isEqualTo(before.subList(0, 6));
+		assertThat(database().subList(0, 7)).isEqualTo(before.subList(0, 7));
 		assertThat(receipts.count()).isEqualTo(1);
 		assertReplay(noOp, noOpKey, noOpReceipt);
 
 		String changedJson = """
-				{"orgVersion":1,
-				 "teams":[{"name":" existing ","colour":"#445566"},{"name":"New team","colour":"#AABBCC"}],
-				 "jobRoles":[{"name":"New role"}],
-				 "people":[
-				   {"fullName":"After","email":" REPLACE@EXAMPLE.COM ","jobRole":"New role","team":"New team",
-				    "managerEmail":"lead@example.com","supplierName":null,"administrator":true},
-				   {"fullName":"Lead","email":"lead@example.com","jobRole":"New role","team":"New team",
-				    "managerEmail":"admin@example.com","supplierName":null,"administrator":false}
-				 ]}
-				""";
+{
+  "orgVersion": 1,
+  "teams": [
+	{
+	  "name": " existing ",
+	  "colour": "#445566"
+	},
+	{
+	  "name": "New team",
+	  "colour": "#AABBCC"
+	}
+  ],
+  "jobRoles": [
+	{
+	  "name": "New role"
+	}
+  ],
+  "people": [
+	{
+	  "fullName": "After",
+	  "email": " REPLACE@EXAMPLE.COM ",
+	  "supplierName": null,
+	  "administrator": true
+	},
+	{
+	  "fullName": "Lead",
+	  "email": "lead@example.com",
+	  "supplierName": null,
+	  "administrator": false
+	}
+  ],
+  "positions": [
+	{
+	  "id": "38225254-1b57-3947-b13d-fb364a802c8e",
+	  "jobRole": "New role",
+	  "team": "New team",
+	  "managerPositionId": "30ad2c0f-2371-3693-b75d-bfc09a93f3e5",
+	  "occupantEmail": " REPLACE@EXAMPLE.COM "
+	},
+	{
+	  "id": "30ad2c0f-2371-3693-b75d-bfc09a93f3e5",
+	  "jobRole": "New role",
+	  "team": "New team",
+	  "managerPositionId": "e64c7d89-f26b-3197-aefa-854d13d7dd61",
+	  "occupantEmail": "lead@example.com"
+	}
+  ]
+}
+""";
 		var draft = upload(changedJson.getBytes(java.nio.charset.StandardCharsets.UTF_8), session);
 		assertThat(body(draft).get("resolutionsComplete").asBoolean()).isFalse();
 		assertThat(body(draft).get("teamColourConflicts")).isEqualTo(mapper.readTree("""
@@ -88,15 +127,15 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 				{"declaredPeople":2,"declaredTeams":2,"declaredJobRoles":1,
 				 "createdPeople":1,"replacedPeople":1,"noChangePeople":0,"skippedPeople":0,"invalidPeople":0,
 				 "newTeams":1,"recolouredTeams":1,"reusedTeams":0,"newJobRoles":1,"reusedJobRoles":0,
-				 "proposedAdministratorCount":2}
+				 "proposedAdministratorCount":2,"declaredPositions":2,"createdPositions":1,"updatedPositions":1,"noChangePositions":0,"invalidPositions":0,"occupancyChanges":1,"vacantPositions":0}
 				""");
 		assertThat(body(changes).at("/people/0/action").asText()).isEqualTo("REPLACE");
 		assertThat(body(changes).at("/people/0/overwriteFields")).isEqualTo(mapper.readTree(
-				"[\"FULL_NAME\",\"TEAM\",\"JOB_ROLE\",\"MANAGER\",\"SUPPLIER\",\"ADMINISTRATOR\"]"));
+				"[\"FULL_NAME\",\"SUPPLIER\",\"ADMINISTRATOR\"]"));
 		assertThat(body(changes).at("/people/1/action").asText()).isEqualTo("CREATE");
 		assertThat(body(changes).at("/catalogues/recolouredTeams/0/currentColour").asText()).isEqualTo("#112233");
 		assertThat(body(changes).at("/catalogues/recolouredTeams/0/colour").asText()).isEqualTo("#445566");
-		assertThat(database().subList(0, 6)).isEqualTo(before.subList(0, 6));
+		assertThat(database().subList(0, 7)).isEqualTo(before.subList(0, 7));
 
 		UUID changeKey = UUID.randomUUID();
 		var receipt = confirm(changes, session, changeKey);
@@ -106,24 +145,24 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(users.count()).isEqualTo(4);
 		assertThat(teams.count()).isEqualTo(2);
 		assertThat(roles.count()).isEqualTo(2);
-		assertThat(database().get(5)).isEqualTo(before.get(5)); // Exact identity rows remain intact.
+		assertThat(database().get(6)).isEqualTo(before.get(6)); // Exact identity rows remain intact.
 		assertThat(teams.findById(team.getId()).orElseThrow().getColour()).isEqualTo("#445566");
 		var lead = required("lead@example.com");
 		var after = required("replace@example.com");
 		assertThat(after.getId()).isEqualTo(replacement.getId());
 		assertThat(after.getFullName()).isEqualTo("After");
-		assertThat(after.getManagerId()).isEqualTo(lead.getId());
+		assertThat(position(after).getManagerPositionId()).isEqualTo(lead.getPositionId());
 		assertThat(after.getSupplierName()).isNull();
 		assertThat(after.getRoles()).containsExactlyInAnyOrder(com.jm.simpleorgchart.user.UserRole.USER,
 				com.jm.simpleorgchart.user.UserRole.ADMIN);
 		assertThat(after.isProfileComplete()).isTrue();
-		assertThat(lead.getManagerId()).isEqualTo(admin.getId());
+		assertThat(position(lead).getManagerPositionId()).isEqualTo(admin.getPositionId());
 		assertThat(lead.isProfileComplete()).isFalse();
-		assertThat(after.getTeamId()).isEqualTo(lead.getTeamId());
-		assertThat(teams.findById(lead.getTeamId()).orElseThrow().getColour()).isEqualTo("#aabbcc");
-		assertThat(after.getJobRole().getId()).isEqualTo(lead.getJobRole().getId()).isNotEqualTo(role.getId());
+		assertThat(position(after).getTeamId()).isEqualTo(position(lead).getTeamId());
+		assertThat(teams.findById(position(lead).getTeamId()).orElseThrow().getColour()).isEqualTo("#aabbcc");
+		assertThat(position(after).getJobRole().getId()).isEqualTo(position(lead).getJobRole().getId()).isNotEqualTo(role.getId());
 		assertThat(required("omitted@example.com").getFullName()).isEqualTo("Omitted");
-		assertThat(required("omitted@example.com").getManagerId()).isEqualTo(admin.getId());
+		assertThat(position(required("omitted@example.com")).getManagerPositionId()).isEqualTo(admin.getPositionId());
 		mvc.perform(get(location(changes)).session(session).with(login(admin)))
 				.andExpect(jsonPath("$.confirmed").value(true)).andExpect(jsonPath("$.confirmable").value(false));
 		assertReplay(changes, changeKey, receipt);
@@ -133,7 +172,10 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 				.andExpect(status().isOk()).andReturn();
 		assertThat(body(finalExport).get("people")).hasSize(4);
 		assertThat(body(finalExport).at("/people/1/email").asText()).isEqualTo("lead@example.com");
-		assertThat(body(finalExport).at("/people/3/managerEmail").asText()).isEqualTo("lead@example.com");
+		assertThat(body(finalExport).get("positions")).anySatisfy(position -> {
+			assertThat(position.get("id").asText()).isEqualTo(replacement.getPositionId().toString());
+			assertThat(position.get("managerPositionId").asText()).isEqualTo(lead.getPositionId().toString());
+		});
 	}
 
 	@Test
@@ -141,9 +183,28 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		var session = new MockHttpSession();
 		var before = database();
 		var draft = upload("""
-				{"orgVersion":1,"teams":[],"jobRoles":[],"people":[{
-				 "fullName":"After","email":"replace@example.com","jobRole":"Engineer","administrator":false}]}
-				""".getBytes(java.nio.charset.StandardCharsets.UTF_8), session);
+{
+  "orgVersion": 1,
+  "teams": [],
+  "jobRoles": [],
+  "people": [
+	{
+	  "fullName": "After",
+	  "email": "replace@example.com",
+	  "administrator": false
+	}
+  ],
+  "positions": [
+	{
+	  "id": "38225254-1b57-3947-b13d-fb364a802c8e",
+	  "jobRole": "Engineer",
+	  "team": null,
+	  "managerPositionId": null,
+	  "occupantEmail": "replace@example.com"
+	}
+  ]
+}
+""".getBytes(java.nio.charset.StandardCharsets.UTF_8), session);
 		assertMissingProperties(body(draft).get("issues"));
 		var invalid = preview(draft, session);
 		assertMissingProperties(body(invalid).get("issues"));
@@ -161,9 +222,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 
 	private void assertMissingProperties(JsonNode issues) throws Exception {
 		assertThat(issues).isEqualTo(mapper.readTree("""
-				[{"code":"REQUIRED_VALUE","location":"/people/0/team","message":"Organisation JSON contains a missing required value"},
-				 {"code":"REQUIRED_VALUE","location":"/people/0/managerEmail","message":"Organisation JSON contains a missing required value"},
-				 {"code":"REQUIRED_VALUE","location":"/people/0/supplierName","message":"Organisation JSON contains a missing required value"}]
+				[{"code":"REQUIRED_VALUE","location":"/people/0/supplierName","message":"Organisation JSON contains a missing required value"}]
 				"""));
 	}
 
@@ -196,8 +255,8 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 			int recoloured, int roles, int revision) throws Exception {
 		assertThat(body(receipt)).isEqualTo(mapper.readTree("""
 				{"previewId":"%s","createdPeople":%d,"updatedPeople":%d,"createdTeams":%d,
-				 "recolouredTeams":%d,"createdJobRoles":%d,"organisationRevision":%d}
-				""".formatted(body(preview).get("id").asText(), people, updated, teams, recoloured, roles, revision)));
+				 "recolouredTeams":%d,"createdJobRoles":%d,"createdPositions":%d,"updatedPositions":%d,"vacantPositions":0,"organisationRevision":%d}
+				""".formatted(body(preview).get("id").asText(), people, updated, teams, recoloured, roles, people, updated, revision)));
 	}
 
 	private void assertReplay(MvcResult preview, UUID requestKey, MvcResult receipt) throws Exception {

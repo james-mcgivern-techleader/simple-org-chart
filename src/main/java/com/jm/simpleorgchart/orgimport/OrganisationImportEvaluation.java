@@ -27,10 +27,13 @@ public sealed interface OrganisationImportEvaluation {
 	/** Internal review context, never a response DTO: source values need field-level safety filtering. */
 	record ReviewInput(OrganisationDocumentV1 document, OrganisationCataloguePlan cataloguePlan,
 			Map<Integer, ProposedOrganisationPerson> people, Map<Integer, OrganisationPersonAction> actions,
+			Map<Integer, ProposedOrganisationPosition> positions, Map<Integer, OrganisationPositionAction> positionActions,
 			OrganisationImportProposal.ExpectedState expectedState, RevisionedOrganisationDataSnapshot baseline) {
 		public ReviewInput {
 			people = Map.copyOf(people);
 			actions = Map.copyOf(actions);
+			positions = Map.copyOf(positions);
+			positionActions = Map.copyOf(positionActions);
 		}
 	}
 }

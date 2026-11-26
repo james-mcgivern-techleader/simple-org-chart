@@ -22,16 +22,17 @@ class OrganisationImportConfirmationRestartTests extends PostgresIntegrationTest
 			jdbc.update("UPDATE application_setup SET step='COMPLETE',organisation_revision=0");
 			var role=context.getBean(JobRoleRepository.class).saveAndFlush(JobRole.create("Engineer"));
 			var team=context.getBean(TeamRepository.class).saveAndFlush(Team.create("Current","#112233"));
-			var admin=context.getBean(UserRepository.class).saveAndFlush(User.create("Restart Admin",EmailAddress.of("admin@example.com"),null,team.getId(),role,Set.of(UserRole.USER,UserRole.ADMIN)));
+			var position=context.getBean(com.jm.simpleorgchart.position.PositionRepository.class).saveAndFlush(com.jm.simpleorgchart.position.Position.create(null,team.getId(),role));
+			var admin=context.getBean(UserRepository.class).saveAndFlush(User.create("Restart Admin",EmailAddress.of("admin@example.com"),position.getId(),Set.of(UserRole.USER,UserRole.ADMIN)));
 			actor=admin.getId();
-			var source=new OrganisationDocumentV1(1,List.of(new OrganisationDocumentV1.TeamEntry("New","#aabbcc")),List.of(new OrganisationDocumentV1.JobRoleEntry("New Role")),
-				List.of(new OrganisationDocumentV1.PersonEntry("Restart Person","restart@example.com","New Role","New","admin@example.com",null,false)));
+			var source=OrganisationImportFixtures.document(List.of(new OrganisationDocumentV1.TeamEntry("New","#aabbcc")),List.of(new OrganisationDocumentV1.JobRoleEntry("New Role")),
+				List.of(new OrganisationDocumentV1.PersonEntry("Restart Person","restart@example.com",null,false)));
 			var baseline=context.getBean(OrganisationDataSnapshotReader.class).read();
 			preview=new StoredOrganisationImportPreview(UUID.randomUUID(),actor,source,OrganisationExistingEmailStrategy.REPLACE,baseline,Map.of(),
 				new OrganisationImportEngine().evaluate(actor,source,OrganisationExistingEmailStrategy.REPLACE,Map.of(),baseline),false);
 			var session=new OrganisationImportWorkflowSession();session.replace(preview);
 			initial=service(context,session).confirm(actor,preview.id(),key,OrganisationConfirmationTestSupport.etag(preview));
-			assertThat(initial).isEqualTo(new OrganisationImportConfirmationResult(preview.id(),1,0,1,0,1,1));
+			assertThat(initial).isEqualTo(new OrganisationImportConfirmationResult(preview.id(),1,0,1,0,1,1,0,0,1));
 			persisted=database(jdbc);
 		}
 		try(var restarted=start()) {
@@ -45,7 +46,7 @@ class OrganisationImportConfirmationRestartTests extends PostgresIntegrationTest
 		return new OrganisationImportConfirmationService(context.getBean(OrganisationImportConfirmationReceiptRepository.class),session,context.getBean(OrganisationImportConfirmationApplier.class));
 	}
 	List<String> database(JdbcTemplate jdbc) {
-		return List.of("app_user","app_user_role","team","job_role","application_setup","organisation_import_confirmation_receipt").stream().map(t ->
+		return List.of("org_position","app_user","app_user_role","team","job_role","application_setup","organisation_import_confirmation_receipt").stream().map(t ->
 			jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+t+" t",String.class)).toList();
 	}
 	ConfigurableApplicationContext start() {

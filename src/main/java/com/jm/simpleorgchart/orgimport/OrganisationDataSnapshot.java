@@ -28,11 +28,6 @@ public record OrganisationDataSnapshot(
 		uniqueIds(jobRoles, JobRoleSnapshot::id, "job role");
 	}
 
-	@Deprecated
-	public OrganisationDataSnapshot(List<PersonSnapshot> people, List<TeamSnapshot> teams, List<JobRoleSnapshot> roles) {
-		this(people, List.of(), teams, roles);
-	}
-
 	public record PositionSnapshot(UUID id, UUID jobRoleId, UUID teamId, UUID managerPositionId, UUID occupantId) {
 		public PositionSnapshot {
 			Objects.requireNonNull(id, "Position ID is required");
@@ -47,19 +42,6 @@ public record OrganisationDataSnapshot(
 			String supplierName,
 			Set<UserRole> roles,
 			UserOnboardingState onboardingState) {
-
-		// Source-only Task 10 adapters. No structural state is stored on a person.
-		@Deprecated
-		public PersonSnapshot(UUID id, String name, EmailAddress email, UUID manager, UUID team, UUID role,
-				String supplier, Set<UserRole> roles, UserOnboardingState state) {
-			this(id, name, email, supplier, roles, state);
-		}
-		@Deprecated public UUID managerId() { throw stagedImport(); }
-		@Deprecated public UUID teamId() { throw stagedImport(); }
-		@Deprecated public UUID jobRoleId() { throw stagedImport(); }
-		private static UnsupportedOperationException stagedImport() {
-			return new UnsupportedOperationException("Position-aware organisation import is not implemented yet");
-		}
 
 		public PersonSnapshot {
 			id = Objects.requireNonNull(id, "Person ID is required");

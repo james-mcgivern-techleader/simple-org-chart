@@ -29,9 +29,9 @@ public final class OrganisationImportProposalIntegrityValidator {
 			validateCatalogueValues(state);
 			validateCatalogueEffects(proposal, teams, roles);
 			validatePeopleEffects(proposal, people);
-			validatePeopleValues(people, teams.keySet(), roles.keySet(), Set.copyOf(proposal.skippedPeople()));
+			validatePeopleValues(people);
 			validateAdministrators(proposal, people);
-			validateGraph(people);
+			validatePositions(proposal, people, teams.keySet(), roles.keySet());
 		} catch (RuntimeException exception) {
 			// Deliberately suppress causes: a corrupted internal proposal must never leak its values.
 			throw new IllegalStateException("Organisation import proposal is invalid");
@@ -117,19 +117,13 @@ public final class OrganisationImportProposalIntegrityValidator {
 		check(expected.equals(people));
 	}
 
-	private static void validatePeopleValues(Map<OrganisationImportReference, ProposedOrganisationPerson> people,
-			Set<OrganisationImportReference> teams, Set<OrganisationImportReference> roles, Set<ProposedOrganisationPerson> skippedPeople) {
+	private static void validatePeopleValues(Map<OrganisationImportReference, ProposedOrganisationPerson> people) {
 		Set<String> emails = new HashSet<>();
 		for (var person : people.values()) {
 			check(validFullName(person.fullName()) && person.email() != null && emails.add(person.email().value()));
 			validateProposedKey(person.reference(), person.email().value());
 			check(person.roles().contains(USER) && person.onboardingState() != null);
 			check(Objects.equals(person.supplierName(), SupplierNames.normalize(person.supplierName())));
-			check(person.manager() == null || people.containsKey(person.manager()));
-			check(person.team() == null || teams.contains(person.team()));
-			check(person.jobRole() != null ? roles.contains(person.jobRole())
-					: person.reference() instanceof OrganisationImportReference.Existing && (person.sourceIndex() == null || skippedPeople.contains(person))
-					&& person.onboardingState() == UserOnboardingState.PROVISIONED);
 		}
 	}
 
@@ -141,14 +135,45 @@ public final class OrganisationImportProposalIntegrityValidator {
 		check(!actorBefore.roles().contains(ADMIN) || people.get(existing(proposal.actorId())).roles().contains(ADMIN));
 	}
 
-	private static void validateGraph(Map<OrganisationImportReference, ProposedOrganisationPerson> people) {
-		Set<OrganisationImportReference> complete = new HashSet<>();
-		for (var start : people.keySet()) {
-			Set<OrganisationImportReference> path = new HashSet<>();
+	private static void validatePositions(OrganisationImportProposal proposal, Map<OrganisationImportReference, ProposedOrganisationPerson> people,
+			Set<OrganisationImportReference> teams, Set<OrganisationImportReference> roles) {
+		Map<java.util.UUID, ProposedOrganisationPosition> expected = new HashMap<>();
+		proposal.baseline().snapshot().positions().forEach(p -> expected.put(p.id(), ProposedOrganisationPosition.retained(p, null)));
+		Set<Integer> sources = new HashSet<>();
+		Set<java.util.UUID> effects = new HashSet<>();
+		for (var list : List.of(proposal.newPositions(), proposal.updatedPositions(), proposal.unchangedPositions())) {
+			for (var position : list) {
+				check(position.id() != null && position.sourceIndex() != null && position.sourceIndex() >= 0
+					&& sources.add(position.sourceIndex()) && effects.add(position.id()));
+				var before = expected.get(position.id());
+				if (list == proposal.newPositions()) check(before == null);
+				else {
+					check(before != null);
+					check(before.hasSameValues(position) == (list == proposal.unchangedPositions()));
+				}
+				expected.put(position.id(), position);
+			}
+		}
+		for (int source = 0; source < sources.size(); source++) check(sources.contains(source));
+		Map<java.util.UUID, ProposedOrganisationPosition> positions = new HashMap<>();
+		for (var position : proposal.expectedState().positions()) check(positions.putIfAbsent(position.id(), position) == null);
+		check(expected.equals(positions));
+		check(positions.size() <= OrganisationJsonLimits.MAX_ARRAY_ENTRIES && people.size() <= OrganisationJsonLimits.MAX_ARRAY_ENTRIES
+			&& teams.size() <= OrganisationJsonLimits.MAX_ARRAY_ENTRIES && roles.size() <= OrganisationJsonLimits.MAX_ARRAY_ENTRIES);
+		Set<OrganisationImportReference> occupants = new HashSet<>();
+		for (var position : positions.values()) {
+			check(roles.contains(position.jobRole()) && (position.team() == null || teams.contains(position.team())));
+			check(position.managerPositionId() == null || positions.containsKey(position.managerPositionId()));
+			check(position.occupant() == null || people.containsKey(position.occupant()) && occupants.add(position.occupant()));
+		}
+		for (var person : people.values()) check(person.onboardingState() == UserOnboardingState.PROVISIONED || occupants.contains(person.reference()));
+		Set<java.util.UUID> complete = new HashSet<>();
+		for (var start : positions.keySet()) {
+			Set<java.util.UUID> path = new HashSet<>();
 			var current = start;
 			while (current != null && !complete.contains(current)) {
 				check(path.add(current));
-				current = people.get(current).manager();
+				current = positions.get(current).managerPositionId();
 			}
 			complete.addAll(path);
 		}

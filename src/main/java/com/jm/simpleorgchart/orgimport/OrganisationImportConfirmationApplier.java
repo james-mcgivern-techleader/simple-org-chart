@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.Team;
@@ -25,6 +27,7 @@ public class OrganisationImportConfirmationApplier {
 	private final OrganisationWriteGuard guard;
 	private final OrganisationImportConfirmationReceiptRepository receipts;
 	private final UserRepository users;
+	private final PositionRepository positions;
 	private final TeamRepository teams;
 	private final JobRoleRepository roles;
 	private final OrganisationDataSnapshotReader snapshots;
@@ -35,12 +38,13 @@ public class OrganisationImportConfirmationApplier {
 
 	public OrganisationImportConfirmationApplier(OrganisationWriteGuard guard,
 			OrganisationImportConfirmationReceiptRepository receipts, UserRepository users, TeamRepository teams,
-			JobRoleRepository roles, OrganisationDataSnapshotReader snapshots, EntityManager entityManager, Clock clock) {
+			JobRoleRepository roles, PositionRepository positions, OrganisationDataSnapshotReader snapshots, EntityManager entityManager, Clock clock) {
 		this.guard = guard;
 		this.receipts = receipts;
 		this.users = users;
 		this.teams = teams;
 		this.roles = roles;
+		this.positions = positions;
 		this.snapshots = snapshots;
 		this.entityManager = entityManager;
 		this.clock = clock;
@@ -68,6 +72,10 @@ public class OrganisationImportConfirmationApplier {
 		if (!proposal.actorId().equals(command.actorId()) || !proposal.baseline().equals(preview.snapshot())
 				|| !snapshots.read().equals(proposal.baseline())) throw new OrganisationImportConfirmationPreconditionException();
 		integrity.validate(proposal);
+		// The independent invariant check is necessary but cannot prove that a coherent effect was reviewed.
+		var evaluated = new OrganisationImportEngine().evaluate(command.actorId(), preview.document(),
+				preview.existingEmailStrategy(), preview.teamColourDecisions(), preview.snapshot());
+		if (!accepted.equals(evaluated)) throw new IllegalStateException("Organisation import proposal is invalid");
 
 		var teamIds = new HashMap<OrganisationImportReference, UUID>();
 		for (var proposed : proposal.newTeams()) {
@@ -81,51 +89,69 @@ public class OrganisationImportConfirmationApplier {
 			var team = teams.findById(resolve(proposed.reference(), teamIds)).orElseThrow();
 			team.updateDetails(team.getName(), proposed.colour());
 		}
+		entityManager.flush();
+		// All supplied UUIDs exist before forward manager references are written.
+		var positionEntities = new HashMap<UUID, Position>();
+		positions.findAllByOrderByIdAsc().forEach(p -> positionEntities.put(p.getId(), p));
+		for (var proposed : proposal.newPositions()) {
+			var position = Position.imported(proposed.id(), null, resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds));
+			entityManager.persist(position);
+			positionEntities.put(position.getId(), position);
+		}
+		entityManager.flush();
+		for (var proposed : proposal.expectedState().positions()) {
+			var position = positionEntities.get(proposed.id());
+			if (!position.hasEffectiveDetails(proposed.managerPositionId(), resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds)))
+				position.replaceDetails(proposed.managerPositionId(), resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds));
+		}
+		entityManager.flush();
+		var assignments = new HashMap<OrganisationImportReference, UUID>();
+		proposal.expectedState().positions().stream().filter(p -> p.occupant() != null).forEach(p -> assignments.put(p.occupant(), p.id()));
 		var peopleIds = new HashMap<OrganisationImportReference, UUID>();
-		var created = new HashMap<OrganisationImportReference, User>();
+		// Only this complete, independently validated batch may defer uniqueness. Complete users never become positionless.
+		entityManager.createNativeQuery("SET CONSTRAINTS ux_app_user_position_id DEFERRED").executeUpdate();
 		for (var proposed : proposal.newPeople()) {
-			var user = users.save(User.create(proposed.fullName(), proposed.email(), null,
-				resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds), proposed.supplierName(), proposed.roles()));
-			created.put(proposed.reference(), user);
+			var user = users.save(User.create(proposed.fullName(), proposed.email(), assignments.get(proposed.reference()),
+				proposed.supplierName(), proposed.roles()));
 			peopleIds.put(proposed.reference(), user.getId());
 		}
-		entityManager.flush();
-		for (var proposed : proposal.newPeople()) {
-			if (proposed.manager() != null) replace(created.get(proposed.reference()), proposed, peopleIds, teamIds, roleIds);
-		}
-		int updated = 0;
-		for (var proposed : proposal.replacements()) {
-			var user = users.findById(resolve(proposed.reference(), peopleIds)).orElseThrow();
-			if (!user.hasEffectiveDetails(proposed.fullName(), proposed.email(), resolve(proposed.manager(), peopleIds),
-					resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds), proposed.supplierName(), proposed.roles())) {
-				replace(user, proposed, peopleIds, teamIds, roleIds);
-				updated++;
+		var existingUsers = new HashMap<UUID, User>();
+		users.findAllForImportSnapshot().forEach(u -> existingUsers.put(u.getId(), u));
+		for (var proposed : proposal.expectedState().people()) {
+			if (!(proposed.reference() instanceof OrganisationImportReference.Existing ref)) continue;
+			var user = existingUsers.get(ref.id());
+			UUID assignment = assignments.get(proposed.reference());
+			if (!java.util.Objects.equals(user.getPositionId(), assignment)) {
+				if (assignment == null) user.vacateProvisionedPosition();
+				else user.assignPosition(assignment);
 			}
 		}
+		for (var proposed : proposal.replacements()) {
+			var user = existingUsers.get(((OrganisationImportReference.Existing) proposed.reference()).id());
+			user.replacePersonDetails(proposed.fullName(), proposed.email(), proposed.supplierName(), proposed.roles());
+		}
+		int updated = proposal.replacements().size();
 		entityManager.flush();
-		// Refresh from the database, so triggers and persisted normalization cannot hide in the first-level cache.
-		users.findAllForImportSnapshot().forEach(entityManager::refresh);
-		teams.findAllByOrderByIdAsc().forEach(entityManager::refresh);
-		roles.findAllByOrderByIdAsc().forEach(entityManager::refresh);
+		entityManager.createNativeQuery("SET CONSTRAINTS ux_app_user_position_id IMMEDIATE").executeUpdate();
+		// Evict only data aggregates, then bulk reread persisted values. Keep the locked revision entity managed.
+		positionEntities.values().forEach(entityManager::detach);
+		users.findAllForImportSnapshot().forEach(entityManager::detach);
+		teams.findAllByOrderByIdAsc().forEach(entityManager::detach);
+		roles.findAllByOrderByIdAsc().forEach(entityManager::detach);
 		var references = new AppliedOrganisationImportValidator.AppliedReferences(peopleIds, teamIds, roleIds);
 		applied.validate(proposal, references, snapshots.read().snapshot());
 		int createdPeople = proposal.newPeople().size();
 		int createdTeams = proposal.newTeams().size();
 		int recolouredTeams = proposal.teamColourUpdates().size();
 		int createdRoles = proposal.newJobRoles().size();
-		if (createdPeople + updated + createdTeams + recolouredTeams + createdRoles > 0) write.markChanged();
+		if (createdPeople + updated + createdTeams + recolouredTeams + createdRoles + proposal.newPositions().size() + proposal.updatedPositions().size() > 0) write.markChanged();
 		entityManager.flush();
 		var result = new OrganisationImportConfirmationResult(preview.id(), createdPeople, updated,
-				createdTeams, recolouredTeams, createdRoles, write.currentRevision());
+				createdTeams, recolouredTeams, createdRoles, proposal.newPositions().size(), proposal.updatedPositions().size(),
+				(int) proposal.expectedState().positions().stream().filter(p -> p.occupant() == null).count(), write.currentRevision());
 		var receipt = receipts.saveAndFlush(OrganisationImportConfirmationReceipt.create(command.actorId(),
 				command.idempotencyKey(), command.fingerprint(), result, Instant.now(clock)));
 		return new OrganisationImportConfirmationOutcome(receipt.result(), true);
-	}
-
-	private void replace(User user, ProposedOrganisationPerson person, Map<OrganisationImportReference, UUID> people,
-			Map<OrganisationImportReference, UUID> teams, Map<OrganisationImportReference, UUID> roles) {
-		user.replaceDetails(person.fullName(), person.email(), resolve(person.manager(), people), resolve(person.team(), teams),
-				role(person.jobRole(), roles), person.supplierName(), person.roles());
 	}
 
 	private JobRole role(OrganisationImportReference reference, Map<OrganisationImportReference, UUID> ids) {

@@ -20,12 +20,6 @@ public record OrganisationDocumentV1(
 		people = List.copyOf(Objects.requireNonNull(people, "People are required"));
 	}
 
-	// Temporary source adapters for Task 10. They do not accept the old JSON wire contract.
-	@Deprecated
-	public OrganisationDocumentV1(int version, List<TeamEntry> teams, List<JobRoleEntry> roles, List<PersonEntry> people) {
-		this(version, teams, roles, List.of(), people);
-	}
-
 	public record TeamEntry(String name, String colour) { }
 	public record JobRoleEntry(String name) { }
 
@@ -48,17 +42,5 @@ public record OrganisationDocumentV1(
 			this(fullName, email, supplierName, administrator, List.of());
 		}
 
-		@Deprecated
-		public PersonEntry(String fullName, String email, String jobRole, String team,
-				String managerEmail, String supplierName, Boolean administrator) {
-			this(fullName, email, supplierName, administrator);
-		}
-		@Deprecated @JsonIgnore public String jobRole() { throw stagedImport(); }
-		@Deprecated @JsonIgnore public String team() { throw stagedImport(); }
-		@Deprecated @JsonIgnore public String managerEmail() { throw stagedImport(); }
-	}
-
-	private static UnsupportedOperationException stagedImport() {
-		return new UnsupportedOperationException("Position-aware organisation import is not implemented yet");
 	}
 }

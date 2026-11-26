@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @Import({OrganisationImportDraftService.class, OrganisationImportPreviewService.class, OrganisationImportWorkflowSession.class,
  OrganisationImportDraftResponseFactory.class, OrganisationImportPreviewResponseFactory.class})
 class OrganisationImportPreviewControllerTests {
- static final String EMPTY = "{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"people\":[]}";
+ static final String EMPTY = "{\"orgVersion\":1,\"teams\":[],\"jobRoles\":[],\"positions\":[],\"people\":[]}";
  @Autowired MockMvc mvc;
  @MockitoBean OrganisationDataSnapshotReader reader;
  @MockitoBean OrganisationImportConfirmationService confirmation;
@@ -46,7 +46,7 @@ class OrganisationImportPreviewControllerTests {
   mvc.perform(get(location(draft)).session(session).with(login(ACTOR))).andExpect(status().isOk());
  }
  @Test void invalidPreviewRemainsReadableButNotConfirmable() throws Exception {
-  var session = new MockHttpSession(); var draft = uploadResult(session, EMPTY.replace("\"people\":[]", "\"people\":[{}]"));
+  var session = new MockHttpSession(); var draft = uploadResult(session, EMPTY.replace("\"positions\":[],\"people\":[]", "\"positions\":[],\"people\":[{}]"));
   var result = mvc.perform(transition(session, location(draft) + "/previews").header("If-Match", tag(draft)))
     .andExpect(status().isCreated()).andExpect(jsonPath("$.valid").value(false)).andExpect(jsonPath("$.confirmable").value(false))
     .andExpect(jsonPath("$.people[0].sourceIndex").value(0)).andExpect(jsonPath("$.summary.invalidPeople").value(1)).andReturn();

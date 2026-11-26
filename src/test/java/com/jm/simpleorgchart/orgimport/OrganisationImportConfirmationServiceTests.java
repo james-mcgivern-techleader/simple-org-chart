@@ -38,7 +38,7 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 		var preview=(StoredOrganisationImportPreview)new OrganisationImportPreviewService(session,snapshots)
 				.generate(admin.getId(),draft.id(),OrganisationImportDraftEtag.parse(OrganisationImportDraftEtag.from(draft)));
 		var result=service().confirm(admin.getId(),preview.id(),key,etag(preview));
-		assertThat(result).isEqualTo(new OrganisationImportConfirmationResult(preview.id(),0,0,0,0,0,0));
+		assertThat(result).isEqualTo(new OrganisationImportConfirmationResult(preview.id(),0,0,0,0,0,0,0,0,0));
 		assertThat(database().subList(0,6)).isEqualTo(before.subList(0,6));
 		assertThat(entityVersions()).isEqualTo(versions);
 		assertThat(receipts.findByPreviewId(preview.id())).get().extracting(OrganisationImportConfirmationReceipt::result).isEqualTo(result);
@@ -52,9 +52,9 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
 		session.replace(preview);
 		assertThatThrownBy(() -> service().confirm(UUID.randomUUID(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
-		session.replace(preview(new OrganisationDocumentV1(1,List.of(),List.of(),List.of())));
+		session.replace(preview(OrganisationImportFixtures.document(List.of(),List.of(),List.of())));
 		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
-		var invalid=preview(new OrganisationDocumentV1(1,List.of(),List.of(),List.of(new OrganisationDocumentV1.PersonEntry("Admin", "admin@example.com","Engineer","Existing",null,null,false))));
+		var invalid=preview(OrganisationImportFixtures.document(List.of(),List.of(),List.of(new OrganisationDocumentV1.PersonEntry("Admin", "admin@example.com",null,false))));
 		session.replace(invalid);
 		assertThatThrownBy(() -> service().confirm(admin.getId(),invalid.id(),key,etag(invalid))).isInstanceOf(OrganisationImportPreviewNotConfirmableException.class);
 		assertThat(database()).isEqualTo(before);

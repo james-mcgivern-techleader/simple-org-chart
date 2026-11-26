@@ -18,7 +18,7 @@ import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.user.*;
 
 @SpringBootTest @AutoConfigureMockMvc @ConfiguredApplicationTest
-@Sql(statements = {"DELETE FROM app_user", "DELETE FROM team", "DELETE FROM job_role"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(statements = {"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class OrganisationImportPreviewApiComponentTests extends PostgresIntegrationTest {
  @Autowired MockMvc mvc;
  @Autowired UserRepository users;

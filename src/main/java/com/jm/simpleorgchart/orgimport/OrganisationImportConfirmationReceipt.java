@@ -34,6 +34,13 @@ public class OrganisationImportConfirmationReceipt {
 	@Column(name = "updated_people", nullable = false, updatable = false)
 	private int updatedPeople;
 
+	@Column(name = "created_positions", nullable = false, updatable = false)
+	private int createdPositions;
+	@Column(name = "updated_positions", nullable = false, updatable = false)
+	private int updatedPositions;
+	@Column(name = "vacant_positions", nullable = false, updatable = false)
+	private int vacantPositions;
+
 	@Column(name = "created_job_roles", nullable = false, updatable = false)
 	private int createdJobRoles;
 
@@ -59,6 +66,9 @@ public class OrganisationImportConfirmationReceipt {
 		this.previewId = Objects.requireNonNull(result, "Confirmation result is required").previewId();
 		this.createdPeople = result.createdPeople();
 		this.updatedPeople = result.updatedPeople();
+		this.createdPositions = result.createdPositions();
+		this.updatedPositions = result.updatedPositions();
+		this.vacantPositions = result.vacantPositions();
 		this.createdJobRoles = result.createdJobRoles();
 		this.createdTeams = result.createdTeams();
 		this.recolouredTeams = result.recolouredTeams();
@@ -85,7 +95,7 @@ public class OrganisationImportConfirmationReceipt {
 
 	public OrganisationImportConfirmationResult result() {
 		return new OrganisationImportConfirmationResult(previewId, createdPeople, updatedPeople,
-				createdTeams, recolouredTeams, createdJobRoles, organisationRevision);
+				createdTeams, recolouredTeams, createdJobRoles, createdPositions, updatedPositions, vacantPositions, organisationRevision);
 	}
 
 	@Override

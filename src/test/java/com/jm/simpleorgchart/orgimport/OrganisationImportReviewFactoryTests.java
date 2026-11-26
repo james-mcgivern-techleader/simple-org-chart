@@ -12,24 +12,21 @@ class OrganisationImportReviewFactoryTests {
 	final OrganisationImportReviewFactory factory = new OrganisationImportReviewFactory();
 
 	@Test void projectsResolvedNamesLocationsAndEffectiveOverwriteFields() {
-		var review = factory.create(engine.evaluate(ACTOR, document(person("Changed", "other@example.com", null, true)),
+		var review = factory.create(engine.evaluate(ACTOR, document(person("Changed", "other@example.com", true)),
 				OrganisationExistingEmailStrategy.REPLACE, Map.of(), snapshot()));
 		var row = review.people().getFirst();
 		assertThat(row.sourceIndex()).isZero();
 		assertThat(row.location()).isEqualTo("/people/0");
 		assertThat(row.action()).isEqualTo(OrganisationPersonAction.REPLACE);
-		assertThat(row.values().jobRole()).isEqualTo("Engineer");
-		assertThat(row.values().team()).isNull();
 		assertThat(row.overwriteFields()).containsExactly(OrganisationImportReviewFactory.OverwriteField.FULL_NAME,
-				OrganisationImportReviewFactory.OverwriteField.TEAM, OrganisationImportReviewFactory.OverwriteField.MANAGER,
 				OrganisationImportReviewFactory.OverwriteField.SUPPLIER, OrganisationImportReviewFactory.OverwriteField.ADMINISTRATOR);
 	}
 
 	@Test void retainsSafeFieldsAndRowsWhenOtherFieldsOrRowsAreInvalid() {
-		var doc = new OrganisationDocumentV1(1, List.of(new OrganisationDocumentV1.TeamEntry("Safe team", "invalid secret colour")),
+		var doc = OrganisationImportFixtures.document( List.of(new OrganisationDocumentV1.TeamEntry("Safe team", "invalid secret colour")),
 				List.of(new OrganisationDocumentV1.JobRoleEntry("Safe role")), List.of(
-				new OrganisationDocumentV1.PersonEntry("Readable", "secret invalid email", "Engineer", null, null, null, false),
-				person("Valid", "valid@example.com", "admin@example.com", false)));
+				new OrganisationDocumentV1.PersonEntry("Readable", "secret invalid email", null, false),
+				person("Valid", "valid@example.com", false)));
 		var result = engine.evaluate(ACTOR, doc, OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot());
 		var review = factory.create(result);
 		assertThat(result.review()).isEqualTo(review);
@@ -38,14 +35,13 @@ class OrganisationImportReviewFactoryTests {
 		assertThat(review.people().getFirst().values().fullName()).isEqualTo("Readable");
 		assertThat(review.people().getFirst().values().email()).isNull();
 		assertThat(review.people().get(1).action()).isEqualTo(OrganisationPersonAction.CREATE);
-		assertThat(review.people().get(1).values().managerEmail()).isEqualTo("admin@example.com");
 		assertThat(review.teams().getFirst().colour()).isNull();
 		assertThat(review.jobRoles().getFirst().name()).isEqualTo("Safe role");
 		assertThat(review.issues()).extracting(OrganisationImportIssue::message).noneMatch(message -> message.contains("secret"));
 	}
 
 	@Test void projectsUnresolvedColourAsConflictAndNoChangeAsNoOverwrites() {
-		var doc = new OrganisationDocumentV1(1, List.of(new OrganisationDocumentV1.TeamEntry("EXISTING", "#ffffff")), List.of(), List.of());
+		var doc = OrganisationImportFixtures.document( List.of(new OrganisationDocumentV1.TeamEntry("EXISTING", "#ffffff")), List.of(), List.of());
 		var review = factory.create(engine.evaluate(ACTOR, doc, OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot()));
 		assertThat(review.teams().getFirst().action()).isEqualTo(OrganisationImportReviewFactory.CatalogueAction.CONFLICT);
 		assertThat(review.teams().getFirst().currentColour()).isEqualTo("#000000");
@@ -59,9 +55,9 @@ class OrganisationImportReviewFactoryTests {
 	}
 
 	@Test void duplicateKeysRemainReadableWhileTheirRowsAreInvalid() {
-		var doc = new OrganisationDocumentV1(1,
+		var doc = OrganisationImportFixtures.document(
 				List.of(new OrganisationDocumentV1.TeamEntry("Duplicate", "#123456"), new OrganisationDocumentV1.TeamEntry("DUPLICATE", "#123456")),
-				List.of(), List.of(person("One", "duplicate@example.com", null, false), person("Two", "DUPLICATE@example.com", null, false)));
+				List.of(), List.of(person("One", "duplicate@example.com", false), person("Two", "DUPLICATE@example.com", false)));
 		var review = engine.evaluate(ACTOR, doc, OrganisationExistingEmailStrategy.ERROR, Map.of(), snapshot()).review();
 		assertThat(review.teams()).extracting(OrganisationImportReviewFactory.CatalogueRow::name).containsExactly("Duplicate", "DUPLICATE");
 		assertThat(review.people()).allSatisfy(row -> {
@@ -71,7 +67,7 @@ class OrganisationImportReviewFactoryTests {
 	}
 
 	@Test void graphErrorsMarkRelevantRowsInvalidAndKeepGlobalErrors() {
-		var review = factory.create(engine.evaluate(ACTOR, document(person("Admin", "admin@example.com", null, false)),
+		var review = factory.create(engine.evaluate(ACTOR, document(person("Admin", "admin@example.com", false)),
 				OrganisationExistingEmailStrategy.REPLACE, Map.of(), snapshot()));
 		assertThat(review.people().getFirst().action()).isEqualTo(OrganisationPersonAction.INVALID);
 		assertThat(review.people().getFirst().issues()).extracting(OrganisationImportIssue::code).contains(OrganisationImportIssueCode.SELF_ADMIN_CHANGE_NOT_ALLOWED);

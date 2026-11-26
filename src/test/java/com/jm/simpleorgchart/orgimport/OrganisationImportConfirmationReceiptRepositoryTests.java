@@ -47,7 +47,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 
 	@Test
 	void roundTripsExactResultFingerprintAndUtcInstant() {
-		var result = new OrganisationImportConfirmationResult(PREVIEW, 12, 4, 2, 1, 3, 43);
+		var result = new OrganisationImportConfirmationResult(PREVIEW, 12, 4, 2, 1, 3,5,6,7, 43);
 		var fingerprint = fingerprint(PREVIEW);
 		var receipt = repository.saveAndFlush(OrganisationImportConfirmationReceipt.create(ACTOR, KEY, fingerprint, result, CREATED_AT));
 		fingerprint.bytes()[0] ^= 1;
@@ -104,7 +104,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "created_people", "updated_people", "created_job_roles", "created_teams", "recoloured_teams", "organisation_revision" })
+	@ValueSource(strings = { "created_people", "updated_people", "created_positions", "updated_positions", "vacant_positions", "created_job_roles", "created_teams", "recoloured_teams", "organisation_revision" })
 	void rejectsEveryNegativeCountOrRevisionWithANamedCheck(String column) {
 		repository.saveAndFlush(receipt(ACTOR, PREVIEW));
 		assertThatThrownBy(() -> entityManager.createNativeQuery(
@@ -137,7 +137,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 
 	@Test
 	void rejectsMissingReceiptInputs() {
-		var result = new OrganisationImportConfirmationResult(PREVIEW, 0, 0, 0, 0, 0, 0);
+		var result = new OrganisationImportConfirmationResult(PREVIEW, 0, 0, 0, 0, 0,0,0,0, 0);
 		var fingerprint = fingerprint(PREVIEW);
 		assertThatThrownBy(() -> new OrganisationImportConfirmationReceiptId(null, KEY.value())).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> new OrganisationImportConfirmationReceiptId(ACTOR, null)).isInstanceOf(NullPointerException.class);
@@ -166,7 +166,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 
 	private OrganisationImportConfirmationReceipt receipt(UUID actor, UUID preview) {
 		return OrganisationImportConfirmationReceipt.create(actor, KEY, fingerprint(preview),
-				new OrganisationImportConfirmationResult(preview, 0, 0, 0, 0, 0, 0), CREATED_AT);
+				new OrganisationImportConfirmationResult(preview, 0, 0, 0, 0, 0,0,0,0, 0), CREATED_AT);
 	}
 
 	private OrganisationImportConfirmationFingerprint fingerprint(UUID preview) {
@@ -176,9 +176,9 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	private void insertCopy(UUID actor, UUID key, UUID preview) {
 		entityManager.createNativeQuery("""
 				INSERT INTO organisation_import_confirmation_receipt
-				(actor_id, idempotency_key, preview_id, request_fingerprint, created_people, updated_people,
+				(actor_id, idempotency_key, preview_id, request_fingerprint, created_people, updated_people, created_positions, updated_positions, vacant_positions,
 				 created_job_roles, created_teams, recoloured_teams, organisation_revision, created_at)
-				SELECT :actor, :key, :preview, request_fingerprint, created_people, updated_people,
+				SELECT :actor, :key, :preview, request_fingerprint, created_people, updated_people, created_positions, updated_positions, vacant_positions,
 				       created_job_roles, created_teams, recoloured_teams, organisation_revision, created_at
 				FROM organisation_import_confirmation_receipt
 				""")

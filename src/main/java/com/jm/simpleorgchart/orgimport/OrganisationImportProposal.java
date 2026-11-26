@@ -15,6 +15,9 @@ public record OrganisationImportProposal(
 		List<ProposedOrganisationPerson> replacements,
 		List<ProposedOrganisationPerson> skippedPeople,
 		List<ProposedOrganisationPerson> unchangedPeople,
+		List<ProposedOrganisationPosition> newPositions,
+		List<ProposedOrganisationPosition> updatedPositions,
+		List<ProposedOrganisationPosition> unchangedPositions,
 		ExpectedState expectedState) {
 
 	public OrganisationImportProposal {
@@ -27,15 +30,19 @@ public record OrganisationImportProposal(
 		replacements = List.copyOf(replacements);
 		skippedPeople = List.copyOf(skippedPeople);
 		unchangedPeople = List.copyOf(unchangedPeople);
+		newPositions = List.copyOf(newPositions);
+		updatedPositions = List.copyOf(updatedPositions);
+		unchangedPositions = List.copyOf(unchangedPositions);
 		Objects.requireNonNull(expectedState, "Expected state is required");
 	}
 
 	public record ExpectedState(List<TeamState> teams, List<JobRoleState> jobRoles,
-			List<ProposedOrganisationPerson> people) {
+			List<ProposedOrganisationPerson> people, List<ProposedOrganisationPosition> positions) {
 		public ExpectedState {
 			teams = List.copyOf(teams);
 			jobRoles = List.copyOf(jobRoles);
 			people = List.copyOf(people);
+			positions = List.copyOf(positions);
 		}
 	}
 

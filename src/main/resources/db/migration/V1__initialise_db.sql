@@ -50,7 +50,7 @@ CREATE TABLE app_user (
 );
 
 CREATE UNIQUE INDEX ux_app_user_email_lower ON app_user (LOWER(email));
-CREATE UNIQUE INDEX ux_app_user_position_id ON app_user (position_id) WHERE position_id IS NOT NULL;
+ALTER TABLE app_user ADD CONSTRAINT ux_app_user_position_id UNIQUE (position_id) DEFERRABLE INITIALLY IMMEDIATE;
 
 -- V1 is the consolidated development baseline: recreate existing local volumes after checksum changes.
 CREATE INDEX ix_app_user_mcp_person_order ON app_user (LOWER(full_name), LOWER(email), id);
@@ -136,6 +136,9 @@ CREATE TABLE organisation_import_confirmation_receipt (
     preview_id UUID NOT NULL,
     created_people INTEGER NOT NULL,
     updated_people INTEGER NOT NULL,
+    created_positions INTEGER NOT NULL CONSTRAINT ck_organisation_import_receipt_created_positions CHECK (created_positions >= 0),
+    updated_positions INTEGER NOT NULL CONSTRAINT ck_organisation_import_receipt_updated_positions CHECK (updated_positions >= 0),
+    vacant_positions INTEGER NOT NULL CONSTRAINT ck_organisation_import_receipt_vacant_positions CHECK (vacant_positions >= 0),
     created_job_roles INTEGER NOT NULL,
     created_teams INTEGER NOT NULL,
     recoloured_teams INTEGER NOT NULL,

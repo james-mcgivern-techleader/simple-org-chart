@@ -45,5 +45,30 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 			assertThat(receipts.count()).isZero();assertThat(users.count()).isEqualTo(3);assertThat(revision()).isEqualTo(1);
 		}
 	}
+	@Test void twoPositionsRacingForOneOccupantCommitExactlyOneMove() throws Exception {
+		UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+		var commands = new ArrayList<OrganisationImportConfirmationCommand>();
+		for (UUID target : List.of(first, second)) {
+			var document = new OrganisationDocumentV1(1, List.of(), List.of(), List.of(
+				new OrganisationDocumentV1.PositionEntry(replacement.getPositionId().toString(), role.getName(), team.getName(), admin.getPositionId().toString(), null),
+				new OrganisationDocumentV1.PositionEntry(target.toString(), role.getName(), team.getName(), admin.getPositionId().toString(), replacement.getEmail().value())), List.of());
+			var preview = preview(document); var tag = etag(preview);
+			commands.add(new OrganisationImportConfirmationCommand(admin.getId(), new OrganisationImportIdempotencyKey(UUID.randomUUID()),
+				OrganisationImportConfirmationFingerprint.from(preview.id(), tag), tag, preview));
+		}
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var a = executor.submit(() -> { start.await(); return catchResult(commands.get(0)); });
+			var b = executor.submit(() -> { start.await(); return catchResult(commands.get(1)); }); start.countDown();
+			var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+			assertThat(results).filteredOn(OrganisationImportConfirmationOutcome.class::isInstance).hasSize(1);
+			assertThat(results).filteredOn(OrganisationImportConfirmationPreconditionException.class::isInstance).hasSize(1);
+			UUID target = required("replace@example.com").getPositionId(); assertThat(target).isIn(first, second);
+			assertThat(positions.count()).isEqualTo(4); assertThat(users.count()).isEqualTo(3);
+			assertThat(receipts.count()).isEqualTo(1); assertThat(revision()).isEqualTo(1);
+			assertThat(positions.findById(replacement.getPositionId())).isPresent();
+			assertThat(required("omitted@example.com").getPositionId()).isEqualTo(omitted.getPositionId());
+		}
+	}
 	Object catchResult(OrganisationImportConfirmationCommand command){try{return applier.confirm(command);}catch(RuntimeException e){return e;}}
 }

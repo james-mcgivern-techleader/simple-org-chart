@@ -17,10 +17,17 @@ public class OrganisationImportPreviewResponseFactory {
 				preview.document().jobRoles().size(), count(review.people(), OrganisationPersonAction.CREATE), count(review.people(), OrganisationPersonAction.REPLACE),
 				count(review.people(), OrganisationPersonAction.NO_CHANGES), count(review.people(), OrganisationPersonAction.SKIP), count(review.people(), OrganisationPersonAction.INVALID),
 				catalogues.newTeams().size(), catalogues.recolouredTeams().size(), catalogues.reusedTeams().size(), catalogues.newJobRoles().size(),
-				catalogues.reusedJobRoles().size(), review.proposedAdministratorCount());
+				catalogues.reusedJobRoles().size(), review.proposedAdministratorCount(), preview.document().positions().size(),
+				positionCount(review, OrganisationPositionAction.CREATE), positionCount(review, OrganisationPositionAction.UPDATE),
+				positionCount(review, OrganisationPositionAction.NO_CHANGES), positionCount(review, OrganisationPositionAction.INVALID),
+				review.positions().stream().filter(OrganisationImportReviewFactory.PositionRow::occupancyChanged).count(),
+				review.proposedVacantPositionCount());
 		return new OrganisationImportPreviewResponse(preview.id(), OrganisationImportPreviewEtag.from(view), view.valid(), view.stale(), view.confirmable(),
 				preview.confirmed(), view.revalidatable(), preview.snapshot().organisationRevision(), view.currentOrganisationRevision(), preview.evaluation().issues(),
-				catalogues, review.people(), summary);
+				catalogues, review.people(), review.positions(), summary);
+	}
+	private static long positionCount(OrganisationImportReviewFactory.Review review, OrganisationPositionAction action) {
+		return review.positions().stream().filter(row -> row.action() == action).count();
 	}
 	private static List<CatalogueRow> select(List<CatalogueRow> rows, CatalogueAction action) { return rows.stream().filter(row -> row.action() == action).toList(); }
 	private static long count(List<PersonRow> rows, OrganisationPersonAction action) { return rows.stream().filter(row -> row.action() == action).count(); }

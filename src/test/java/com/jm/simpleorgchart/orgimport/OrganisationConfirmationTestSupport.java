@@ -16,11 +16,12 @@ import com.jm.simpleorgchart.user.*;
 @Sql(statements = {
 	"DELETE FROM organisation_import_confirmation_receipt", "DELETE FROM user_import_confirmation_receipt",
 	"UPDATE application_setup SET organisation_revision = 0, owner_user_id = NULL, job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
-	"DELETE FROM user_identity", "DELETE FROM app_user", "DELETE FROM team", "DELETE FROM job_role"
+	"DELETE FROM user_identity", "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTest {
 	@Autowired OrganisationDataSnapshotReader snapshots;
 	@Autowired UserRepository users;
+	@Autowired com.jm.simpleorgchart.position.PositionRepository positions;
 	@Autowired TeamRepository teams;
 	@Autowired JobRoleRepository roles;
 	@Autowired JdbcTemplate jdbc;
@@ -37,17 +38,22 @@ abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTe
 		jdbc.update("INSERT INTO user_identity(id,user_id,issuer,subject) VALUES (?,?,?,?)", UUID.randomUUID(), replacement.getId(), "https://identity.example", "private-subject");
 	}
 	User create(String name, String email, UUID manager, Set<UserRole> access) {
-		var user = User.create(name, EmailAddress.of(email), manager, team.getId(), role, "Supplier", access);
+		UUID managerPosition = manager == null ? null : users.findById(manager).orElseThrow().getPositionId();
+		var position = positions.saveAndFlush(com.jm.simpleorgchart.position.Position.imported(OrganisationImportFixtures.positionId(email), managerPosition, team.getId(), role));
+		var user = User.create(name, EmailAddress.of(email), position.getId(), "Supplier", access);
 		user.completeProfile(); return users.saveAndFlush(user);
 	}
 	OrganisationDocumentV1 changingDocument() {
 		return new OrganisationDocumentV1(1,
 				List.of(new OrganisationDocumentV1.TeamEntry("New team", "#aabbcc"), new OrganisationDocumentV1.TeamEntry("Existing", "#445566")),
 				List.of(new OrganisationDocumentV1.JobRoleEntry("New role")),
-				List.of(person("Report", "report@example.com", "lead@example.com"), person("Lead", "lead@example.com", "admin@example.com"), person("After", "replace@example.com", "report@example.com")));
+				List.of(new OrganisationDocumentV1.PositionEntry(OrganisationImportFixtures.positionId("report@example.com").toString(), "New role", "New team", OrganisationImportFixtures.positionId("lead@example.com").toString(), "report@example.com"),
+					new OrganisationDocumentV1.PositionEntry(OrganisationImportFixtures.positionId("lead@example.com").toString(), "New role", "New team", admin.getPositionId().toString(), "lead@example.com"),
+					new OrganisationDocumentV1.PositionEntry(replacement.getPositionId().toString(), "New role", "New team", OrganisationImportFixtures.positionId("report@example.com").toString(), "replace@example.com")),
+				List.of(person("Report", "report@example.com"), person("Lead", "lead@example.com"), person("After", "replace@example.com")));
 	}
-	static OrganisationDocumentV1.PersonEntry person(String name, String email, String manager) {
-		return new OrganisationDocumentV1.PersonEntry(name, email, "New role", "New team", manager, null, false);
+	static OrganisationDocumentV1.PersonEntry person(String name, String email) {
+		return new OrganisationDocumentV1.PersonEntry(name, email, null, false);
 	}
 	StoredOrganisationImportPreview preview(OrganisationDocumentV1 document) {
 		var baseline = snapshots.read();
@@ -64,9 +70,10 @@ abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTe
 		return OrganisationImportStrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(preview, preview.snapshot().organisationRevision())));
 	}
 	List<String> database() {
-		return List.of("application_setup", "team", "job_role", "app_user", "app_user_role", "user_identity", "organisation_import_confirmation_receipt").stream()
+		return List.of("application_setup", "team", "job_role", "org_position", "app_user", "app_user_role", "user_identity", "organisation_import_confirmation_receipt").stream()
 			.map(table -> jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text, '[]') FROM " + table + " t", String.class)).toList();
 	}
 	long revision() { return jdbc.queryForObject("SELECT organisation_revision FROM application_setup",Long.class); }
+	com.jm.simpleorgchart.position.Position position(User user) { return positions.findById(user.getPositionId()).orElseThrow(); }
 	User required(String email) { return users.findByEmail(EmailAddress.of(email)).orElseThrow(); }
 }

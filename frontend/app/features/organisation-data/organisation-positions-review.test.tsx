@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTheme } from "../../test/render";
-import { preview, positionRow, positionId, managerPositionId } from "./fixtures";
+import { preview, positionRow, positionId, managerPositionId, unresolvedOccupantPreview } from "./fixtures";
 import type { OrganisationImportPreview, PositionRow } from "./model";
 import { OrganisationPositionsReview } from "./organisation-positions-review";
 
@@ -70,4 +70,15 @@ describe("OrganisationPositionsReview", () => {
     renderReview(preview, true);
     for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
   });
+});
+
+it("renders a redacted unresolved occupant without treating the position as vacant", () => {
+  renderReview(unresolvedOccupantPreview);
+  const table = screen.getByRole("table", { name: "Positions import review" });
+  expect(table).toHaveTextContent("Occupant unavailable");
+  expect(table).toHaveTextContent("Organisation JSON references a person that does not exist");
+  expect(table).not.toHaveTextContent("null");
+  expect(table).not.toHaveTextContent("Vacant");
+  expect(screen.getByRole("button", { name: "Continue to confirm" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Replace JSON" })).toBeEnabled();
 });

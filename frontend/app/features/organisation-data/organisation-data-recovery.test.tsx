@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
-import { decision, draft, preview } from "./fixtures";
+import { decision, draft, preview, unresolvedOccupantPreview } from "./fixtures";
 import { OrganisationDataPage } from "./organisation-data-page";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
@@ -24,6 +24,44 @@ function renderPage() { return renderWithTheme(<MemoryRouter><OrganisationDataPa
 
 describe("organisation data recovery journeys", () => {
   beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
+
+  it("recovers a generated unresolved-occupant preview, preserves navigation and allows replacement", async () => {
+    const replacement = { ...completeDraft, id: "018f1f4e-7b2a-7c00-8000-000000000003", etag: '"draft:replacement"' };
+    request.mockResolvedValueOnce(response({ kind: "DRAFT", draft: completeDraft }))
+      .mockResolvedValueOnce(response({}, 503))
+      .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: unresolvedOccupantPreview }))
+      .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: unresolvedOccupantPreview }))
+      .mockResolvedValueOnce(response(replacement, 201, replacement.etag))
+      .mockResolvedValueOnce(response(preview, 201, preview.etag));
+    const page = renderPage();
+    expect(await screen.findByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "People import review" })).toHaveTextContent("Organisation JSON contains a blank required value");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toHaveTextContent("Organisation JSON references a person that does not exist");
+    expect(screen.getByRole("button", { name: "Continue to confirm" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    page.unmount();
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toHaveTextContent("Occupant unavailable");
+    expect(screen.queryByText(/couldn’t load the organisation import workflow/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace JSON" }));
+    expect(screen.getByRole("heading", { name: "Choose JSON file" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
+    expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace JSON" }));
+    fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "corrected.json")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload JSON" }));
+    expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
+    expect(request.mock.calls[1][1]?.headers).toMatchObject({ "If-Match": completeDraft.etag });
+    expect(request.mock.calls[5][1]?.headers).toMatchObject({ "If-Match": replacement.etag });
+    expect(request.mock.calls.some(([url]) => String(url).endsWith("/confirmation"))).toBe(false);
+  });
 
   it("retries discovery after an initial failure then replays the exact saved confirmation without a new key or loop", async () => {
     sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify(pending));

@@ -19,7 +19,8 @@ function PositionDetails({ values, empty }: { values: PositionValues | null; emp
     <Typography>Job role: {values.jobRole ?? "Unavailable"}</Typography>
     <Typography>Team: {values.team ?? "None"}</Typography>
     <Typography sx={{ overflowWrap: "anywhere" }}>Manager position: {values.managerPositionId ?? "None"}</Typography>
-    <Typography>{values.vacant ? "Vacant" : `Occupied by ${values.occupantName} (${values.occupantEmail})`}</Typography>
+    <Typography>{values.vacant ? "Vacant" : values.occupantName === null || values.occupantEmail === null
+      ? "Occupant unavailable" : `Occupied by ${values.occupantName} (${values.occupantEmail})`}</Typography>
   </Stack>;
 }
 export function OrganisationPositionsReview({ preview, busy, onBack, onNext,

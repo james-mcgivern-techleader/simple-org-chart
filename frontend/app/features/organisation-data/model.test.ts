@@ -6,7 +6,7 @@ import {
   decodeOrganisationImportPreview,
   decodeOrganisationImportWorkflow,
 } from "./model";
-import { catalogueRow, draft, draftEtag, issue, preview, previewId, positionRow, positionId } from "./fixtures";
+import { catalogueRow, draft, draftEtag, issue, preview, previewId, positionRow, positionId, unresolvedOccupantPreview } from "./fixtures";
 
 describe("organisation import models", () => {
   it("decodes exact draft, preview, workflow, and confirmation contracts", () => {
@@ -142,4 +142,27 @@ it("rejects missing keys at both position levels, unknown nested issues, and con
   }
   expect(decodeOrganisationImportPreview({ ...preview, positions: [{ ...positionRow, issues: [{ ...issue, private: true }] }] })).toBeNull();
   expect(decodeOrganisationImportPreview({ ...preview, summary: { ...preview.summary, createdPositions: 0, updatedPositions: 1 } })).toBeNull();
+});
+
+describe("unresolved occupant redaction", () => {
+  const row = unresolvedOccupantPreview.positions[0];
+  it("accepts the backend's invalid blank-person preview with its unresolved occupant diagnostics", () => {
+    expect(decodeOrganisationImportPreview(unresolvedOccupantPreview)).toEqual(unresolvedOccupantPreview);
+  });
+  it.each([
+    ["no blocking diagnostic", { ...row, issues: [] }],
+    ["unrelated diagnostic", { ...row, issues: [{ ...row.issues[0], code: "BLANK_VALUE" }] }],
+    ["diagnostic for another row", { ...row, issues: [{ ...row.issues[0], location: "/positions/1" }] }],
+    ["partially redacted name", { ...row, after: { ...row.after, occupantEmail: "new@example.com" } }],
+    ["partially redacted email", { ...row, after: { ...row.after, occupantName: "New person" } }],
+    ["empty occupant fields", { ...row, after: { ...row.after, occupantName: "", occupantEmail: "" } }],
+    ["redacted baseline", { ...row, before: row.after }],
+  ])("still rejects %s", (_label, invalidRow) => {
+    expect(decodeOrganisationImportPreview({ ...unresolvedOccupantPreview, positions: [invalidRow] })).toBeNull();
+  });
+  it.each(["CREATE", "UPDATE", "NO_CHANGES"] as const)("rejects redacted occupant values for %s", (action) => {
+    const before = action === "CREATE" ? null : positionRow.after;
+    const after = { ...positionRow.after, occupantName: null, occupantEmail: null };
+    expect(decodeOrganisationImportPreview({ ...preview, positions: [{ ...positionRow, action, before, after, occupancyChanged: before !== null, issues: [] }], summary: { ...preview.summary, createdPositions: action === "CREATE" ? 1 : 0, updatedPositions: action === "UPDATE" ? 1 : 0, noChangePositions: action === "NO_CHANGES" ? 1 : 0, occupancyChanges: before === null ? 0 : 1 } })).toBeNull();
+  });
 });

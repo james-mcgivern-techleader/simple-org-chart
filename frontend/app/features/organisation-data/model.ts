@@ -65,13 +65,14 @@ function person(value: unknown): PersonRow | null { if (!record(value, ["sourceI
 
 
 const positionActions = ["CREATE", "UPDATE", "NO_CHANGES", "INVALID"] as const;
-function positionValues(value: unknown): PositionValues | null {
+function positionValues(value: unknown, allowUnresolvedOccupant = false): PositionValues | null {
   if (!record(value, ["id", "jobRole", "team", "managerPositionId", "occupantEmail", "occupantName", "vacant"])
     || !validId(value.id) || !nullableString(value.jobRole) || !nullableString(value.team)
     || !(value.managerPositionId === null || validId(value.managerPositionId))
     || !nullableString(value.occupantEmail) || !nullableString(value.occupantName) || typeof value.vacant !== "boolean") return null;
+  const unresolvedOccupant = allowUnresolvedOccupant && value.occupantEmail === null && value.occupantName === null;
   if (value.vacant ? value.occupantEmail !== null || value.occupantName !== null
-    : !value.occupantEmail || !value.occupantName) return null;
+    : (!value.occupantEmail || !value.occupantName) && !unresolvedOccupant) return null;
   return value as PositionValues;
 }
 function samePosition(left: PositionValues, right: PositionValues): boolean {
@@ -83,9 +84,13 @@ function position(value: unknown): PositionRow | null {
   if (!record(value, ["sourceIndex", "location", "action", "before", "after", "occupancyChanged", "issues"])
     || !nonNegative(value.sourceIndex) || value.location !== `/positions/${value.sourceIndex}`
     || !enumeration(value.action, positionActions) || typeof value.occupancyChanged !== "boolean") return null;
-  const before = value.before === null ? null : positionValues(value.before);
-  const after = value.after === null ? null : positionValues(value.after);
   const issues = array(value.issues, decodeOrganisationImportIssue);
+  // Invalid proposed occupants may be absent from the proposed person state. The
+  // backend preserves occupied status while redacting both display fields.
+  const unresolvedOccupant = value.action === "INVALID" && issues?.some((issue) =>
+    issue.code === "OCCUPANT_NOT_FOUND" && issue.location === value.location) === true;
+  const before = value.before === null ? null : positionValues(value.before);
+  const after = value.after === null ? null : positionValues(value.after, unresolvedOccupant);
   if (!issues || (value.before !== null && before === null) || (value.after !== null && after === null)
     || (before !== null && (after === null || before.id !== after.id))) return null;
   const occupancyChanged = after !== null && (before?.occupantEmail ?? null) !== after.occupantEmail;

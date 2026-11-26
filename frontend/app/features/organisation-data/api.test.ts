@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import { confirmOrganisationImportPreview, createOrganisationImportDraft, exportOrganisation, generateOrganisationImportPreview, loadOrganisationImportWorkflow, revalidateOrganisationImportPreview, returnOrganisationPreviewToDraft, updateOrganisationImportResolutions } from "./api";
-import { decision, draft, draftEtag, draftId, preview, previewEtag, previewId } from "./fixtures";
+import { decision, draft, draftEtag, draftId, preview, previewEtag, previewId, unresolvedOccupantPreview } from "./fixtures";
 
 const key = "00000000-0000-4000-8000-000000000021";
 function response(payload: unknown, status = 200, headers: HeadersInit = {}): ApiRequestResult {
@@ -81,4 +81,14 @@ it("fails safely on malformed position responses across discovery, preview gener
   await expect(revalidateOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "PREVIEW", preview: malformed }, 201, { ETag: previewEtag })), previewId, previewEtag)).resolves.toEqual({ status: "indeterminate" });
   const receipt = { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
   await expect(confirmOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response(receipt)), previewId, previewEtag, key)).resolves.toEqual({ status: "failure", indeterminate: true });
+});
+
+it("decodes the real unresolved-occupant preview across generation, discovery and revalidation", async () => {
+  const request = vi.fn<ApiRequest>()
+    .mockResolvedValueOnce(response(unresolvedOccupantPreview, 201, { ETag: unresolvedOccupantPreview.etag }))
+    .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: unresolvedOccupantPreview }))
+    .mockResolvedValueOnce(response({ kind: "PREVIEW", preview: unresolvedOccupantPreview }, 201, { ETag: unresolvedOccupantPreview.etag }));
+  await expect(generateOrganisationImportPreview(request, draftId, draftEtag)).resolves.toEqual({ status: "success", preview: unresolvedOccupantPreview });
+  await expect(loadOrganisationImportWorkflow(request)).resolves.toEqual({ status: "success", workflow: { kind: "preview", preview: unresolvedOccupantPreview } });
+  await expect(revalidateOrganisationImportPreview(request, previewId, unresolvedOccupantPreview.etag)).resolves.toEqual({ status: "success", workflow: { kind: "preview", preview: unresolvedOccupantPreview } });
 });

@@ -12,6 +12,7 @@ import { Link as RouterLink } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { useJobRoles } from "../job-roles/use-job-roles";
 import { useTeams } from "../teams/use-teams";
+import { usePositionOptions } from "../positions/position-picker";
 import { ProfileForm } from "./profile-form";
 import { useProfile } from "./use-profile";
 
@@ -20,6 +21,7 @@ export function ProfilePage(): ReactElement {
   const profile = useProfile();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
+  const { state: positionsState } = usePositionOptions(request, jobRolesState, teamsState);
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 720, mx: "auto" }}>
@@ -45,7 +47,7 @@ export function ProfilePage(): ReactElement {
         <ProfileForm
           jobRolesState={jobRolesState}
           profile={profile.state.profile}
-          request={request}
+          positionsState={positionsState}
           save={profile.save}
           saveStatus={profile.state.saveStatus}
           teamsState={teamsState}

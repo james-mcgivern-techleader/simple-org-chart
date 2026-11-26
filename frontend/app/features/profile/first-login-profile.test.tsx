@@ -18,7 +18,8 @@ const session = {
 
 const profile = {
   ...session.user,
-  managerId: null,
+  positionId: null,
+  managerPositionId: null,
   teamId: null,
   jobRoleId: null,
   supplierName: null,
@@ -59,6 +60,7 @@ describe("FirstLoginProfile", () => {
         return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
       }
       if (path === "/api/profile") return Promise.resolve(json(profile));
+      if (path === "/api/positions") return Promise.resolve(json([]));
       if (path === "/api/teams") return Promise.resolve(json([]));
       if (path === "/api/job-roles") {
         return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));
@@ -77,7 +79,7 @@ describe("FirstLoginProfile", () => {
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("ada@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute("readonly");
     expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("");
-    expect(screen.getByRole("combobox", { name: "Manager name" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "Complete profile" })).toBeDisabled();
@@ -97,7 +99,7 @@ describe("FirstLoginProfile", () => {
           ? Promise.resolve(json({ detail: "private" }, 500))
           : new Promise<Response>(() => undefined);
       }
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(json([]));
+      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") return Promise.resolve(json([]));
       return Promise.resolve(json({}, 404));
     }));
 
@@ -124,7 +126,7 @@ describe("FirstLoginProfile", () => {
       }
       if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(json({}, 500));
       if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(json([], 500));
+      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") return Promise.resolve(json([], 500));
       return Promise.resolve(json({}, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -147,6 +149,7 @@ describe("FirstLoginProfile", () => {
       }
       if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(json({}, 500));
       if (path === "/api/profile") return Promise.resolve(json(profile));
+      if (path === "/api/positions") return Promise.resolve(json([]));
       if (path === "/api/teams") return Promise.resolve(json([]));
       if (path === "/api/job-roles") {
         return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));

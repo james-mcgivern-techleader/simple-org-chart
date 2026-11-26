@@ -63,10 +63,17 @@ export function skipSetupTeam(request: ApiRequest) {
 
 export function completeSetupProfile(request: ApiRequest, input: ProfileInput) {
   try {
+    const { fullName, managerPositionId, teamId, jobRoleId, supplierName } = input;
     return mutate(request, "/api/setup/profile", {
       method: "PUT",
       headers: jsonHeaders,
-      body: JSON.stringify({ ...input, supplierName: normalizeSupplierName(input.supplierName) }),
+      body: JSON.stringify({
+        fullName,
+        managerPositionId,
+        teamId,
+        jobRoleId,
+        supplierName: normalizeSupplierName(supplierName),
+      }),
     }, "reporting-cycle");
   } catch {
     return Promise.resolve({ status: "failure" } as const);

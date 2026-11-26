@@ -27,11 +27,12 @@ describe("setup API", () => {
   it("normalizes the profile supplier and uses PUT", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(result({ ...owner, step: "COMPLETE" }));
     await completeSetupProfile(request, {
-      fullName: "Ada", managerId: null, teamId: null, jobRoleId: role, supplierName: "  Partner Ltd  ",
-    });
+      fullName: "Ada", managerPositionId: null, teamId: null, jobRoleId: role,
+      supplierName: "  Partner Ltd  ", managerId: "legacy-user-id",
+    } as Parameters<typeof completeSetupProfile>[1] & { managerId: string });
     expect(request).toHaveBeenCalledWith("/api/setup/profile", expect.objectContaining({
       method: "PUT",
-      body: JSON.stringify({ fullName: "Ada", managerId: null, teamId: null, jobRoleId: role, supplierName: "Partner Ltd" }),
+      body: JSON.stringify({ fullName: "Ada", managerPositionId: null, teamId: null, jobRoleId: role, supplierName: "Partner Ltd" }),
     }));
   });
 
@@ -50,7 +51,7 @@ describe("setup API", () => {
 
     await expect(completeSetupProfile(request, {
       fullName: "Ada",
-      managerId: "manager-1",
+      managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
       teamId: null,
       jobRoleId: role,
       supplierName: null,
@@ -66,7 +67,7 @@ describe("setup API", () => {
       .mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409));
     await expect(completeSetupProfile(duplicateJobRole, {
       fullName: "Ada",
-      managerId: null,
+      managerPositionId: null,
       teamId: null,
       jobRoleId: role,
       supplierName: null,
@@ -82,7 +83,7 @@ describe("setup API", () => {
 
     await expect(completeSetupProfile(request, {
       fullName: "Ada",
-      managerId: "manager-1",
+      managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
       teamId: null,
       jobRoleId: role,
       supplierName: null,
@@ -94,7 +95,7 @@ describe("setup API", () => {
 
     await expect(completeSetupProfile(request, {
       fullName: "Ada",
-      managerId: "manager-1",
+      managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
       teamId: null,
       jobRoleId: role,
       supplierName: null,

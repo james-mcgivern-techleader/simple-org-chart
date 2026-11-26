@@ -178,10 +178,12 @@ describe("AuthBoundary", () => {
           }));
         }
         if (path === "/api/profile") {
-          return Promise.resolve(jsonResponse({ ...authenticatedPayload.user, managerId: null, teamId: null,
-            jobRoleId: null, supplierName: null }));
+          return Promise.resolve(jsonResponse({ ...authenticatedPayload.user, positionId: null,
+            managerPositionId: null, teamId: null, jobRoleId: null, supplierName: null }));
         }
-        if (path === "/api/teams" || path === "/api/job-roles") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") {
+          return Promise.resolve(jsonResponse([]));
+        }
         return Promise.resolve(jsonResponse({}, 404));
       }),
     );
@@ -227,13 +229,15 @@ describe("AuthBoundary", () => {
       if (path === "/api/profile") {
         return Promise.resolve(jsonResponse({
           ...authenticatedPayload.user,
-          managerId: null,
+          positionId: null,
+          managerPositionId: null,
           teamId: null,
           jobRoleId: null,
           supplierName: null,
         }));
       }
       if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
       if (path === "/api/job-roles") {
         return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
       }
@@ -269,13 +273,15 @@ describe("AuthBoundary", () => {
       if (path === "/api/profile") {
         return Promise.resolve(jsonResponse({
           ...authenticatedPayload.user,
-          managerId: null,
+          positionId: null,
+          managerPositionId: null,
           teamId: null,
           jobRoleId: null,
           supplierName: null,
         }));
       }
       if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+      if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
       if (path === "/api/job-roles") {
         return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
       }

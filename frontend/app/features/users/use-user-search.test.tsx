@@ -6,9 +6,9 @@ import type { UserSearchOption } from "./model";
 import { useUserSearch } from "./use-user-search";
 
 const candidates: UserSearchOption[] = [
-  { id: "li-wei", fullName: "Li Wei", email: "wei@example.com", jobRoleId: "director", jobRoleName: "Director" },
-  { id: "li-wen", fullName: "Li Wen", email: "wen@example.com", jobRoleId: null, jobRoleName: null },
-  { id: "liam", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: "lead", jobRoleName: "Lead" },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Li Wei", email: "wei@example.com", positionId: null },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c", fullName: "Li Wen", email: "wen@example.com", positionId: null },
+  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d", fullName: "Liam Smith", email: "liam@example.com", positionId: null },
 ];
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -60,7 +60,7 @@ describe("useUserSearch querying", () => {
     expect(requestedUrl(request.mock.calls[0][0]).searchParams.get("query")).toBe("Li ");
 
     act(() => result.current.input("Li W"));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["li-wei", "li-wen"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([candidates[0].id, candidates[1].id]);
     expect(request).toHaveBeenCalledOnce();
   });
 
@@ -73,7 +73,7 @@ describe("useUserSearch querying", () => {
     expect(requestedUrl(request.mock.calls[0][0]).searchParams.get("query")).toBe("LI ");
 
     act(() => result.current.input("li Wen"));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["li-wen"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([candidates[1].id]);
     expect(request).toHaveBeenCalledOnce();
   });
 
@@ -126,13 +126,13 @@ describe("useUserSearch querying", () => {
     expect(olderSignal?.aborted).toBe(true);
 
     await act(async () => newer.resolve(jsonResult([
-      { id: "betty", fullName: "Betty Boss", email: "betty@example.com", jobRoleId: null, jobRoleName: null },
+      { id: "028f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Betty Boss", email: "betty@example.com", positionId: null },
     ])));
-    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["betty"]);
+    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["028f09e0-7c21-7a12-9c4e-1f41d80e147b"]);
     await act(async () => older.resolve(jsonResult([
-      { id: "alice", fullName: "Alice Boss", email: "alice@example.com", jobRoleId: null, jobRoleName: null },
+      { id: "038f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Alice Boss", email: "alice@example.com", positionId: null },
     ])));
-    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["betty"]);
+    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["028f09e0-7c21-7a12-9c4e-1f41d80e147b"]);
 
     const pending = deferred<ApiRequestResult>();
     const unmountRequest = vi.fn<ApiRequest>().mockReturnValue(pending.promise);

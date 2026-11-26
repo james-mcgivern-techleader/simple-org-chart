@@ -3,46 +3,37 @@ import { describe, expect, it } from "vitest";
 import { decodeProfile } from "./model";
 
 const profile = {
-  id: "user-1",
+  id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Ada Lovelace",
   email: "ada@example.com",
-  managerId: "manager-1",
-  teamId: "team-1",
-  jobRoleId: "role-1",
+  positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
+  managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+  teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e147e",
+  jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
   supplierName: "External Partners Ltd",
   roles: ["USER", "ADMIN"],
 };
 
 describe("profile model", () => {
-  it("decodes a complete profile with shared roles and catalogue identifiers", () => {
+  it("decodes resolved position structure and provisioned nulls", () => {
     expect(decodeProfile(profile)).toEqual(profile);
-  });
-
-  it("accepts nullable manager and catalogue identifiers", () => {
-    const withoutReferences = {
-      ...profile,
-      managerId: null,
-      teamId: null,
-      jobRoleId: null,
+    const provisioned = {
+      ...profile, positionId: null, managerPositionId: null, teamId: null, jobRoleId: null,
     };
-
-    expect(decodeProfile(withoutReferences)).toEqual(withoutReferences);
-  });
-
-  it("accepts a nullable supplier name", () => {
-    expect(decodeProfile({ ...profile, supplierName: null })).toEqual({ ...profile, supplierName: null });
+    expect(decodeProfile(provisioned)).toEqual(provisioned);
   });
 
   it.each([
-    ["non-object", null],
-    ["invalid identifier", { ...profile, id: 42 }],
-    ["invalid nullable reference", { ...profile, teamId: 42 }],
-    ["missing supplier name", { ...profile, supplierName: undefined }],
-    ["numeric supplier name", { ...profile, supplierName: 42 }],
-    ["overlong supplier name", { ...profile, supplierName: "x".repeat(201) }],
+    ["legacy manager", { ...profile, managerId: profile.managerPositionId }],
+    ["unknown property", { ...profile, unrelated: true }],
+    ["missing position", { ...profile, positionId: undefined }],
+    ["malformed position UUID", { ...profile, positionId: "position-1" }],
+    ["malformed manager UUID", { ...profile, managerPositionId: "manager-1" }],
     ["invalid role", { ...profile, roles: ["OWNER"] }],
-    ["non-array roles", { ...profile, roles: "USER" }],
-  ])("rejects a malformed profile with %s", (_label, value) => {
+    ["missing USER role", { ...profile, roles: ["ADMIN"] }],
+    ["duplicate role", { ...profile, roles: ["USER", "USER"] }],
+    ["empty roles", { ...profile, roles: [] }],
+  ])("rejects %s", (_label, value) => {
     expect(decodeProfile(value)).toBeNull();
   });
 });

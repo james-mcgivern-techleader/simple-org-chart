@@ -4,13 +4,13 @@ import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import type { User, UserPage, UserPageQuery } from "./model";
 import { useUsers } from "./use-users";
 
-type SaveStatus = "success" | "reporting-cycle" | "administrator-required" | "self-admin-change-not-allowed" | "failure";
+type SaveStatus = "success" | "position-occupied" | "administrator-required" | "self-admin-change-not-allowed" | "failure";
 const { request } = vi.hoisted(() => ({ request: vi.fn<ApiRequest>() }));
 vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }));
 
 const ada = {
-  id: "ada", fullName: "Ada", email: "ada@example.com", managerId: null, teamId: null,
-  jobRoleId: null, supplierName: null, roles: ["USER"],
+  id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Ada", email: "ada@example.com",
+  positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147c", supplierName: null, roles: ["USER"],
 } as User;
 const query: UserPageQuery = {
   page: 0, size: 25, sortField: "fullName", sortDirection: "asc",
@@ -83,9 +83,9 @@ describe("useUsers", () => {
     const { result } = renderHook(() => useUsers(query));
     await waitFor(() => expect(result.current.state).toEqual(loaded(page([ada]))));
     await act(async () => {
-      if (operation === "create") await expect(result.current.create({ ...changed, jobRoleId: "role-1" })).resolves.toBe("success");
-      else if (operation === "update") await expect(result.current.update("ada", { ...changed, jobRoleId: "role-1" })).resolves.toBe("success");
-      else await expect(result.current.remove("ada")).resolves.toBe("deleted");
+      if (operation === "create") await expect(result.current.create({ ...changed, positionId: ada.positionId! })).resolves.toBe("success");
+      else if (operation === "update") await expect(result.current.update(ada.id, { ...changed, positionId: ada.positionId! })).resolves.toBe("success");
+      else await expect(result.current.remove(ada.id)).resolves.toBe("deleted");
     });
     await waitFor(() => expect(result.current.state).toEqual(
       loaded(operation === "remove" ? page([]) : page([changed])),
@@ -104,8 +104,8 @@ describe("useUsers", () => {
     let olderUpdate!: Promise<SaveStatus>;
     let newerUpdate!: Promise<SaveStatus>;
     act(() => {
-      olderUpdate = result.current.update("ada", { ...ada, fullName: "Older" });
-      newerUpdate = result.current.update("ada", { ...ada, fullName: "Newest" });
+      olderUpdate = result.current.update(ada.id, { ...ada, positionId: ada.positionId!, fullName: "Older" });
+      newerUpdate = result.current.update(ada.id, { ...ada, positionId: ada.positionId!, fullName: "Newest" });
     });
     await act(async () => { newer.resolve(json({ ...ada, fullName: "Newest" })); await expect(newerUpdate).resolves.toBe("success"); });
     await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
@@ -117,16 +117,16 @@ describe("useUsers", () => {
   it("does not reload after a failed mutation or a success completed after unmount", async () => {
     const pending = deferred<ApiRequestResult>();
     request.mockResolvedValueOnce(json(page([ada])))
-      .mockResolvedValueOnce(json({ code: "REPORTING_CYCLE" }, 409))
+      .mockResolvedValueOnce(json({ code: "POSITION_OCCUPIED" }, 409))
       .mockReturnValueOnce(pending.promise);
     const hook = renderHook(() => useUsers(query));
     await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
     const original = hook.result.current.state;
-    await act(async () => { await expect(hook.result.current.update("ada", ada)).resolves.toBe("reporting-cycle"); });
+    await act(async () => { await expect(hook.result.current.update(ada.id, { ...ada, positionId: ada.positionId! })).resolves.toBe("position-occupied"); });
     expect(hook.result.current.state).toBe(original);
     expect(request).toHaveBeenCalledTimes(2);
     let creation!: Promise<SaveStatus>;
-    act(() => { creation = hook.result.current.create(ada); });
+    act(() => { creation = hook.result.current.create({ ...ada, positionId: ada.positionId! }); });
     hook.unmount();
     await act(async () => { pending.resolve(json(ada)); await expect(creation).resolves.toBe("success"); });
     expect(request).toHaveBeenCalledTimes(3);

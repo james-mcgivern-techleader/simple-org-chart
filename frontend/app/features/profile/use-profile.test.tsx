@@ -19,11 +19,12 @@ vi.mock("../../auth/session-context", () => ({
 }));
 
 const profile: Profile = {
-  id: "user-1",
+  id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Ada Lovelace",
   email: "ada@example.com",
-  managerId: null,
-  teamId: "team-1",
+  positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
+  managerPositionId: null,
+  teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   jobRoleId: null,
   supplierName: "External Partners Ltd",
   roles: ["USER"],
@@ -50,9 +51,9 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return {
     fullName: profile.fullName,
-    managerId: profile.managerId,
+    managerPositionId: profile.managerPositionId,
     teamId: profile.teamId,
-    jobRoleId: "role-1",
+    jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147e",
     supplierName: profile.supplierName,
     ...overrides,
   };
@@ -221,7 +222,10 @@ describe("useProfile", () => {
 
     let saveResult!: Promise<boolean>;
     act(() => {
-      saveResult = result.current.save(input({ fullName: "Draft name", managerId: "manager-1" }));
+      saveResult = result.current.save(input({
+        fullName: "Draft name",
+        managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
+      }));
     });
     expect(result.current.state).toEqual({
       status: "loaded",

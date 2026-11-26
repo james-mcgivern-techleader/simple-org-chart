@@ -33,13 +33,13 @@ export async function saveProfile(
   input: ProfileInput,
 ): Promise<ProfileSaveResult> {
   try {
-    const { fullName, managerId, teamId, jobRoleId, supplierName } = input;
+    const { fullName, managerPositionId, teamId, jobRoleId, supplierName } = input;
     const result = await request("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         fullName,
-        managerId,
+        managerPositionId,
         teamId,
         jobRoleId,
         supplierName: normalizeSupplierName(supplierName),

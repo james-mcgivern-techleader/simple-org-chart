@@ -14,6 +14,7 @@ import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { useTeams } from "../teams/use-teams";
 import { useJobRoles } from "../job-roles/use-job-roles";
+import { usePositionOptions } from "../positions/position-picker";
 import { useUsers } from "./use-users";
 import { getUserDetails } from "./api";
 import { UserDeleteDialog } from "./user-delete-dialog";
@@ -36,6 +37,7 @@ function UsersContent(): ReactElement {
   const { request, session } = useSession();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
+  const positions = usePositionOptions(request, jobRolesState, teamsState);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState<25 | 50 | 100>(25);
   const [sortField, setSortField] = useState<SortField>("fullName");
@@ -66,22 +68,6 @@ function UsersContent(): ReactElement {
     : null;
   const editedUser = pageEditUser ?? (
     hydratedEditUser?.id === editUserId ? hydratedEditUser : null
-  );
-  const teamNames = useMemo(
-    () =>
-      new Map(
-        teamsState.status === "loaded" ? teamsState.teams.map((team) => [team.id, team.name]) : [],
-      ),
-    [teamsState],
-  );
-  const jobRoleNames = useMemo(
-    () =>
-      new Map(
-        jobRolesState.status === "loaded"
-          ? jobRolesState.jobRoles.map((role) => [role.id, role.name])
-          : [],
-      ),
-    [jobRolesState],
   );
 
   useEffect(() => {
@@ -167,10 +153,23 @@ function UsersContent(): ReactElement {
 
   async function deleteUser(userId: string) {
     const result = await remove(userId);
-    if (result === "deleted" && mounted.current && currentEditUserId.current === userId) {
-      closeEditDialog();
+    if (result === "deleted") {
+      positions.reload();
+      if (mounted.current && currentEditUserId.current === userId) closeEditDialog();
     }
     return result;
+  }
+
+  async function createUser(input: Parameters<typeof create>[0]) {
+    const status = await create(input);
+    if (status === "success") positions.reload();
+    return status;
+  }
+
+  async function updateUser(userId: string, input: Parameters<typeof update>[1]) {
+    const status = await update(userId, input);
+    if (status === "success") positions.reload();
+    return status;
   }
 
   return (
@@ -181,8 +180,7 @@ function UsersContent(): ReactElement {
         primaryAction={<Button
           disabled={
             state.status !== "loaded" ||
-            teamsState.status !== "loaded" ||
-            jobRolesState.status !== "loaded"
+            positions.state.status !== "loaded"
           }
           onClick={() => setCreateDialogOpen(true)}
           variant="contained"
@@ -212,6 +210,9 @@ function UsersContent(): ReactElement {
       {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
+      {positions.state.status === "error" && teamsState.status !== "error" && jobRolesState.status !== "error" && (
+        <Alert severity="error">We couldn’t load positions. Please try again.</Alert>
+      )}
       {location.state?.unavailableUser === true && (
         <Alert severity="error">User could not be found.</Alert>
       )}
@@ -234,8 +235,7 @@ function UsersContent(): ReactElement {
       {state.status === "loaded" && (
           <UsersTable
             users={state.page.users}
-            teamNames={teamNames}
-            jobRoleNames={jobRoleNames}
+            positions={positions.state.status === "loaded" ? positions.state.positions : []}
             sortField={sortField}
             sortDirection={sortDirection}
             searchField={searchField}
@@ -257,23 +257,19 @@ function UsersContent(): ReactElement {
         <UserDialog
           key="create"
           mode="create"
-          teamsState={teamsState}
-          jobRolesState={jobRolesState}
-          request={request}
-          onSubmit={create}
+          positionsState={positions.state}
+          onSubmit={createUser}
           onClose={() => setCreateDialogOpen(false)}
         />
       )}
-      {editedUser !== null && teamsState.status !== "loading" && jobRolesState.status !== "loading" && (
+      {editedUser !== null && positions.state.status !== "loading" && (
         <UserDialog
           key={editedUser.id}
           mode="edit"
           initialUser={editedUser}
-          teamsState={teamsState}
-          jobRolesState={jobRolesState}
-          request={request}
+          positionsState={positions.state}
           currentUserId={currentUserId}
-          onSubmit={(input) => update(editedUser.id, input)}
+          onSubmit={(input) => updateUser(editedUser.id, input)}
           onDelete={() => setDeleteTarget(editedUser)}
           onClose={closeEditDialog}
         />

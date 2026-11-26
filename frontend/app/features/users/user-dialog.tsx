@@ -6,32 +6,28 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
+  DialogContentText,
   DialogTitle,
   FormControl,
   FormControlLabel,
-  FormHelperText,
   FormGroup,
+  FormHelperText,
   FormLabel,
   Stack,
   TextField,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
-import type { ApiRequest } from "../../auth/session";
-import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
+
+import { PositionPicker, type PositionOptionsState } from "../positions/position-picker";
 import {
   ADMINISTRATOR_REQUIRED_MESSAGE,
   SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
 } from "./administrator-policy";
-import { JobRolePicker, type JobRoleOptionsState } from "../job-roles/job-role-picker";
-import { TeamPicker, type TeamOptionsState } from "../teams/team-picker";
 import type { SaveUserResult } from "./api";
-import { ManagerPicker } from "./manager-picker";
 import type { User, UserDraft, UserInput } from "./model";
 
 type UserDialogProps = {
-  teamsState: TeamOptionsState;
-  jobRolesState: JobRoleOptionsState;
-  request: ApiRequest;
+  positionsState: PositionOptionsState;
   currentUserId?: string;
   onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
@@ -43,85 +39,52 @@ type UserDialogProps = {
 export function UserDialog({
   mode,
   initialUser,
-  teamsState,
-  jobRolesState,
-  request,
+  positionsState,
   currentUserId,
   onSubmit,
   onDelete,
   onClose,
 }: UserDialogProps): ReactElement {
   const mounted = useRef(true);
-  const [draft, setDraft] = useState<UserDraft>(() =>
-    initialUser
-      ? {
-          fullName: initialUser.fullName,
-          email: initialUser.email,
-          managerId: initialUser.managerId,
-          teamId: initialUser.teamId,
-          jobRoleId: initialUser.jobRoleId,
-          supplierName: initialUser.supplierName,
-          roles: [...initialUser.roles],
-        }
-      : {
-          fullName: "",
-          email: "",
-          managerId: null,
-          teamId: null,
-          jobRoleId: null,
-          supplierName: null,
-          roles: ["USER"],
-        },
-  );
+  const [draft, setDraft] = useState<UserDraft>(() => initialUser
+    ? {
+      fullName: initialUser.fullName,
+      email: initialUser.email,
+      positionId: initialUser.positionId,
+      supplierName: initialUser.supplierName,
+      roles: [...initialUser.roles],
+    }
+    : { fullName: "", email: "", positionId: null, supplierName: null, roles: ["USER"] });
   const [saving, setSaving] = useState(false);
+  const [confirmingMove, setConfirmingMove] = useState(false);
   const [saveError, setSaveError] = useState<Exclude<SaveUserResult["status"], "success"> | null>(null);
-  const teamNames = useMemo(
-    () =>
-      new Map(
-        teamsState.status === "loaded" ? teamsState.teams.map((team) => [team.id, team.name]) : [],
-      ),
-    [teamsState],
-  );
-  const jobRoleNames = useMemo(
-    () =>
-      new Map(
-        jobRolesState.status === "loaded"
-          ? jobRolesState.jobRoles.map((role) => [role.id, role.name])
-          : [],
-      ),
-    [jobRolesState],
-  );
-  const canSave =
-    !saving &&
-    teamsState.status === "loaded" &&
-    jobRolesState.status === "loaded" &&
-    (draft.teamId === null || teamNames.has(draft.teamId)) &&
-    draft.jobRoleId !== null &&
-    jobRoleNames.has(draft.jobRoleId);
-  const preventsSelfDemotion =
-    mode === "edit" &&
-    initialUser.id === currentUserId &&
-    (initialUser.roles.includes("ADMIN") || draft.roles.includes("ADMIN"));
+  const selectedPosition = positionsState.status === "loaded"
+    ? positionsState.positions.find((position) => position.id === draft.positionId) ?? null
+    : null;
+  const selectedAvailable = selectedPosition !== null
+    && (selectedPosition.occupant === null || selectedPosition.id === initialUser?.positionId);
+  const canSave = !saving && draft.positionId !== null && selectedAvailable;
+  const preventsSelfDemotion = mode === "edit"
+    && initialUser.id === currentUserId
+    && (initialUser.roles.includes("ADMIN") || draft.roles.includes("ADMIN"));
   const preventsSelfDelete = mode === "edit" && initialUser.id === currentUserId;
 
   useEffect(() => {
     mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+    return () => { mounted.current = false; };
   }, []);
 
   function close(): void {
     if (!saving) onClose();
   }
 
-  async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!canSave) return;
+  async function performSave(): Promise<void> {
+    if (!canSave || draft.positionId === null) return;
     setSaving(true);
     setSaveError(null);
+    setConfirmingMove(false);
     try {
-      const saved = await onSubmit(draft);
+      const saved = await onSubmit({ ...draft, positionId: draft.positionId });
       if (!mounted.current) return;
       if (saved === "success") onClose();
       else setSaveError(saved);
@@ -132,122 +95,96 @@ export function UserDialog({
     }
   }
 
+  function save(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (!canSave) return;
+    if (mode === "edit" && draft.positionId !== initialUser.positionId) {
+      setConfirmingMove(true);
+      return;
+    }
+    void performSave();
+  }
+
   return (
-    <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="sm" onClose={close} open>
-      <DialogTitle id="user-dialog-title">
-        {mode === "create" ? "Create user" : "Edit user"}
-      </DialogTitle>
-      <Box component="form" onSubmit={(event) => void save(event)}>
-        <DialogContent>
-          <Stack spacing={2.5} sx={{ pt: 1 }}>
-            {saveError !== null && (
-              <Alert severity="error">
-                {saveError === "reporting-cycle" ? REPORTING_CYCLE_MESSAGE
-                  : saveError === "administrator-required" ? ADMINISTRATOR_REQUIRED_MESSAGE
-                    : saveError === "self-admin-change-not-allowed" ? SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE
-                      : "We couldn’t save this user. Please try again."}
-              </Alert>
-            )}
-            <TextField
-              autoFocus
-              disabled={saving}
-              fullWidth
-              label="Name"
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, fullName: event.target.value }))
-              }
-              required
-              value={draft.fullName}
-            />
-            <TextField
-              disabled={saving || mode === "edit"}
-              fullWidth
-              label="Email"
-              onChange={
-                mode === "create"
-                  ? (event) => setDraft((current) => ({ ...current, email: event.target.value }))
-                  : undefined
-              }
-              required
-              type="email"
-              value={draft.email}
-            />
-            <TextField
-              disabled={saving}
-              fullWidth
-              label="Supplier name"
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, supplierName: event.target.value }))
-              }
-              value={draft.supplierName ?? ""}
-              slotProps={{ htmlInput: { maxLength: 200 } }}
-            />
-            <ManagerPicker
-              key={mode === "edit" ? initialUser.id : "create"}
-              disabled={saving}
-              editedUserId={mode === "edit" ? initialUser.id : ""}
-              initialManagerId={draft.managerId}
-              jobRoleNames={jobRoleNames}
-              onManagerIdChange={(managerId) => setDraft((current) => ({ ...current, managerId }))}
-              request={request}
-            />
-            <TeamPicker
-              disabled={saving}
-              onTeamIdChange={(teamId) => setDraft((current) => ({ ...current, teamId }))}
-              teamId={draft.teamId}
-              teamsState={teamsState}
-            />
-            <JobRolePicker
-              disabled={saving}
-              jobRoleId={draft.jobRoleId}
-              jobRolesState={jobRolesState}
-              onJobRoleIdChange={(jobRoleId) => setDraft((current) => ({ ...current, jobRoleId }))}
-            />
-            <FormControl component="fieldset">
-              <FormLabel component="legend">Roles</FormLabel>
-              <FormGroup row>
-                <FormControlLabel control={<Checkbox checked disabled />} label="USER" />
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={draft.roles.includes("ADMIN")}
-                      disabled={saving || preventsSelfDemotion}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          roles: event.target.checked ? ["USER", "ADMIN"] : ["USER"],
-                        }))
-                      }
-                    />
-                  }
-                  label="ADMIN"
-                />
-              </FormGroup>
-              {preventsSelfDemotion && (
-                <FormHelperText>You cannot remove your own administrator access.</FormHelperText>
+    <>
+      <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="sm" onClose={close} open>
+        <DialogTitle id="user-dialog-title">{mode === "create" ? "Create user" : "Edit user"}</DialogTitle>
+        <Box component="form" onSubmit={save}>
+          <DialogContent>
+            <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {saveError !== null && (
+                <Alert severity="error">
+                  {saveError === "position-occupied"
+                    ? "That position has just been filled. Choose another vacant position."
+                    : saveError === "administrator-required" ? ADMINISTRATOR_REQUIRED_MESSAGE
+                      : saveError === "self-admin-change-not-allowed" ? SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE
+                        : "We couldn’t save this user. Please try again."}
+                </Alert>
               )}
-            </FormControl>
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          {mode === "edit" && (
-            <Button
-              color="error"
-              disabled={saving || preventsSelfDelete}
-              onClick={onDelete}
-              sx={{ mr: "auto" }}
-            >
-              Delete
+              <TextField autoFocus disabled={saving} fullWidth label="Name" required
+                onChange={(event) => setDraft((current) => ({ ...current, fullName: event.target.value }))}
+                value={draft.fullName} />
+              <TextField disabled={saving || mode === "edit"} fullWidth label="Email" required type="email"
+                onChange={mode === "create"
+                  ? (event) => setDraft((current) => ({ ...current, email: event.target.value }))
+                  : undefined}
+                value={draft.email} />
+              <TextField disabled={saving} fullWidth label="Supplier name"
+                onChange={(event) => setDraft((current) => ({ ...current, supplierName: event.target.value }))}
+                slotProps={{ htmlInput: { maxLength: 200 } }} value={draft.supplierName ?? ""} />
+              <PositionPicker
+                currentPositionId={mode === "edit" ? initialUser.positionId : null}
+                disabled={saving}
+                label="Position"
+                mode="assignment"
+                onPositionIdChange={(positionId) => setDraft((current) => ({ ...current, positionId }))}
+                positionId={draft.positionId}
+                positionsState={positionsState}
+                required
+              />
+              <FormControl component="fieldset">
+                <FormLabel component="legend">Roles</FormLabel>
+                <FormGroup row>
+                  <FormControlLabel control={<Checkbox checked disabled />} label="USER" />
+                  <FormControlLabel control={<Checkbox
+                    checked={draft.roles.includes("ADMIN")}
+                    disabled={saving || preventsSelfDemotion}
+                    onChange={(event) => setDraft((current) => ({
+                      ...current, roles: event.target.checked ? ["USER", "ADMIN"] : ["USER"],
+                    }))}
+                  />} label="ADMIN" />
+                </FormGroup>
+                {preventsSelfDemotion && (
+                  <FormHelperText>You cannot remove your own administrator access.</FormHelperText>
+                )}
+              </FormControl>
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+            {mode === "edit" && (
+              <Button color="error" disabled={saving || preventsSelfDelete} onClick={onDelete} sx={{ mr: "auto" }}>
+                Delete
+              </Button>
+            )}
+            <Button disabled={saving} onClick={close}>Cancel</Button>
+            <Button disabled={!canSave} type="submit" variant="contained">
+              {saving ? "Saving…" : mode === "create" ? "Create" : "Save changes"}
             </Button>
-          )}
-          <Button disabled={saving} onClick={close}>
-            Cancel
-          </Button>
-          <Button disabled={!canSave} type="submit" variant="contained">
-            {saving ? "Saving…" : mode === "create" ? "Create" : "Save changes"}
-          </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+      <Dialog aria-labelledby="move-user-title" open={confirmingMove}>
+        <DialogTitle id="move-user-title">Move user to vacant position?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            The user’s current position will become vacant. Its reporting relationships will stay in place.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmingMove(false)}>Cancel</Button>
+          <Button onClick={() => void performSave()} variant="contained">Confirm move</Button>
         </DialogActions>
-      </Box>
-    </Dialog>
+      </Dialog>
+    </>
   );
 }

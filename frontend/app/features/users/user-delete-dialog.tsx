@@ -22,7 +22,6 @@ type UserDeleteDialogProps = {
 type DeleteError = Exclude<DeleteUserResult, "deleted"> | null;
 
 const deleteErrorMessages: Record<Exclude<DeleteError, null>, string> = {
-  "in-use": "Reassign this user’s direct reports before deleting them.",
   "administrator-required": "Assign another administrator before deleting this user.",
   "self-delete": "You cannot delete your own account.",
   "failure": "We couldn’t delete this user. Please try again.",

@@ -20,6 +20,7 @@ import type { ProfileInput } from "../profile/model";
 import { useProfile } from "../profile/use-profile";
 import { useJobRoles } from "../job-roles/use-job-roles";
 import { useTeams } from "../teams/use-teams";
+import { usePositionOptions } from "../positions/position-picker";
 import { completeSetupProfile, createSetupJobRole, createSetupTeam, skipSetupTeam } from "./api";
 import type { SetupOwnerState } from "./model";
 
@@ -35,6 +36,7 @@ function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): Reac
   const profile = useProfile();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
+  const { state: positionsState } = usePositionOptions(request, jobRolesState, teamsState);
 
   if (profile.state.status === "loading") {
     return (
@@ -51,7 +53,7 @@ function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): Reac
       initialInput={{ jobRoleId: setup.jobRoleId ?? null, teamId: setup.teamId ?? null }}
       jobRolesState={jobRolesState}
       profile={profile.state.profile}
-      request={request}
+      positionsState={positionsState}
       save={save}
       saveStatus="idle"
       submitLabel="Complete setup"

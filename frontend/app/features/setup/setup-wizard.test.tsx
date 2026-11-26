@@ -20,7 +20,8 @@ const loadedProfileState = {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
     fullName: "Setup Admin",
     email: "admin@example.com",
-    managerId: null,
+    positionId: null,
+    managerPositionId: null,
     teamId: null,
     jobRoleId: null,
     supplierName: null,
@@ -44,6 +45,10 @@ const useTeamsHook = vi.fn(() => ({
 const useJobRolesHook = vi.fn(() => ({
   state: { status: "loaded" as const, jobRoles: [{ id: jobRoleId, name: "Engineer" }] },
 }));
+const usePositionsHook = vi.fn(() => ({
+  state: { status: "loaded" as const, positions: [] },
+  reload: vi.fn(),
+}));
 
 vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request, refresh }),
@@ -57,6 +62,10 @@ vi.mock("../teams/use-teams", () => ({
 vi.mock("../job-roles/use-job-roles", () => ({
   useJobRoles: () => useJobRolesHook(),
 }));
+vi.mock("../positions/position-picker", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../positions/position-picker")>();
+  return { ...original, usePositionOptions: () => usePositionsHook() };
+});
 vi.mock("./api", () => ({
   createSetupJobRole: (...args: unknown[]) => createJobRole(...args),
   createSetupTeam: (...args: unknown[]) => createTeam(...args),
@@ -155,7 +164,7 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("admin@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute("readonly");
     expect(screen.getByRole("textbox", { name: "Supplier name" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Manager name" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Manager position" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("");
     expect(useProfileHook).toHaveBeenCalled();
@@ -191,6 +200,7 @@ describe("SetupWizard", () => {
     expect(createTeam).toHaveBeenCalledWith(request, { name: "Platform", colour: "#123456" });
     expect(completeProfile).toHaveBeenCalledWith(request, expect.objectContaining({
       fullName: "Configured Admin",
+      managerPositionId: null,
       jobRoleId,
       teamId,
     }));

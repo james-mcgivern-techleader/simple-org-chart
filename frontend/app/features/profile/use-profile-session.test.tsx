@@ -7,10 +7,11 @@ import type { Profile } from "./model";
 import { useProfile } from "./use-profile";
 
 const profile: Profile = {
-  id: "user-1",
+  id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Ada Lovelace",
   email: "ada@example.com",
-  managerId: null,
+  positionId: null,
+  managerPositionId: null,
   teamId: null,
   jobRoleId: null,
   supplierName: "External Partners Ltd",

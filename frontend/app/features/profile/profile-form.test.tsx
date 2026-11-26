@@ -3,7 +3,6 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
-import type { ApiRequest } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
 import { ProfileForm } from "./profile-form";
 import type { Profile, ProfileInput } from "./model";
@@ -13,24 +12,21 @@ const profile: Profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   fullName: "Setup Admin",
   email: "admin@example.com",
-  managerId: null,
+  positionId: null,
+  managerPositionId: null,
   teamId: null,
   jobRoleId: null,
   supplierName: null,
   roles: ["USER", "ADMIN"],
 };
 
-const request: ApiRequest = vi.fn().mockResolvedValue({
-  kind: "success",
-  response: new Response(null, { status: 404 }),
-});
-
 const catalogueProps = {
-  jobRolesState: { status: "loaded" as const, jobRoles: [{ id: "role-1", name: "Engineer" }] },
+  jobRolesState: { status: "loaded" as const, jobRoles: [{ id: "018f09e0-7c21-7a12-9c4e-1f41d80e147e", name: "Engineer" }] },
   teamsState: {
     status: "loaded" as const,
-    teams: [{ id: "team-1", name: "Platform", colour: "#123456", teamSize: 0 }],
+    teams: [{ id: "018f09e0-7c21-7a12-9c4e-1f41d80e147f", name: "Platform", colour: "#123456", teamSize: 0 }],
   },
+  positionsState: { status: "loaded" as const, positions: [] },
 };
 
 describe("ProfileForm", () => {
@@ -40,7 +36,6 @@ describe("ProfileForm", () => {
       <ProfileForm
         {...catalogueProps}
         profile={profile}
-        request={request}
         save={save}
         saveStatus="idle"
       />,
@@ -53,7 +48,7 @@ describe("ProfileForm", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ jobRoleId: "role-1" }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id }));
   });
 
   it("blocks an unresolved role until it is replaced", async () => {
@@ -61,7 +56,6 @@ describe("ProfileForm", () => {
       <ProfileForm
         {...catalogueProps}
         profile={{ ...profile, jobRoleId: "missing-role" }}
-        request={request}
         save={vi.fn().mockResolvedValue(true)}
         saveStatus="idle"
       />,
@@ -80,14 +74,17 @@ describe("ProfileForm", () => {
     const save = vi.fn().mockResolvedValue(true);
     renderWithTheme(
       <ProfileForm
-        initialInput={{ jobRoleId: "role-1", teamId: "team-1" }}
+        initialInput={{
+          jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id,
+          teamId: catalogueProps.teamsState.teams[0].id,
+        }}
         jobRolesState={catalogueProps.jobRolesState}
         profile={profile}
-        request={request}
         save={save}
         saveStatus="idle"
         submitLabel="Complete setup"
         teamsState={catalogueProps.teamsState}
+        positionsState={catalogueProps.positionsState}
       />,
     );
 
@@ -98,8 +95,8 @@ describe("ProfileForm", () => {
 
     expect(save).toHaveBeenCalledWith(expect.objectContaining({
       fullName: "Setup Admin",
-      jobRoleId: "role-1",
-      teamId: "team-1",
+      jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id,
+      teamId: catalogueProps.teamsState.teams[0].id,
     }));
   });
 
@@ -112,7 +109,6 @@ describe("ProfileForm", () => {
       <ProfileForm
         {...catalogueProps}
         profile={profile}
-        request={request}
         save={vi.fn().mockResolvedValue(saveStatus === "saved")}
         saveStatus={saveStatus}
       />,
@@ -135,7 +131,6 @@ describe("ProfileForm", () => {
         <ProfileForm
           {...catalogueProps}
           profile={profile}
-          request={request}
           save={submit}
           saveStatus={saveStatus}
         />

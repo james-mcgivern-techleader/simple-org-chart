@@ -7,12 +7,10 @@ import type { User } from "./model";
 import { UserDeleteDialog } from "./user-delete-dialog";
 
 const user = {
-  id: "user-1",
+  id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Grace Hopper",
   email: "grace@example.com",
-  managerId: null,
-  teamId: null,
-  jobRoleId: null,
+  positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
   supplierName: null,
   roles: ["USER"],
 } as User;
@@ -45,7 +43,7 @@ describe("UserDeleteDialog", () => {
     fireEvent.click(pendingButton);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(onDelete).toHaveBeenCalledWith("user-1");
+    expect(onDelete).toHaveBeenCalledWith(user.id);
     expect(onClose).not.toHaveBeenCalled();
 
     resolveDelete("deleted");
@@ -53,7 +51,6 @@ describe("UserDeleteDialog", () => {
   });
 
   it.each([
-    ["in-use", "Reassign this user’s direct reports before deleting them."],
     ["administrator-required", "Assign another administrator before deleting this user."],
     ["self-delete", "You cannot delete your own account."],
     ["failure", "We couldn’t delete this user. Please try again."],

@@ -24,6 +24,9 @@ export function OrganisationImportConfirm({ preview, busy, onBack,
     person.action === "CREATE"
     || (person.action === "REPLACE" && person.overwriteFields.includes("ADMINISTRATOR"))
   )).length;
+  const noChanges = [preview.summary.createdPeople, preview.summary.replacedPeople, preview.summary.newTeams,
+    preview.summary.recolouredTeams, preview.summary.newJobRoles, preview.summary.createdPositions,
+    preview.summary.updatedPositions].every((count) => count === 0);
   const canConfirm = preview.valid && !preview.stale && preview.confirmable && !preview.confirmed;
 
   useEffect(() => heading.current?.focus(), []);
@@ -33,8 +36,16 @@ export function OrganisationImportConfirm({ preview, busy, onBack,
     <Typography>
       Review every declared record and effective change below. The import is applied atomically.
     </Typography>
+    {preview.valid && noChanges && <Alert severity="info">No organisation changes are proposed. Confirmation will retain the current organisation.</Alert>}
     <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(12rem, 1fr) auto",
       gap: 1.25, m: 0 }}>
+      <CountRow label="Declared positions" value={preview.summary.declaredPositions} />
+      <CountRow label="Positions to create" value={preview.summary.createdPositions} />
+      <CountRow label="Positions to update" value={preview.summary.updatedPositions} />
+      <CountRow label="Positions with no changes" value={preview.summary.noChangePositions} />
+      <CountRow label="Invalid positions" value={preview.summary.invalidPositions} />
+      <CountRow label="Occupancy changes" value={preview.summary.occupancyChanges} />
+      <CountRow label="Vacant positions after import" value={preview.summary.vacantPositions} />
       <CountRow label="Declared people" value={preview.summary.declaredPeople} />
       <CountRow label="Declared teams" value={preview.summary.declaredTeams} />
       <CountRow label="Declared job roles" value={preview.summary.declaredJobRoles} />
@@ -52,7 +63,7 @@ export function OrganisationImportConfirm({ preview, busy, onBack,
     </Box>
     {preview.summary.replacedPeople > 0 && <Alert severity="warning">
       {preview.summary.replacedPeople} existing {preview.summary.replacedPeople === 1 ? "person" : "people"} will
-      have imported fields overwritten. Return to Review people for field-level details.
+      have person fields overwritten. Return to Review people for field-level details.
     </Alert>}
     {administratorAccess > 0 && <Alert severity="warning">
       {administratorAccess} {administratorAccess === 1 ? "person" : "people"} will receive administrator access.

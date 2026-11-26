@@ -67,10 +67,11 @@ export function TeamColourResolutionStep({ busy, draft, onContinue }: TeamColour
         <RadioGroup aria-labelledby="draft-existing-email-strategy-label" value={strategy}
           onChange={(event) => setStrategy(event.target.value as OrganisationExistingEmailStrategy)}>
           <FormControlLabel control={<Radio />} label="Error on existing emails" value="ERROR" />
-          <FormControlLabel control={<Radio />} label="Skip existing people" value="SKIP" />
-          <FormControlLabel control={<Radio />} label="Replace existing people" value="REPLACE" />
+          <FormControlLabel control={<Radio />} label="Skip existing person fields" value="SKIP" />
+          <FormControlLabel control={<Radio />} label="Replace existing person fields" value="REPLACE" />
         </RadioGroup>
       </FormControl>
+      <Typography color="text.secondary">Error blocks matching person emails. Skip and Replace affect person fields only: full name, supplier and administrator access. Position structure and occupancy follow the position declarations under every policy.</Typography>
       {draft.teamColourConflicts.length > 0 && <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
         <Button disabled={busy} onClick={() => setDecisions(new Map(draft.teamColourConflicts.map((_, index) => [index, "KEEP_CURRENT"]))) }>
           Keep all current

@@ -31,6 +31,9 @@ export function OrganisationImportSummary({ result, noChangePeople, skippedPeopl
       : "The organisation import was applied atomically."}</Alert>
     {result !== null && <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(12rem, 1fr) auto",
       gap: 1.25, m: 0 }}>
+      <ResultRow label="Positions created" value={result.createdPositions} />
+      <ResultRow label="Positions updated" value={result.updatedPositions} />
+      <ResultRow label="Vacant positions after import" value={result.vacantPositions} />
       <ResultRow label="People created" value={result.createdPeople} />
       <ResultRow label="People updated" value={result.updatedPeople} />
       <ResultRow label="Teams created" value={result.createdTeams} />

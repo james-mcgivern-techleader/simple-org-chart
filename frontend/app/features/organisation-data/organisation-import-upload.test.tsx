@@ -9,6 +9,7 @@ describe("OrganisationImportUpload", () => {
     const onUpload = vi.fn();
     renderWithTheme(<OrganisationImportUpload busy={false} onUpload={onUpload} />);
 
+    expect(screen.getByText(/position structure and occupancy follow the position declarations under every policy/i)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Error on existing emails" })).toBeChecked();
     const file = new File(["{}"], "portable-data", { type: "text/plain" });
     fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [file] } });
@@ -43,7 +44,7 @@ describe("OrganisationImportUpload", () => {
   it("resets local file and strategy state when the authoritative workflow identity changes", () => {
     const page = renderWithTheme(<OrganisationImportUpload busy={false} key="draft-1" onUpload={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "first.json")] } });
-    fireEvent.click(screen.getByRole("radio", { name: "Replace existing people" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Replace existing person fields" }));
     expect(screen.getByRole("button", { name: "Upload JSON" })).toBeEnabled();
 
     page.rerender(<OrganisationImportUpload busy={false} key="preview-2" onUpload={vi.fn()} />);

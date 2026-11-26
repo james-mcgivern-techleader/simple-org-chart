@@ -15,6 +15,7 @@ const complete: OrganisationImportPreview = {
       overwriteFields: ["FULL_NAME", "ADMINISTRATOR"] },
   ],
   summary: {
+    declaredPositions: 9, createdPositions: 2, updatedPositions: 3, noChangePositions: 4, invalidPositions: 0, occupancyChanges: 3, vacantPositions: 8,
     declaredPeople: 15, declaredTeams: 8, declaredJobRoles: 6, createdPeople: 2, replacedPeople: 3,
     noChangePeople: 4, skippedPeople: 5, invalidPeople: 1, newTeams: 2, recolouredTeams: 1,
     reusedTeams: 5, newJobRoles: 2, reusedJobRoles: 4, proposedAdministratorCount: 7,
@@ -27,7 +28,7 @@ describe("OrganisationImportConfirm", () => {
       preview={complete} />);
 
     for (const [label, count] of [
-      ["Declared people", 15], ["Declared teams", 8], ["Declared job roles", 6],
+      ["Declared positions", 9], ["Positions to create", 2], ["Positions to update", 3], ["Positions with no changes", 4], ["Invalid positions", 0], ["Occupancy changes", 3], ["Vacant positions after import", 8], ["Declared people", 15], ["Declared teams", 8], ["Declared job roles", 6],
       ["People to create", 2], ["People to replace", 3], ["People with no changes", 4],
       ["People to skip", 5], ["Invalid people", 1], ["New teams", 2],
       ["Recoloured teams", 1], ["Reused teams", 5], ["New job roles", 2],
@@ -35,7 +36,7 @@ describe("OrganisationImportConfirm", () => {
     ] as const) {
       expect(screen.getByText(label).nextSibling).toHaveTextContent(String(count));
     }
-    expect(screen.getByText(/3 existing people will have imported fields overwritten/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 existing people will have person fields overwritten/i)).toBeInTheDocument();
     expect(screen.getByText(/1 person will receive administrator access/i)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Confirm organisation import" }))
       .toHaveFocus());
@@ -64,4 +65,12 @@ describe("OrganisationImportConfirm", () => {
       preview={{ ...complete, ...state }} />);
     expect(screen.getByRole("button", { name: "Import organisation data" })).toBeDisabled();
   });
+});
+
+it("explains a complete no-op while retaining the exact final vacancy total", () => {
+  renderWithTheme(<OrganisationImportConfirm busy={false} onBack={vi.fn()} onConfirm={vi.fn()}
+    preview={{ ...preview, summary: { ...preview.summary, createdPeople: 0, replacedPeople: 0, newTeams: 0, recolouredTeams: 0, newJobRoles: 0, createdPositions: 0, updatedPositions: 0 } }} />);
+  expect(screen.getByText(/no organisation changes are proposed/i)).toBeInTheDocument();
+  expect(screen.getByText("Vacant positions after import").nextSibling).toHaveTextContent("4");
+  expect(screen.getByRole("button", { name: "Import organisation data" })).toBeEnabled();
 });

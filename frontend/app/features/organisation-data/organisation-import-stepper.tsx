@@ -1,13 +1,14 @@
 import { Box, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 
-export type OrganisationImportStep = "upload" | "colours" | "catalogues" | "people" | "confirm" | "summary";
+export type OrganisationImportStep = "upload" | "colours" | "catalogues" | "people" | "positions" | "confirm" | "summary";
 
 const labels: Record<OrganisationImportStep, string> = {
   upload: "Upload",
   colours: "Resolve team colours",
   catalogues: "Review catalogues",
   people: "Review people",
+  positions: "Review positions",
   confirm: "Confirm",
   summary: "Summary",
 };

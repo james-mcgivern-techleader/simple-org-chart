@@ -47,10 +47,12 @@ describe("useOrganisationImportWorkflow", () => {
     let generating!: ReturnType<typeof result.current.generatePreview>;
     act(() => { generating = result.current.generatePreview(); });
     await waitFor(() => expect(api.loadOrganisationImportWorkflow).toHaveBeenCalledTimes(2));
+    expect(result.current.mutation).toBe("generating");
     await act(async () => { expect(await result.current.reload()).toBe(true); });
     await act(async () => { late.resolve({ status: "success", workflow: { kind: "draft", draft } }); await generating; });
     expect(result.current.state).toEqual({ status: "draft", draft });
     expect(result.current.error).toBeNull();
+    expect(result.current.mutation).toBe("idle");
   });
 
   it("discovers the empty, draft, and preview actor session state", async () => {
@@ -245,7 +247,7 @@ describe("useOrganisationImportWorkflow", () => {
 
   it("retains the exact tuple after indeterminate confirmation and clears it only on success", async () => {
     vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
-    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValueOnce({ status: "failure", indeterminate: true }).mockResolvedValueOnce({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValueOnce({ status: "failure", indeterminate: true }).mockResolvedValueOnce({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 } });
     const { result } = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
     await act(async () => { expect(await result.current.confirm()).toBe(false); });
@@ -260,7 +262,7 @@ describe("useOrganisationImportWorkflow", () => {
     vi.mocked(api.loadOrganisationImportWorkflow)
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: confirmed } });
-    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 } });
     const { result } = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
 
@@ -277,7 +279,7 @@ describe("useOrganisationImportWorkflow", () => {
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: confirmed } })
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: replacement } });
-    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 } });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({ status: "success", result: { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 } });
     vi.mocked(api.createOrganisationImportDraft).mockResolvedValue({ status: "indeterminate" });
     const { result } = renderHook(() => useOrganisationImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
@@ -288,7 +290,7 @@ describe("useOrganisationImportWorkflow", () => {
   });
 
   it("retires an obsolete confirmation when a changed upload discovers a superseding workflow", async () => {
-    const summary = { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
+    const summary = { previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 };
     const confirmed = { ...preview, etag: '"organisation-preview:confirmed"', confirmed: true, confirmable: false };
     const replacementDraft = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000013" };
     const replacementPreview = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000014" };
@@ -325,7 +327,7 @@ describe("useOrganisationImportWorkflow", () => {
 
   it("replays a persisted tuple after a reload without generating another key", async () => {
     const receipt = { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0,
-      recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
+      recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 };
     sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId, etag: preview.etag, idempotencyKey: key }));
     vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({ status: "success", workflow: {
       kind: "preview", preview: { ...preview, confirmed: true, confirmable: false },

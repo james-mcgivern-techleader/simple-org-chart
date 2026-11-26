@@ -22,7 +22,7 @@ describe("TeamColourResolutionStep", () => {
     const imported = screen.getByRole("radio", { name: "Use imported #4f46e5" });
     expect(current).toBeDisabled();
     expect(imported).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Skip existing people" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Skip existing person fields" })).toBeDisabled();
     fireEvent.keyDown(current, { key: "ArrowRight" });
     expect(current).toBeChecked();
   });

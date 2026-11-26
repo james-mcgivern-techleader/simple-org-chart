@@ -18,9 +18,6 @@ type RowFilter = "all" | "errors";
 
 const overwriteLabels: Record<OverwriteField, string> = {
   FULL_NAME: "Full name",
-  TEAM: "Team",
-  JOB_ROLE: "Job role",
-  MANAGER: "Manager",
   SUPPLIER: "Supplier",
   ADMINISTRATOR: "Administrator",
 };
@@ -64,12 +61,12 @@ export function OrganisationPeopleReview({ preview, busy, onBack, onNext,
   const lastPage = Math.max(0, Math.ceil(rows.length / rowsPerPage) - 1);
   const visiblePage = Math.min(page, lastPage);
   const visibleRows = rows.slice(visiblePage * rowsPerPage, visiblePage * rowsPerPage + rowsPerPage);
-  const canConfirm = preview.valid && !preview.stale && preview.confirmable && !preview.confirmed;
 
   useEffect(() => heading.current?.focus(), []);
 
   return <Stack spacing={2.5}>
     <Typography component="h2" ref={heading} tabIndex={-1} variant="h5">Review people</Typography>
+    <Typography>Existing-email policies affect person fields only: full name, supplier and administrator access. Position structure and occupancy are reviewed separately.</Typography>
     {persistentIssues.length > 0 && <Alert severity="error">
       <Typography component="p">Import issues outside individual people must be resolved before import.</Typography>
       <ul>{persistentIssues.map((issue, index) => <li key={`${issue.code}:${issue.location ?? "global"}:${index}`}>
@@ -94,7 +91,7 @@ export function OrganisationPeopleReview({ preview, busy, onBack, onNext,
           <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
             <Table aria-label="People import review">
               <TableHead><TableRow>
-                {["Person", "Full name", "Email", "Team", "Job role", "Manager", "Supplier",
+                {["Person", "Full name", "Email", "Supplier",
                   "Administrator", "Status", "Details"].map((label) => <TableCell key={label}
                     sx={{ fontWeight: 750, whiteSpace: "nowrap" }}>{label}</TableCell>)}
               </TableRow></TableHead>
@@ -104,9 +101,6 @@ export function OrganisationPeopleReview({ preview, busy, onBack, onNext,
                   <TableCell sx={{ whiteSpace: "nowrap" }}>Person {row.sourceIndex + 1}</TableCell>
                   <TableCell sx={{ fontWeight: 650 }}>{value(row.values.fullName)}</TableCell>
                   <TableCell>{value(row.values.email)}</TableCell>
-                  <TableCell>{value(row.values.team)}</TableCell>
-                  <TableCell>{value(row.values.jobRole)}</TableCell>
-                  <TableCell>{value(row.values.managerEmail)}</TableCell>
                   <TableCell>{value(row.values.supplierName)}</TableCell>
                   <TableCell>{row.values.administrator === null ? "—" : row.values.administrator ? "Yes" : "No"}</TableCell>
                   <TableCell><Chip color={rowStatus.colour} label={rowStatus.label} size="small" /></TableCell>
@@ -123,7 +117,7 @@ export function OrganisationPeopleReview({ preview, busy, onBack, onNext,
     <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ flexWrap: "wrap" }}>
       {onBack && <Button disabled={busy} onClick={onBack}>Back</Button>}
       <Button disabled={busy} onClick={onReplaceJson}>Replace JSON</Button>
-      <Button disabled={busy || !canConfirm} onClick={onNext} variant="contained">Continue to confirm</Button>
+      <Button disabled={busy} onClick={onNext} variant="contained">Continue to positions</Button>
     </Stack>
   </Stack>;
 }

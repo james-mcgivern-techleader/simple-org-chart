@@ -45,7 +45,7 @@ const preview: OrganisationImportPreview = {
 };
 const confirmationResult = {
   previewId: preview.id, createdPeople: 1, updatedPeople: 0, createdTeams: 1, recolouredTeams: 1,
-  createdJobRoles: 0, organisationRevision: 2,
+  createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2,
 };
 
 function workflow(overrides: Partial<UseOrganisationImportWorkflowResult> = {}): UseOrganisationImportWorkflowResult {
@@ -151,7 +151,7 @@ describe("OrganisationDataPage", () => {
     const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Choose JSON file" }));
     fireEvent.change(screen.getByLabelText("JSON file"), { target: { files: [new File(["{}"], "first.json")] } });
-    fireEvent.click(screen.getByRole("radio", { name: "Replace existing people" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Replace existing person fields" }));
 
     hook.useOrganisationImportWorkflow.mockReturnValue({ ...current, mutation: "saving" });
     page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
@@ -190,6 +190,25 @@ describe("OrganisationDataPage", () => {
     expect(screen.queryByRole("heading", { name: "Review catalogues" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Organisation import progress" }))
       .queryByText("Review catalogues")).not.toBeInTheDocument();
+  });
+
+  it("persists position review through back/forward navigation and remount", () => {
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId: preview.id, step: "people" }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "preview", preview } }));
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    expect(JSON.parse(sessionStorage.getItem("organisation-import.navigation")!)).toEqual({ previewId: preview.id, step: "positions" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    page.unmount();
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to confirm" }));
+    expect(screen.getByRole("heading", { name: "Confirm organisation import" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
   });
 
   it("clamps an invalid preview away from a stored confirm step", () => {
@@ -262,6 +281,10 @@ describe("OrganisationDataPage", () => {
     expect(screen.getByRole("button", { name: "Regenerate comparison" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("heading", { name: "Review people" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate comparison" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to positions" }));
+    expect(screen.getByRole("heading", { name: "Review positions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to confirm" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Regenerate comparison" })).toBeEnabled();
   });
 

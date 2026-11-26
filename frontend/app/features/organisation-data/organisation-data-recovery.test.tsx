@@ -13,7 +13,7 @@ const key = "00000000-0000-4000-8000-000000000021";
 const nextKey = "00000000-0000-4000-8000-000000000022";
 const pending = { previewId: preview.id, etag: preview.etag, idempotencyKey: key };
 const receipt = { previewId: preview.id, createdPeople: 1, updatedPeople: 0, createdTeams: 1,
-  recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
+  recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 };
 const completeDraft = { ...draft, issues: [], teamColourConflicts: [], teamColourDecisions: [] };
 function response(payload: unknown, status = 200, etag?: string): ApiRequestResult {
   return { kind: "success", response: new Response(JSON.stringify(payload), {
@@ -43,6 +43,9 @@ describe("organisation data recovery journeys", () => {
     expect(request.mock.calls[2][1]?.headers).toMatchObject({ "If-Match": preview.etag, "Idempotency-Key": key });
     expect(uuid).not.toHaveBeenCalled();
     expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
+    expect(screen.getByText("Positions created").nextSibling).toHaveTextContent("2");
+    expect(screen.getByText("Positions updated").nextSibling).toHaveTextContent("3");
+    expect(screen.getByText("Vacant positions after import").nextSibling).toHaveTextContent("4");
   });
 
   it("replaces JSON when draft generation discovers revision drift instead of offering ineffective retries", async () => {
@@ -90,7 +93,8 @@ describe("organisation data recovery journeys", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Change people policy" }));
     expect(await screen.findByRole("radio", { name: "Error on existing emails" })).toBeChecked();
     expect(request).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole("radio", { name: strategy === "SKIP" ? "Skip existing people" : "Replace existing people" }));
+    expect(screen.getByText(/position structure and occupancy follow the position declarations under every policy/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: strategy === "SKIP" ? "Skip existing person fields" : "Replace existing person fields" }));
     fireEvent.click(screen.getByRole("button", { name: "Review import" }));
     expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
     expect(request.mock.calls[2][1]).toMatchObject({ method: "PUT", headers: { "If-Match": completeDraft.etag },
@@ -108,7 +112,7 @@ describe("organisation data recovery journeys", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Change people policy" }));
     expect(await screen.findByRole("heading", { name: "Resolve team colours" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Use imported #222222" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Skip existing people" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Skip existing person fields" }));
     fireEvent.click(screen.getByRole("button", { name: "Review import" }));
     expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
     expect(request.mock.calls[2][1]?.body).toBe(JSON.stringify({ existingEmailStrategy: "SKIP", teamColourDecisions: [decision] }));

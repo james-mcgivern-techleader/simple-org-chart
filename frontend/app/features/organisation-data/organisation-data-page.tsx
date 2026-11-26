@@ -13,18 +13,19 @@ import { OrganisationImportStaleAlert } from "./organisation-import-stale-alert"
 import { OrganisationImportStepper } from "./organisation-import-stepper";
 import { OrganisationImportSummary } from "./organisation-import-summary";
 import { OrganisationImportUpload } from "./organisation-import-upload";
+import { OrganisationPositionsReview } from "./organisation-positions-review";
 import { OrganisationPeopleReview } from "./organisation-people-review";
 import { loadPendingOrganisationImportConfirmation } from "./pending-confirmation";
 import { TeamColourResolutionStep } from "./team-colour-resolution-step";
 import { useOrganisationImportWorkflow } from "./use-organisation-import-workflow";
 
-type ReviewStep = "catalogues" | "people" | "confirm";
+type ReviewStep = "catalogues" | "people" | "positions" | "confirm";
 type Navigation = { previewId: string; step: ReviewStep };
 type ConfirmationSummary = { previewId: string; noChangePeople: number; skippedPeople: number };
 
 const navigationKey = "organisation-import.navigation";
 const confirmationSummaryKey = "organisation-import.confirmation-summary";
-const reviewStepValues: ReviewStep[] = ["catalogues", "people", "confirm"];
+const reviewStepValues: ReviewStep[] = ["catalogues", "people", "positions", "confirm"];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -91,7 +92,7 @@ function hasCatalogueReview(preview: OrganisationImportPreview): boolean {
 function reviewSteps(preview: OrganisationImportPreview): ReviewStep[] {
   const steps: ReviewStep[] = [];
   if (hasCatalogueReview(preview)) steps.push("catalogues");
-  steps.push("people");
+  steps.push("people", "positions");
   if (!preview.confirmed && (preview.confirmable || (preview.valid && preview.stale))) steps.push("confirm");
   return steps;
 }
@@ -420,6 +421,14 @@ export function OrganisationDataPage(): ReactElement {
       <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
       <OrganisationPeopleReview busy={workflow.mutation !== "idle"}
         onBack={hasCatalogueReview(preview) ? () => remember(preview.id, "catalogues") : undefined}
+        onNext={() => remember(preview.id, "positions")} onReplaceJson={replaceJson} preview={preview} /></>;
+  } else if (preview !== undefined && currentStep === "positions") {
+    importContent = <><OrganisationImportStepper currentStep="positions" includeCatalogues={hasCatalogueReview(preview)}
+      includeConfirm={reviewSteps(preview).includes("confirm")} />
+      {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
+        onRegenerate={regenerate} />}
+      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
+      <OrganisationPositionsReview busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "people")}
         onNext={() => remember(preview.id, "confirm")} onReplaceJson={replaceJson} preview={preview} /></>;
   } else if (preview !== undefined && currentStep === "confirm") {
     importContent = <><OrganisationImportStepper currentStep="confirm" includeCatalogues={hasCatalogueReview(preview)} />
@@ -430,7 +439,7 @@ export function OrganisationDataPage(): ReactElement {
       </Alert>}
       {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
         onRegenerate={regenerate} />}
-      <OrganisationImportConfirm busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "people")}
+      <OrganisationImportConfirm busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "positions")}
         onConfirm={confirmImport} preview={preview} /></>;
   } else {
     importContent = <Alert severity="error">The server workflow cannot be shown at this step. Reload it to continue.</Alert>;

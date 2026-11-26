@@ -45,7 +45,7 @@ describe("organisation data API", () => {
   });
 
   it("preserves exact confirmation semantics and classifies indeterminate outcomes", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(response({ previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 1, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 }));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(response({ previewId, createdPeople: 1, updatedPeople: 0, createdTeams: 1, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2, updatedPositions: 3, vacantPositions: 4, organisationRevision: 2 }));
     await expect(confirmOrganisationImportPreview(request, previewId, previewEtag, key)).resolves.toMatchObject({ status: "success" });
     expect(request).toHaveBeenCalledWith(`/api/organisation-import-previews/${previewId}/confirmation`, { method: "POST", headers: { Accept: "application/json", "If-Match": previewEtag, "Idempotency-Key": key } });
     for (const [status, code, expected] of [[412, "ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED", "stale"], [409, "ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE", "not-confirmable"], [409, "IDEMPOTENCY_KEY_REUSED", "key-reused"]] as const) {
@@ -67,4 +67,18 @@ describe("organisation data API", () => {
     const hostile = vi.fn<ApiRequest>().mockResolvedValue({ kind: "success", response: new Response("{}", { status: 200, headers: { "Content-Disposition": 'attachment; filename="../../evil.json"' } }) });
     await expect(exportOrganisation(hostile)).resolves.toMatchObject({ status: "success", filename: "organisation-data.json" });
   });
+});
+
+it("rejects a successful receipt for a different preview without discarding pending recovery", async () => {
+  const request = vi.fn<ApiRequest>().mockResolvedValue(response({ previewId: draftId, createdPeople: 0, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 1, updatedPositions: 2, vacantPositions: 3, organisationRevision: 2 }));
+  await expect(confirmOrganisationImportPreview(request, previewId, previewEtag, key)).resolves.toEqual({ status: "failure", indeterminate: true });
+});
+
+it("fails safely on malformed position responses across discovery, preview generation and confirmation", async () => {
+  const malformed = { ...preview, positions: [{ ...preview.positions[0], after: { ...preview.positions[0].after, occupantName: null } }] };
+  await expect(loadOrganisationImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "PREVIEW", preview: malformed })))).resolves.toEqual({ status: "failure" });
+  await expect(generateOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response(malformed, 201, { ETag: previewEtag })), draftId, draftEtag)).resolves.toEqual({ status: "indeterminate" });
+  await expect(revalidateOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "PREVIEW", preview: malformed }, 201, { ETag: previewEtag })), previewId, previewEtag)).resolves.toEqual({ status: "indeterminate" });
+  const receipt = { previewId, createdPeople: 0, updatedPeople: 0, createdTeams: 0, recolouredTeams: 0, createdJobRoles: 0, organisationRevision: 2 };
+  await expect(confirmOrganisationImportPreview(vi.fn<ApiRequest>().mockResolvedValue(response(receipt)), previewId, previewEtag, key)).resolves.toEqual({ status: "failure", indeterminate: true });
 });

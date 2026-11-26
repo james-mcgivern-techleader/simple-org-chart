@@ -37,8 +37,10 @@ const preview: OrganisationImportPreview = {
     reusedJobRoles: [catalogueRow({ sourceIndex: 1, location: "/jobRoles/1", action: "REUSE",
       name: "Existing role" })],
   },
+  positions: [],
   people: [],
   summary: {
+    declaredPositions: 0, createdPositions: 0, updatedPositions: 0, noChangePositions: 0, invalidPositions: 0, occupancyChanges: 0, vacantPositions: 4,
     declaredPeople: 0, declaredTeams: 3, declaredJobRoles: 2, createdPeople: 0, replacedPeople: 0,
     noChangePeople: 0, skippedPeople: 0, invalidPeople: 0, newTeams: 1, recolouredTeams: 1,
     reusedTeams: 1, newJobRoles: 1, reusedJobRoles: 1, proposedAdministratorCount: 1,

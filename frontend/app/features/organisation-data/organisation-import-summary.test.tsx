@@ -11,7 +11,7 @@ const result = {
   updatedPeople: 2,
   createdTeams: 1,
   recolouredTeams: 4,
-  createdJobRoles: 2,
+  createdJobRoles: 2, createdPositions: 2, updatedPositions: 3, vacantPositions: 4,
   organisationRevision: 17,
 };
 
@@ -21,7 +21,7 @@ describe("OrganisationImportSummary", () => {
       result={result} skippedPeople={6} /></MemoryRouter>);
 
     for (const [label, count] of [
-      ["People created", 3], ["People updated", 2], ["Teams created", 1],
+      ["Positions created", 2], ["Positions updated", 3], ["Vacant positions after import", 4], ["People created", 3], ["People updated", 2], ["Teams created", 1],
       ["Teams recoloured", 4], ["Job roles created", 2], ["People with no changes", 5],
       ["People skipped", 6], ["Organisation revision", 17],
     ] as const) {

@@ -105,6 +105,39 @@ describe("UsersPage position occupancy", () => {
     expect(row).toHaveTextContent("Grace Hopper — Director");
   });
 
+  it("selects full-name and email sorting and reverses the active direction", async () => {
+    const userQueries: URLSearchParams[] = [];
+    renderPage(vi.fn(async (input: RequestInfo | URL) => {
+      const requestUrl = new URL(input instanceof Request ? input.url : input.toString(), window.location.href);
+      switch (requestUrl.pathname) {
+        case "/api/session": return json(session);
+        case "/api/csrf": return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
+        case "/api/users":
+          userQueries.push(new URLSearchParams(requestUrl.search));
+          return json(page([user]));
+        case "/api/positions": return json(positions);
+        case "/api/job-roles": return json(roles);
+        case "/api/teams": return json(teams);
+        default: return json({}, 404);
+      }
+    }));
+
+    await screen.findByRole("row", { name: /Ada Lovelace/ });
+    expect(userQueries.at(-1)?.get("sort")).toBe("fullName");
+    expect(userQueries.at(-1)?.get("direction")).toBe("asc");
+
+    fireEvent.click(screen.getByRole("button", { name: /Full name/ }));
+    await waitFor(() => expect(userQueries.at(-1)?.get("direction")).toBe("desc"));
+    expect(userQueries.at(-1)?.get("sort")).toBe("fullName");
+
+    fireEvent.click(screen.getByRole("button", { name: /Email/ }));
+    await waitFor(() => expect(userQueries.at(-1)?.get("sort")).toBe("email"));
+    expect(userQueries.at(-1)?.get("direction")).toBe("asc");
+
+    fireEvent.click(screen.getByRole("button", { name: /Email/ }));
+    await waitFor(() => expect(userQueries.at(-1)?.get("direction")).toBe("desc"));
+  });
+
   it("moves a person only after confirmation and pessimistically reloads occupancy", async () => {
     let storedUser = user;
     let storedPositions = positions;

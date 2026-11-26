@@ -8,10 +8,10 @@ import {
 } from "./user-search";
 
 const options: UserSearchOption[] = [
-  { id: "1", fullName: "Li Wei", email: "li@example.com", jobRoleId: "director", jobRoleName: "Director" },
-  { id: "2", fullName: "Liam Smith", email: "liam@example.com", jobRoleId: null, jobRoleName: null },
-  { id: "3", fullName: "LI WEN", email: "wen@example.com", jobRoleId: "lead", jobRoleName: "Lead" },
-  { id: "4", fullName: "Ali Jones", email: "ali@example.com", jobRoleId: "manager", jobRoleName: "Manager" },
+  { id: "1", fullName: "Li Wei", email: "li@example.com", positionId: null },
+  { id: "2", fullName: "Liam Smith", email: "liam@example.com", positionId: null },
+  { id: "3", fullName: "LI WEN", email: "wen@example.com", positionId: null },
+  { id: "4", fullName: "Ali Jones", email: "ali@example.com", positionId: null },
 ];
 
 describe("user-search query rules", () => {

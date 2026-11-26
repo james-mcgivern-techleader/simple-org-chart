@@ -35,14 +35,12 @@ export type UserPage = {
   totalPages: number;
 };
 
-// Optional display fields keep staged chart/search consumers compiling; wire decoders never accept them.
+// positionId remains optional until the staged chart focus model moves from users to positions in Task 5.
 export type UserSearchOption = {
   id: string;
   fullName: string;
   email: string;
   positionId?: string | null;
-  jobRoleId?: string | null;
-  jobRoleName?: string | null;
 };
 
 export type ManagerOption = UserSearchOption;

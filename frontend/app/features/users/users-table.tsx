@@ -66,8 +66,14 @@ export function UsersTable(props: UsersTableProps): ReactElement {
         <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
           <Table aria-label="Users">
             <TableHead><TableRow>
-              <TableCell sx={{ fontWeight: 750 }}>Full name</TableCell>
-              <TableCell sx={{ fontWeight: 750 }}>Email</TableCell>
+              {columns.slice(0, 2).map(({ field, label }) => (
+                <TableCell key={field} sortDirection={props.sortField === field ? props.sortDirection : false}
+                  sx={{ fontWeight: 750, whiteSpace: "nowrap" }}>
+                  <TableSortLabel active={props.sortField === field}
+                    direction={props.sortField === field ? props.sortDirection : "asc"}
+                    onClick={() => props.onSortChange(field)}>{label}</TableSortLabel>
+                </TableCell>
+              ))}
               <TableCell sx={{ fontWeight: 750 }}>Position</TableCell>
               <TableCell sx={{ fontWeight: 750 }}>Manager</TableCell>
               {columns.slice(2).map(({ field, label }) => (

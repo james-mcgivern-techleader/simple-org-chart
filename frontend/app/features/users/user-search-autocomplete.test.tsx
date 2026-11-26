@@ -8,7 +8,12 @@ import type { UserSearchOption } from "./model";
 import { UserSearchAutocomplete } from "./user-search-autocomplete";
 
 const duplicateNames: UserSearchOption[] = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Sam Lee", email: "sam.one@example.com", positionId: null },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
+    fullName: "Sam Lee",
+    email: "sam.one@example.com",
+    positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+  },
   { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c", fullName: "Sam Lee", email: "sam.two@example.com", positionId: null },
 ];
 
@@ -74,14 +79,15 @@ describe("UserSearchAutocomplete", () => {
     expect(onInputValueChange).toHaveBeenCalledWith("Alice B");
   });
 
-  it("distinguishes duplicate names with email context", async () => {
+  it("distinguishes duplicate names with email context without claiming a positioned user has no role", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(duplicateNames));
     renderWithTheme(<ControlledAutocomplete request={request} />);
 
     fireEvent.change(userInput(), { target: { value: "Sam" } });
 
-    expect(await screen.findByRole("option", { name: /sam.one@example.com.*No job role/i })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /sam.two@example.com.*No job role/i })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /sam.one@example.com/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /sam.two@example.com/i })).toBeInTheDocument();
+    expect(screen.queryByText(/No job role/i)).toBeNull();
   });
 
   it("uses a controlled value and clears it when the selected text is edited", async () => {
@@ -90,7 +96,7 @@ describe("UserSearchAutocomplete", () => {
     renderWithTheme(<ControlledAutocomplete onChange={onChange} request={request} />);
 
     fireEvent.change(userInput(), { target: { value: "Sam" } });
-    const option = await screen.findByRole("option", { name: /sam.one@example.com.*No job role/i });
+    const option = await screen.findByRole("option", { name: /sam.one@example.com/i });
     fireEvent.mouseDown(option);
     fireEvent.click(option);
     expect(onChange).toHaveBeenCalledWith(duplicateNames[0]);

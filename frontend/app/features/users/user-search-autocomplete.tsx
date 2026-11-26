@@ -89,7 +89,7 @@ export function UserSearchAutocomplete({
             <Stack>
               <Typography component="span" sx={{ fontWeight: 700 }}>{option.fullName}</Typography>
               <Typography component="span" color="text.secondary" variant="body2">
-                {option.email} · {option.jobRoleName ?? "No job role"}
+                {option.email}
               </Typography>
             </Stack>
           </Box>

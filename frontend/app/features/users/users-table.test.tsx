@@ -45,6 +45,20 @@ function renderTable(overrides: Partial<React.ComponentProps<typeof UsersTable>>
 }
 
 describe("UsersTable", () => {
+  it("exposes sortable full-name and email headings", () => {
+    const props = renderTable();
+    expect(screen.getByRole("columnheader", { name: "Full name" })).toHaveAttribute("aria-sort", "ascending");
+    fireEvent.click(screen.getByRole("button", { name: /Full name/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Email/ }));
+    expect(props.onSortChange).toHaveBeenNthCalledWith(1, "fullName");
+    expect(props.onSortChange).toHaveBeenNthCalledWith(2, "email");
+  });
+
+  it("announces the active email sort direction", () => {
+    renderTable({ sortField: "email", sortDirection: "desc" });
+    expect(screen.getByRole("columnheader", { name: "Email" })).toHaveAttribute("aria-sort", "descending");
+  });
+
   it("resolves position-owned job role, team, and manager", () => {
     renderTable();
     const cells = within(screen.getByRole("row", { name: /Ada Lovelace/ })).getAllByRole("cell");

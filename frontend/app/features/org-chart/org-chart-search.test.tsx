@@ -14,7 +14,6 @@ import {
 
 const option: UserSearchOption = {
   id: "child-1", fullName: "Margaret Hamilton", email: "margaret@example.com",
-  jobRoleId: "role-lead", jobRoleName: "Engineering Lead",
 };
 const teamOption: TeamSearchOption = { id: "team-1", name: "Marketing", colour: "#123456" };
 

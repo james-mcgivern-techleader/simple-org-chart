@@ -128,8 +128,8 @@ No material self-review finding remains within Task 4 scope. The requested exter
 
 ## Concerns and deviations
 
-- `UserSearchOption` temporarily retains optional `jobRoleId` and `jobRoleName` display fields only so the staged legacy chart consumers continue to typecheck. The strict wire decoder accepts exactly `{id, fullName, email, positionId}` and rejects those legacy properties. Task 5 should remove this compatibility type bridge when it converts chart search presentation.
-- The full frontend suite's 12 chart-search failures are the expected visible boundary above, not hidden or skipped. No chart source or chart test was modified.
+- `UserSearchOption.positionId` remains optional only until Task 5 converts legacy focused chart state from people to positions. Legacy `jobRoleId`/`jobRoleName` fields were removed entirely from shared search and focused chart option types during review fix round 1.
+- The full frontend suite's 12 chart-search failures are the expected visible boundary above, not hidden or skipped. Review fix round 1 removed unused role properties from focused chart option construction but did not change chart runtime search behavior or perform its position-node migration.
 - `frontend/app/auth/auth-boundary.test.tsx` is outside the brief's enumerated file list but was updated only as a required cross-feature onboarding fixture; production auth behavior was not changed.
 - The temporary Node preload is an environment-only test-runner workaround and is not committed.
 
@@ -138,3 +138,63 @@ No material self-review finding remains within Task 4 scope. The requested exter
 Commit subject: `feat: manage people through positions`
 
 The final commit hash is reported in the task handoff. A Git commit cannot embed its own final hash without changing that hash.
+
+## Review fix round 1
+
+Addressed both P2 findings from `task-4-review.md` on 2026-11-26.
+
+### User-search presentation
+
+The shared user autocomplete now renders only full name and email. It no longer reads or displays legacy role fields, so a valid non-null `positionId` cannot be mislabeled as **No job role**. Optional legacy role fields were removed entirely from `UserSearchOption` and the now-unused focused chart option construction.
+
+Red command:
+
+```text
+cd frontend && NODE_OPTIONS=--require=/tmp/codex-task4-node-zstd-shim.cjs npm test -- app/features/users/user-search-autocomplete.test.tsx
+```
+
+Result before the correction: exit 1; 1 test file failed; 1 test failed and 4 passed. Both duplicate-name results rendered the unsupported **No job role** claim, including the non-null-position fixture.
+
+### People sorting
+
+The Full name and Email table headings again use `TableSortLabel`, preserve the active `aria-sort` direction, and call the existing sort callback. Page-level coverage proves the initial full-name ascending query, full-name descending reversal, email ascending selection, and email descending reversal. The new Position and Manager columns remain unchanged.
+
+Red command:
+
+```text
+cd frontend && NODE_OPTIONS=--require=/tmp/codex-task4-node-zstd-shim.cjs npm test -- app/features/users/users-table.test.tsx app/features/users/users-page.test.tsx
+```
+
+Result before the correction: exit 1; 2 test files failed; 2 tests failed and 7 passed because neither heading exposed a sort button.
+
+### Fix verification
+
+```text
+cd frontend && NODE_OPTIONS=--require=/tmp/codex-task4-node-zstd-shim.cjs npm test -- app/features/users/user-search-autocomplete.test.tsx app/features/users/user-search.test.ts app/features/users/users-table.test.tsx app/features/users/users-page.test.tsx
+```
+
+Result: exit 0; 4 test files and 24 tests passed.
+
+```text
+cd frontend && NODE_OPTIONS=--require=/tmp/codex-task4-node-zstd-shim.cjs npm test -- app/features/positions app/features/users app/features/profile app/features/setup
+```
+
+Result: exit 0; 25 test files and 205 tests passed.
+
+```text
+cd frontend && npm run typecheck
+cd frontend && npm run lint
+cd frontend && npm run build
+```
+
+Result: all exited 0 without diagnostics; the production build retained only the previously documented informational warnings.
+
+```text
+cd frontend && NODE_OPTIONS=--require=/tmp/codex-task4-node-zstd-shim.cjs npm test -- --exclude app/features/org-chart/org-chart-page.test.tsx --exclude app/features/org-chart/org-chart-search.test.tsx
+```
+
+Result: exit 0; 101 non-chart test files and 917 tests passed.
+
+`git diff --check` was clean. No backend, dependency, version, chart runtime migration, Task 7 page, or Task 5/6 chart behavior was added.
+
+Review fix commit subject: `fix: restore people search and sorting semantics`

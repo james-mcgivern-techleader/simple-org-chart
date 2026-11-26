@@ -101,8 +101,6 @@ function focusedOption(roots: UserTreeNode[] | null, userId: string | null): Use
     id: user.id,
     fullName: user.fullName,
     email: user.email,
-    jobRoleId: user.jobRole?.id ?? null,
-    jobRoleName: user.jobRole?.name ?? null,
   };
 }
 

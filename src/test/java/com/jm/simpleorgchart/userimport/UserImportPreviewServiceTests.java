@@ -28,7 +28,7 @@ class UserImportPreviewServiceTests {
 	private static final ParsedImportSource SOURCE = new ParsedImportSource(
 			FirstRow.HEADER, List.of("Name", "Email", "Job"), 3,
 			List.of(new CsvImportRow(2, List.of("Ada", "ada@example.com", "Engineer"))));
-	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of());
+	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of(), List.of());
 	private static final UserImportIssue MAPPING_ISSUE = new UserImportIssue(
 			MISSING_MAPPING, MAPPING, null, UserImportField.FULL_NAME, null, MISSING_MAPPING.message());
 	private static final UserImportPreviewEvaluation REJECTED_EVALUATION = new UserImportPreviewEvaluation(
@@ -268,7 +268,7 @@ class UserImportPreviewServiceTests {
 		private int currentRevisionCount;
 
 		private FakeSnapshotReader(long snapshotRevision, long currentRevision) {
-			super(null, null, null, null);
+			super(null, null, null, null, null);
 			this.snapshotRevision = snapshotRevision;
 			this.currentRevision = currentRevision;
 		}

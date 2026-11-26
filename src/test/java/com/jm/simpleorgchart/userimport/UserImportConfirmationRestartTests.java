@@ -147,18 +147,14 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 		jdbcTemplate.update("DELETE FROM user_identity");
 		jdbcTemplate.update("DELETE FROM app_user_role");
 		jdbcTemplate.update("DELETE FROM app_user");
+		jdbcTemplate.update("DELETE FROM org_position");
 		jdbcTemplate.update("DELETE FROM team");
 		jdbcTemplate.update("DELETE FROM job_role");
 		jdbcTemplate.update("INSERT INTO job_role (id, name) VALUES (?, ?)", CURRENT_ROLE_ID, "Current Role");
 		jdbcTemplate.update("INSERT INTO team (id, name, colour) VALUES (?, ?, ?)",
 				CURRENT_TEAM_ID, "Current Team", "#112233");
-		jdbcTemplate.update("""
-				INSERT INTO app_user (
-				    id, full_name, email, manager_id, team_id, job_role_id,
-				    supplier_name, onboarding_state, row_version)
-				VALUES (?, ?, ?, NULL, ?, ?, NULL, 'COMPLETE', 0)
-				""", ADMINISTRATOR_ID, "Restart Administrator", "restart-admin@example.com",
-				CURRENT_TEAM_ID, CURRENT_ROLE_ID);
+        jdbcTemplate.update("INSERT INTO org_position (id, manager_position_id, team_id, job_role_id, row_version) VALUES (?, NULL, ?, ?, 0)", ImportTestFixtures.positionId(ADMINISTRATOR_ID), CURRENT_TEAM_ID, CURRENT_ROLE_ID);
+        jdbcTemplate.update("INSERT INTO app_user (id, full_name, email, position_id, supplier_name, onboarding_state, row_version) VALUES (?, ?, ?, ?, NULL, 'COMPLETE', 0)", ADMINISTRATOR_ID, "Restart Administrator", "restart-admin@example.com", ImportTestFixtures.positionId(ADMINISTRATOR_ID));
 		jdbcTemplate.update("INSERT INTO app_user_role (user_id, role) VALUES (?, 'ADMIN'), (?, 'USER')",
 				ADMINISTRATOR_ID, ADMINISTRATOR_ID);
 	}
@@ -277,9 +273,10 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 				       u.supplier_name, u.onboarding_state,
 				       string_agg(user_role.role, ',' ORDER BY user_role.role) AS roles
 				FROM app_user u
-				LEFT JOIN app_user manager ON manager.id = u.manager_id
-				LEFT JOIN team ON team.id = u.team_id
-				LEFT JOIN job_role ON job_role.id = u.job_role_id
+				LEFT JOIN org_position position ON position.id = u.position_id
+				LEFT JOIN app_user manager ON manager.position_id = position.manager_position_id
+				LEFT JOIN team ON team.id = position.team_id
+				LEFT JOIN job_role ON job_role.id = position.job_role_id
 				JOIN app_user_role user_role ON user_role.user_id = u.id
 				GROUP BY u.id, u.full_name, u.email, manager.email, team.name, job_role.name,
 				         u.supplier_name, u.onboarding_state
@@ -336,9 +333,9 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 						resultSet.getObject("team_id", UUID.class),
 						resultSet.getString("step"))),
 				jdbcTemplate.query("""
-						SELECT id, full_name, email, manager_id, team_id, job_role_id,
-						       supplier_name, onboarding_state, row_version
-						FROM app_user ORDER BY id
+						SELECT u.id, full_name, email, position.manager_position_id AS manager_id, position.team_id, position.job_role_id,
+						       supplier_name, onboarding_state, u.row_version
+						FROM app_user u LEFT JOIN org_position position ON position.id = u.position_id ORDER BY u.id
 						""", (resultSet, row) -> new DatabaseUser(
 						resultSet.getObject("id", UUID.class),
 						resultSet.getString("full_name"),

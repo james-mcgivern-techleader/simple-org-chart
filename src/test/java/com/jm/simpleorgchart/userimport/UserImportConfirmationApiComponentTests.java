@@ -77,6 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
 				+ "job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -85,6 +86,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	private static final Instant RECEIPT_TIME = Instant.parse("2026-10-30T12:00:00Z");
 	private static final String FIRST_KEY = "019b2000-0000-7000-8000-000000000101";
 	private static final String SECOND_KEY = "019b2000-0000-7000-8000-000000000102";
+
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
 
 	@Autowired private MockMvc mockMvc;
 	@Autowired private JsonMapper jsonMapper;
@@ -102,7 +106,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	void setUp() {
 		currentRole = jobRoleRepository.saveAndFlush(JobRole.create("Current Role"));
 		currentTeam = teamRepository.saveAndFlush(Team.create("Current Team", "#112233"));
-		administrator = User.create(
+		administrator = ImportTestFixtures.createUser(positionRepository,
 				"API Administrator",
 				EmailAddress.of("api-admin@example.com"),
 				null,
@@ -318,6 +322,66 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.confirmable").value(true));
 	}
 
+    @Test
+    void positionOccupancyConstraintRaceIsSanitizedAndRollsBackEveryAggregate() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        Preview preview = createPreview(session, changingCsv("Racing User", "race@example.com"), "ERROR");
+        DatabaseSnapshot before = databaseSnapshot();
+        List<java.util.Map<String, Object>> positionsBefore = jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id");
+        jdbcTemplate.execute("CREATE FUNCTION test_csv_occupancy_race() RETURNS trigger AS $$ BEGIN NEW.position_id := '" + administrator.getPositionId() + "'::uuid; RETURN NEW; END; $$ LANGUAGE plpgsql");
+        jdbcTemplate.execute("CREATE TRIGGER test_csv_occupancy_race BEFORE INSERT ON app_user FOR EACH ROW EXECUTE FUNCTION test_csv_occupancy_race()");
+        try {
+            confirm(session, preview, FIRST_KEY).andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+                    .andExpect(jsonPath("$.message").value("User import confirmation failed"));
+            assertThat(databaseSnapshot()).isEqualTo(before);
+            assertThat(jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id")).isEqualTo(positionsBefore);
+            getPreview(session, preview.id()).andExpect(status().isOk()).andExpect(jsonPath("$.confirmable").value(true));
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER test_csv_occupancy_race ON app_user");
+            jdbcTemplate.execute("DROP FUNCTION test_csv_occupancy_race()");
+        }
+    }
+
+    @Test
+    void replacingProvisionedUserCreatesOnePositionAndReplayKeepsOriginalCounts() throws Exception {
+        User provisioned = userRepository.saveAndFlush(User.provision("Provisioned", EmailAddress.of("provisioned@example.com"), Set.of(USER)));
+        MockHttpSession session = new MockHttpSession();
+        Preview preview = createPreview(session, """
+                Name,Email,Job,Manager,Team,Supplier,Admin
+                Provisioned,provisioned@example.com,Current Role,api-admin@example.com,Current Team,,false
+                """, "REPLACE");
+        long positionCount = positionRepository.count();
+        MvcResult first = confirm(session, preview, FIRST_KEY).andExpect(status().isOk()).andReturn();
+        assertConfirmationBody(first, preview.id(), 0, 1, 0, 0, 1);
+        User assigned = userRepository.findById(provisioned.getId()).orElseThrow();
+        assertThat(assigned.getPositionId().version()).isEqualTo(7);
+        assertThat(positionRepository.count()).isEqualTo(positionCount + 1);
+        assertThat(positionRepository.findById(assigned.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(administrator.getPositionId());
+        MvcResult replay = confirm(session, preview, FIRST_KEY).andExpect(status().isOk()).andReturn();
+        assertConfirmationBody(replay, preview.id(), 0, 1, 0, 0, 1);
+        assertThat(positionRepository.count()).isEqualTo(positionCount + 1);
+    }
+
+    @Test
+    void structuralOnlyReplacementPreservesOccupiedAndVacantReportsAndCountsOneUpdate() throws Exception {
+        User manager = existingUser("Manager", "manager@example.com", administrator.getId(), Set.of(USER));
+        User report = existingUser("Report", "report@example.com", manager.getId(), Set.of(USER));
+        com.jm.simpleorgchart.position.Position vacancy = positionRepository.saveAndFlush(com.jm.simpleorgchart.position.Position.create(manager.getPositionId(), currentTeam.getId(), currentRole));
+        long personVersion = jdbcTemplate.queryForObject("SELECT row_version FROM app_user WHERE id = ?", Long.class, manager.getId());
+        MockHttpSession session = new MockHttpSession();
+        Preview preview = createPreview(session, """
+                Name,Email,Job,Manager,Team,Supplier,Admin
+                Manager,manager@example.com,New Role,api-admin@example.com,Current Team,,false
+                """, "REPLACE");
+        MvcResult result = confirm(session, preview, FIRST_KEY).andExpect(status().isOk()).andReturn();
+        assertConfirmationBody(result, preview.id(), 0, 1, 1, 0, 1);
+        assertThat(userRepository.findById(manager.getId()).orElseThrow().getPositionId()).isEqualTo(manager.getPositionId());
+        assertThat(positionRepository.findById(report.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(manager.getPositionId());
+        assertThat(positionRepository.findById(vacancy.getId()).orElseThrow().getManagerPositionId()).isEqualTo(manager.getPositionId());
+        assertThat(jdbcTemplate.queryForObject("SELECT row_version FROM app_user WHERE id = ?", Long.class, manager.getId())).isEqualTo(personVersion);
+    }
+
 	@Test
 	void organisationMutationAfterPreviewReturns412WithoutImportWritesOrReceipt() throws Exception {
 		MockHttpSession session = new MockHttpSession();
@@ -449,7 +513,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User existingUser(String name, String email, UUID managerId, Set<com.jm.simpleorgchart.user.UserRole> roles) {
-		User user = User.create(name, EmailAddress.of(email), managerId, currentTeam.getId(), currentRole, roles);
+		User user = ImportTestFixtures.createUser(positionRepository, name, EmailAddress.of(email), managerId, currentTeam.getId(), currentRole, roles);
 		user.completeProfile();
 		return userRepository.saveAndFlush(user);
 	}
@@ -599,9 +663,10 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				       u.supplier_name, u.onboarding_state,
 				       string_agg(user_role.role, ',' ORDER BY user_role.role) AS roles
 				FROM app_user u
-				LEFT JOIN app_user manager ON manager.id = u.manager_id
-				LEFT JOIN team ON team.id = u.team_id
-				LEFT JOIN job_role ON job_role.id = u.job_role_id
+				LEFT JOIN org_position position ON position.id = u.position_id
+				LEFT JOIN app_user manager ON manager.position_id = position.manager_position_id
+				LEFT JOIN team ON team.id = position.team_id
+				LEFT JOIN job_role ON job_role.id = position.job_role_id
 				JOIN app_user_role user_role ON user_role.user_id = u.id
 				GROUP BY u.id, u.full_name, u.email, manager.email, team.name, job_role.name,
 				         u.supplier_name, u.onboarding_state
@@ -663,9 +728,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 
 	private List<DatabaseUser> userRows() {
 		return jdbcTemplate.query("""
-				SELECT id, full_name, email, manager_id, team_id, job_role_id,
-				       supplier_name, onboarding_state, row_version
-				FROM app_user ORDER BY id
+				SELECT u.id, full_name, email, position.manager_position_id AS manager_id, position.team_id, position.job_role_id,
+				       supplier_name, onboarding_state, u.row_version
+				FROM app_user u LEFT JOIN org_position position ON position.id = u.position_id ORDER BY u.id
 				""", (resultSet, row) -> new DatabaseUser(
 				resultSet.getObject("id", UUID.class),
 				resultSet.getString("full_name"),

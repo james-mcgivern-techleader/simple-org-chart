@@ -35,7 +35,7 @@ class UserImportPreviewConcurrencyTests {
 			List.of("Name", "Email", "Role", "Admin"),
 			4,
 			List.of(new CsvImportRow(2, List.of("Ada", "ada@example.com", "Engineer", "false"))));
-	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of());
+	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of(), List.of());
 	private static final UserImportPreviewEvaluation EVALUATION = new UserImportPreviewEvaluation(
 			List.of(),
 			List.of(new UserImportIssue(UserImportIssueCode.MISSING_MAPPING, UserImportIssuePhase.MAPPING,
@@ -287,7 +287,7 @@ class UserImportPreviewConcurrencyTests {
 
 	private static StoredUserImportPreview confirmablePreview(UUID id) {
 		UserImportProposal proposal = new UserImportProposal(
-				new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of());
+				new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of());
 		return new StoredUserImportPreview(
 				id, ACTOR, SETTINGS, SOURCE, 7L,
 				List.of(), List.of(), List.of(), List.of(), 0, Optional.of(proposal));
@@ -358,7 +358,7 @@ class UserImportPreviewConcurrencyTests {
 	private static final class FixedSnapshotReader extends UserImportSnapshotReader {
 
 		private FixedSnapshotReader() {
-			super(null, null, null, null);
+			super(null, null, null, null, null);
 		}
 
 		@Override

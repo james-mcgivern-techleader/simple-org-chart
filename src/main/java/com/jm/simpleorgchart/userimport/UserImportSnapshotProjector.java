@@ -5,6 +5,7 @@ import java.util.List;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.position.Position;
 
 /** Copies organisation entities into the immutable import-domain projection. */
 public final class UserImportSnapshotProjector {
@@ -12,9 +13,11 @@ public final class UserImportSnapshotProjector {
 	private UserImportSnapshotProjector() {
 	}
 
-	public static UserImportSnapshot project(List<User> users, List<Team> teams, List<JobRole> jobRoles) {
+	public static UserImportSnapshot project(List<User> users, List<Position> positions, List<Team> teams, List<JobRole> jobRoles) {
 		return new UserImportSnapshot(
 				users.stream().map(UserImportSnapshotProjector::copyUser).toList(),
+				positions.stream().map(p -> new ImportPositionSnapshot(p.getId(), p.getManagerPositionId(), p.getTeamId(),
+						p.getJobRole().getId())).toList(),
 				teams.stream().map(UserImportSnapshotProjector::copyTeam).toList(),
 				jobRoles.stream().map(UserImportSnapshotProjector::copyJobRole).toList());
 	}
@@ -24,9 +27,7 @@ public final class UserImportSnapshotProjector {
 				user.getId(),
 				user.getFullName(),
 				user.getEmail(),
-				user.getManagerId(),
-				user.getTeamId(),
-				user.getJobRole() == null ? null : user.getJobRole().getId(),
+				user.getPositionId(),
 				user.getSupplierName(),
 				user.getRoles(),
 				user.getOnboardingState());

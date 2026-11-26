@@ -32,6 +32,7 @@ import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.PlannedPerson;
 
 @SpringBootTest
 @Sql(statements = {
@@ -39,6 +40,7 @@ import com.jm.simpleorgchart.user.UserRepository;
 		"UPDATE application_setup SET organisation_revision = 0, owner_user_id = NULL, job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -57,6 +59,9 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	private static final UserImportReference.Proposed REPORT = proposed("report");
 	private static final UserImportReference.Proposed MANAGER = proposed("manager");
 	private static final UserImportReference.Proposed LEAD = proposed("lead");
+
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
 
 	@Autowired
 	private UserImportConfirmationApplier applier;
@@ -104,17 +109,19 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		User replacement = requiredUser("replacement@example.com");
 
 		assertThat(report.getId().version()).isEqualTo(7);
+		assertThat(List.of(report, manager, lead)).allSatisfy(user -> assertThat(user.getPositionId().version()).isEqualTo(7));
+		assertThat(replacement.getPositionId()).isEqualTo(existing.replacement().getPositionId());
 		assertThat(manager.getId().version()).isEqualTo(7);
 		assertThat(lead.getId().version()).isEqualTo(7);
 		assertThat(Set.of(report.getId(), manager.getId(), lead.getId())).hasSize(3);
-		assertThat(report.getManagerId()).isEqualTo(manager.getId());
-		assertThat(manager.getManagerId()).isEqualTo(lead.getId());
-		assertThat(lead.getManagerId()).isEqualTo(existing.administrator().getId());
-		assertThat(replacement.getManagerId()).isEqualTo(lead.getId());
+		assertThat(positionRepository.findById(report.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(manager.getPositionId());
+		assertThat(positionRepository.findById(manager.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(lead.getPositionId());
+		assertThat(positionRepository.findById(lead.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(existing.administrator().getPositionId());
+		assertThat(positionRepository.findById(replacement.getPositionId()).orElseThrow().getManagerPositionId()).isEqualTo(lead.getPositionId());
 		assertThat(List.of(report, manager, lead, replacement))
 				.allSatisfy(user -> {
-					assertThat(user.getTeamId()).isEqualTo(createdTeam.getId());
-					assertThat(user.getJobRole().getId()).isEqualTo(createdRole.getId());
+					assertThat(positionRepository.findById(user.getPositionId()).orElseThrow().getTeamId()).isEqualTo(createdTeam.getId());
+					assertThat(positionRepository.findById(user.getPositionId()).orElseThrow().getJobRole().getId()).isEqualTo(createdRole.getId());
 				});
 		assertThat(report.getSupplierName()).isEqualTo("Delivery Partner");
 		assertThat(replacement.getFullName()).isEqualTo("Updated Replacement");
@@ -130,6 +137,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		ExistingOrganisation existing = existingOrganisation();
 		UserImportProposal proposal = noOpProposal(existing);
 		long rowVersionBefore = rowVersion(existing.replacement().getId());
+		List<java.util.Map<String, Object>> positionsBefore = jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id");
 
 		UserImportConfirmationOutcome outcome = applier.confirm(
 				command(PREVIEW_ID, IDEMPOTENCY_KEY, proposal, 0));
@@ -137,6 +145,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		UserImportConfirmationResult expected =
 				new UserImportConfirmationResult(PREVIEW_ID, 0, 0, 0, 0, 0);
 		assertThat(outcome).isEqualTo(new UserImportConfirmationOutcome(expected, true));
+		assertThat(jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id")).isEqualTo(positionsBefore);
 		assertThat(receiptRepository.count()).isEqualTo(1);
 		assertThat(receiptRepository.findById(new UserImportConfirmationReceiptId(ACTOR_ID, IDEMPOTENCY_KEY.value())))
 				.get().extracting(UserImportConfirmationReceipt::result).isEqualTo(expected);
@@ -185,7 +194,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	void brokenProposalFailsBeforeWritesAndLeavesTheExactSnapshotUnchanged() {
 		ExistingOrganisation existing = existingOrganisation();
 		UserImportReference.Existing missingManager = new UserImportReference.Existing(UUID.randomUUID());
-		ProposedUser brokenAdministrator = new ProposedUser(
+		PlannedPerson brokenAdministrator = new PlannedPerson(
 				new UserImportReference.Existing(existing.administrator().getId()),
 				null,
 				existing.administrator().getFullName(),
@@ -196,8 +205,8 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				null,
 				Set.of(USER, ADMIN),
 				COMPLETE);
-		UserImportProposal broken = new UserImportProposal(
-				new ProposedOrganisation(List.of(brokenAdministrator)),
+		UserImportProposal broken = ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(brokenAdministrator)),
 				List.of(), List.of(), List.of(), List.of());
 		DatabaseSnapshot before = snapshot();
 
@@ -213,10 +222,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	@Test
 	void finalStateMismatchRollsBackEveryWriteAndLeavesTheExactSnapshotUnchanged() {
 		ExistingOrganisation existing = existingOrganisation();
-		ProposedUser administrator = existing(existing.administrator(), null,
+		PlannedPerson administrator = existing(existing.administrator(), null,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
-		ProposedUser replacement = new ProposedUser(
+		PlannedPerson replacement = new PlannedPerson(
 				new UserImportReference.Existing(existing.replacement().getId()),
 				1L,
 				"Changed Before Final Validation",
@@ -227,8 +236,8 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				"  External Partners  ",
 				existing.replacement().getRoles(),
 				COMPLETE);
-		UserImportProposal mismatched = new UserImportProposal(
-				new ProposedOrganisation(List.of(administrator, replacement)),
+		UserImportProposal mismatched = ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(administrator, replacement)),
 				List.of(), List.of(), List.of(), List.of(replacement));
 		DatabaseSnapshot before = snapshot();
 
@@ -244,12 +253,12 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	@Test
 	void namedDatabaseConstraintFailureRollsBackAndLeavesTheExactSnapshotUnchanged() {
 		ExistingOrganisation existing = existingOrganisation();
-		ProposedUser administrator = existing(existing.administrator(), null,
+		PlannedPerson administrator = existing(existing.administrator(), null,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
 		TeamImportReference.Proposed invalidTeam = new TeamImportReference.Proposed("invalid team");
-		UserImportProposal constrained = new UserImportProposal(
-				new ProposedOrganisation(List.of(administrator)),
+		UserImportProposal constrained = ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(administrator, existing(existing.replacement(), null, new TeamImportReference.Existing(existing.team().getId()), new JobRoleImportReference.Existing(existing.role().getId())))),
 				List.of(),
 				List.of(new ProposedTeam(invalidTeam, "Invalid Team", "#gggggg", 1)),
 				List.of(),
@@ -375,52 +384,52 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	private ExistingOrganisation existingOrganisation() {
 		Team team = teamRepository.saveAndFlush(Team.create("Existing Team", "#112233"));
 		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Existing Role"));
-		User administrator = User.create("Administrator", email("administrator"), null, team.getId(), role,
+		User administrator = ImportTestFixtures.createUser(positionRepository, "Administrator", email("administrator"), null, team.getId(), role,
 				Set.of(USER, ADMIN));
 		administrator.completeProfile();
 		userRepository.saveAndFlush(administrator);
-		User replacement = User.create("Before Replacement", email("replacement"), administrator.getId(),
+		User replacement = ImportTestFixtures.createUser(positionRepository, "Before Replacement", email("replacement"), administrator.getId(),
 				team.getId(), role, Set.of(USER));
 		replacement.completeProfile();
 		userRepository.saveAndFlush(replacement);
 		return new ExistingOrganisation(administrator, replacement, team, role);
 	}
 
-	private static UserImportProposal changingProposal(ExistingOrganisation existing) {
-		ProposedUser administrator = existing(existing.administrator(), null,
+	private UserImportProposal changingProposal(ExistingOrganisation existing) {
+		PlannedPerson administrator = existing(existing.administrator(), null,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
-		ProposedUser replacement = new ProposedUser(new UserImportReference.Existing(existing.replacement().getId()),
+		PlannedPerson replacement = new PlannedPerson(new UserImportReference.Existing(existing.replacement().getId()),
 				1L, "Updated Replacement", existing.replacement().getEmail(), LEAD, NEW_TEAM, NEW_ROLE, null,
 				Set.of(USER, ADMIN), COMPLETE);
-		ProposedUser report = newUser(REPORT, 2, "Report", MANAGER, "Delivery Partner");
-		ProposedUser manager = newUser(MANAGER, 3, "Manager", LEAD, null);
-		ProposedUser lead = newUser(LEAD, 4, "Lead", new UserImportReference.Existing(existing.administrator().getId()), null);
-		return new UserImportProposal(
-				new ProposedOrganisation(List.of(administrator, replacement, report, manager, lead)),
+		PlannedPerson report = newUser(REPORT, 2, "Report", MANAGER, "Delivery Partner");
+		PlannedPerson manager = newUser(MANAGER, 3, "Manager", LEAD, null);
+		PlannedPerson lead = newUser(LEAD, 4, "Lead", new UserImportReference.Existing(existing.administrator().getId()), null);
+		return ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(administrator, replacement, report, manager, lead)),
 				List.of(new ProposedJobRole(NEW_ROLE, "Principal Engineer", 2)),
 				List.of(new ProposedTeam(NEW_TEAM, "Platform", "#445566", 2)),
 				List.of(report, manager, lead),
 				List.of(replacement));
 	}
 
-	private static UserImportProposal noOpProposal(ExistingOrganisation existing) {
-		ProposedUser administrator = existing(existing.administrator(), null,
+	private UserImportProposal noOpProposal(ExistingOrganisation existing) {
+		PlannedPerson administrator = existing(existing.administrator(), null,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
-		ProposedUser identicalReplacement = existing(existing.replacement(), 1L,
+		PlannedPerson identicalReplacement = existing(existing.replacement(), 1L,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
-		return new UserImportProposal(
-				new ProposedOrganisation(List.of(administrator, identicalReplacement)),
+		return ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(administrator, identicalReplacement)),
 				List.of(), List.of(), List.of(), List.of(identicalReplacement));
 	}
 
-	private static UserImportProposal changingReplacementProposal(ExistingOrganisation existing) {
-		ProposedUser administrator = existing(existing.administrator(), null,
+	private UserImportProposal changingReplacementProposal(ExistingOrganisation existing) {
+		PlannedPerson administrator = existing(existing.administrator(), null,
 				new TeamImportReference.Existing(existing.team().getId()),
 				new JobRoleImportReference.Existing(existing.role().getId()));
-		ProposedUser replacement = new ProposedUser(
+		PlannedPerson replacement = new PlannedPerson(
 				new UserImportReference.Existing(existing.replacement().getId()),
 				1L,
 				"Changed Replacement",
@@ -431,8 +440,8 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				null,
 				existing.replacement().getRoles(),
 				COMPLETE);
-		return new UserImportProposal(
-				new ProposedOrganisation(List.of(administrator, replacement)),
+		return ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(administrator, replacement)),
 				List.of(), List.of(), List.of(), List.of(replacement));
 	}
 
@@ -493,10 +502,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	private DatabaseSnapshot snapshot() {
 		long revision = committedRevision();
 		List<DatabaseUser> users = jdbcTemplate.query("""
-				SELECT id, full_name, email, manager_id, team_id, job_role_id,
-				       supplier_name, onboarding_state, row_version
-				FROM app_user
-				ORDER BY id
+				SELECT u.id, full_name, email, position.manager_position_id AS manager_id, position.team_id, position.job_role_id,
+				       supplier_name, onboarding_state, u.row_version
+				FROM app_user u LEFT JOIN org_position position ON position.id = u.position_id
+				ORDER BY u.id
 				""", (resultSet, row) -> new DatabaseUser(
 				resultSet.getObject("id", UUID.class),
 				resultSet.getString("full_name"),
@@ -536,7 +545,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				resultSet.getInt("created_teams"),
 				resultSet.getLong("organisation_revision"),
 				toInstant(resultSet.getTimestamp("created_at"))));
-		return new DatabaseSnapshot(revision, users, roles, teams, jobRoles, receipts);
+		return new DatabaseSnapshot(revision, users, roles, teams, jobRoles, receipts, jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id"));
 	}
 
 	private void installFailingReceiptTrigger() {
@@ -586,17 +595,17 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		return false;
 	}
 
-	private static ProposedUser existing(User user, Long sourceRecord, TeamImportReference team,
+	private PlannedPerson existing(User user, Long sourceRecord, TeamImportReference team,
 			JobRoleImportReference role) {
-		return new ProposedUser(new UserImportReference.Existing(user.getId()), sourceRecord,
+		return new PlannedPerson(new UserImportReference.Existing(user.getId()), sourceRecord,
 				user.getFullName(), user.getEmail(),
-				user.getManagerId() == null ? null : new UserImportReference.Existing(user.getManagerId()),
+				positionRepository.findById(user.getPositionId()).orElseThrow().getManagerPositionId() == null ? null : new UserImportReference.Existing(ImportTestFixtures.positionId(positionRepository.findById(user.getPositionId()).orElseThrow().getManagerPositionId())),
 				team, role, user.getSupplierName(), user.getRoles(), user.getOnboardingState());
 	}
 
-	private static ProposedUser newUser(UserImportReference.Proposed reference, long sourceRecord, String fullName,
+	private static PlannedPerson newUser(UserImportReference.Proposed reference, long sourceRecord, String fullName,
 			UserImportReference manager, String supplierName) {
-		return new ProposedUser(reference, sourceRecord, fullName, reference.email(), manager, NEW_TEAM, NEW_ROLE,
+		return new PlannedPerson(reference, sourceRecord, fullName, reference.email(), manager, NEW_TEAM, NEW_ROLE,
 				supplierName, Set.of(USER), PROFILE_PENDING);
 	}
 
@@ -623,7 +632,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 			List<DatabaseUserRole> roles,
 			List<DatabaseTeam> teams,
 			List<DatabaseJobRole> jobRoles,
-			List<DatabaseReceipt> receipts) {
+			List<DatabaseReceipt> receipts, List<java.util.Map<String, Object>> positions) {
 	}
 
 	private record DatabaseUser(

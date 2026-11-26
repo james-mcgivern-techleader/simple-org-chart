@@ -11,18 +11,16 @@ public record ProposedUser(
 		Long sourceRecord,
 		String fullName,
 		EmailAddress email,
-		UserImportReference manager,
-		TeamImportReference team,
-		JobRoleImportReference jobRole,
+		PositionImportReference position,
 		String supplierName,
 		Set<UserRole> roles,
 		UserOnboardingState onboardingState) {
 
 	public ProposedUser {
 		roles = Set.copyOf(roles);
-		if (jobRole == null && !(reference instanceof UserImportReference.Existing
+		if (position == null && !(reference instanceof UserImportReference.Existing
 				&& sourceRecord == null && onboardingState == UserOnboardingState.PROVISIONED)) {
-			throw new IllegalArgumentException("Only retained provisioned users may lack a job role");
+			throw new IllegalArgumentException("Only retained provisioned users may lack a position");
 		}
 	}
 }

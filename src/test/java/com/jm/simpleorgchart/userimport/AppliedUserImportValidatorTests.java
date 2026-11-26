@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.PlannedPerson;
 
 class AppliedUserImportValidatorTests {
 
@@ -40,7 +42,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAFullNameMismatch() {
-		ImportUserSnapshot changed = copy(lead(), "Changed Lead", lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), "Changed Lead", lead().email(), lead().managerId(),
 				lead().teamId(), lead().jobRoleId(), lead().supplierName(), lead().roles(), lead().onboardingState());
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -48,7 +50,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsANormalizedEmailMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), email("changed"), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), email("changed"), lead().managerId(),
 				lead().teamId(), lead().jobRoleId(), lead().supplierName(), lead().roles(), lead().onboardingState());
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -56,7 +58,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAManagerMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), null,
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), null,
 				lead().teamId(), lead().jobRoleId(), lead().supplierName(), lead().roles(), lead().onboardingState());
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -64,7 +66,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsATeamMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
 				null, lead().jobRoleId(), lead().supplierName(), lead().roles(), lead().onboardingState());
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -73,9 +75,9 @@ class AppliedUserImportValidatorTests {
 	@Test
 	void rejectsAJobRoleMismatch() {
 		UUID otherJobRole = id(22);
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
 				lead().teamId(), otherJobRole, lead().supplierName(), lead().roles(), lead().onboardingState());
-		UserImportSnapshot actual = new UserImportSnapshot(List.of(actor(), changed), teams(),
+		UserImportSnapshot actual = ImportTestFixtures.snapshot(List.of(actor(), changed), teams(),
 				List.of(new ImportJobRoleSnapshot(ENGINEER_ID, "Engineer"),
 						new ImportJobRoleSnapshot(otherJobRole, "Other")));
 
@@ -84,7 +86,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsASupplierMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
 				lead().teamId(), lead().jobRoleId(), "Different supplier", lead().roles(), lead().onboardingState());
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -92,7 +94,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsARolesMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
 				lead().teamId(), lead().jobRoleId(), lead().supplierName(), Set.of(USER, ADMIN),
 				lead().onboardingState());
 
@@ -101,7 +103,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAnOnboardingStateMismatch() {
-		ImportUserSnapshot changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
+		StoredPerson changed = copy(lead(), lead().fullName(), lead().email(), lead().managerId(),
 				lead().teamId(), lead().jobRoleId(), lead().supplierName(), lead().roles(), COMPLETE);
 
 		assertInvalid(proposal(), references(), actual(actor(), changed));
@@ -114,7 +116,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAnUnexpectedMaterializedUser() {
-		ImportUserSnapshot unexpected = new ImportUserSnapshot(id(3), "Unexpected", email("unexpected"), null,
+		StoredPerson unexpected = new StoredPerson(id(3), "Unexpected", email("unexpected"), null,
 				PLATFORM_ID, ENGINEER_ID, null, Set.of(USER), COMPLETE);
 
 		assertInvalid(proposal(), references(), actual(actor(), lead(), unexpected));
@@ -122,10 +124,10 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAReportingCycleInTheFinalMaterializedOrganisation() {
-		ProposedUser actor = proposedUser(ACTOR, null, "Actor", "actor", LEAD, Set.of(USER, ADMIN), COMPLETE);
-		ProposedUser lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
+		PlannedPerson actor = proposedUser(ACTOR, null, "Actor", "actor", LEAD, Set.of(USER, ADMIN), COMPLETE);
+		PlannedPerson lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
 		UserImportProposal proposal = proposal(List.of(actor, lead), List.of(lead));
-		ImportUserSnapshot actualActor = copy(actor(), actor().fullName(), actor().email(), LEAD_ID,
+		StoredPerson actualActor = copy(actor(), actor().fullName(), actor().email(), LEAD_ID,
 				actor().teamId(), actor().jobRoleId(), actor().supplierName(), actor().roles(), actor().onboardingState());
 
 		assertInvalid(proposal, references(), actual(actualActor, lead()));
@@ -133,10 +135,10 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void rejectsAFinalMaterializedOrganisationWithoutAnAdministrator() {
-		ProposedUser actor = proposedUser(ACTOR, null, "Actor", "actor", null, Set.of(USER), COMPLETE);
-		ProposedUser lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
+		PlannedPerson actor = proposedUser(ACTOR, null, "Actor", "actor", null, Set.of(USER), COMPLETE);
+		PlannedPerson lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
 		UserImportProposal proposal = proposal(List.of(actor, lead), List.of(lead));
-		ImportUserSnapshot actualActor = copy(actor(), actor().fullName(), actor().email(), actor().managerId(),
+		StoredPerson actualActor = copy(actor(), actor().fullName(), actor().email(), actor().managerId(),
 				actor().teamId(), actor().jobRoleId(), actor().supplierName(), Set.of(USER), actor().onboardingState());
 
 		assertInvalid(proposal, references(), actual(actualActor, lead()));
@@ -147,7 +149,7 @@ class AppliedUserImportValidatorTests {
 		Map<UserImportReference, UUID> users = new HashMap<>(Map.of(LEAD, LEAD_ID));
 		Map<TeamImportReference, UUID> teams = new HashMap<>(Map.of(PLATFORM, PLATFORM_ID));
 		Map<JobRoleImportReference, UUID> jobRoles = new HashMap<>(Map.of(ENGINEER, ENGINEER_ID));
-		AppliedUserImportReferences references = new AppliedUserImportReferences(users, teams, jobRoles);
+		AppliedUserImportReferences references = new AppliedUserImportReferences(users, Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), teams, jobRoles);
 
 		users.clear();
 		teams.clear();
@@ -163,7 +165,7 @@ class AppliedUserImportValidatorTests {
 
 	@Test
 	void resolvesExistingReferencesFromTheirEmbeddedPersistentIdentifiers() {
-		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(), Map.of(), Map.of());
+		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(), Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), Map.of(), Map.of());
 
 		assertThat(references.requireUserId(ACTOR)).isEqualTo(id(1));
 		assertThat(references.requireTeamId(new TeamImportReference.Existing(id(12)))).isEqualTo(id(12));
@@ -171,25 +173,22 @@ class AppliedUserImportValidatorTests {
 	}
 
 	@Test
-	void rejectsAnUnresolvedProposedUserReferenceWithTheSanitizedMessage() {
-		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(), Map.of(PLATFORM, PLATFORM_ID),
-				Map.of(ENGINEER, ENGINEER_ID));
+	void rejectsAnUnresolvedPlannedPersonReferenceWithTheSanitizedMessage() {
+		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(), Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), Map.of(PLATFORM, PLATFORM_ID), Map.of(ENGINEER, ENGINEER_ID));
 
 		assertResolutionInvalid(() -> references.requireUserId(LEAD));
 	}
 
 	@Test
 	void rejectsAnUnresolvedProposedTeamReferenceWithTheSanitizedMessage() {
-		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID), Map.of(),
-				Map.of(ENGINEER, ENGINEER_ID));
+		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID), Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), Map.of(), Map.of(ENGINEER, ENGINEER_ID));
 
 		assertResolutionInvalid(() -> references.requireTeamId(PLATFORM));
 	}
 
 	@Test
 	void rejectsAnUnresolvedProposedJobRoleReferenceWithTheSanitizedMessage() {
-		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID),
-				Map.of(PLATFORM, PLATFORM_ID), Map.of());
+		AppliedUserImportReferences references = new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID), Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), Map.of(PLATFORM, PLATFORM_ID), Map.of());
 
 		assertResolutionInvalid(() -> references.requireJobRoleId(ENGINEER));
 	}
@@ -226,49 +225,48 @@ class AppliedUserImportValidatorTests {
 	}
 
 	private static UserImportProposal proposal() {
-		ProposedUser actor = proposedUser(ACTOR, null, "Actor", "actor", null, Set.of(USER, ADMIN), COMPLETE);
-		ProposedUser lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
+		PlannedPerson actor = proposedUser(ACTOR, null, "Actor", "actor", null, Set.of(USER, ADMIN), COMPLETE);
+		PlannedPerson lead = proposedUser(LEAD, 2L, "Lead", "lead", ACTOR, Set.of(USER), PROFILE_PENDING);
 		return proposal(List.of(actor, lead), List.of(lead));
 	}
 
-	private static UserImportProposal proposal(List<ProposedUser> users, List<ProposedUser> newUsers) {
-		return new UserImportProposal(new ProposedOrganisation(users),
+	private static UserImportProposal proposal(List<PlannedPerson> users, List<PlannedPerson> newUsers) {
+		return ImportTestFixtures.proposal(ImportTestFixtures.organisation(users),
 				List.of(new ProposedJobRole(ENGINEER, "Engineer", 2)),
 				List.of(new ProposedTeam(PLATFORM, "Platform", "#123456", 2)),
 				newUsers,
 				List.of());
 	}
 
-	private static ProposedUser proposedUser(UserImportReference reference, Long sourceRecord, String fullName,
+	private static PlannedPerson proposedUser(UserImportReference reference, Long sourceRecord, String fullName,
 			String email, UserImportReference manager, Set<UserRole> roles, UserOnboardingState onboardingState) {
-		return new ProposedUser(reference, sourceRecord, fullName, email(email), manager, PLATFORM, ENGINEER,
+		return new PlannedPerson(reference, sourceRecord, fullName, email(email), manager, PLATFORM, ENGINEER,
 				reference.equals(ACTOR) ? "Acme" : null, roles, onboardingState);
 	}
 
 	private static AppliedUserImportReferences references() {
-		return new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID), Map.of(PLATFORM, PLATFORM_ID),
-				Map.of(ENGINEER, ENGINEER_ID));
+		return new AppliedUserImportReferences(Map.of(LEAD, LEAD_ID), Map.of(ImportTestFixtures.positionRef(LEAD), ImportTestFixtures.positionId(LEAD_ID)), Map.of(PLATFORM, PLATFORM_ID), Map.of(ENGINEER, ENGINEER_ID));
 	}
 
-	private static ImportUserSnapshot actor() {
-		return new ImportUserSnapshot(id(1), "Actor", email("actor"), null, PLATFORM_ID, ENGINEER_ID, "Acme",
+	private static StoredPerson actor() {
+		return new StoredPerson(id(1), "Actor", email("actor"), null, PLATFORM_ID, ENGINEER_ID, "Acme",
 				Set.of(USER, ADMIN), COMPLETE);
 	}
 
-	private static ImportUserSnapshot lead() {
-		return new ImportUserSnapshot(LEAD_ID, "Lead", email("lead"), id(1), PLATFORM_ID, ENGINEER_ID, null,
+	private static StoredPerson lead() {
+		return new StoredPerson(LEAD_ID, "Lead", email("lead"), id(1), PLATFORM_ID, ENGINEER_ID, null,
 				Set.of(USER), PROFILE_PENDING);
 	}
 
-	private static ImportUserSnapshot copy(ImportUserSnapshot source, String fullName, EmailAddress email,
+	private static StoredPerson copy(StoredPerson source, String fullName, EmailAddress email,
 			UUID managerId, UUID teamId, UUID jobRoleId, String supplierName, Set<UserRole> roles,
 			UserOnboardingState onboardingState) {
-		return new ImportUserSnapshot(source.id(), fullName, email, managerId, teamId, jobRoleId, supplierName, roles,
+		return new StoredPerson(source.id(), fullName, email, managerId, teamId, jobRoleId, supplierName, roles,
 				onboardingState);
 	}
 
-	private static UserImportSnapshot actual(ImportUserSnapshot... users) {
-		return new UserImportSnapshot(List.of(users), teams(), jobRoles());
+	private static UserImportSnapshot actual(StoredPerson... users) {
+		return ImportTestFixtures.snapshot(List.of(users), teams(), jobRoles());
 	}
 
 	private static List<ImportTeamSnapshot> teams() {

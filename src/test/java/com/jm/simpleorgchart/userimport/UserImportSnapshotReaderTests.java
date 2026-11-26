@@ -28,11 +28,14 @@ import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 
 @SpringBootTest
 @Sql(statements = {
 		"DELETE FROM app_user_role",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role",
 		"UPDATE application_setup SET organisation_revision = 0 WHERE id = 1"
@@ -41,6 +44,9 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 
 	@Autowired
 	private UserImportSnapshotReader reader;
+
+	@Autowired
+	private PositionRepository positionRepository;
 
 	@Autowired
 	private UserRepository userRepository;
@@ -70,26 +76,8 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 		});
 
 		List<ImportUserSnapshot> expectedUsers = List.of(
-				new ImportUserSnapshot(
-						fixture.managerId(),
-						"Provisioned Manager",
-						EmailAddress.of("manager@example.com"),
-						null,
-						null,
-						null,
-						null,
-						Set.of(UserRole.USER, UserRole.ADMIN),
-						UserOnboardingState.PROVISIONED),
-				new ImportUserSnapshot(
-						fixture.reportId(),
-						"Complete Report",
-						EmailAddress.of("report@example.com"),
-						fixture.managerId(),
-						fixture.platformId(),
-						fixture.engineerId(),
-						"Outside Partners",
-						Set.of(UserRole.USER),
-						UserOnboardingState.COMPLETE))
+				new ImportUserSnapshot(fixture.managerId(), "Provisioned Manager", EmailAddress.of("manager@example.com"), null, null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROVISIONED),
+				new ImportUserSnapshot(fixture.reportId(), "Complete Report", EmailAddress.of("report@example.com"), ImportTestFixtures.positionId(fixture.reportId()), "Outside Partners", Set.of(UserRole.USER), UserOnboardingState.COMPLETE))
 				.stream()
 				.sorted(Comparator.comparing(ImportUserSnapshot::id))
 				.toList();
@@ -108,6 +96,7 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 
 		assertThat(result.organisationRevision()).isEqualTo(37);
 		assertThat(result.snapshot().users()).containsExactlyElementsOf(expectedUsers);
+		assertThat(result.snapshot().positions()).hasSize(2);
 		assertThat(result.snapshot().teams()).containsExactlyElementsOf(expectedTeams);
 		assertThat(result.snapshot().jobRoles()).containsExactlyElementsOf(expectedJobRoles);
 	}
@@ -120,13 +109,13 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 		jdbcTemplate.update("UPDATE application_setup SET organisation_revision = 42 WHERE id = 1");
 
 		assertThat(captured.organisationRevision()).isEqualTo(41);
-		assertThat(captured.snapshot()).isEqualTo(new UserImportSnapshot(List.of(), List.of(), List.of()));
+		assertThat(captured.snapshot()).isEqualTo(new UserImportSnapshot(List.of(), List.of(), List.of(), List.of()));
 		assertThat(reader.currentRevision()).isEqualTo(42);
 	}
 
 	@Test
 	void revisionedSnapshotRejectsANegativeRevision() {
-		UserImportSnapshot snapshot = new UserImportSnapshot(List.of(), List.of(), List.of());
+		UserImportSnapshot snapshot = new UserImportSnapshot(List.of(), List.of(), List.of(), List.of());
 
 		assertThatIllegalArgumentException()
 				.isThrownBy(() -> new RevisionedUserImportSnapshot(-1, snapshot))
@@ -139,19 +128,18 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 		JobRole engineer = JobRole.create(" Engineer ");
 		User manager = User.provision("Manager", EmailAddress.of("manager@example.com"),
 				Set.of(UserRole.USER, UserRole.ADMIN));
-		User report = User.create("Report", EmailAddress.of("report@example.com"), manager.getId(), platform.getId(),
-				engineer, "Outside Partners", Set.of(UserRole.USER));
+		Position managerPosition = Position.create(null, null, engineer);
+		Position reportPosition = Position.create(managerPosition.getId(), platform.getId(), engineer);
+		User report = User.create("Report", EmailAddress.of("report@example.com"), reportPosition.getId(), "Outside Partners", Set.of(UserRole.USER));
 		report.completeProfile();
 
 		UserImportSnapshot result = UserImportSnapshotProjector.project(
-				List.of(manager, report), List.of(platform), List.of(engineer));
+				List.of(manager, report), List.of(managerPosition, reportPosition), List.of(platform), List.of(engineer));
 
 		assertThat(result.users()).containsExactly(
-				new ImportUserSnapshot(manager.getId(), "Manager", EmailAddress.of("manager@example.com"), null, null,
-						null, null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROVISIONED),
-				new ImportUserSnapshot(report.getId(), "Report", EmailAddress.of("report@example.com"), manager.getId(),
-						platform.getId(), engineer.getId(), "Outside Partners", Set.of(UserRole.USER),
-						UserOnboardingState.COMPLETE));
+				new ImportUserSnapshot(manager.getId(), "Manager", EmailAddress.of("manager@example.com"), null, null, Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROVISIONED),
+				new ImportUserSnapshot(report.getId(), "Report", EmailAddress.of("report@example.com"), report.getPositionId(), "Outside Partners", Set.of(UserRole.USER), UserOnboardingState.COMPLETE));
+		assertThat(result.positions()).containsExactly(new ImportPositionSnapshot(managerPosition.getId(), null, null, engineer.getId()), new ImportPositionSnapshot(reportPosition.getId(), managerPosition.getId(), platform.getId(), engineer.getId()));
 		assertThat(result.teams()).containsExactly(new ImportTeamSnapshot(platform.getId(), "Platform", "#123abc"));
 		assertThat(result.jobRoles()).containsExactly(new ImportJobRoleSnapshot(engineer.getId(), "Engineer"));
 	}
@@ -165,10 +153,11 @@ class UserImportSnapshotReaderTests extends PostgresIntegrationTest {
 				"Provisioned Manager",
 				EmailAddress.of("manager@example.com"),
 				Set.of(UserRole.USER, UserRole.ADMIN)));
-		User report = User.create(
+		Position managerPosition = positionRepository.saveAndFlush(Position.create(null, null, engineer));
+		User report = ImportTestFixtures.createUser(positionRepository,
 				"Complete Report",
 				EmailAddress.of("report@example.com"),
-				manager.getId(),
+				ImportTestFixtures.positionId(managerPosition.getId()),
 				platform.getId(),
 				engineer,
 				"Outside Partners",

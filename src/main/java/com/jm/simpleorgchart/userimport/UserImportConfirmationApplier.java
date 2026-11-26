@@ -3,8 +3,11 @@ package com.jm.simpleorgchart.userimport;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -19,6 +22,8 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.position.Position;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.user.UserRepository;
 
 @Service
@@ -27,6 +32,7 @@ public class UserImportConfirmationApplier {
 	private final OrganisationWriteGuard organisationWriteGuard;
 	private final UserImportConfirmationReceiptRepository receiptRepository;
 	private final UserRepository userRepository;
+	private final PositionRepository positionRepository;
 	private final TeamRepository teamRepository;
 	private final JobRoleRepository jobRoleRepository;
 	private final EntityManager entityManager;
@@ -39,6 +45,7 @@ public class UserImportConfirmationApplier {
 			OrganisationWriteGuard organisationWriteGuard,
 			UserImportConfirmationReceiptRepository receiptRepository,
 			UserRepository userRepository,
+			PositionRepository positionRepository,
 			TeamRepository teamRepository,
 			JobRoleRepository jobRoleRepository,
 			EntityManager entityManager,
@@ -46,6 +53,7 @@ public class UserImportConfirmationApplier {
 		this.organisationWriteGuard = organisationWriteGuard;
 		this.receiptRepository = receiptRepository;
 		this.userRepository = userRepository;
+		this.positionRepository = positionRepository;
 		this.teamRepository = teamRepository;
 		this.jobRoleRepository = jobRoleRepository;
 		this.entityManager = entityManager;
@@ -74,14 +82,16 @@ public class UserImportConfirmationApplier {
 		UserImportProposal proposal = command.preview().proposal()
 				.orElseThrow(InvalidUserImportProposalException::new);
 		integrityValidator.validate(proposal);
+		validateBaseline(proposal);
 
 		Map<TeamImportReference, UUID> teamIds = createTeams(proposal);
 		Map<JobRoleImportReference, JobRole> jobRoles = createJobRoles(proposal);
-		Map<UserImportReference, User> createdUsers = createUsersWithoutManagers(proposal, teamIds, jobRoles);
+		Map<PositionImportReference, Position> positions = createPositionsWithoutManagers(proposal, teamIds, jobRoles);
 		entityManager.flush();
-
-		int updatedUsers = applyReplacements(proposal, createdUsers, teamIds, jobRoles);
-		applyCreatedUserManagers(proposal, createdUsers, teamIds, jobRoles);
+		Set<PositionImportReference> changedPositions = applyPositions(proposal, positions, teamIds, jobRoles);
+		entityManager.flush();
+		Map<UserImportReference, User> createdUsers = createUsers(proposal, positions);
+		int updatedUsers = applyReplacements(proposal, positions, changedPositions);
 		entityManager.flush();
 
 		Map<UserImportReference, UUID> userIds = new HashMap<>();
@@ -92,9 +102,12 @@ public class UserImportConfirmationApplier {
 				jobRoleIds.put(reference, jobRole.getId());
 			}
 		});
-		AppliedUserImportReferences references = new AppliedUserImportReferences(userIds, teamIds, jobRoleIds);
+		Map<PositionImportReference, UUID> positionIds = new HashMap<>();
+		positions.forEach((reference, position) -> positionIds.put(reference, position.getId()));
+		AppliedUserImportReferences references = new AppliedUserImportReferences(userIds, positionIds, teamIds, jobRoleIds);
 		UserImportSnapshot actual = UserImportSnapshotProjector.project(
 				userRepository.findAllForImportSnapshot(),
+				positionRepository.findAllByOrderByIdAsc(),
 				teamRepository.findAllByOrderByIdAsc(),
 				jobRoleRepository.findAllByOrderByIdAsc());
 		appliedValidator.validate(proposal, references, actual);
@@ -150,82 +163,144 @@ public class UserImportConfirmationApplier {
 		return roles;
 	}
 
-	private Map<UserImportReference, User> createUsersWithoutManagers(
-			UserImportProposal proposal,
-			Map<TeamImportReference, UUID> teamIds,
-			Map<JobRoleImportReference, JobRole> jobRoles) {
-		Map<UserImportReference, User> users = new HashMap<>();
-		for (ProposedUser proposed : proposal.newUsers()) {
-			User user = User.create(
-					proposed.fullName(),
-					proposed.email(),
-					null,
-					resolveTeamId(proposed.team(), teamIds),
-					resolveJobRole(proposed.jobRole(), jobRoles),
-					proposed.supplierName(),
-					proposed.roles());
-			User persisted = userRepository.save(user);
-			users.put(proposed.reference(), persisted);
+	private Map<PositionImportReference, Position> createPositionsWithoutManagers(UserImportProposal proposal,
+			Map<TeamImportReference, UUID> teamIds, Map<JobRoleImportReference, JobRole> jobRoles) {
+		Map<PositionImportReference, Position> positions = new HashMap<>();
+		for (ProposedPosition proposed : proposal.organisation().positions()) {
+			if (proposed.reference() instanceof PositionImportReference.Proposed) {
+				Position position = positionRepository.save(Position.create(null, resolveTeamId(proposed.team(), teamIds),
+						resolveJobRole(proposed.jobRole(), jobRoles)));
+				positions.put(proposed.reference(), position);
+			}
 		}
-		return users;
+		return positions;
 	}
 
-	private int applyReplacements(
-			UserImportProposal proposal,
-			Map<UserImportReference, User> createdUsers,
-			Map<TeamImportReference, UUID> teamIds,
-			Map<JobRoleImportReference, JobRole> jobRoles) {
-		int changed = 0;
-		for (ProposedUser proposed : proposal.replacements()) {
-			UUID id = ((UserImportReference.Existing) proposed.reference()).id();
-			User user = userRepository.findById(id).orElseThrow(InvalidUserImportProposalException::new);
-			UUID managerId = resolveUserId(proposed.manager(), createdUsers);
-			UUID teamId = resolveTeamId(proposed.team(), teamIds);
-			JobRole jobRole = resolveJobRole(proposed.jobRole(), jobRoles);
-			if (user.hasEffectiveDetails(proposed.fullName(), proposed.email(), managerId, teamId, jobRole,
-					proposed.supplierName(), proposed.roles())) {
+	private Set<PositionImportReference> applyPositions(UserImportProposal proposal,
+			Map<PositionImportReference, Position> created, Map<TeamImportReference, UUID> teams,
+			Map<JobRoleImportReference, JobRole> roles) {
+		Set<PositionImportReference> changed = new HashSet<>();
+		for (ProposedPosition proposed : proposal.organisation().positions()) {
+			if (proposed.sourceRecord() == null) {
 				continue;
 			}
-			user.replaceDetails(proposed.fullName(), proposed.email(), managerId, teamId, jobRole,
-					proposed.supplierName(), proposed.roles());
-			changed++;
+			Position position = proposed.reference() instanceof PositionImportReference.Existing existing
+					? positionRepository.findById(existing.id()).orElseThrow(InvalidUserImportProposalException::new)
+					: created.get(proposed.reference());
+			UUID manager = resolvePositionId(proposed.manager(), created);
+			UUID team = resolveTeamId(proposed.team(), teams);
+			JobRole role = resolveJobRole(proposed.jobRole(), roles);
+			if (proposed.reference() instanceof PositionImportReference.Proposed || !position.hasEffectiveDetails(manager, team, role)) {
+				position.replaceDetails(manager, team, role);
+				changed.add(proposed.reference());
+			}
 		}
 		return changed;
 	}
 
-	private void applyCreatedUserManagers(
-			UserImportProposal proposal,
-			Map<UserImportReference, User> createdUsers,
-			Map<TeamImportReference, UUID> teamIds,
-			Map<JobRoleImportReference, JobRole> jobRoles) {
+	private Map<UserImportReference, User> createUsers(UserImportProposal proposal, Map<PositionImportReference, Position> positions) {
+		Map<UserImportReference, User> users = new HashMap<>();
 		for (ProposedUser proposed : proposal.newUsers()) {
-			if (proposed.manager() == null) {
-				continue;
-			}
-			User user = createdUsers.get(proposed.reference());
-			user.replaceDetails(
-					proposed.fullName(),
-					proposed.email(),
-					resolveUserId(proposed.manager(), createdUsers),
-					resolveTeamId(proposed.team(), teamIds),
-					resolveJobRole(proposed.jobRole(), jobRoles),
-					proposed.supplierName(),
-					proposed.roles());
+			User user = User.create(proposed.fullName(), proposed.email(), resolvePositionId(proposed.position(), positions),
+					proposed.supplierName(), proposed.roles());
+			users.put(proposed.reference(), userRepository.save(user));
 		}
+		return users;
 	}
 
-	private UUID resolveUserId(UserImportReference reference, Map<UserImportReference, User> createdUsers) {
+	private int applyReplacements(UserImportProposal proposal, Map<PositionImportReference, Position> positions,
+			Set<PositionImportReference> changedPositions) {
+		int changed = 0;
+		for (ProposedUser proposed : proposal.replacements()) {
+			UUID id = ((UserImportReference.Existing) proposed.reference()).id();
+			User user = userRepository.findById(id).orElseThrow(InvalidUserImportProposalException::new);
+			UUID position = resolvePositionId(proposed.position(), positions);
+			boolean personChanged = !user.hasEffectiveDetails(proposed.fullName(), proposed.email(), position,
+					proposed.supplierName(), proposed.roles());
+			if (personChanged) {
+				user.replaceDetails(proposed.fullName(), proposed.email(), position, proposed.supplierName(), proposed.roles());
+			}
+			if (personChanged || changedPositions.contains(proposed.position())) {
+				changed++;
+			}
+		}
+		return changed;
+	}
+
+	private static UUID resolvePositionId(PositionImportReference reference, Map<PositionImportReference, Position> created) {
 		if (reference == null) {
 			return null;
 		}
-		if (reference instanceof UserImportReference.Existing existing) {
+		if (reference instanceof PositionImportReference.Existing existing) {
 			return existing.id();
 		}
-		User user = createdUsers.get(reference);
-		if (user == null) {
+		Position position = created.get(reference);
+		if (position == null) {
 			throw new InvalidUserImportProposalException();
 		}
-		return user.getId();
+		return position.getId();
+	}
+
+	/** Validate persistent references and preserved assignments before the first mutation. */
+	private void validateBaseline(UserImportProposal proposal) {
+		Map<UUID, User> users = new HashMap<>();
+		userRepository.findAllForImportSnapshot().forEach(u -> users.put(u.getId(), u));
+		Map<UUID, Position> positions = new HashMap<>();
+		positionRepository.findAllByOrderByIdAsc().forEach(p -> positions.put(p.getId(), p));
+		Set<UUID> teamIds = teamRepository.findAllByOrderByIdAsc().stream().map(Team::getId).collect(java.util.stream.Collectors.toSet());
+		Set<UUID> roleIds = jobRoleRepository.findAllByOrderByIdAsc().stream().map(JobRole::getId).collect(java.util.stream.Collectors.toSet());
+		Set<UUID> seenUsers = new HashSet<>();
+		Set<UUID> seenPositions = new HashSet<>();
+		for (ProposedUser proposed : proposal.organisation().users()) {
+			if (!(proposed.reference() instanceof UserImportReference.Existing existing)) {
+				continue;
+			}
+			User user = users.get(existing.id());
+			if (user == null) {
+				throw new InvalidUserImportProposalException();
+			}
+			seenUsers.add(existing.id());
+			PositionImportReference oldPosition = user.getPositionId() == null ? null : new PositionImportReference.Existing(user.getPositionId());
+			if (oldPosition != null && !oldPosition.equals(proposed.position())) {
+				throw new InvalidUserImportProposalException();
+			}
+			if (oldPosition == null && proposed.position() != null && !(proposed.position() instanceof PositionImportReference.Proposed)) {
+				throw new InvalidUserImportProposalException();
+			}
+			if (proposed.sourceRecord() == null && (!Objects.equals(oldPosition, proposed.position())
+					|| !user.hasEffectiveDetails(proposed.fullName(), proposed.email(), user.getPositionId(),
+							proposed.supplierName(), proposed.roles())
+					|| user.getOnboardingState() != proposed.onboardingState())) {
+				throw new InvalidUserImportProposalException();
+			}
+		}
+		for (ProposedPosition proposed : proposal.organisation().positions()) {
+			if (proposed.team() instanceof TeamImportReference.Existing team && !teamIds.contains(team.id())) {
+				throw new InvalidUserImportProposalException();
+			}
+			if (proposed.jobRole() instanceof JobRoleImportReference.Existing role && !roleIds.contains(role.id())) {
+				throw new InvalidUserImportProposalException();
+			}
+			if (!(proposed.reference() instanceof PositionImportReference.Existing existing)) {
+				continue;
+			}
+			Position position = positions.get(existing.id());
+			if (position == null) {
+				throw new InvalidUserImportProposalException();
+			}
+			seenPositions.add(existing.id());
+			if (proposed.sourceRecord() == null) {
+				PositionImportReference manager = position.getManagerPositionId() == null ? null : new PositionImportReference.Existing(position.getManagerPositionId());
+				TeamImportReference team = position.getTeamId() == null ? null : new TeamImportReference.Existing(position.getTeamId());
+				if (!Objects.equals(manager, proposed.manager()) || !Objects.equals(team, proposed.team())
+						|| !new JobRoleImportReference.Existing(position.getJobRole().getId()).equals(proposed.jobRole())) {
+					throw new InvalidUserImportProposalException();
+				}
+			}
+		}
+		if (!seenUsers.equals(users.keySet()) || !seenPositions.equals(positions.keySet())) {
+			throw new InvalidUserImportProposalException();
+		}
 	}
 
 	private UUID resolveTeamId(TeamImportReference reference, Map<TeamImportReference, UUID> teamIds) {

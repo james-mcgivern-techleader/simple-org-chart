@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 final class UserImportFixtures {
 
@@ -18,18 +19,18 @@ final class UserImportFixtures {
 	private UserImportFixtures() {
 	}
 
-	static ImportUserSnapshot completeUser(UUID jobRoleId) {
-		return new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
+	static StoredPerson completeUser(UUID jobRoleId) {
+		return new StoredPerson(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
 				jobRoleId, null, Set.of(USER), UserOnboardingState.COMPLETE);
 	}
 
-	static ImportUserSnapshot provisionedUser(UUID jobRoleId) {
-		return new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
+	static StoredPerson provisionedUser(UUID jobRoleId) {
+		return new StoredPerson(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
 				jobRoleId, null, Set.of(USER), UserOnboardingState.PROVISIONED);
 	}
 
-	static UserImportSnapshot snapshotWith(ImportUserSnapshot user) {
-		return new UserImportSnapshot(List.of(user), List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")),
+	static UserImportSnapshot snapshotWith(StoredPerson user) {
+		return ImportTestFixtures.snapshot(List.of(user), List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")),
 				List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer")));
 	}
 

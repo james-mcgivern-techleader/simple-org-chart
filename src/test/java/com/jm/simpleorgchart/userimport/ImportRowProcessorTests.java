@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 class ImportRowProcessorTests {
 
@@ -312,18 +313,18 @@ class ImportRowProcessorTests {
 	}
 
 	private static UserImportSnapshot emptySnapshot() {
-		return new UserImportSnapshot(List.of(), List.of(), List.of());
+		return ImportTestFixtures.snapshot(List.of(), List.of(), List.of());
 	}
 
 	private static UserImportSnapshot snapshotWithExistingUser() {
-		ImportUserSnapshot existing = new ImportUserSnapshot(EXISTING_USER_ID, "Existing",
+		StoredPerson existing = new StoredPerson(EXISTING_USER_ID, "Existing",
 				EmailAddress.of("existing@example.com"), null, null, null, null, Set.of(USER),
 				UserOnboardingState.PROVISIONED);
-		ImportUserSnapshot second = new ImportUserSnapshot(
+		StoredPerson second = new StoredPerson(
 				UUID.fromString("00000000-0000-0000-0000-000000000102"), "Second",
 				EmailAddress.of("second@example.com"), null, null, null, null, Set.of(USER),
 				UserOnboardingState.PROVISIONED);
-		return new UserImportSnapshot(List.of(existing, second), List.of(), List.of());
+		return ImportTestFixtures.snapshot(List.of(existing, second), List.of(), List.of());
 	}
 
 	private static void assertFixedIssueContract(List<UserImportIssue> issues) {

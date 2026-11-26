@@ -24,7 +24,7 @@ class UserImportDraftPreviewServiceTests {
 			"{Name}", "{Email}", "{Job}", null, null, null, "Admin", null);
 	private static final UserImportDraftSettings SETTINGS = new UserImportDraftSettings(
 			COLUMN_MAPPINGS, ExistingEmailStrategy.ERROR);
-	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of());
+	private static final UserImportSnapshot SNAPSHOT = new UserImportSnapshot(List.of(), List.of(), List.of(), List.of());
 
 	@ParameterizedTest
 	@MethodSource("previewEvaluations")
@@ -210,7 +210,7 @@ class UserImportDraftPreviewServiceTests {
 				List.of(), List.of(), List.of(), List.of(),
 				0,
 				Optional.of(new UserImportProposal(
-						new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of())));
+						new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of())));
 	}
 
 	private static UserImportIssue issue(
@@ -250,7 +250,7 @@ class UserImportDraftPreviewServiceTests {
 		private int currentRevisionCount;
 
 		private FakeSnapshotReader(long snapshotRevision, long currentRevision) {
-			super(null, null, null, null);
+			super(null, null, null, null, null);
 			this.snapshotRevision = snapshotRevision;
 			this.currentRevision = currentRevision;
 		}

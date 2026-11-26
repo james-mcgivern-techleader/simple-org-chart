@@ -56,11 +56,15 @@ import tools.jackson.databind.json.JsonMapper;
 @ConfiguredApplicationTest
 @Sql(statements = {
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role",
 		"UPDATE application_setup SET organisation_revision = 0 WHERE id = 1"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
+
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -83,7 +87,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		currentRole = jobRoleRepository.saveAndFlush(JobRole.create("Current Role"));
-		administrator = userRepository.saveAndFlush(User.create(
+		administrator = userRepository.saveAndFlush(ImportTestFixtures.createUser(positionRepository,
 				"Preview Administrator",
 				EmailAddress.of("preview-admin@example.com"),
 				null,
@@ -213,7 +217,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void invalidRowsRetainValidSiblingActionsOverwriteFieldsErrorsAndSummaries() throws Exception {
-		User existing = userRepository.saveAndFlush(User.create(
+		User existing = userRepository.saveAndFlush(ImportTestFixtures.createUser(positionRepository,
 				"Existing Name", EmailAddress.of("existing@example.com"), null, null, currentRole,
 				Set.of(UserRole.USER)));
 
@@ -336,7 +340,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		MockHttpSession ownerSession = new MockHttpSession();
 		UUID id = responseId(mockMvc.perform(validCreate(ownerSession, "private@example.com"))
 				.andExpect(status().isCreated()).andReturn());
-		User otherAdministrator = userRepository.saveAndFlush(User.create(
+		User otherAdministrator = userRepository.saveAndFlush(ImportTestFixtures.createUser(positionRepository,
 				"Other Administrator", EmailAddress.of("other-admin@example.com"), null, null, currentRole,
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 		String crossSessionGet = mockMvc.perform(get("/api/user-import-previews/{id}", id)

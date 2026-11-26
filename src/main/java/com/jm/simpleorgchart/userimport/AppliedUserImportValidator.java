@@ -2,11 +2,12 @@ package com.jm.simpleorgchart.userimport;
 
 import static com.jm.simpleorgchart.user.UserRole.ADMIN;
 
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /** Compares the proposal with the complete organisation projection materialized by persistence. */
@@ -28,7 +29,7 @@ public final class AppliedUserImportValidator {
 			compare(entry.getValue(), actualUsers.get(entry.getKey()), references);
 		}
 		validateAdministrator(actual.users());
-		validateReportingGraph(actualUsers);
+		validatePositions(proposal, references, actual);
 	}
 
 	private static Map<UUID, ProposedUser> expectedUsers(List<ProposedUser> users,
@@ -55,14 +56,10 @@ public final class AppliedUserImportValidator {
 
 	private static void compare(ProposedUser expected, ImportUserSnapshot actual,
 			AppliedUserImportReferences references) {
-		UUID managerId = expected.manager() == null ? null : references.requireUserId(expected.manager());
-		UUID teamId = expected.team() == null ? null : references.requireTeamId(expected.team());
-		UUID jobRoleId = expected.jobRole() == null ? null : references.requireJobRoleId(expected.jobRole());
+		UUID positionId = expected.position() == null ? null : references.requirePositionId(expected.position());
 		if (!Objects.equals(expected.fullName(), actual.fullName())
 				|| !Objects.equals(expected.email(), actual.email())
-				|| !Objects.equals(managerId, actual.managerId())
-				|| !Objects.equals(teamId, actual.teamId())
-				|| !Objects.equals(jobRoleId, actual.jobRoleId())
+				|| !Objects.equals(positionId, actual.positionId())
 				|| !Objects.equals(expected.supplierName(), actual.supplierName())
 				|| !Objects.equals(expected.roles(), actual.roles())
 				|| !Objects.equals(expected.onboardingState(), actual.onboardingState())) {
@@ -76,29 +73,39 @@ public final class AppliedUserImportValidator {
 		}
 	}
 
-	private static void validateReportingGraph(Map<UUID, ImportUserSnapshot> users) {
-		Map<UUID, VisitState> states = new HashMap<>();
-		for (UUID start : users.keySet()) {
-			if (states.get(start) == VisitState.COMPLETE) {
-				continue;
-			}
-			List<UUID> path = new ArrayList<>();
-			UUID current = start;
-			while (current != null && states.get(current) == null) {
-				states.put(current, VisitState.ACTIVE);
-				path.add(current);
-				ImportUserSnapshot user = users.get(current);
-				if (user == null) {
-					throw invalid();
-				}
-				current = user.managerId();
-			}
-			if (current != null && states.get(current) == VisitState.ACTIVE) {
+	private static void validatePositions(UserImportProposal proposal, AppliedUserImportReferences references, UserImportSnapshot actual) {
+		Map<UUID, ImportPositionSnapshot> expected = new HashMap<>();
+		for (ProposedPosition position : proposal.organisation().positions()) {
+			UUID id = references.requirePositionId(position.reference());
+			ImportPositionSnapshot value = new ImportPositionSnapshot(id,
+					position.manager() == null ? null : references.requirePositionId(position.manager()),
+					position.team() == null ? null : references.requireTeamId(position.team()),
+					references.requireJobRoleId(position.jobRole()));
+			if (expected.putIfAbsent(id, value) != null) {
 				throw invalid();
 			}
-			for (UUID id : path) {
-				states.put(id, VisitState.COMPLETE);
+		}
+		Map<UUID, ImportPositionSnapshot> positions = new HashMap<>();
+		for (ImportPositionSnapshot position : actual.positions()) {
+			positions.put(position.id(), position);
+		}
+		if (!expected.equals(positions)) {
+			throw invalid();
+		}
+		Set<UUID> complete = new HashSet<>();
+		for (UUID start : positions.keySet()) {
+			if (complete.contains(start)) {
+				continue;
 			}
+			Set<UUID> active = new HashSet<>();
+			UUID current = start;
+			while (current != null && !complete.contains(current)) {
+				if (!active.add(current) || !positions.containsKey(current)) {
+					throw invalid();
+				}
+				current = positions.get(current).managerPositionId();
+			}
+			complete.addAll(active);
 		}
 	}
 
@@ -106,8 +113,4 @@ public final class AppliedUserImportValidator {
 		return new InvalidUserImportProposalException();
 	}
 
-	private enum VisitState {
-		ACTIVE,
-		COMPLETE
-	}
 }

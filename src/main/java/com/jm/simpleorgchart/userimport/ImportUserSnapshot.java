@@ -11,9 +11,7 @@ public record ImportUserSnapshot(
 		UUID id,
 		String fullName,
 		EmailAddress email,
-		UUID managerId,
-		UUID teamId,
-		UUID jobRoleId,
+		UUID positionId,
 		String supplierName,
 		Set<UserRole> roles,
 		UserOnboardingState onboardingState) {

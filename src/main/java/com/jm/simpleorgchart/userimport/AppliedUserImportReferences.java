@@ -5,13 +5,28 @@ import java.util.UUID;
 
 public record AppliedUserImportReferences(
 		Map<UserImportReference, UUID> users,
+		Map<PositionImportReference, UUID> positions,
 		Map<TeamImportReference, UUID> teams,
 		Map<JobRoleImportReference, UUID> jobRoles) {
 
 	public AppliedUserImportReferences {
 		users = defensiveCopy(users);
+		positions = defensiveCopy(positions);
 		teams = defensiveCopy(teams);
 		jobRoles = defensiveCopy(jobRoles);
+	}
+
+	public UUID requirePositionId(PositionImportReference reference) {
+		if (reference instanceof PositionImportReference.Existing existing && existing.id() != null) {
+			return existing.id();
+		}
+		if (reference instanceof PositionImportReference.Proposed proposed && proposed.occupantEmail() != null) {
+			UUID id = positions.get(reference);
+			if (id != null) {
+				return id;
+			}
+		}
+		throw invalid();
 	}
 
 	public UUID requireUserId(UserImportReference reference) {

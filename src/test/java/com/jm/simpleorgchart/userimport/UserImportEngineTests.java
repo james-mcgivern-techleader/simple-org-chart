@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.PlannedPerson;
 
 class UserImportEngineTests {
 
@@ -84,14 +86,10 @@ class UserImportEngineTests {
 		JobRoleImportReference.Proposed mathematician = new JobRoleImportReference.Proposed("mathematician");
 		TeamImportReference.Proposed research = new TeamImportReference.Proposed("research");
 		TeamImportReference.Proposed platform = new TeamImportReference.Proposed("platform");
-		ProposedUser ada = new ProposedUser(proposed("ada"), 2L, "Ada Lovelace", email("ada"), proposed("grace"),
-				research, scientist, "Acme", Set.of(USER), PROFILE_PENDING);
-		ProposedUser grace = new ProposedUser(proposed("grace"), 3L, "Grace Hopper", email("grace"), existing(1),
-				research, scientist, null, Set.of(USER, ADMIN), PROFILE_PENDING);
-		ProposedUser alan = new ProposedUser(proposed("alan"), 4L, "Alan Turing", email("alan"), proposed("grace"),
-				platform, scientist, null, Set.of(USER), PROFILE_PENDING);
-		ProposedUser katherine = new ProposedUser(proposed("katherine"), 5L, "Katherine Johnson", email("katherine"),
-				proposed("alan"), platform, mathematician, null, Set.of(USER), PROFILE_PENDING);
+		ProposedUser ada = new PlannedPerson(proposed("ada"), 2L, "Ada Lovelace", email("ada"), proposed("grace"), research, scientist, "Acme", Set.of(USER), PROFILE_PENDING).person();
+		ProposedUser grace = new PlannedPerson(proposed("grace"), 3L, "Grace Hopper", email("grace"), existing(1), research, scientist, null, Set.of(USER, ADMIN), PROFILE_PENDING).person();
+		ProposedUser alan = new PlannedPerson(proposed("alan"), 4L, "Alan Turing", email("alan"), proposed("grace"), platform, scientist, null, Set.of(USER), PROFILE_PENDING).person();
+		ProposedUser katherine = new PlannedPerson(proposed("katherine"), 5L, "Katherine Johnson", email("katherine"), proposed("alan"), platform, mathematician, null, Set.of(USER), PROFILE_PENDING).person();
 		assertThat(proposal.organisation().users()).containsExactly(retainedActor(), ada, grace, alan, katherine);
 		assertThat(proposal.newUsers()).containsExactly(ada, grace, alan, katherine);
 		assertThat(proposal.replacements()).isEmpty();
@@ -118,12 +116,9 @@ class UserImportEngineTests {
 				+ "Third Changed,third@example.com,Engineer,new@example.com,,,false\n"
 				+ "New,new@example.com,Engineer,actor@example.com,,,false\n"
 				+ "Other Changed,other@example.com,Engineer,third@example.com,,,false\n", MAPPINGS, REPLACE, snapshot));
-		ProposedUser third = new ProposedUser(existing(3), 2L, "Third Changed", email("third"), proposed("new"),
-				null, ENGINEER, null, Set.of(USER), COMPLETE);
-		ProposedUser added = new ProposedUser(proposed("new"), 3L, "New", email("new"), existing(1),
-				null, ENGINEER, null, Set.of(USER), PROFILE_PENDING);
-		ProposedUser other = new ProposedUser(existing(2), 4L, "Other Changed", email("other"), existing(3),
-				null, ENGINEER, null, Set.of(USER), COMPLETE);
+		ProposedUser third = new PlannedPerson(existing(3), 2L, "Third Changed", email("third"), proposed("new"), null, ENGINEER, null, Set.of(USER), COMPLETE).person();
+		ProposedUser added = new PlannedPerson(proposed("new"), 3L, "New", email("new"), existing(1), null, ENGINEER, null, Set.of(USER), PROFILE_PENDING).person();
+		ProposedUser other = new PlannedPerson(existing(2), 4L, "Other Changed", email("other"), existing(3), null, ENGINEER, null, Set.of(USER), COMPLETE).person();
 		assertThat(proposal.organisation().users()).containsExactly(retainedActor(), other, third, added);
 		assertThat(proposal.newUsers()).containsExactly(added);
 		assertThat(proposal.replacements()).containsExactly(third, other);
@@ -138,8 +133,7 @@ class UserImportEngineTests {
 		UserImportProposal proposal = accepted(request(HEADER
 				+ ",actor@example.com,Discarded,not-an-email,Discarded,,false\n"
 				+ "New,new@example.com,Engineer,actor@example.com,,,false\n", MAPPINGS, SKIP, snapshot()));
-		ProposedUser added = new ProposedUser(proposed("new"), 3L, "New", email("new"), existing(1),
-				null, ENGINEER, null, Set.of(USER), PROFILE_PENDING);
+		ProposedUser added = new PlannedPerson(proposed("new"), 3L, "New", email("new"), existing(1), null, ENGINEER, null, Set.of(USER), PROFILE_PENDING).person();
 		assertThat(proposal.organisation().users()).containsExactly(retainedActor(), added);
 		assertThat(proposal.newUsers()).containsExactly(added);
 		assertThat(proposal.replacements()).isEmpty();
@@ -218,14 +212,14 @@ class UserImportEngineTests {
 	@Test
 	void repeatedAndReorderedSemanticRequestsHaveEqualResultsWithoutMutatingInputs() {
 		Set<UserRole> roles = new HashSet<>(Set.of(USER, ADMIN));
-		List<ImportUserSnapshot> users = new ArrayList<>(List.of(stored(3, "third", false),
-				new ImportUserSnapshot(ACTOR, "Actor", email("actor"), null, null, id(101), null, roles, COMPLETE),
+		List<StoredPerson> users = new ArrayList<>(List.of(stored(3, "third", false),
+				new StoredPerson(ACTOR, "Actor", email("actor"), null, null, id(101), null, roles, COMPLETE),
 				stored(2, "other", false)));
 		List<ImportTeamSnapshot> teams = new ArrayList<>(List.of(new ImportTeamSnapshot(id(201), "One", "#123456"),
 				new ImportTeamSnapshot(id(202), "Two", "#abcdef")));
 		List<ImportJobRoleSnapshot> jobs = new ArrayList<>(List.of(new ImportJobRoleSnapshot(id(102), "Designer"),
 				new ImportJobRoleSnapshot(id(101), "Engineer")));
-		UserImportSnapshot snapshot = new UserImportSnapshot(users, teams, jobs);
+		UserImportSnapshot snapshot = ImportTestFixtures.snapshot(users, teams, jobs);
 		byte[] bytes = (HEADER + "Third,third@example.com,Scientist,,Research,,false\n"
 				+ "New,new@example.com,Architect,,Platform,,false\n"
 				+ "Other,other@example.com,Engineer,,,,false\n").getBytes(StandardCharsets.UTF_8);
@@ -233,7 +227,7 @@ class UserImportEngineTests {
 		UserImportRequest request = new UserImportRequest(bytes, MAPPINGS, REPLACE, ACTOR, snapshot);
 		UserImportRequest equalRequest = new UserImportRequest(bytes.clone(), MAPPINGS, REPLACE, ACTOR, snapshot);
 		UserImportRequest reordered = new UserImportRequest(bytes, MAPPINGS, REPLACE, ACTOR,
-				new UserImportSnapshot(users.reversed(), teams.reversed(), jobs.reversed()));
+				ImportTestFixtures.snapshot(users.reversed(), teams.reversed(), jobs.reversed()));
 		ImportEvaluation result = new UserImportEngine().evaluate(request);
 		assertThat(result).isInstanceOf(ImportEvaluation.Accepted.class)
 				.isEqualTo(new UserImportEngine().evaluate(request))
@@ -244,7 +238,7 @@ class UserImportEngineTests {
 		assertThat(bytes).containsExactly(before);
 		assertThat(request.csvBytes()).containsExactly(before);
 		assertThat(request.mappings()).isEqualTo(MAPPINGS);
-		assertThat(snapshot.users()).containsExactlyElementsOf(users);
+		assertThat(snapshot.users()).containsExactlyElementsOf(users.stream().map(StoredPerson::person).toList());
 		assertThat(snapshot.teams()).containsExactlyElementsOf(teams);
 		assertThat(snapshot.jobRoles()).containsExactlyElementsOf(jobs);
 		assertThat(roles).containsExactlyInAnyOrder(USER, ADMIN);
@@ -303,26 +297,25 @@ class UserImportEngineTests {
 		return new UserImportRequest(csv.getBytes(StandardCharsets.UTF_8), mappings, strategy, ACTOR, snapshot);
 	}
 
-	private static UserImportSnapshot snapshot(ImportUserSnapshot... others) {
-		List<ImportUserSnapshot> users = new ArrayList<>(List.of(others));
-		users.add(new ImportUserSnapshot(ACTOR, "Actor", email("actor"), null, null, id(101), null,
+	private static UserImportSnapshot snapshot(StoredPerson... others) {
+		List<StoredPerson> users = new ArrayList<>(List.of(others));
+		users.add(new StoredPerson(ACTOR, "Actor", email("actor"), null, null, id(101), null,
 				Set.of(USER, ADMIN), COMPLETE));
-		return new UserImportSnapshot(users, List.of(), List.of(new ImportJobRoleSnapshot(id(101), "Engineer")));
+		return ImportTestFixtures.snapshot(users, List.of(), List.of(new ImportJobRoleSnapshot(id(101), "Engineer")));
 	}
 
 	private static UserImportSnapshot noAdminSnapshot() {
-		return new UserImportSnapshot(List.of(stored(1, "actor", false)), List.of(),
+		return ImportTestFixtures.snapshot(List.of(stored(1, "actor", false)), List.of(),
 				List.of(new ImportJobRoleSnapshot(id(101), "Engineer")));
 	}
 
-	private static ImportUserSnapshot stored(int value, String local, boolean admin) {
-		return new ImportUserSnapshot(id(value), "Stored " + value, email(local), null, null, id(101), null,
+	private static StoredPerson stored(int value, String local, boolean admin) {
+		return new StoredPerson(id(value), "Stored " + value, email(local), null, null, id(101), null,
 				admin ? Set.of(USER, ADMIN) : Set.of(USER), COMPLETE);
 	}
 
 	private static ProposedUser retainedActor() {
-		return new ProposedUser(existing(1), null, "Actor", email("actor"), null, null, ENGINEER, null,
-				Set.of(USER, ADMIN), COMPLETE);
+		return new PlannedPerson(existing(1), null, "Actor", email("actor"), null, null, ENGINEER, null, Set.of(USER, ADMIN), COMPLETE).person();
 	}
 
 	private static UserImportIssue issue(UserImportIssueCode code, UserImportIssuePhase phase, Long record,

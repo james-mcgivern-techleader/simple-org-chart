@@ -78,6 +78,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Sql(statements = {
 		"DELETE FROM user_import_confirmation_receipt",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role",
 		"UPDATE application_setup SET organisation_revision = 0 WHERE id = 1"
@@ -94,6 +95,9 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	private static final String PRIVATE_ROLE = "Private Confirmation Role 7f3a";
 	private static final String PRIVATE_RECEIPT_CONSTRAINT = "test_reject_private_confirmation_receipt";
 
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
+
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
 	@Autowired UserRepository userRepository;
@@ -108,7 +112,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	@BeforeEach
 	void setUp() {
 		boundaryRole = jobRoleRepository.saveAndFlush(JobRole.create("Boundary Role"));
-		administrator = userRepository.saveAndFlush(User.create(
+		administrator = userRepository.saveAndFlush(ImportTestFixtures.createUser(positionRepository,
 				"Boundary Administrator",
 				EmailAddress.of("boundary-admin@example.com"),
 				null,
@@ -121,7 +125,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 
 	@Test
 	void bodyBoundaryDoesNotPreemptAuthenticationAuthorizationOrCsrf() throws Exception {
-		User nonAdministrator = userRepository.saveAndFlush(User.create(
+		User nonAdministrator = userRepository.saveAndFlush(ImportTestFixtures.createUser(positionRepository,
 				"Boundary User",
 				EmailAddress.of("boundary-user@example.com"),
 				null,

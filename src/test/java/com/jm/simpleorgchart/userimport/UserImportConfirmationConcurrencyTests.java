@@ -90,6 +90,7 @@ import tools.jackson.databind.json.JsonMapper;
 				+ "job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user",
+		"DELETE FROM org_position",
 		"DELETE FROM team",
 		"DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -99,6 +100,9 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	private static final String FIRST_KEY = "019b2000-0000-7000-8000-000000000201";
 	private static final String SECOND_KEY = "019b2000-0000-7000-8000-000000000202";
 	private static final long TIMEOUT_SECONDS = 10;
+
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
 
 	@Autowired private MockMvc mockMvc;
 	@Autowired private JsonMapper jsonMapper;
@@ -121,7 +125,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 		receiptLookupProbe.reset();
 		currentRole = jobRoleRepository.saveAndFlush(JobRole.create("Current Role"));
 		currentTeam = teamRepository.saveAndFlush(Team.create("Current Team", "#112233"));
-		administrator = User.create(
+		administrator = ImportTestFixtures.createUser(positionRepository,
 				"Concurrency Administrator",
 				EmailAddress.of("concurrency-admin@example.com"),
 				null,
@@ -413,9 +417,10 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 				       u.supplier_name, u.onboarding_state,
 				       string_agg(user_role.role, ',' ORDER BY user_role.role) AS roles
 				FROM app_user u
-				LEFT JOIN app_user manager ON manager.id = u.manager_id
-				LEFT JOIN team ON team.id = u.team_id
-				LEFT JOIN job_role ON job_role.id = u.job_role_id
+				LEFT JOIN org_position position ON position.id = u.position_id
+				LEFT JOIN app_user manager ON manager.position_id = position.manager_position_id
+				LEFT JOIN team ON team.id = position.team_id
+				LEFT JOIN job_role ON job_role.id = position.job_role_id
 				JOIN app_user_role user_role ON user_role.user_id = u.id
 				GROUP BY u.id, u.full_name, u.email, manager.email, team.name, job_role.name,
 				         u.supplier_name, u.onboarding_state

@@ -33,6 +33,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 class UserImportPreviewEvaluationTests {
 
@@ -304,11 +305,11 @@ class UserImportPreviewEvaluationTests {
 	}
 
 	private static UserImportSnapshot snapshot(boolean actorAdmin, boolean existingAdmin) {
-		ImportUserSnapshot actor = new ImportUserSnapshot(ACTOR_ID, "Actor", email("actor"), null, null,
+		StoredPerson actor = new StoredPerson(ACTOR_ID, "Actor", email("actor"), null, null,
 				ACTOR_JOB_ID, null, actorAdmin ? Set.of(USER, ADMIN) : Set.of(USER), COMPLETE);
-		ImportUserSnapshot existing = new ImportUserSnapshot(EXISTING_ID, "Existing", email("existing"), ACTOR_ID,
+		StoredPerson existing = new StoredPerson(EXISTING_ID, "Existing", email("existing"), ACTOR_ID,
 				OLD_TEAM_ID, OLD_JOB_ID, "Old Supplier", existingAdmin ? Set.of(USER, ADMIN) : Set.of(USER), COMPLETE);
-		return new UserImportSnapshot(List.of(actor, existing),
+		return ImportTestFixtures.snapshot(List.of(actor, existing),
 				List.of(new ImportTeamSnapshot(OLD_TEAM_ID, "Old Team", "#112233")),
 				List.of(new ImportJobRoleSnapshot(OLD_JOB_ID, "Old Role"),
 						new ImportJobRoleSnapshot(ACTOR_JOB_ID, "Actor Role")));

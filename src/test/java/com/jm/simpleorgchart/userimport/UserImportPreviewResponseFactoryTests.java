@@ -172,6 +172,6 @@ class UserImportPreviewResponseFactoryTests {
 	}
 
 	private static UserImportProposal emptyProposal() {
-		return new UserImportProposal(new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of());
+		return new UserImportProposal(new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of());
 	}
 }

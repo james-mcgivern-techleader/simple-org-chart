@@ -229,7 +229,7 @@ class UserImportPreviewControllerTests {
 		ParsedImportSource source = captured == null ? null
 				: new ParsedImportSource(FirstRow.HEADER, List.of("Name"), 1, List.of());
 		Optional<UserImportProposal> proposal = valid
-				? Optional.of(new UserImportProposal(new ProposedOrganisation(List.of()),
+				? Optional.of(new UserImportProposal(new ProposedOrganisation(List.of(), List.of()),
 						List.of(), List.of(), List.of(), List.of()))
 				: Optional.empty();
 		List<UserImportIssue> issues = valid ? List.of() : List.of(new UserImportIssue(

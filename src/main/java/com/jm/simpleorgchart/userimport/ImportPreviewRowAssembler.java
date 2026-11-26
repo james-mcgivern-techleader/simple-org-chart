@@ -27,7 +27,7 @@ final class ImportPreviewRowAssembler {
 					.toList();
 			UserImportRowAction action = errorCodes.isEmpty() ? draft.action() : UserImportRowAction.INVALID;
 			List<UserImportOverwriteField> overwriteFields = action == UserImportRowAction.REPLACE
-					? overwriteFields(draft, proposedUsers, existingUsers)
+					? overwriteFields(draft, proposedUsers, existingUsers, organisation, snapshot)
 					: List.of();
 			results.add(new UserImportRowResult(draft.recordNumber(), action, draft.existingUserId(), draft.values(),
 					overwriteFields, errorCodes));
@@ -56,7 +56,7 @@ final class ImportPreviewRowAssembler {
 	private static List<UserImportOverwriteField> overwriteFields(
 			ProcessedImportRow draft,
 			Map<Long, ProposedUser> proposedUsers,
-			Map<UUID, ImportUserSnapshot> existingUsers) {
+			Map<UUID, ImportUserSnapshot> existingUsers, ProposedOrganisation organisation, UserImportSnapshot snapshot) {
 		ProposedUser proposed = require(proposedUsers.get(draft.recordNumber()), "Proposed replacement is required");
 		ImportUserSnapshot existing = require(existingUsers.get(draft.existingUserId()), "Existing user is required");
 		List<UserImportOverwriteField> fields = new ArrayList<>();
@@ -66,22 +66,20 @@ final class ImportPreviewRowAssembler {
 		if (!Objects.equals(existing.email(), proposed.email())) {
 			fields.add(UserImportOverwriteField.EMAIL);
 		}
-		UserImportReference existingManager = existing.managerId() == null
-				? null
-				: new UserImportReference.Existing(existing.managerId());
-		if (!Objects.equals(existingManager, proposed.manager())) {
+		ImportPositionSnapshot oldPosition = snapshot.positions().stream().filter(p -> p.id().equals(existing.positionId())).findFirst().orElse(null);
+		ProposedPosition position = organisation.findPosition(proposed.position()).orElseThrow();
+		PositionImportReference oldManager = oldPosition == null
+				|| oldPosition.managerPositionId() == null ? null : new PositionImportReference.Existing(oldPosition.managerPositionId());
+		if (!Objects.equals(oldManager, position.manager())) {
 			fields.add(UserImportOverwriteField.MANAGER);
 		}
-		TeamImportReference existingTeam = existing.teamId() == null
-				? null
-				: new TeamImportReference.Existing(existing.teamId());
-		if (!Objects.equals(existingTeam, proposed.team())) {
+		TeamImportReference oldTeam = oldPosition == null
+				|| oldPosition.teamId() == null ? null : new TeamImportReference.Existing(oldPosition.teamId());
+		if (!Objects.equals(oldTeam, position.team())) {
 			fields.add(UserImportOverwriteField.TEAM);
 		}
-		JobRoleImportReference existingJobRole = existing.jobRoleId() == null
-				? null
-				: new JobRoleImportReference.Existing(existing.jobRoleId());
-		if (!Objects.equals(existingJobRole, proposed.jobRole())) {
+		JobRoleImportReference oldRole = oldPosition == null ? null : new JobRoleImportReference.Existing(oldPosition.jobRoleId());
+		if (!Objects.equals(oldRole, position.jobRole())) {
 			fields.add(UserImportOverwriteField.JOB_ROLE);
 		}
 		if (!Objects.equals(existing.supplierName(), proposed.supplierName())) {

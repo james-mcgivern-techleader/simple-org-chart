@@ -5,15 +5,17 @@ import static java.util.Comparator.comparingLong;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 
 final class ProposedStateAssembler {
-
 	ReportingResolution assemble(ResolvedImportCatalogues catalogues, UserImportSnapshot snapshot) {
 		Map<UUID, ResolvedImportCandidate> replacements = new HashMap<>();
 		Map<UserImportReference, ResolvedImportCandidate> changed = new HashMap<>();
@@ -23,121 +25,93 @@ final class ProposedStateAssembler {
 			}
 			changed.put(reference(candidate), candidate);
 		}
-
-		List<ProposedUser> finalUsers = new ArrayList<>();
+		List<ProposedUser> users = new ArrayList<>();
 		snapshot.users().stream().sorted(comparing(ImportUserSnapshot::id)).forEach(user -> {
 			ResolvedImportCandidate replacement = replacements.get(user.id());
-			finalUsers.add(replacement == null ? retain(user) : fromCandidate(replacement, user.onboardingState()));
+			PositionImportReference position = user.positionId() == null ? null : new PositionImportReference.Existing(user.positionId());
+			users.add(replacement == null
+					? new ProposedUser(new UserImportReference.Existing(user.id()), null, user.fullName(), user.email(),
+							position, user.supplierName(), user.roles(), user.onboardingState())
+					: fromCandidate(replacement, position, user.onboardingState()));
 		});
-		catalogues.candidates().stream()
-				.filter(candidate -> candidate.existingUserId() == null)
+		catalogues.candidates().stream().filter(c -> c.existingUserId() == null)
 				.sorted(comparingLong(ResolvedImportCandidate::recordNumber))
-				.forEach(candidate -> finalUsers.add(fromCandidate(candidate, UserOnboardingState.PROFILE_PENDING)));
-
-		// Index the complete replacement state before resolving any CSV manager email.
-		Map<EmailAddress, UserImportReference> byEmail = new HashMap<>();
-		for (ProposedUser user : finalUsers) {
-			byEmail.put(user.email(), user.reference());
-		}
-		List<UserImportIssue> issues = new ArrayList<>();
-		List<ProposedUser> resolvedUsers = new ArrayList<>();
-		for (ProposedUser user : finalUsers) {
-			ResolvedImportCandidate candidate = changed.get(user.reference());
-			resolvedUsers.add(candidate == null ? user : withManager(user, resolveManager(candidate, byEmail, issues)));
-		}
-		validateReportingGraph(resolvedUsers, issues);
-		ProposedOrganisation organisation = new ProposedOrganisation(resolvedUsers);
-		return issues.isEmpty()
-				? new ReportingResolution.Resolved(organisation)
-				: new ReportingResolution.Rejected(organisation, issues);
-	}
-
-	private static UserImportReference reference(ResolvedImportCandidate candidate) {
-		return candidate.existingUserId() == null
-				? new UserImportReference.Proposed(candidate.email())
-				: new UserImportReference.Existing(candidate.existingUserId());
-	}
-
-	private static ProposedUser retain(ImportUserSnapshot user) {
-		return new ProposedUser(new UserImportReference.Existing(user.id()), null, user.fullName(), user.email(),
-				user.managerId() == null ? null : new UserImportReference.Existing(user.managerId()),
-				user.teamId() == null ? null : new TeamImportReference.Existing(user.teamId()),
-				user.jobRoleId() == null ? null : new JobRoleImportReference.Existing(user.jobRoleId()),
-				user.supplierName(), user.roles(), user.onboardingState());
-	}
-
-	private static ProposedUser fromCandidate(ResolvedImportCandidate candidate, UserOnboardingState state) {
-		return new ProposedUser(reference(candidate), candidate.recordNumber(), candidate.fullName(), candidate.email(),
-				null, candidate.team(), candidate.jobRole(), candidate.supplierName(), candidate.roles(), state);
-	}
-
-	private static ProposedUser withManager(ProposedUser user, UserImportReference manager) {
-		return new ProposedUser(user.reference(), user.sourceRecord(), user.fullName(), user.email(), manager,
-				user.team(), user.jobRole(), user.supplierName(), user.roles(), user.onboardingState());
-	}
-
-	private static UserImportReference resolveManager(ResolvedImportCandidate candidate,
-			Map<EmailAddress, UserImportReference> byEmail, List<UserImportIssue> issues) {
-		if (candidate.managerEmail() == null) {
-			return null;
-		}
-		UserImportReference manager = byEmail.get(candidate.managerEmail());
-		if (manager == null) {
-			issues.add(issue(UserImportIssueCode.MANAGER_NOT_FOUND, candidate.recordNumber()));
-		} else if (manager.equals(reference(candidate))) {
-			issues.add(issue(UserImportIssueCode.SELF_MANAGER, candidate.recordNumber()));
-			return null;
-		}
-		return manager;
-	}
-
-	private static void validateReportingGraph(List<ProposedUser> users, List<UserImportIssue> issues) {
-		Map<UserImportReference, ProposedUser> byReference = new HashMap<>();
+				.forEach(c -> users.add(fromCandidate(c, null, UserOnboardingState.PROFILE_PENDING)));
+		Map<EmailAddress, ProposedUser> byEmail = new HashMap<>();
 		for (ProposedUser user : users) {
-			byReference.put(user.reference(), user);
+			byEmail.put(user.email(), user);
 		}
-		Map<UserImportReference, VisitState> states = new HashMap<>();
-		for (ProposedUser start : users) {
-			if (states.containsKey(start.reference())) {
+		Map<PositionImportReference, ProposedPosition> positions = new LinkedHashMap<>();
+		snapshot.positions().stream().sorted(comparing(ImportPositionSnapshot::id)).forEach(p -> {
+			PositionImportReference reference = new PositionImportReference.Existing(p.id());
+			positions.put(reference, new ProposedPosition(reference, null,
+					p.managerPositionId() == null ? null : new PositionImportReference.Existing(p.managerPositionId()),
+					p.teamId() == null ? null : new TeamImportReference.Existing(p.teamId()),
+							new JobRoleImportReference.Existing(p.jobRoleId())));
+		});
+		List<UserImportIssue> issues = new ArrayList<>();
+		for (ProposedUser user : users) {
+			ResolvedImportCandidate candidate = changed.get(user.reference());
+			if (candidate == null) {
 				continue;
 			}
-			List<ProposedUser> path = new ArrayList<>();
-			UserImportReference current = start.reference();
-			while (current != null && !states.containsKey(current)) {
-				states.put(current, VisitState.ACTIVE);
-				ProposedUser user = byReference.get(current);
-				path.add(user);
-				current = user.manager();
+			PositionImportReference manager = null;
+			if (candidate.managerEmail() != null) {
+				ProposedUser target = byEmail.get(candidate.managerEmail());
+				if (target == null || target.position() == null) {
+					issues.add(issue(UserImportIssueCode.MANAGER_NOT_FOUND, candidate.recordNumber()));
+				}
+				else if (target.reference().equals(user.reference())) {
+					issues.add(issue(UserImportIssueCode.SELF_MANAGER, candidate.recordNumber()));
+				}
+				else manager = target.position();
 			}
-			if (current != null && states.get(current) == VisitState.ACTIVE) {
-				issues.add(issue(UserImportIssueCode.REPORTING_CYCLE, cycleRecord(current, byReference)));
-			}
-			for (ProposedUser user : path) {
-				states.put(user.reference(), VisitState.COMPLETE);
-			}
+			positions.put(user.position(), new ProposedPosition(user.position(), user.sourceRecord(), manager,
+					candidate.team(), candidate.jobRole()));
 		}
+		validateReportingGraph(positions, issues);
+		ProposedOrganisation organisation = new ProposedOrganisation(users, List.copyOf(positions.values()));
+		return issues.isEmpty() ? new ReportingResolution.Resolved(organisation) : new ReportingResolution.Rejected(organisation, issues);
 	}
 
-	private static Long cycleRecord(UserImportReference start, Map<UserImportReference, ProposedUser> byReference) {
-		Long record = null;
-		UserImportReference current = start;
-		do {
-			ProposedUser user = byReference.get(current);
-			if (user.sourceRecord() != null && (record == null || user.sourceRecord() < record)) {
-				record = user.sourceRecord();
+	private static UserImportReference reference(ResolvedImportCandidate c) {
+		return c.existingUserId() == null ? new UserImportReference.Proposed(c.email()) : new UserImportReference.Existing(c.existingUserId());
+	}
+
+	private static ProposedUser fromCandidate(ResolvedImportCandidate c, PositionImportReference position, UserOnboardingState state) {
+		return new ProposedUser(reference(c), c.recordNumber(), c.fullName(), c.email(),
+				position == null ? new PositionImportReference.Proposed(c.email()) : position, c.supplierName(), c.roles(), state);
+	}
+
+	private static void validateReportingGraph(Map<PositionImportReference, ProposedPosition> positions, List<UserImportIssue> issues) {
+		Set<PositionImportReference> complete = new HashSet<>();
+		for (PositionImportReference start : positions.keySet()) {
+			if (complete.contains(start)) {
+				continue;
 			}
-			current = user.manager();
-		} while (!current.equals(start));
-		return record;
+			Set<PositionImportReference> active = new HashSet<>();
+			PositionImportReference current = start;
+			while (current != null && !complete.contains(current) && active.add(current)) {
+				current = positions.get(current).manager();
+			}
+			if (current != null && active.contains(current)) {
+				PositionImportReference cycle = current;
+				Long record = null;
+				do {
+					ProposedPosition p = positions.get(current);
+					if (p.sourceRecord() != null && (record == null || p.sourceRecord() < record)) {
+						record = p.sourceRecord();
+					}
+					current = p.manager();
+				} while (!cycle.equals(current));
+				issues.add(issue(UserImportIssueCode.REPORTING_CYCLE, record));
+			}
+			complete.addAll(active);
+		}
 	}
 
 	private static UserImportIssue issue(UserImportIssueCode code, Long record) {
 		return new UserImportIssue(code, UserImportIssuePhase.PROPOSED_STATE, record,
 				record == null ? null : UserImportField.MANAGER_EMAIL, null, code.message());
-	}
-
-	private enum VisitState {
-		ACTIVE,
-		COMPLETE
 	}
 }

@@ -149,7 +149,7 @@ class ImportCatalogueResolverTests {
 
 	private static UserImportSnapshot snapshot(
 			List<ImportTeamSnapshot> teams, List<ImportJobRoleSnapshot> jobRoles) {
-		return new UserImportSnapshot(List.of(), teams, jobRoles);
+		return new UserImportSnapshot(List.of(), List.of(), teams, jobRoles);
 	}
 
 	private static UserImportSnapshot emptySnapshot() {

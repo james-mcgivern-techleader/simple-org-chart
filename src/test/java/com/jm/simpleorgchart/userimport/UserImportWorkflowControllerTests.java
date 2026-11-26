@@ -113,7 +113,7 @@ class UserImportWorkflowControllerTests {
 					1,
 					state.valid()
 							? Optional.of(new UserImportProposal(
-									new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of()))
+									new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of()))
 							: Optional.empty(),
 					state.confirmed()));
 			when(snapshotReader.currentRevision()).thenReturn((long) state.currentRevision());

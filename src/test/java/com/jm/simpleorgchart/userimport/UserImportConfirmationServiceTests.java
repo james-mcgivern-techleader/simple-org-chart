@@ -49,7 +49,7 @@ class UserImportConfirmationServiceTests {
 	private static final Instant STORED_AT = Instant.parse("2026-10-29T12:34:56Z");
 	private static final long CAPTURED_REVISION = 7;
 	private static final UserImportProposal PROPOSAL = new UserImportProposal(
-			new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of());
+			new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of());
 	private static final UserImportPreviewSettings SETTINGS = new UserImportPreviewSettings(
 			FirstRow.DATA,
 			new UserImportMappings("{0}", "{1}", "{2}", null, null, null, null),

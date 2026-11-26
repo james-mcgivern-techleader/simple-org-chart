@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 class UserImportBoundaryTests {
 
@@ -154,25 +155,26 @@ class UserImportBoundaryTests {
 	@Test
 	void snapshotDefensivelyCopiesEveryCollection() {
 		Set<com.jm.simpleorgchart.user.UserRole> roles = new HashSet<>(Set.of(USER));
-		ImportUserSnapshot user = new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, TEAM_ID,
-				JOB_ROLE_ID, null, roles, UserOnboardingState.COMPLETE);
+		UUID positionId = ImportTestFixtures.positionId(ACTOR_ID);
+		ImportUserSnapshot user = new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), positionId, null, roles, UserOnboardingState.COMPLETE);
 		List<ImportUserSnapshot> users = new ArrayList<>(List.of(user));
+		List<ImportPositionSnapshot> positions = new ArrayList<>(List.of(new ImportPositionSnapshot(positionId, null, TEAM_ID, JOB_ROLE_ID)));
 		List<ImportTeamSnapshot> teams = new ArrayList<>(List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")));
 		List<ImportJobRoleSnapshot> jobRoles = new ArrayList<>(List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer")));
-		UserImportSnapshot snapshot = new UserImportSnapshot(users, teams, jobRoles);
-
+		UserImportSnapshot snapshot = new UserImportSnapshot(users, positions, teams, jobRoles);
 		users.clear();
+		positions.clear();
 		teams.clear();
 		jobRoles.clear();
 		roles.add(ADMIN);
-
 		assertThat(snapshot.users()).containsExactly(user);
+		assertThat(snapshot.positions()).hasSize(1);
 		assertThat(snapshot.teams()).hasSize(1);
 		assertThat(snapshot.jobRoles()).hasSize(1);
 		assertThat(user.roles()).containsExactly(USER);
-		assertThatIllegalArgumentException().isThrownBy(() -> new ImportUserSnapshot(ACTOR_ID, "Actor",
-				EmailAddress.of("actor@example.com"), null, TEAM_ID, JOB_ROLE_ID, null, null, UserOnboardingState.COMPLETE));
+		assertThatIllegalArgumentException().isThrownBy(() -> new ImportUserSnapshot(ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), positionId, null, null, UserOnboardingState.COMPLETE));
 		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() -> snapshot.users().add(user));
+		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() -> snapshot.positions().clear());
 		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() -> user.roles().add(ADMIN));
 	}
 
@@ -200,33 +202,33 @@ class UserImportBoundaryTests {
 
 	@Test
 	void rejectsDuplicateIdsEmailsAndCatalogueKeys() {
-		ImportUserSnapshot actor = completeUser(JOB_ROLE_ID);
-		ImportUserSnapshot duplicateId = new ImportUserSnapshot(ACTOR_ID, "Another", EmailAddress.of("another@example.com"), null,
+		StoredPerson actor = completeUser(JOB_ROLE_ID);
+		StoredPerson duplicateId = new StoredPerson(ACTOR_ID, "Another", EmailAddress.of("another@example.com"), null,
 				TEAM_ID, JOB_ROLE_ID, null, Set.of(USER), UserOnboardingState.COMPLETE);
-		ImportUserSnapshot duplicateEmail = new ImportUserSnapshot(UUID.randomUUID(), "Another", EmailAddress.of("actor@example.com"), null,
+		StoredPerson duplicateEmail = new StoredPerson(UUID.randomUUID(), "Another", EmailAddress.of("actor@example.com"), null,
 				TEAM_ID, JOB_ROLE_ID, null, Set.of(USER), UserOnboardingState.COMPLETE);
 
-		assertThatIllegalArgumentException().isThrownBy(() -> new UserImportSnapshot(List.of(actor, duplicateId),
+		assertThatIllegalArgumentException().isThrownBy(() -> ImportTestFixtures.snapshot(List.of(actor, duplicateId),
 				List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")), List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer"))));
-		assertThatIllegalArgumentException().isThrownBy(() -> new UserImportSnapshot(List.of(actor, duplicateEmail),
+		assertThatIllegalArgumentException().isThrownBy(() -> ImportTestFixtures.snapshot(List.of(actor, duplicateEmail),
 				List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")), List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer"))));
-		assertThatIllegalArgumentException().isThrownBy(() -> new UserImportSnapshot(List.of(actor),
+		assertThatIllegalArgumentException().isThrownBy(() -> ImportTestFixtures.snapshot(List.of(actor),
 				List.of(new ImportTeamSnapshot(TEAM_ID, " Engineering ", "#112233"), new ImportTeamSnapshot(UUID.randomUUID(), "engineering", "#445566")),
 				List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, "Engineer"))));
-		assertThatIllegalArgumentException().isThrownBy(() -> new UserImportSnapshot(List.of(actor),
+		assertThatIllegalArgumentException().isThrownBy(() -> ImportTestFixtures.snapshot(List.of(actor),
 				List.of(new ImportTeamSnapshot(TEAM_ID, "Engineering", "#112233")),
 				List.of(new ImportJobRoleSnapshot(JOB_ROLE_ID, " Engineer "), new ImportJobRoleSnapshot(UUID.randomUUID(), "engineer"))));
 	}
 
 	@Test
 	void rejectsBrokenReferencesAndMissingUserRole() {
-		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new ImportUserSnapshot(ACTOR_ID, "Actor",
+		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new StoredPerson(ACTOR_ID, "Actor",
 				EmailAddress.of("actor@example.com"), UUID.randomUUID(), TEAM_ID, JOB_ROLE_ID, null, Set.of(USER), UserOnboardingState.COMPLETE)));
-		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new ImportUserSnapshot(ACTOR_ID, "Actor",
+		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new StoredPerson(ACTOR_ID, "Actor",
 				EmailAddress.of("actor@example.com"), null, UUID.randomUUID(), JOB_ROLE_ID, null, Set.of(USER), UserOnboardingState.COMPLETE)));
-		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new ImportUserSnapshot(ACTOR_ID, "Actor",
+		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new StoredPerson(ACTOR_ID, "Actor",
 				EmailAddress.of("actor@example.com"), null, TEAM_ID, UUID.randomUUID(), null, Set.of(USER), UserOnboardingState.COMPLETE)));
-		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new ImportUserSnapshot(ACTOR_ID, "Actor",
+		assertThatIllegalArgumentException().isThrownBy(() -> snapshotWith(new StoredPerson(ACTOR_ID, "Actor",
 				EmailAddress.of("actor@example.com"), null, TEAM_ID, JOB_ROLE_ID, null, Set.of(ADMIN), UserOnboardingState.COMPLETE)));
 	}
 

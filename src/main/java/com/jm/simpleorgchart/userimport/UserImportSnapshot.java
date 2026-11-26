@@ -13,15 +13,19 @@ import com.jm.simpleorgchart.user.UserRole;
 
 public record UserImportSnapshot(
 		List<ImportUserSnapshot> users,
+		List<ImportPositionSnapshot> positions,
 		List<ImportTeamSnapshot> teams,
 		List<ImportJobRoleSnapshot> jobRoles) {
 
 	public UserImportSnapshot {
 		users = List.copyOf(Objects.requireNonNull(users, "Users are required"));
+		positions = List.copyOf(Objects.requireNonNull(positions, "Positions are required"));
 		teams = List.copyOf(Objects.requireNonNull(teams, "Teams are required"));
 		jobRoles = List.copyOf(Objects.requireNonNull(jobRoles, "Job roles are required"));
 
-		Set<UUID> userIds = uniqueIds(users, ImportUserSnapshot::id, "user");
+		uniqueIds(users, ImportUserSnapshot::id, "user");
+		Set<UUID> positionIds = uniqueIds(positions, ImportPositionSnapshot::id, "position");
+		Set<UUID> occupied = new HashSet<>();
 		Set<UUID> teamIds = uniqueIds(teams, ImportTeamSnapshot::id, "team");
 		Set<UUID> jobRoleIds = uniqueIds(jobRoles, ImportJobRoleSnapshot::id, "job role");
 		uniqueValues(users, user -> require(user.email(), "User email is required").value(), "user email");
@@ -36,17 +40,22 @@ public record UserImportSnapshot(
 			if (user.roles() == null || !user.roles().contains(UserRole.USER)) {
 				throw new IllegalArgumentException("User roles must include USER");
 			}
-			if (user.managerId() != null && !userIds.contains(user.managerId())) {
-				throw new IllegalArgumentException("User manager must exist in snapshot");
+			if (user.positionId() != null && (!positionIds.contains(user.positionId()) || !occupied.add(user.positionId()))) {
+				throw new IllegalArgumentException("User position must exist and have one occupant");
 			}
-			if (user.teamId() != null && !teamIds.contains(user.teamId())) {
-				throw new IllegalArgumentException("User team must exist in snapshot");
+			if (user.positionId() == null && user.onboardingState() != UserOnboardingState.PROVISIONED) {
+				throw new IllegalArgumentException("Only provisioned users may lack a position");
 			}
-			if (user.jobRoleId() != null && !jobRoleIds.contains(user.jobRoleId())) {
-				throw new IllegalArgumentException("User job role must exist in snapshot");
+		}
+		for (ImportPositionSnapshot position : positions) {
+			if (position.managerPositionId() != null && !positionIds.contains(position.managerPositionId())) {
+				throw new IllegalArgumentException("Position manager must exist in snapshot");
 			}
-			if (user.jobRoleId() == null && user.onboardingState() != UserOnboardingState.PROVISIONED) {
-				throw new IllegalArgumentException("Only provisioned users may lack a job role");
+			if (position.teamId() != null && !teamIds.contains(position.teamId())) {
+				throw new IllegalArgumentException("Position team must exist in snapshot");
+			}
+			if (position.jobRoleId() == null || !jobRoleIds.contains(position.jobRoleId())) {
+				throw new IllegalArgumentException("Position job role must exist in snapshot");
 			}
 		}
 	}

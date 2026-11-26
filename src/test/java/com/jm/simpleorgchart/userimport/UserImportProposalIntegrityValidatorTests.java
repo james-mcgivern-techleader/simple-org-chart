@@ -18,6 +18,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.PlannedPerson;
 
 class UserImportProposalIntegrityValidatorTests {
 
@@ -29,14 +31,14 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void acceptsACompleteProposalWithRetainedProvisionedUsersAndForwardManagerReferences() {
-		ProposedUser provisioned = user(existing(1), null, "Provisioned", "provisioned", proposed("lead"),
+		PlannedPerson provisioned = user(existing(1), null, "Provisioned", "provisioned", proposed("lead"),
 				null, null, Set.of(USER, ADMIN), PROVISIONED);
-		ProposedUser report = user(proposed("report"), 2L, "Report", "report", proposed("lead"),
+		PlannedPerson report = user(proposed("report"), 2L, "Report", "report", proposed("lead"),
 				PLATFORM, ARCHITECT, Set.of(USER), PROFILE_PENDING);
-		ProposedUser lead = user(proposed("lead"), 3L, "Lead", "lead", null,
+		PlannedPerson lead = user(proposed("lead"), 3L, "Lead", "lead", null,
 				PLATFORM, ARCHITECT, Set.of(USER), PROFILE_PENDING);
-		UserImportProposal proposal = new UserImportProposal(
-				new ProposedOrganisation(List.of(provisioned, report, lead)),
+		UserImportProposal proposal = ImportTestFixtures.proposal(
+				ImportTestFixtures.organisation(List.of(provisioned, report, lead)),
 				List.of(new ProposedJobRole(ARCHITECT, "Architect", 2)),
 				List.of(new ProposedTeam(PLATFORM, "Platform", "#123456", 2)),
 				List.of(report, lead),
@@ -47,8 +49,8 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void acceptsProposalsCreatedByTheImportEngine() {
-		UserImportSnapshot snapshot = new UserImportSnapshot(
-				List.of(new ImportUserSnapshot(id(1), "Actor", email("actor"), null, null, id(101), null,
+		UserImportSnapshot snapshot = ImportTestFixtures.snapshot(
+				List.of(new StoredPerson(id(1), "Actor", email("actor"), null, null, id(101), null,
 						Set.of(USER, ADMIN), COMPLETE)),
 				List.of(),
 				List.of(new ImportJobRoleSnapshot(id(101), "Engineer")));
@@ -68,8 +70,8 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsDuplicateReferencesInTheCompleteOrganisation() {
-		ProposedUser actor = admin();
-		ProposedUser duplicate = user(existing(1), null, "Duplicate", "duplicate", null, null, ENGINEER,
+		PlannedPerson actor = admin();
+		PlannedPerson duplicate = user(existing(1), null, "Duplicate", "duplicate", null, null, ENGINEER,
 				Set.of(USER), COMPLETE);
 
 		assertInvalid(proposal(List.of(actor, duplicate), List.of(), List.of(), List.of(), List.of()));
@@ -77,8 +79,8 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsDuplicateEmailsInTheCompleteOrganisation() {
-		ProposedUser actor = admin();
-		ProposedUser duplicate = user(existing(2), null, "Duplicate", "actor", null, null, ENGINEER,
+		PlannedPerson actor = admin();
+		PlannedPerson duplicate = user(existing(2), null, "Duplicate", "actor", null, null, ENGINEER,
 				Set.of(USER), COMPLETE);
 
 		assertInvalid(proposal(List.of(actor, duplicate), List.of(), List.of(), List.of(), List.of()));
@@ -86,16 +88,16 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsChangedOrganisationUsersMissingFromTheChangedLists() {
-		ProposedUser changed = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
+		PlannedPerson changed = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
 
 		assertInvalid(proposal(List.of(changed), List.of(), List.of(), List.of(), List.of()));
 	}
 
 	@Test
-	void rejectsProposedUsersWithoutSourceRecordsEvenWhenAbsentFromChangedLists() {
-		ProposedUser actor = admin();
-		ProposedUser sourceLess = user(proposed("new"), null, "New", "new", existing(1), null, ENGINEER,
+	void rejectsPlannedPersonsWithoutSourceRecordsEvenWhenAbsentFromChangedLists() {
+		PlannedPerson actor = admin();
+		PlannedPerson sourceLess = user(proposed("new"), null, "New", "new", existing(1), null, ENGINEER,
 				Set.of(USER), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(actor, sourceLess), List.of(), List.of(), List.of(), List.of()));
@@ -103,14 +105,14 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsUnchangedUsersIncludedInAChangedList() {
-		ProposedUser actor = admin();
+		PlannedPerson actor = admin();
 
 		assertInvalid(proposal(List.of(actor), List.of(), List.of(), List.of(), List.of(actor)));
 	}
 
 	@Test
 	void rejectsChangedUsersClassifiedByTheWrongReferenceKind() {
-		ProposedUser replacement = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
+		PlannedPerson replacement = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
 
 		assertInvalid(proposal(List.of(replacement), List.of(), List.of(), List.of(replacement), List.of()));
@@ -118,18 +120,18 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsChangedUsersThatClaimTheSameSourceRecord() {
-		ProposedUser actor = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
+		PlannedPerson actor = user(existing(1), 2L, "Actor", "actor", null, null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
-		ProposedUser added = user(proposed("new"), 2L, "New", "new", existing(1), null, ENGINEER,
+		PlannedPerson added = user(proposed("new"), 2L, "New", "new", existing(1), null, ENGINEER,
 				Set.of(USER), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(actor, added), List.of(), List.of(), List.of(added), List.of(actor)));
 	}
 
 	@Test
-	void rejectsProposedUsersWhoseReferenceDoesNotMatchTheirNormalizedEmail() {
-		ProposedUser actor = admin();
-		ProposedUser changed = user(proposed("reference"), 2L, "New", "different", existing(1), null, ENGINEER,
+	void rejectsPlannedPersonsWhoseReferenceDoesNotMatchTheirNormalizedEmail() {
+		PlannedPerson actor = admin();
+		PlannedPerson changed = user(proposed("reference"), 2L, "New", "different", existing(1), null, ENGINEER,
 				Set.of(USER), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(actor, changed), List.of(), List.of(), List.of(changed), List.of()));
@@ -137,7 +139,7 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsMalformedUserReferencesWithTheSanitizedMessage() {
-		ProposedUser malformed = user(new UserImportReference.Proposed(null), 2L, "Actor", "actor", null, null,
+		PlannedPerson malformed = user(new UserImportReference.Proposed(null), 2L, "Actor", "actor", null, null,
 				ENGINEER, Set.of(USER, ADMIN), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(malformed), List.of(), List.of(), List.of(malformed), List.of()));
@@ -146,7 +148,7 @@ class UserImportProposalIntegrityValidatorTests {
 	@Test
 	void rejectsMalformedTeamReferencesWithTheSanitizedMessage() {
 		TeamImportReference.Proposed malformedReference = new TeamImportReference.Proposed(null);
-		ProposedUser actor = user(existing(1), null, "Actor", "actor", null, malformedReference, ENGINEER,
+		PlannedPerson actor = user(existing(1), null, "Actor", "actor", null, malformedReference, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
 
 		assertInvalid(proposal(List.of(actor), List.of(),
@@ -156,7 +158,7 @@ class UserImportProposalIntegrityValidatorTests {
 	@Test
 	void rejectsMalformedJobRoleReferencesWithTheSanitizedMessage() {
 		JobRoleImportReference.Proposed malformedReference = new JobRoleImportReference.Proposed(null);
-		ProposedUser actor = user(existing(1), null, "Actor", "actor", null, null, malformedReference,
+		PlannedPerson actor = user(existing(1), null, "Actor", "actor", null, null, malformedReference,
 				Set.of(USER, ADMIN), COMPLETE);
 
 		assertInvalid(proposal(List.of(actor),
@@ -165,8 +167,8 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsMissingProposedTeamEntries() {
-		ProposedUser actor = admin();
-		ProposedUser changed = user(proposed("new"), 2L, "New", "new", existing(1), PLATFORM, ENGINEER,
+		PlannedPerson actor = admin();
+		PlannedPerson changed = user(proposed("new"), 2L, "New", "new", existing(1), PLATFORM, ENGINEER,
 				Set.of(USER), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(actor, changed), List.of(), List.of(), List.of(changed), List.of()));
@@ -174,8 +176,8 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsMissingProposedJobRoleEntries() {
-		ProposedUser actor = admin();
-		ProposedUser changed = user(proposed("new"), 2L, "New", "new", existing(1), null, ARCHITECT,
+		PlannedPerson actor = admin();
+		PlannedPerson changed = user(proposed("new"), 2L, "New", "new", existing(1), null, ARCHITECT,
 				Set.of(USER), PROFILE_PENDING);
 
 		assertInvalid(proposal(List.of(actor, changed), List.of(), List.of(), List.of(changed), List.of()));
@@ -183,7 +185,7 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsUnresolvedManagerReferences() {
-		ProposedUser actor = user(existing(1), null, "Actor", "actor", existing(99), null, ENGINEER,
+		PlannedPerson actor = user(existing(1), null, "Actor", "actor", existing(99), null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
 
 		assertInvalid(proposal(List.of(actor), List.of(), List.of(), List.of(), List.of()));
@@ -191,9 +193,9 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsReportingCycles() {
-		ProposedUser first = user(existing(1), null, "First", "first", existing(2), null, ENGINEER,
+		PlannedPerson first = user(existing(1), null, "First", "first", existing(2), null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
-		ProposedUser second = user(existing(2), null, "Second", "second", existing(1), null, ENGINEER,
+		PlannedPerson second = user(existing(2), null, "Second", "second", existing(1), null, ENGINEER,
 				Set.of(USER), COMPLETE);
 
 		assertInvalid(proposal(List.of(first, second), List.of(), List.of(), List.of(), List.of()));
@@ -201,7 +203,7 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void rejectsCompleteOrganisationsWithoutAnAdministrator() {
-		ProposedUser user = user(existing(1), null, "User", "user", null, null, ENGINEER,
+		PlannedPerson user = user(existing(1), null, "User", "user", null, null, ENGINEER,
 				Set.of(USER), COMPLETE);
 
 		assertInvalid(proposal(List.of(user), List.of(), List.of(), List.of(), List.of()));
@@ -209,7 +211,7 @@ class UserImportProposalIntegrityValidatorTests {
 
 	@Test
 	void validatesDeepReportingGraphsWithoutUsingTheJavaCallStack() {
-		List<ProposedUser> users = new ArrayList<>();
+		List<PlannedPerson> users = new ArrayList<>();
 		for (int index = 0; index < 20_000; index++) {
 			UserImportReference reference = existing(index + 1);
 			UserImportReference manager = index == 19_999 ? null : existing(index + 2);
@@ -229,24 +231,24 @@ class UserImportProposalIntegrityValidatorTests {
 				.hasMessage("User import proposal is invalid");
 	}
 
-	private static UserImportProposal proposal(List<ProposedUser> users,
+	private static UserImportProposal proposal(List<PlannedPerson> users,
 			List<ProposedJobRole> jobRoles,
 			List<ProposedTeam> teams,
-			List<ProposedUser> newUsers,
-			List<ProposedUser> replacements) {
-		return new UserImportProposal(new ProposedOrganisation(users), jobRoles, teams, newUsers, replacements);
+			List<PlannedPerson> newUsers,
+			List<PlannedPerson> replacements) {
+		return ImportTestFixtures.proposal(ImportTestFixtures.organisation(users), jobRoles, teams, newUsers, replacements);
 	}
 
-	private static ProposedUser admin() {
+	private static PlannedPerson admin() {
 		return user(existing(1), null, "Actor", "actor", null, null, ENGINEER,
 				Set.of(USER, ADMIN), COMPLETE);
 	}
 
-	private static ProposedUser user(UserImportReference reference, Long sourceRecord, String fullName, String email,
+	private static PlannedPerson user(UserImportReference reference, Long sourceRecord, String fullName, String email,
 			UserImportReference manager, TeamImportReference team, JobRoleImportReference jobRole,
 			Set<com.jm.simpleorgchart.user.UserRole> roles,
 			com.jm.simpleorgchart.user.UserOnboardingState onboardingState) {
-		return new ProposedUser(reference, sourceRecord, fullName, email(email), manager, team, jobRole, null, roles,
+		return new PlannedPerson(reference, sourceRecord, fullName, email(email), manager, team, jobRole, null, roles,
 				onboardingState);
 	}
 

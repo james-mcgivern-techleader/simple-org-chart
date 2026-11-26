@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 class UserImportDraftMappingPreviewerTests {
 
@@ -177,10 +178,10 @@ class UserImportDraftMappingPreviewerTests {
 
 	private static UserImportSnapshot snapshot() {
 		UUID jobRoleId = UUID.fromString("00000000-0000-0000-0000-000000000101");
-		ImportUserSnapshot actor = new ImportUserSnapshot(
+		StoredPerson actor = new StoredPerson(
 				ACTOR_ID, "Actor", EmailAddress.of("actor@example.com"), null, null, jobRoleId, null,
 				Set.of(USER, ADMIN), COMPLETE);
-		return new UserImportSnapshot(
+		return ImportTestFixtures.snapshot(
 				List.of(actor), List.of(), List.of(new ImportJobRoleSnapshot(jobRoleId, "Existing role")));
 	}
 }

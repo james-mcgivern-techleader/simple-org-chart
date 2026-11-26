@@ -119,7 +119,7 @@ class UserImportPreviewDraftServiceTests {
 
 	private static UserImportProposal proposal() {
 		return new UserImportProposal(
-				new ProposedOrganisation(List.of()), List.of(), List.of(), List.of(), List.of());
+				new ProposedOrganisation(List.of(), List.of()), List.of(), List.of(), List.of(), List.of());
 	}
 
 	private record PreviewCase(Optional<UserImportProposal> proposal, int captured, int current) {
@@ -130,7 +130,7 @@ class UserImportPreviewDraftServiceTests {
 		private long revision = 7;
 
 		private FixedSnapshotReader() {
-			super(null, null, null, null);
+			super(null, null, null, null, null);
 		}
 
 		@Override

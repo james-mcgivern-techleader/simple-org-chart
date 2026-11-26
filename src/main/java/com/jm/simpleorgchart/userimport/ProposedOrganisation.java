@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.userimport;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.jm.simpleorgchart.user.EmailAddress;
@@ -10,10 +11,18 @@ import com.jm.simpleorgchart.user.EmailAddress;
 public final class ProposedOrganisation {
 
 	private final List<ProposedUser> users;
+	private final List<ProposedPosition> positions;
+	private final Map<PositionImportReference, ProposedPosition> positionsByReference;
 	private final Map<UserImportReference, ProposedUser> byReference;
 	private final Map<EmailAddress, ProposedUser> byEmail;
 
-	public ProposedOrganisation(List<ProposedUser> users) {
+	public ProposedOrganisation(List<ProposedUser> users, List<ProposedPosition> positions) {
+		this.positions = List.copyOf(positions);
+		Map<PositionImportReference, ProposedPosition> indexedPositions = new HashMap<>();
+		for (ProposedPosition position : positions) {
+		    indexedPositions.put(position.reference(), position);
+		}
+		positionsByReference = Map.copyOf(indexedPositions);
 		this.users = List.copyOf(users);
 		Map<UserImportReference, ProposedUser> references = new HashMap<>();
 		Map<EmailAddress, ProposedUser> emails = new HashMap<>();
@@ -23,6 +32,14 @@ public final class ProposedOrganisation {
 		}
 		byReference = Map.copyOf(references);
 		byEmail = Map.copyOf(emails);
+	}
+
+	public List<ProposedPosition> positions() {
+		return positions;
+	}
+
+	public Optional<ProposedPosition> findPosition(PositionImportReference reference) {
+		return Optional.ofNullable(positionsByReference.get(reference));
 	}
 
 	public List<ProposedUser> users() {
@@ -39,11 +56,12 @@ public final class ProposedOrganisation {
 
 	@Override
 	public boolean equals(Object other) {
-		return this == other || other instanceof ProposedOrganisation organisation && users.equals(organisation.users);
+		return this == other || other instanceof ProposedOrganisation organisation && users.equals(organisation.users)
+				&& positions.equals(organisation.positions);
 	}
 
 	@Override
 	public int hashCode() {
-		return users.hashCode();
+		return Objects.hash(users, positions);
 	}
 }

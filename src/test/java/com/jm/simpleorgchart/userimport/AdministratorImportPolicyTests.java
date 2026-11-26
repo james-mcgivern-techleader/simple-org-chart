@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.userimport.ImportTestFixtures.StoredPerson;
 
 class AdministratorImportPolicyTests {
 
@@ -80,8 +81,8 @@ class AdministratorImportPolicyTests {
 				new JobRoleImportReference.Proposed("engineer"), null, roles(admin));
 	}
 
-	private static ImportUserSnapshot user(int value, boolean admin) {
-		return new ImportUserSnapshot(id(value), "Stored", EmailAddress.of("user" + value + "@example.com"),
+	private static StoredPerson user(int value, boolean admin) {
+		return new StoredPerson(id(value), "Stored", EmailAddress.of("user" + value + "@example.com"),
 				null, null, null, null, roles(admin), UserOnboardingState.PROVISIONED);
 	}
 
@@ -89,8 +90,8 @@ class AdministratorImportPolicyTests {
 		return admin ? Set.of(USER, ADMIN) : Set.of(USER);
 	}
 
-	private static UserImportSnapshot snapshot(ImportUserSnapshot... users) {
-		return new UserImportSnapshot(List.of(users), List.of(), List.of());
+	private static UserImportSnapshot snapshot(StoredPerson... users) {
+		return ImportTestFixtures.snapshot(List.of(users), List.of(), List.of());
 	}
 
 	private static UUID id(int value) {

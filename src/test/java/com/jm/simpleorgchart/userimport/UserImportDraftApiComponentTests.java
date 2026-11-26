@@ -65,7 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ConfiguredApplicationTest
-@Sql(statements = {"DELETE FROM app_user", "DELETE FROM team", "DELETE FROM job_role",
+@Sql(statements = {"DELETE FROM app_user",
+		"DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
 		"UPDATE application_setup SET organisation_revision = 0 WHERE id = 1"},
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
@@ -75,6 +76,9 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	private static final String RAW_CSRF_TOKEN_ATTRIBUTE =
 			"org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors"
 					+ "$CsrfRequestPostProcessor$TestCsrfTokenRepository.TOKEN";
+
+	@Autowired
+	private com.jm.simpleorgchart.position.PositionRepository positionRepository;
 
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
@@ -540,7 +544,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User user(String email, Set<UserRole> userRoles) {
-		User user = User.create("Local User", EmailAddress.of(email), null, null, role, userRoles);
+		User user = ImportTestFixtures.createUser(positionRepository, "Local User", EmailAddress.of(email), null, null, role, userRoles);
 		user.completeProfile();
 		return users.saveAndFlush(user);
 	}

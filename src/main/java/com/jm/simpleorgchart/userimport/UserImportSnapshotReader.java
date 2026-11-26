@@ -14,16 +14,19 @@ public class UserImportSnapshotReader {
 
 	private final ApplicationSetupRepository applicationSetupRepository;
 	private final UserRepository userRepository;
+	private final com.jm.simpleorgchart.position.PositionRepository positionRepository;
 	private final TeamRepository teamRepository;
 	private final JobRoleRepository jobRoleRepository;
 
 	public UserImportSnapshotReader(
 			ApplicationSetupRepository applicationSetupRepository,
 			UserRepository userRepository,
+			com.jm.simpleorgchart.position.PositionRepository positionRepository,
 			TeamRepository teamRepository,
 			JobRoleRepository jobRoleRepository) {
 		this.applicationSetupRepository = applicationSetupRepository;
 		this.userRepository = userRepository;
+		this.positionRepository = positionRepository;
 		this.teamRepository = teamRepository;
 		this.jobRoleRepository = jobRoleRepository;
 	}
@@ -37,6 +40,7 @@ public class UserImportSnapshotReader {
 				setup.getOrganisationRevision(),
 				UserImportSnapshotProjector.project(
 						userRepository.findAllForImportSnapshot(),
+						positionRepository.findAllByOrderByIdAsc(),
 						teamRepository.findAllByOrderByIdAsc(),
 						jobRoleRepository.findAllByOrderByIdAsc()));
 	}

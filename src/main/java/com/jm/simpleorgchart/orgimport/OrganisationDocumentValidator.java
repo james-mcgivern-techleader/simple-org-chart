@@ -4,6 +4,9 @@ import static java.util.Locale.ROOT;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,15 +19,23 @@ import com.jm.simpleorgchart.user.SupplierNames;
 public final class OrganisationDocumentValidator {
 
 	static final int MAX_NAME_LENGTH = 200;
+	private static final Pattern UUID_SYNTAX = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 	private static final Pattern COLOUR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
 	public List<OrganisationImportIssue> validate(OrganisationDocumentV1 document) {
+		return validate(document, new OrganisationDataSnapshot(List.of(), List.of(), List.of(), List.of()));
+	}
+
+	/** Resolves portable references against document declarations and retained snapshot records. */
+	public List<OrganisationImportIssue> validate(OrganisationDocumentV1 document, OrganisationDataSnapshot snapshot) {
+		Objects.requireNonNull(snapshot, "Snapshot is required");
 		Objects.requireNonNull(document, "Document is required");
 		List<OrganisationImportIssue> issues = new ArrayList<>();
 		validateTeams(document.teams(), issues);
 		validateJobRoles(document.jobRoles(), issues);
 		validatePeople(document.people(), issues);
 		validateDuplicates(document, issues);
+		validatePositions(document, snapshot, issues);
 		return List.copyOf(issues);
 	}
 
@@ -66,13 +77,106 @@ public final class OrganisationDocumentValidator {
 			}
 			validateFullName(person.fullName(), location + "/fullName", issues);
 			validateRequiredEmail(person.email(), location + "/email", issues);
-			validateRequiredName(person.jobRole(), location + "/jobRole", issues);
-			validateOptionalName(person.team(), location + "/team", issues);
-			validateOptionalEmail(person.managerEmail(), location + "/managerEmail", issues);
 			validateOptionalSupplierName(person.supplierName(), location + "/supplierName", issues);
 			if (person.administrator() == null) {
 				issues.add(issue(OrganisationImportIssueCode.REQUIRED_VALUE, location + "/administrator"));
 			}
+		}
+	}
+
+	private static void validatePositions(OrganisationDocumentV1 document, OrganisationDataSnapshot snapshot, List<OrganisationImportIssue> issues) {
+		if (document.positions().size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
+			issues.add(issue(OrganisationImportIssueCode.TOO_MANY_ENTRIES, "/positions"));
+			return;
+		}
+		Set<String> roles = new HashSet<>();
+		snapshot.jobRoles().forEach(role -> roles.add(normalizedKey(role.name())));
+		document.jobRoles().stream().map(OrganisationDocumentV1.JobRoleEntry::name).filter(OrganisationDocumentValidator::validName)
+				.map(OrganisationDocumentValidator::normalizedKey).forEach(roles::add);
+		Set<String> teams = new HashSet<>();
+		snapshot.teams().forEach(team -> teams.add(normalizedKey(team.name())));
+		document.teams().stream().map(OrganisationDocumentV1.TeamEntry::name).filter(OrganisationDocumentValidator::validName)
+				.map(OrganisationDocumentValidator::normalizedKey).forEach(teams::add);
+		Set<String> people = new HashSet<>();
+		snapshot.people().forEach(person -> people.add(person.email().value()));
+		document.people().stream().map(OrganisationDocumentV1.PersonEntry::email).filter(OrganisationDocumentValidator::validEmail)
+				.map(email -> EmailAddress.of(email).value()).forEach(people::add);
+		Map<UUID, List<Integer>> ids = new HashMap<>();
+		Map<String, List<Integer>> occupants = new HashMap<>();
+		Map<UUID, UUID> managers = new HashMap<>();
+		snapshot.positions().forEach(position -> {
+			ids.put(position.id(), new ArrayList<>());
+			if (position.managerPositionId() != null) managers.put(position.id(), position.managerPositionId());
+		});
+		for (int index = 0; index < document.positions().size(); index++) {
+			var position = document.positions().get(index);
+			String location = "/positions/" + index;
+			for (String property : position.missingNullableProperties()) {
+				issues.add(issue(OrganisationImportIssueCode.REQUIRED_VALUE, location + "/" + property));
+			}
+			validateUuid(position.id(), true, location + "/id", issues);
+			validateUuid(position.managerPositionId(), false, location + "/managerPositionId", issues);
+			validateRequiredName(position.jobRole(), location + "/jobRole", issues);
+			validateOptionalName(position.team(), location + "/team", issues);
+			validateOptionalEmail(position.occupantEmail(), location + "/occupantEmail", issues);
+			if (validName(position.jobRole()) && !roles.contains(normalizedKey(position.jobRole()))) {
+				issues.add(issue(OrganisationImportIssueCode.JOB_ROLE_NOT_FOUND, location + "/jobRole"));
+			}
+			if (validName(position.team()) && !teams.contains(normalizedKey(position.team()))) {
+				issues.add(issue(OrganisationImportIssueCode.TEAM_NOT_FOUND, location + "/team"));
+			}
+			if (validUuid(position.id())) {
+				UUID id = UUID.fromString(position.id());
+				ids.computeIfAbsent(id, ignored -> new ArrayList<>()).add(index);
+				managers.remove(id);
+				if (validUuid(position.managerPositionId())) managers.put(id, UUID.fromString(position.managerPositionId()));
+			}
+			if (validEmail(position.occupantEmail())) {
+				String email = EmailAddress.of(position.occupantEmail()).value();
+				occupants.computeIfAbsent(email, ignored -> new ArrayList<>()).add(index);
+				if (!people.contains(email)) issues.add(issue(OrganisationImportIssueCode.OCCUPANT_NOT_FOUND, location + "/occupantEmail"));
+			}
+		}
+		duplicatePositionValues(ids, "id", OrganisationImportIssueCode.DUPLICATE_POSITION_ID, issues);
+		duplicatePositionValues(occupants, "occupantEmail", OrganisationImportIssueCode.DUPLICATE_OCCUPANT, issues);
+		for (int index = 0; index < document.positions().size(); index++) {
+			var position = document.positions().get(index);
+			String location = "/positions/" + index + "/managerPositionId";
+			if (!validUuid(position.managerPositionId())) continue;
+			UUID manager = UUID.fromString(position.managerPositionId());
+			if (!ids.containsKey(manager)) issues.add(issue(OrganisationImportIssueCode.MANAGER_NOT_FOUND, location));
+			if (validUuid(position.id()) && UUID.fromString(position.id()).equals(manager)) {
+				issues.add(issue(OrganisationImportIssueCode.SELF_MANAGER, location));
+			}
+		}
+		// Iterative traversal is bounded by the 1,000-position contract, including a deep chain.
+		Set<UUID> completed = new HashSet<>();
+		for (UUID start : ids.keySet()) {
+			Set<UUID> path = new HashSet<>();
+			UUID current = start;
+			while (current != null && !completed.contains(current) && path.add(current)) current = managers.get(current);
+			if (current != null && path.contains(current) && !current.equals(managers.get(current))) {
+				issues.add(issue(OrganisationImportIssueCode.REPORTING_CYCLE, "/positions"));
+			}
+			completed.addAll(path);
+		}
+	}
+
+	private static <T> void duplicatePositionValues(Map<T, List<Integer>> values, String field,
+			OrganisationImportIssueCode code, List<OrganisationImportIssue> issues) {
+		values.values().stream().filter(indexes -> indexes.size() > 1).flatMap(List::stream).sorted()
+				.forEach(index -> issues.add(issue(code, "/positions/" + index + "/" + field)));
+	}
+
+	private static boolean validUuid(String value) {
+		return value != null && UUID_SYNTAX.matcher(value).matches();
+	}
+
+	private static void validateUuid(String value, boolean required, String location, List<OrganisationImportIssue> issues) {
+		if (value == null) {
+			if (required) issues.add(issue(OrganisationImportIssueCode.REQUIRED_VALUE, location));
+		} else if (!validUuid(value)) {
+			issues.add(issue(OrganisationImportIssueCode.INVALID_POSITION_ID, location));
 		}
 	}
 

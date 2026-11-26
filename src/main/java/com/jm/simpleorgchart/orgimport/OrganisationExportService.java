@@ -38,21 +38,21 @@ public class OrganisationExportService {
 			}
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.COMPLETED,
 					OrganisationDataAudit.IssueCode.NONE, document.people().size(), document.teams().size(),
-					document.jobRoles().size(), elapsedMillis(startedAt));
+					document.jobRoles().size(), document.positions().size(), elapsedMillis(startedAt));
 			return bytes;
 		} catch (OrganisationExportLimitExceededException exception) {
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.REJECTED,
 					OrganisationDataAudit.IssueCode.ORGANISATION_EXPORT_LIMIT_EXCEEDED,
-					exception.people(), exception.teams(), exception.jobRoles(), elapsedMillis(startedAt));
+					exception.people(), exception.teams(), exception.jobRoles(), exception.positions(), elapsedMillis(startedAt));
 			throw exception;
 		} catch (OrganisationExportIncompleteProfilesException exception) {
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.REJECTED,
 					OrganisationDataAudit.IssueCode.ORGANISATION_EXPORT_INCOMPLETE_PROFILES,
-					exception.incompleteCount(), snapshot.teams().size(), snapshot.jobRoles().size(), elapsedMillis(startedAt));
+					exception.incompleteCount(), snapshot.teams().size(), snapshot.jobRoles().size(), snapshot.positions().size(), elapsedMillis(startedAt));
 			throw exception;
 		} catch (JacksonException exception) {
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.FAILED,
-					OrganisationDataAudit.IssueCode.SERIALIZATION_FAILED, 0, 0, 0, elapsedMillis(startedAt));
+					OrganisationDataAudit.IssueCode.SERIALIZATION_FAILED, 0, 0, 0, 0, elapsedMillis(startedAt));
 			throw new IllegalStateException("Organisation export serialization failed", exception);
 		}
 	}

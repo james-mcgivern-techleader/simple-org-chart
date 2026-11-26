@@ -18,6 +18,20 @@ import tools.jackson.databind.json.JsonMapper;
 
 class OrganisationExportServiceTests {
 	@Test
+	void rejectsIncompleteProfilesBeforeSerialization() {
+		var person = new OrganisationDataSnapshot.PersonSnapshot(UUID.randomUUID(), "Hidden Name",
+				EmailAddress.of("hidden@example.com"), null, Set.of(UserRole.USER), UserOnboardingState.PROVISIONED);
+		var reader = mock(OrganisationDataSnapshotReader.class);
+		when(reader.read()).thenReturn(new RevisionedOrganisationDataSnapshot(0,
+				new OrganisationDataSnapshot(java.util.List.of(person), java.util.List.of(), java.util.List.of(), java.util.List.of())));
+		var mapper = mock(JsonMapper.class);
+		var service = new OrganisationExportService(reader, new OrganisationExportDocumentFactory(), mapper);
+		assertThatThrownBy(service::export).isInstanceOf(OrganisationExportIncompleteProfilesException.class)
+				.hasFieldOrPropertyWithValue("incompleteCount", 1);
+		org.mockito.Mockito.verifyNoInteractions(mapper);
+	}
+
+	@Test
 	void rejectsSerializedOutputOverFiveMillionBytesEvenWithinArrayAndFieldBounds() {
 		String escapedName = "\u0001".repeat(196);
 		var teams = IntStream.range(0, 1000).mapToObj(index -> new OrganisationDataSnapshot.TeamSnapshot(
@@ -25,10 +39,11 @@ class OrganisationExportServiceTests {
 		var roles = IntStream.range(0, 1000).mapToObj(index -> new OrganisationDataSnapshot.JobRoleSnapshot(
 				UUID.randomUUID(), escapedName + index)).toList();
 		var people = IntStream.range(0, 1000).mapToObj(index -> new OrganisationDataSnapshot.PersonSnapshot(
-				UUID.randomUUID(), escapedName, EmailAddress.of("person" + index + "@example.com"), null,
-				teams.getFirst().id(), roles.getFirst().id(), escapedName, Set.of(UserRole.USER), UserOnboardingState.COMPLETE)).toList();
+				UUID.randomUUID(), escapedName, EmailAddress.of("person" + index + "@example.com"), escapedName, Set.of(UserRole.USER), UserOnboardingState.COMPLETE)).toList();
+		var positions = people.stream().map(person -> new OrganisationDataSnapshot.PositionSnapshot(UUID.randomUUID(),
+				roles.getFirst().id(), teams.getFirst().id(), null, person.id())).toList();
 		var reader = mock(OrganisationDataSnapshotReader.class);
-		when(reader.read()).thenReturn(new RevisionedOrganisationDataSnapshot(0, new OrganisationDataSnapshot(people, teams, roles)));
+		when(reader.read()).thenReturn(new RevisionedOrganisationDataSnapshot(0, new OrganisationDataSnapshot(people, positions, teams, roles)));
 		var service = new OrganisationExportService(reader, new OrganisationExportDocumentFactory(), JsonMapper.builder().build());
 
 		assertThatThrownBy(service::export)

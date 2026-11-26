@@ -18,12 +18,12 @@ class OrganisationDataAuditTests {
 	void logsOnlyOutcomeIssueCodeDurationAndAggregateCounts() {
 		try (AuditLogCapture capture = new AuditLogCapture()) {
 			OrganisationDataAudit.logExport(OrganisationDataAudit.Outcome.COMPLETED,
-					OrganisationDataAudit.IssueCode.NONE, 3, 2, 4, 7L);
+					OrganisationDataAudit.IssueCode.NONE, 3, 2, 4, 5, 7L);
 			OrganisationDataAudit.logImport(OrganisationDataAudit.Outcome.REJECTED,
 					OrganisationDataAudit.IssueCode.UNKNOWN_PROPERTY, 0, 1, 2, 9L);
 
 			assertThat(capture.messages()).containsExactly(
-					"operation=organisation_export outcome=completed issueCode=NONE people=3 teams=2 jobRoles=4 elapsedMs=7",
+					"operation=organisation_export outcome=completed issueCode=NONE people=3 teams=2 jobRoles=4 positions=5 elapsedMs=7",
 					"operation=organisation_import outcome=rejected issueCode=UNKNOWN_PROPERTY people=0 teams=1 jobRoles=2 elapsedMs=9");
 		}
 	}

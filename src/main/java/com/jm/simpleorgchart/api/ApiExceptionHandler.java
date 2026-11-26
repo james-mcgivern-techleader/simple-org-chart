@@ -84,7 +84,7 @@ public class ApiExceptionHandler {
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(new OrganisationExportLimitError(409, "ORGANISATION_EXPORT_LIMIT_EXCEEDED",
 						"Organisation export exceeds the portable JSON limits", "/api/organisation-export",
-						exception.people(), exception.teams(), exception.jobRoles()));
+						exception.people(), exception.teams(), exception.jobRoles(), exception.positions()));
 	}
 
 	@ExceptionHandler(OrganisationExportIncompleteProfilesException.class)

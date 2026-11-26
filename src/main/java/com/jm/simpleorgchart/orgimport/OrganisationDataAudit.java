@@ -39,8 +39,14 @@ public final class OrganisationDataAudit {
 			int people,
 			int teams,
 			int jobRoles,
+			int positions,
 			long elapsedMillis) {
-		log("organisation_export", outcome, issueCode, people, teams, jobRoles, elapsedMillis);
+		if (people < 0 || teams < 0 || jobRoles < 0 || positions < 0 || elapsedMillis < 0) {
+			throw new IllegalArgumentException("Organisation audit counts and duration must not be negative");
+		}
+		LOGGER.info("operation=organisation_export outcome={} issueCode={} people={} teams={} jobRoles={} positions={} elapsedMs={}",
+				Objects.requireNonNull(outcome).logValue, Objects.requireNonNull(issueCode).name(), people, teams, jobRoles,
+				positions, elapsedMillis);
 	}
 
 	public static void logImport(

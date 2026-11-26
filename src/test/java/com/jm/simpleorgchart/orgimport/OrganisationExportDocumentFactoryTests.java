@@ -8,62 +8,59 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRole;
+import tools.jackson.databind.json.JsonMapper;
 
 class OrganisationExportDocumentFactoryTests {
-
 	private final OrganisationExportDocumentFactory factory = new OrganisationExportDocumentFactory();
+	private final UUID personId = UUID.fromString("00000000-0000-0000-0000-000000000010");
+	private final UUID roleId = UUID.fromString("00000000-0000-0000-0000-000000000020");
+	private final UUID teamId = UUID.fromString("00000000-0000-0000-0000-000000000030");
+	private final UUID first = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	private final UUID last = UUID.fromString("80000000-0000-0000-0000-000000000001");
 
 	@Test
-	void mapsOnlyPortableValuesInDeterministicOrderWithExplicitNulls() {
-		UUID chiefId = UUID.fromString("00000000-0000-0000-0000-000000000001");
-		UUID reportId = UUID.fromString("00000000-0000-0000-0000-000000000002");
-		UUID platformId = UUID.fromString("00000000-0000-0000-0000-000000000003");
-		UUID operationsId = UUID.fromString("00000000-0000-0000-0000-000000000004");
-		UUID engineerId = UUID.fromString("00000000-0000-0000-0000-000000000005");
-		UUID analystId = UUID.fromString("00000000-0000-0000-0000-000000000006");
-		OrganisationDocumentV1 document = factory.create(new OrganisationDataSnapshot(
-				List.of(
-						new OrganisationDataSnapshot.PersonSnapshot(reportId, "Zed Report",
-								EmailAddress.of(" ZED@EXAMPLE.COM "), chiefId, platformId, engineerId,
-								"Outside Partners", Set.of(UserRole.USER), UserOnboardingState.COMPLETE),
-						new OrganisationDataSnapshot.PersonSnapshot(chiefId, "Ada Chief",
-								EmailAddress.of("ada@example.com"), null, null, analystId, null,
-								Set.of(UserRole.USER, UserRole.ADMIN), UserOnboardingState.PROFILE_PENDING)),
-				List.of(
-						new OrganisationDataSnapshot.TeamSnapshot(platformId, "platform", "#ABCDEF"),
-						new OrganisationDataSnapshot.TeamSnapshot(operationsId, "Operations", "#123ABC")),
-				List.of(
-						new OrganisationDataSnapshot.JobRoleSnapshot(engineerId, "software engineer"),
-						new OrganisationDataSnapshot.JobRoleSnapshot(analystId, "Analyst"))));
-
-		assertThat(document).isEqualTo(new OrganisationDocumentV1(1,
-				List.of(
-						new OrganisationDocumentV1.TeamEntry("Operations", "#123abc"),
-						new OrganisationDocumentV1.TeamEntry("platform", "#abcdef")),
-				List.of(
-						new OrganisationDocumentV1.JobRoleEntry("Analyst"),
-						new OrganisationDocumentV1.JobRoleEntry("software engineer")),
-				List.of(
-						new OrganisationDocumentV1.PersonEntry("Ada Chief", "ada@example.com", "Analyst", null,
-								null, null, true),
-						new OrganisationDocumentV1.PersonEntry("Zed Report", "zed@example.com", "software engineer",
-								"platform", "ada@example.com", "Outside Partners", false))));
+	void exportsVacanciesAndOccupiedPositionsInUuidTextOrderWithOnlyPortableValues() {
+		var snapshot = new OrganisationDataSnapshot(List.of(person(UserOnboardingState.COMPLETE)),
+				List.of(new OrganisationDataSnapshot.PositionSnapshot(last, roleId, teamId, first, personId),
+						new OrganisationDataSnapshot.PositionSnapshot(first, roleId, null, null, null)),
+				List.of(new OrganisationDataSnapshot.TeamSnapshot(teamId, "Platform", "#ABCDEF")),
+				List.of(new OrganisationDataSnapshot.JobRoleSnapshot(roleId, "Engineer")));
+		var document = factory.create(snapshot);
+		assertThat(document.positions()).containsExactly(
+				new OrganisationDocumentV1.PositionEntry(first.toString(), "Engineer", null, null, null),
+				new OrganisationDocumentV1.PositionEntry(last.toString(), "Engineer", "Platform", first.toString(), "ada@example.com"));
+		assertThat(document.people()).containsExactly(new OrganisationDocumentV1.PersonEntry("Ada", "ada@example.com", null, true));
+		assertThat(document.teams()).containsExactly(new OrganisationDocumentV1.TeamEntry("Platform", "#abcdef"));
+		var mapper = JsonMapper.builder().build();
+		String json = mapper.writeValueAsString(document);
+		assertThat(json).doesNotContain(personId.toString(), roleId.toString(), teamId.toString(), "managerEmail", "missingNullableProperties", "onboardingState");
+		var parsed = (OrganisationJsonParseResult.Accepted) new OrganisationJsonParser().parse(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		assertThat(parsed.document()).isEqualTo(document);
+		assertThat(new OrganisationDocumentValidator().validate(parsed.document())).isEmpty();
 	}
 
 	@Test
-	void rejectsAnExportWhenPeopleWithoutJobRolesCannotBeRepresented() {
-		OrganisationDataSnapshot snapshot = new OrganisationDataSnapshot(
-				List.of(new OrganisationDataSnapshot.PersonSnapshot(UUID.randomUUID(), "Provisioned",
-						EmailAddress.of("provisioned@example.com"), null, null, null, null,
-						Set.of(UserRole.USER), UserOnboardingState.PROVISIONED)),
-				List.of(), List.of());
+	void blocksPositionlessProvisionedPeopleEvenWhenCataloguesAndVacanciesExist() {
+		var snapshot = new OrganisationDataSnapshot(List.of(person(UserOnboardingState.PROVISIONED)),
+				List.of(new OrganisationDataSnapshot.PositionSnapshot(first, roleId, null, null, null)),
+				List.of(), List.of(new OrganisationDataSnapshot.JobRoleSnapshot(roleId, "Engineer")));
+		assertThatThrownBy(() -> factory.create(snapshot)).isInstanceOf(OrganisationExportIncompleteProfilesException.class)
+				.hasFieldOrPropertyWithValue("incompleteCount", 1).hasMessage("Organisation export requires complete profiles");
+	}
 
-		assertThatThrownBy(() -> factory.create(snapshot))
-				.isInstanceOf(OrganisationExportIncompleteProfilesException.class)
-				.hasFieldOrPropertyWithValue("incompleteCount", 1);
+	@Test
+	void exportsProvisionedPeopleWhenTheyOccupyAPosition() {
+		var snapshot = new OrganisationDataSnapshot(List.of(person(UserOnboardingState.PROVISIONED)),
+				List.of(new OrganisationDataSnapshot.PositionSnapshot(first, roleId, null, null, personId)),
+				List.of(), List.of(new OrganisationDataSnapshot.JobRoleSnapshot(roleId, "Engineer")));
+		assertThat(factory.create(snapshot).positions().getFirst().occupantEmail()).isEqualTo("ada@example.com");
+	}
+
+	private OrganisationDataSnapshot.PersonSnapshot person(UserOnboardingState state) {
+		return new OrganisationDataSnapshot.PersonSnapshot(personId, "Ada", EmailAddress.of(" ADA@EXAMPLE.COM "), null,
+				Set.of(UserRole.USER, UserRole.ADMIN), state);
 	}
 }

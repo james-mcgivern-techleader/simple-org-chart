@@ -33,7 +33,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 	@Query("update User u set u.email = :email where u.id = :id")
 	int synchronizeEmail(UUID id, EmailAddress email);
 
-	@Query("SELECT u FROM User u ORDER BY u.id")
+	@Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles ORDER BY u.id")
 	List<User> findAllForImportSnapshot();
 
 	@Query("""

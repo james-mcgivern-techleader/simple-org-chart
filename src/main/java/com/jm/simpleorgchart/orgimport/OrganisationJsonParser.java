@@ -20,11 +20,12 @@ import tools.jackson.databind.json.JsonMapper;
 /** Parses only the bounded, structural v1 organisation JSON contract. */
 public final class OrganisationJsonParser {
 
-	private static final Set<String> ROOT_PROPERTIES = Set.of("orgVersion", "teams", "jobRoles", "people");
+	private static final Set<String> ROOT_PROPERTIES = Set.of("orgVersion", "teams", "jobRoles", "positions", "people");
 	private static final Set<String> TEAM_PROPERTIES = Set.of("name", "colour");
 	private static final Set<String> JOB_ROLE_PROPERTIES = Set.of("name");
 	private static final Set<String> PERSON_PROPERTIES = Set.of(
-			"fullName", "email", "jobRole", "team", "managerEmail", "supplierName", "administrator");
+			"fullName", "email", "supplierName", "administrator");
+	private static final Set<String> POSITION_PROPERTIES = Set.of("id", "jobRole", "team", "managerPositionId", "occupantEmail");
 	private static final JsonMapper MAPPER = JsonMapper.builder()
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 			.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -87,6 +88,11 @@ public final class OrganisationJsonParser {
 		if (jobRoles == null) {
 			return missingOrWrongArray(root, "jobRoles");
 		}
+		JsonNode positions = requiredArray(root, "positions");
+		if (positions == null) return missingOrWrongArray(root, "positions");
+		if (positions.size() > OrganisationJsonLimits.MAX_ARRAY_ENTRIES) {
+			return rejected(OrganisationImportIssueCode.TOO_MANY_ENTRIES, "/positions");
+		}
 		JsonNode people = requiredArray(root, "people");
 		if (people == null) {
 			return missingOrWrongArray(root, "people");
@@ -131,6 +137,20 @@ public final class OrganisationJsonParser {
 			parsedJobRoles.add(new OrganisationDocumentV1.JobRoleEntry(nullableText(jobRole, "name")));
 		}
 
+		List<OrganisationDocumentV1.PositionEntry> parsedPositions = new ArrayList<>(positions.size());
+		for (int index = 0; index < positions.size(); index++) {
+			JsonNode position = positions.get(index);
+			String location = "/positions/" + index;
+			OrganisationImportIssue issue = validateObject(position, POSITION_PROPERTIES, location);
+			if (issue != null) return rejected(issue);
+			issue = validateNullableStringProperties(position, POSITION_PROPERTIES, location);
+			if (issue != null) return rejected(issue);
+			parsedPositions.add(new OrganisationDocumentV1.PositionEntry(nullableText(position, "id"),
+					nullableText(position, "jobRole"), nullableText(position, "team"),
+					nullableText(position, "managerPositionId"), nullableText(position, "occupantEmail"),
+					List.of("managerPositionId", "occupantEmail").stream().filter(property -> !position.has(property)).toList()));
+		}
+
 		List<OrganisationDocumentV1.PersonEntry> parsedPeople = new ArrayList<>(people.size());
 		for (int index = 0; index < people.size(); index++) {
 			JsonNode person = people.get(index);
@@ -140,7 +160,7 @@ public final class OrganisationJsonParser {
 				return rejected(issue);
 			}
 			issue = validateNullableStringProperties(person,
-					Set.of("fullName", "email", "jobRole", "team", "managerEmail", "supplierName"), location);
+					Set.of("fullName", "email", "supplierName"), location);
 			if (issue != null) {
 				return rejected(issue);
 			}
@@ -151,17 +171,14 @@ public final class OrganisationJsonParser {
 			parsedPeople.add(new OrganisationDocumentV1.PersonEntry(
 					nullableText(person, "fullName"),
 					nullableText(person, "email"),
-					nullableText(person, "jobRole"),
-					nullableText(person, "team"),
-					nullableText(person, "managerEmail"),
 					nullableText(person, "supplierName"),
 					administrator == null || administrator.isNull() ? null : administrator.booleanValue(),
-					List.of("team", "managerEmail", "supplierName").stream()
+					List.of("supplierName").stream()
 							.filter(property -> !person.has(property)).toList()));
 		}
 
 		return new OrganisationJsonParseResult.Accepted(
-				new OrganisationDocumentV1(1, parsedTeams, parsedJobRoles, parsedPeople));
+				new OrganisationDocumentV1(1, parsedTeams, parsedJobRoles, parsedPositions, parsedPeople));
 	}
 
 	private static JsonNode requiredArray(JsonNode root, String property) {

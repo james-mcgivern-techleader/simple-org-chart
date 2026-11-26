@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetup;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.team.TeamRepository;
@@ -17,16 +18,19 @@ public class OrganisationDataSnapshotReader {
 
 	private final ApplicationSetupRepository applicationSetupRepository;
 	private final UserRepository userRepository;
+	private final PositionRepository positionRepository;
 	private final TeamRepository teamRepository;
 	private final JobRoleRepository jobRoleRepository;
 
 	public OrganisationDataSnapshotReader(
 			ApplicationSetupRepository applicationSetupRepository,
 			UserRepository userRepository,
+			PositionRepository positionRepository,
 			TeamRepository teamRepository,
 			JobRoleRepository jobRoleRepository) {
 		this.applicationSetupRepository = applicationSetupRepository;
 		this.userRepository = userRepository;
+		this.positionRepository = positionRepository;
 		this.teamRepository = teamRepository;
 		this.jobRoleRepository = jobRoleRepository;
 	}
@@ -38,6 +42,9 @@ public class OrganisationDataSnapshotReader {
 				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
 		return new RevisionedOrganisationDataSnapshot(setup.getOrganisationRevision(), new OrganisationDataSnapshot(
 				userRepository.findAllForImportSnapshot().stream().map(OrganisationDataSnapshotReader::person).toList(),
+				positionRepository.findAllWithOccupantOrderById().stream().map(position ->
+						new OrganisationDataSnapshot.PositionSnapshot(position.getId(), position.getJobRoleId(),
+								position.getTeamId(), position.getManagerPositionId(), position.getOccupantId())).toList(),
 				teamRepository.findAllByOrderByIdAsc().stream()
 						.map(team -> new OrganisationDataSnapshot.TeamSnapshot(
 								team.getId(), team.getName(), team.getColour()))
@@ -55,8 +62,7 @@ public class OrganisationDataSnapshotReader {
 
 	private static OrganisationDataSnapshot.PersonSnapshot person(User user) {
 		return new OrganisationDataSnapshot.PersonSnapshot(
-				user.getId(), user.getFullName(), user.getEmail(), user.getManagerId(), user.getTeamId(),
-				user.getJobRole() == null ? null : user.getJobRole().getId(), user.getSupplierName(), user.getRoles(),
+				user.getId(), user.getFullName(), user.getEmail(), user.getSupplierName(), user.getRoles(),
 				user.getOnboardingState());
 	}
 }

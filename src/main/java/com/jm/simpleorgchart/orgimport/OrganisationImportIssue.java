@@ -32,7 +32,8 @@ public record OrganisationImportIssue(OrganisationImportIssueCode code, String l
 		Set<String> fields = switch (collection) {
 			case "teams" -> Set.of("name", "colour");
 			case "jobRoles" -> Set.of("name");
-			case "people" -> Set.of("fullName", "email", "jobRole", "team", "managerEmail", "supplierName", "administrator");
+			case "people" -> Set.of("fullName", "email", "supplierName", "administrator");
+			case "positions" -> Set.of("id", "jobRole", "team", "managerPositionId", "occupantEmail");
 			default -> Set.of();
 		};
 		if (fields.isEmpty()) {

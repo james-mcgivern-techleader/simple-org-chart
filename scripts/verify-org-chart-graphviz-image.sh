@@ -69,7 +69,7 @@ public class GraphvizFixtures {
     static Path output;
     static OrgChartNode card(int id, String name, String supplier, String role, List<OrgChartNode> children) throws Exception {
         var job = role == null ? null : JobRole.create(role);
-        var user = User.create(name, EmailAddress.of("person" + id + "@example.test"), null, null, job, supplier, Set.of(UserRole.USER));
+        var user = User.create(name, EmailAddress.of("person" + id + "@example.test"), new UUID(0, id), supplier, Set.of(UserRole.USER));
         var field = User.class.getDeclaredField("id");
         field.setAccessible(true);
         field.set(user, new UUID(0, id));

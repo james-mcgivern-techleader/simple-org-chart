@@ -422,8 +422,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("before@example.com")))
 				.andExpect(status().isForbidden());
 
-		JobRole role = requiredRole();
-		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, role,
+		user.replacePersonDetails(user.getFullName(), user.getEmail(), user.getSupplierName(),
 				Set.of(UserRole.USER, UserRole.ADMIN));
 		user = userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
@@ -442,7 +441,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("created@example.com")))
 				.andExpect(status().isCreated());
 
-		user.replaceDetails(user.getFullName(), user.getEmail(), null, null, role, Set.of(UserRole.USER));
+		user.replacePersonDetails(user.getFullName(), user.getEmail(), user.getSupplierName(), Set.of(UserRole.USER));
 		userRepository.saveAndFlush(user);
 		mockMvc.perform(post("/api/users").with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())

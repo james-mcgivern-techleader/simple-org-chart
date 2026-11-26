@@ -154,9 +154,7 @@ class AuthenticatedUserServiceTests {
 
 		assertThat(provisioned.getFullName()).isEqualTo("Ada Lovelace");
 		assertThat(provisioned.getEmail()).isEqualTo(EmailAddress.of("ada@example.com"));
-		assertThat(provisioned.getManagerId()).isNull();
-		assertThat(provisioned.getTeamId()).isNull();
-		assertThat(provisioned.getJobRole()).isNull();
+		assertThat(provisioned.getPositionId()).isNull();
 		assertThat(provisioned.getOnboardingState()).isEqualTo(UserOnboardingState.PROVISIONED);
 		assertThat(provisioned.getRoles()).containsExactly(UserRole.USER);
 		ArgumentCaptor<UserIdentity> identity = ArgumentCaptor.forClass(UserIdentity.class);

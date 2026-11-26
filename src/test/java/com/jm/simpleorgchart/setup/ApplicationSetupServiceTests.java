@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
-import com.jm.simpleorgchart.jobrole.JobRole;
 
 @ExtendWith(MockitoExtension.class)
 class ApplicationSetupServiceTests {
@@ -64,8 +63,7 @@ class ApplicationSetupServiceTests {
 
 	@Test
 	void grantingRolePreservesRequiredUserRoleAndProfileFields() {
-		User user = User.create("Ada Lovelace", EmailAddress.of("ada@example.com"), null, null,
-				JobRole.create("Engineer"),
+		User user = User.create("Ada Lovelace", EmailAddress.of("ada@example.com"), UUID.randomUUID(),
 				"Supplier Ltd", Set.of(UserRole.USER));
 
 		user.grantRole(UserRole.ADMIN);

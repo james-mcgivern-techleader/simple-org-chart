@@ -69,6 +69,7 @@ decisions may have a later sequence number than decisions made after them.
 | [ADR-0008](0008-require-confirmation-for-ui-deletions.md) | Require confirmation for UI deletions | 2026-11-05 |
 | [ADR-0009](0009-embed-a-permanently-read-only-mcp-server-in-the-spring-application.md) | Embed a permanently read-only MCP server in the Spring application | 2026-11-15 |
 | [ADR-0010](0010-authenticate-mcp-clients-with-installation-issued-opaque-bearer-credentials.md) | Authenticate MCP clients with installation-issued opaque bearer credentials | 2026-11-15 |
+| [ADR-0011](0011-model-organisation-structure-as-positions.md) | Model organisation structure as positions | 2026-11-25 |
 
 ## Candidates for later review
 

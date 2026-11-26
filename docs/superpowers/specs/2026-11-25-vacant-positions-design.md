@@ -123,7 +123,7 @@ position. Completing a profile without a valid position is rejected in the domai
 
 - A position cannot manage itself.
 - Position manager relationships must reference an existing position and must remain acyclic.
-- A position has at most one occupant, enforced by a unique `app_user.position_id` index.
+- A position has at most one occupant, enforced by a unique `app_user.position_id` constraint.
 - A non-provisioned user has exactly one position.
 - Assigning an occupied position to another user returns a conflict and changes neither user.
 - Position team and job-role references must exist.
@@ -165,9 +165,10 @@ CONSTRAINT ck_app_user_position_required
     CHECK (position_id IS NOT NULL OR onboarding_state = 'PROVISIONED')
 ```
 
-Add a unique partial index on non-null `position_id`, plus deterministic indexes for manager traversal, team membership,
-and MCP cursor ordering. Keep foreign-key deletion restrictive. Application services translate named constraint failures
-to stable conflicts.
+Add a unique `position_id` constraint (`ux_app_user_position_id`), deferrable and initially immediate; PostgreSQL
+permits multiple nulls. JSON confirmation defers it to apply atomic occupant swaps, while ordinary assignment checks
+remain immediate. Add deterministic indexes for manager traversal, team membership, and MCP cursor ordering. Keep
+foreign-key deletion restrictive. Application services translate named constraint failures to stable conflicts.
 
 `application_setup` continues to retain its temporary selected `job_role_id` and `team_id` while setup is in progress.
 At profile completion it creates the owner's occupied root position atomically, then completes the user and setup.

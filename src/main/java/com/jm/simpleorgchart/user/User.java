@@ -15,13 +15,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import com.jm.simpleorgchart.id.UuidV7Generator;
-import com.jm.simpleorgchart.jobrole.JobRole;
-import com.jm.simpleorgchart.position.Position;
 
 @Entity
 @Table(name = "app_user")
@@ -40,10 +37,6 @@ public class User {
 
 	@Column(name = "position_id")
 	private UUID positionId;
-
-	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "position_id", insertable = false, updatable = false)
-	private Position position;
 
 	@Column(name = "supplier_name", length = 200)
 	private String supplierName;
@@ -107,38 +100,6 @@ public class User {
 				UserOnboardingState.PROVISIONED);
 	}
 
-	/**
-	 * Temporary source-compatibility bridge for later import tasks. Structural values are
-	 * deliberately not stored on the user.
-	 */
-	@Deprecated
-	public static User create(
-			String fullName,
-			EmailAddress email,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			Set<UserRole> roles) {
-		return create(fullName, email, managerId, teamId, jobRole, null, roles);
-	}
-
-	/**
-	 * Temporary source-compatibility bridge for later import tasks. Structural values are
-	 * deliberately not stored on the user.
-	 */
-	@Deprecated
-	public static User create(
-			String fullName,
-			EmailAddress email,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			String supplierName,
-			Set<UserRole> roles) {
-		return new User(UuidV7Generator.generate(), fullName, email, null, supplierName, roles,
-				UserOnboardingState.PROVISIONED);
-	}
-
 	public void replaceDetails(
 			String fullName,
 			EmailAddress email,
@@ -165,48 +126,6 @@ public class User {
 				&& Objects.equals(this.roles, roles);
 	}
 
-	@Deprecated
-	public void replaceDetails(
-			String fullName,
-			EmailAddress email,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			Set<UserRole> roles) {
-		replaceDetails(fullName, email, managerId, teamId, jobRole, supplierName, roles);
-	}
-
-	@Deprecated
-	public void replaceDetails(
-			String fullName,
-			EmailAddress email,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			String supplierName,
-			Set<UserRole> roles) {
-		this.fullName = fullName;
-		this.email = email;
-		this.supplierName = SupplierNames.normalize(supplierName);
-		this.roles = validatedRoles(roles);
-	}
-
-	@Deprecated
-	public boolean hasEffectiveDetails(
-			String fullName,
-			EmailAddress email,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			String supplierName,
-			Set<UserRole> roles) {
-		return hasEffectiveDetails(fullName, email, positionId, supplierName, roles)
-				&& Objects.equals(getManagerId(), managerId)
-				&& Objects.equals(getTeamId(), teamId)
-				&& Objects.equals(getJobRole() == null ? null : getJobRole().getId(),
-						jobRole == null ? null : jobRole.getId());
-	}
-
 	/** Replace only person-owned fields; occupancy is changed by position commands. */
 	public void replacePersonDetails(String fullName, EmailAddress email, String supplierName, Set<UserRole> roles) {
 		this.fullName = fullName;
@@ -220,25 +139,6 @@ public class User {
 		this.supplierName = SupplierNames.normalize(supplierName);
 	}
 
-	@Deprecated
-	public void replaceProfile(
-			String fullName,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole) {
-		replaceProfile(fullName, managerId, teamId, jobRole, supplierName);
-	}
-
-	@Deprecated
-	public void replaceProfile(
-			String fullName,
-			UUID managerId,
-			UUID teamId,
-			JobRole jobRole,
-			String supplierName) {
-		replaceProfile(fullName, supplierName);
-	}
-
 	public boolean hasEffectiveProfile(String fullName, String supplierName) {
 		return Objects.equals(this.fullName, fullName)
 				&& Objects.equals(this.supplierName, SupplierNames.normalize(supplierName));
@@ -246,13 +146,11 @@ public class User {
 
 	public void assignPosition(UUID positionId) {
 		this.positionId = Objects.requireNonNull(positionId, "Position is required");
-		this.position = null;
 	}
 
 	public void vacateProvisionedPosition() {
 		if (onboardingState != UserOnboardingState.PROVISIONED) throw new IllegalStateException("Position is required");
 		this.positionId = null;
-		this.position = null;
 	}
 
 	public void synchronizeEmail(EmailAddress email) {
@@ -263,9 +161,6 @@ public class User {
 	public String getFullName() { return fullName; }
 	public EmailAddress getEmail() { return email; }
 	public UUID getPositionId() { return positionId; }
-	@Deprecated public UUID getManagerId() { return position == null ? null : position.getManagerPositionId(); }
-	@Deprecated public UUID getTeamId() { return position == null ? null : position.getTeamId(); }
-	@Deprecated public JobRole getJobRole() { return position == null ? null : position.getJobRole(); }
 	public String getSupplierName() { return supplierName; }
 	public boolean isContractor() { return supplierName != null; }
 	public UserOnboardingState getOnboardingState() { return onboardingState; }

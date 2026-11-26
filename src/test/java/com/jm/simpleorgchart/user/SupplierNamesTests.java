@@ -45,8 +45,8 @@ class SupplierNamesTests {
 		assertThatThrownBy(() -> createUser(padded)).isInstanceOf(IllegalArgumentException.class);
 		User user = createUser(null);
 		assertThatThrownBy(() -> user.replaceDetails("Example User", EmailAddress.of("example@example.com"),
-				null, null, TEST_ROLE, padded, Set.of(UserRole.USER))).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> user.replaceProfile("Example User", null, null, TEST_ROLE, padded))
+				user.getPositionId(), padded, Set.of(UserRole.USER))).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> user.replaceProfile("Example User", padded))
 				.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> adminRequest(padded)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> profileRequest(padded)).isInstanceOf(IllegalArgumentException.class);

@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.user;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,7 +17,6 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 	boolean existsByEmailAndIdNot(EmailAddress email, UUID id);
 	boolean existsByPositionId(UUID positionId);
 	Optional<User> findByPositionId(UUID positionId);
-	List<User> findAllByPositionIdIn(Collection<UUID> positionIds);
 
 	@Query("""
 			SELECT COUNT(u) > 0
@@ -47,20 +45,4 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 	@EntityGraph(attributePaths = "roles")
 	List<User> findAllByOrderByIdAsc();
 
-	@Deprecated
-	default boolean existsByManagerId(UUID managerId) { return false; }
-	@Deprecated
-	default boolean existsByTeamId(UUID teamId) { return false; }
-	@Deprecated
-	default List<User> findAllByManagerIdIsNullOrderByIdAsc() { return List.of(); }
-	@Deprecated
-	default List<User> findAllByManagerIdOrderByIdAsc(UUID managerId) { return List.of(); }
-	@Deprecated
-	default List<ReportCount> countReportsByManagerIds(Collection<UUID> managerIds) { return List.of(); }
-
-	@Deprecated
-	interface ReportCount {
-		UUID getManagerId();
-		long getReportCount();
-	}
 }

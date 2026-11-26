@@ -68,7 +68,7 @@ public class OrganisationHealthService {
 	}
 
 	public OrganisationHealthSnapshot calculate(boolean includeAttention) {
-		// All bulk reads share one repeatable-read snapshot. Never resolve structure via User's lazy position.
+		// All bulk reads share one repeatable-read snapshot. Resolve structure from the explicit position snapshot.
 		List<Position> positions = positionRepository.findAllByOrderByIdAsc();
 		List<User> users = userService.list();
 		List<Team> teams = teamService.list();

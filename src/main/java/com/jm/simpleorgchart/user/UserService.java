@@ -1,12 +1,8 @@
 package com.jm.simpleorgchart.user;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,52 +55,6 @@ public class UserService {
 
 	public UserListPage list(UserListQuery query) {
 		return repository.findPage(query);
-	}
-
-	public List<User> findUsersWithoutManager() {
-		Set<UUID> rootPositionIds = positionService.list().stream()
-				.filter(position -> position.getManagerPositionId() == null)
-				.map(Position::getId)
-				.collect(Collectors.toSet());
-		return repository.findAllByPositionIdIn(rootPositionIds).stream()
-				.sorted(java.util.Comparator.comparing(User::getId))
-				.toList();
-	}
-
-	public List<User> findUsersByManagerId(UUID managerId) {
-		User manager = get(managerId);
-		if (manager.getPositionId() == null) {
-			return List.of();
-		}
-		Set<UUID> reportPositionIds = positionService.list().stream()
-				.filter(position -> manager.getPositionId().equals(position.getManagerPositionId()))
-				.map(Position::getId)
-				.collect(Collectors.toSet());
-		return repository.findAllByPositionIdIn(reportPositionIds).stream()
-				.sorted(java.util.Comparator.comparing(User::getId))
-				.toList();
-	}
-
-	public Map<UUID, Long> countReportsByManagerIds(Set<UUID> managerIds) {
-		if (managerIds.isEmpty()) {
-			return Map.of();
-		}
-		Map<UUID, User> managers = repository.findAllById(managerIds).stream()
-				.collect(Collectors.toMap(User::getId, Function.identity()));
-		Map<UUID, Long> positionReportCounts = positionService.list().stream()
-				.filter(position -> position.getManagerPositionId() != null)
-				.collect(Collectors.groupingBy(Position::getManagerPositionId, Collectors.counting()));
-		Map<UUID, Long> result = new LinkedHashMap<>();
-		for (UUID managerId : managerIds) {
-			User manager = managers.get(managerId);
-			if (manager != null && manager.getPositionId() != null) {
-				long count = positionReportCounts.getOrDefault(manager.getPositionId(), 0L);
-				if (count > 0) {
-					result.put(managerId, count);
-				}
-			}
-		}
-		return Map.copyOf(result);
 	}
 
 	public List<User> search(UserSearchQuery query) {

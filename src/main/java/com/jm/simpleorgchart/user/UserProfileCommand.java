@@ -14,7 +14,7 @@ public record UserProfileCommand(
 		Objects.requireNonNull(jobRoleId, "Job role is required");
 	}
 
-	public UserProfileCommand(String fullName, UUID managerId, UUID teamId, UUID jobRoleId) {
-		this(fullName, managerId, teamId, jobRoleId, null);
+	public UserProfileCommand(String fullName, UUID managerPositionId, UUID teamId, UUID jobRoleId) {
+		this(fullName, managerPositionId, teamId, jobRoleId, null);
 	}
 }

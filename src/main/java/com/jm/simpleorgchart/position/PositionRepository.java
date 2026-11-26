@@ -27,6 +27,9 @@ public interface PositionRepository extends JpaRepository<Position, UUID> {
 			""")
 	List<PositionListProjection> findAllWithOccupantOrderById();
 
+	@Query("SELECT p.id FROM Position p WHERE p.managerPositionId = :managerPositionId ORDER BY p.id")
+	List<UUID> findReportIdsByManagerPositionId(UUID managerPositionId);
+
 	boolean existsByManagerPositionId(UUID managerPositionId);
 
 	boolean existsByTeamId(UUID teamId);

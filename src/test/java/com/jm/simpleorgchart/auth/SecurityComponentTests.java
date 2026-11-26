@@ -366,6 +366,21 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		User user = saveUser("focused-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("focused-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 		UUID teamId = teamRepository.saveAndFlush(com.jm.simpleorgchart.team.Team.create("Focused Team", "#123abc")).getId();
+		JobRole role = jobRoleRepository.saveAndFlush(JobRole.create("Focused Role"));
+		Position position = positionRepository.saveAndFlush(Position.create(null, teamId, role));
+		user.assignPosition(position.getId());
+		userRepository.saveAndFlush(user);
+
+		for (String route : java.util.List.of("/api/org-chart/focused-position/" + position.getId(),
+				"/api/org-chart/positions/" + position.getId() + "/reports")) {
+			mockMvc.perform(get(route).with(localLogin(user))).andExpect(status().isOk());
+			mockMvc.perform(get(route).with(localLogin(admin))).andExpect(status().isOk());
+			mockMvc.perform(get(route)).andExpect(status().isUnauthorized())
+					.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+			mockMvc.perform(get(route).with(localLogin(UUID.randomUUID()))).andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		}
+
 
 		mockMvc.perform(get("/api/org-chart/focused-user/{userId}", user.getId()).with(localLogin(user)))
 				.andExpect(status().isOk());

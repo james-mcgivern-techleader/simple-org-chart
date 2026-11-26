@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -43,6 +44,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserPageRepos
 			""")
 	List<User> searchByFullName(String escapedQuery);
 
+	@EntityGraph(attributePaths = "roles")
 	List<User> findAllByOrderByIdAsc();
 
 	@Deprecated

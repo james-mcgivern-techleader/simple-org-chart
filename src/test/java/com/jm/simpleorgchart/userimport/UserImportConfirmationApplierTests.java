@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleRepository;
+import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
@@ -248,6 +250,76 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				.isExactlyInstanceOf(InvalidUserImportProposalException.class)
 				.hasMessage("User import proposal is invalid");
 		assertThat(snapshot()).isEqualTo(before);
+	}
+
+	@Test
+	void triggerCycleInAnOmittedVacantPositionRollsBackEveryAggregate() {
+		ExistingOrganisation existing = existingOrganisation();
+		Position vacantManager = positionRepository.saveAndFlush(Position.create(null, null, existing.role()));
+		Position vacantReport = positionRepository.saveAndFlush(
+				Position.create(vacantManager.getId(), null, existing.role()));
+		UserImportProposal changing = changingProposal(existing);
+		List<ProposedPosition> positions = new ArrayList<>(changing.organisation().positions());
+		positions.add(new ProposedPosition(new PositionImportReference.Existing(vacantManager.getId()), null,
+				null, null, new JobRoleImportReference.Existing(existing.role().getId())));
+		positions.add(new ProposedPosition(new PositionImportReference.Existing(vacantReport.getId()), null,
+				new PositionImportReference.Existing(vacantManager.getId()), null,
+				new JobRoleImportReference.Existing(existing.role().getId())));
+		UserImportProposal proposal = new UserImportProposal(
+				new ProposedOrganisation(changing.organisation().users(), positions), changing.newJobRoles(),
+				changing.newTeams(), changing.newUsers(), changing.replacements());
+		DatabaseSnapshot before = snapshot();
+		installCorruptingUserInsertTrigger("UPDATE org_position SET manager_position_id = '%s'::uuid WHERE id = '%s'::uuid;"
+				.formatted(vacantReport.getId(), vacantManager.getId()));
+		try {
+			Throwable failure = catchThrowable(() -> applier.confirm(
+					command(PREVIEW_ID, IDEMPOTENCY_KEY, proposal, 0)));
+
+			assertThat(failure).isExactlyInstanceOf(InvalidUserImportProposalException.class)
+					.hasMessage("User import proposal is invalid");
+			assertThat(snapshot()).isEqualTo(before);
+		} finally {
+			removeCorruptingUserInsertTrigger();
+		}
+	}
+
+	@Test
+	void triggerChangeToARetainedPersonRollsBackEveryAggregate() {
+		ExistingOrganisation existing = existingOrganisation();
+		UserImportProposal proposal = changingProposal(existing);
+		DatabaseSnapshot before = snapshot();
+		installCorruptingUserInsertTrigger("UPDATE app_user SET full_name = 'Database changed name' WHERE id = '%s'::uuid;"
+				.formatted(existing.administrator().getId()));
+		try {
+			Throwable failure = catchThrowable(() -> applier.confirm(
+					command(PREVIEW_ID, IDEMPOTENCY_KEY, proposal, 0)));
+
+			assertThat(failure).isExactlyInstanceOf(InvalidUserImportProposalException.class)
+					.hasMessage("User import proposal is invalid");
+			assertThat(snapshot()).isEqualTo(before);
+		} finally {
+			removeCorruptingUserInsertTrigger();
+		}
+	}
+
+	private void installCorruptingUserInsertTrigger(String mutation) {
+		jdbcTemplate.execute("""
+				CREATE FUNCTION test_corrupt_csv_retained_state() RETURNS trigger AS $$
+				BEGIN
+				  %s
+				  RETURN NEW;
+				END;
+				$$ LANGUAGE plpgsql
+				""".formatted(mutation));
+		jdbcTemplate.execute("""
+				CREATE TRIGGER test_corrupt_csv_retained_state AFTER INSERT ON app_user
+				FOR EACH ROW EXECUTE FUNCTION test_corrupt_csv_retained_state()
+				""");
+	}
+
+	private void removeCorruptingUserInsertTrigger() {
+		jdbcTemplate.execute("DROP TRIGGER test_corrupt_csv_retained_state ON app_user");
+		jdbcTemplate.execute("DROP FUNCTION test_corrupt_csv_retained_state()");
 	}
 
 	@Test

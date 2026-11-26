@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -105,9 +106,15 @@ public class UserImportConfirmationApplier {
 		Map<PositionImportReference, UUID> positionIds = new HashMap<>();
 		positions.forEach((reference, position) -> positionIds.put(reference, position.getId()));
 		AppliedUserImportReferences references = new AppliedUserImportReferences(userIds, positionIds, teamIds, jobRoleIds);
+		List<User> appliedUsers = userRepository.findAllForImportSnapshot();
+		List<Position> appliedPositions = positionRepository.findAllByOrderByIdAsc();
+		// Flush does not reload trigger changes, including collateral changes to retained vacancies.
+		// Refresh these aggregates only: the write guard's revision entity must remain managed.
+		appliedUsers.forEach(entityManager::refresh);
+		appliedPositions.forEach(entityManager::refresh);
 		UserImportSnapshot actual = UserImportSnapshotProjector.project(
-				userRepository.findAllForImportSnapshot(),
-				positionRepository.findAllByOrderByIdAsc(),
+				appliedUsers,
+				appliedPositions,
 				teamRepository.findAllByOrderByIdAsc(),
 				jobRoleRepository.findAllByOrderByIdAsc());
 		appliedValidator.validate(proposal, references, actual);

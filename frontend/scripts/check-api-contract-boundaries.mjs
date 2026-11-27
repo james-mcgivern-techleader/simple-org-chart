@@ -57,9 +57,36 @@ function containsUnknown(type) {
     || !!ts.forEachChild(type, containsUnknown));
 }
 
-function containsOpaqueType(type) {
-  return type.kind === ts.SyntaxKind.UnknownKeyword || type.kind === ts.SyntaxKind.AnyKeyword
-    || type.kind === ts.SyntaxKind.ObjectKeyword || !!ts.forEachChild(type, containsOpaqueType);
+function localTypeDeclarations(node, name) {
+  for (let scope = node.parent; scope; scope = scope.parent) {
+    const parameter = scope.typeParameters?.find((candidate) => candidate.name.text === name);
+    if (parameter) return [parameter];
+    const declarations = scope.statements?.filter((statement) =>
+      (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) && statement.name.text === name);
+    if (declarations?.length) return declarations;
+  }
+  return [];
+}
+
+function containsOpaqueType(type, seen = new Set()) {
+  if (type.kind === ts.SyntaxKind.UnknownKeyword || type.kind === ts.SyntaxKind.AnyKeyword
+    || type.kind === ts.SyntaxKind.ObjectKeyword) return true;
+  if (seen.has(type)) return false;
+  seen.add(type);
+  if (ts.isTypeReferenceNode(type) || ts.isExpressionWithTypeArguments(type)) {
+    const name = identifierName(ts.isTypeReferenceNode(type) ? type.typeName : type.expression);
+    // Qualified names cannot be resolved safely by this syntax-local policy.
+    if (!name) return true;
+    for (const declaration of localTypeDeclarations(type, name)) {
+      if (ts.isTypeAliasDeclaration(declaration) && containsOpaqueType(declaration.type, seen)) return true;
+      if (ts.isTypeParameterDeclaration(declaration)
+        && (!declaration.constraint || containsOpaqueType(declaration.constraint, seen))) return true;
+      if (ts.isInterfaceDeclaration(declaration)
+        && (declaration.members.some((member) => containsOpaqueType(member, seen))
+          || declaration.heritageClauses?.some((heritage) => containsOpaqueType(heritage, seen)))) return true;
+    }
+  }
+  return !!ts.forEachChild(type, (child) => containsOpaqueType(child, seen));
 }
 
 function isTypedProjection(node, name) {

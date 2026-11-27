@@ -107,6 +107,37 @@ const valid = Object.keys(body).length === 2;`, apiFile)).toEqual([
     ]);
   });
 
+  it.each([
+    "type ApiBody = Record<string, unknown>; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "type ApiBody = unknown; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "type ApiBody = any; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "type ApiBody = object; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "type Raw = Record<string, unknown>; type ApiBody = Readonly<Raw>; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "function projectTeam<T extends Record<string, unknown>>(value: T) { return Object.keys(value).length === 2; }",
+    "type ApiBody = Record<string, unknown>; function projectTeam<T extends ApiBody>(value: T) { return Object.keys(value).length === 2; }",
+    "function projectTeam<T>(value: T) { return Object.keys(value).length === 2; }",
+    "type ApiBody = PositionResponse; function outer() { type ApiBody = unknown; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; } }",
+    "type ApiBody = ApiBody[] | unknown; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "interface ApiBody { [key: string]: unknown }; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "type Raw = Record<string, unknown>; interface ApiBody extends Raw {} function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+    "interface ApiBody { id: string }; interface ApiBody { data: unknown }; function projectTeam(value: ApiBody) { return Object.keys(value).length === 2; }",
+  ])("does not exempt opaque local type bindings under a projection name: %s", (source) => {
+    expect(findManualApiDecoders(source, apiFile)).toEqual([
+      { fileName: apiFile, line: 1, construct: "exact-key comparison" },
+    ]);
+  });
+
+  it.each([
+    "type Positions = readonly PositionResponse[]; function projectPositionForest(value: Positions) { return Object.keys(value).length === value.length; }",
+    "type Position = PositionResponse; type Positions = Position[]; function projectPositionForest(value: Positions) { return Object.keys(value).length === value.length; }",
+    "function projectPositionForest<T extends PositionResponse[]>(value: T) { return Object.keys(value).length === value.length; }",
+    "interface Position { id: string; parentId: string | null }; function projectPositionForest(value: Position[]) { return Object.keys(value).length === value.length; }",
+    "type Position = { id: string; children: Position[] }; function projectPositionForest(value: Position[]) { return Object.keys(value).length === value.length; }",
+    "type Positions = unknown; function outer() { type Positions = PositionResponse[]; function projectPositionForest(value: Positions) { return Object.keys(value).length === value.length; } }",
+  ])("preserves named domain aliases and constrained domain projections: %s", (source) => {
+    expect(findManualApiDecoders(source, apiFile)).toEqual([]);
+  });
+
   it("does not mistake comments, strings, URL filters or named projections for transport decoders", () => {
     expect(findManualApiDecoders(`
 // function decodeTeam(value: unknown) { return null; }

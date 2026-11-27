@@ -4,7 +4,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["build/", ".react-router/"] },
+  { ignores: ["build/", ".react-router/", "app/api/generated/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

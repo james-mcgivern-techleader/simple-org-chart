@@ -1,10 +1,12 @@
 import { error, log } from "node:console";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
+
+const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Exact paths only: these boundaries belong to the browser, not the JSON API.
 const browserOwnedBoundaries = new Set([
@@ -18,8 +20,7 @@ const browserOwnedBoundaries = new Set([
 
 function appPath(fileName) {
   const normalized = fileName.replaceAll("\\", "/");
-  const frontend = normalized.lastIndexOf("/frontend/app/");
-  return frontend >= 0 ? normalized.slice(frontend + "/frontend/".length)
+  return isAbsolute(normalized) ? relative(frontendRoot, normalized).replaceAll("\\", "/")
     : normalized.replace(/^frontend\//, "");
 }
 
@@ -37,14 +38,33 @@ function identifierName(node) {
 }
 
 function functionName(node) {
-  if (ts.isVariableDeclaration(node.parent)) return identifierName(node.parent.name);
-  if (ts.isPropertyAssignment(node.parent)) return identifierName(node.parent.name);
+  let expression = node;
+  while (isTransparentExpression(expression.parent)) expression = expression.parent;
+  const binding = expression.parent;
+  if (ts.isVariableDeclaration(binding) || ts.isPropertyAssignment(binding) || ts.isPropertyDeclaration(binding)) {
+    return identifierName(binding.name);
+  }
   return identifierName(node.name);
+}
+
+function isTransparentExpression(node) {
+  return ts.isParenthesizedExpression(node) || ts.isAsExpression(node)
+    || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node);
 }
 
 function containsUnknown(type) {
   return !!type && (type.kind === ts.SyntaxKind.UnknownKeyword
     || !!ts.forEachChild(type, containsUnknown));
+}
+
+function containsOpaqueType(type) {
+  return type.kind === ts.SyntaxKind.UnknownKeyword || type.kind === ts.SyntaxKind.AnyKeyword
+    || type.kind === ts.SyntaxKind.ObjectKeyword || !!ts.forEachChild(type, containsOpaqueType);
+}
+
+function isTypedProjection(node, name) {
+  return name && /^project[A-Z]/.test(name) && node.parameters.length > 0
+    && node.parameters.every((parameter) => parameter.type && !containsOpaqueType(parameter.type));
 }
 
 function isExactKeyHelper(name) {
@@ -85,7 +105,7 @@ export function findManualApiDecoders(sourceText, fileName) {
   function report(node, construct) {
     violations.push({ fileName, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, construct });
   }
-  function visit(node) {
+  function visit(node, inTypedProjection = false) {
     if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)
       || ts.isArrowFunction(node) || ts.isMethodDeclaration(node)) {
       const name = functionName(node);
@@ -97,6 +117,8 @@ export function findManualApiDecoders(sourceText, fileName) {
         report(node, `decoder ${name}`);
         return;
       }
+      // Scope only the projection's own invariants; nested functions are checked independently.
+      inTypedProjection = isTypedProjection(node, name);
     }
     if (ts.isCallExpression(node)) {
       const name = identifierName(ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression);
@@ -105,12 +127,12 @@ export function findManualApiDecoders(sourceText, fileName) {
         return;
       }
     }
-    if (ts.isBinaryExpression(node) && comparisons.has(node.operatorToken.kind)
+    if (!inTypedProjection && ts.isBinaryExpression(node) && comparisons.has(node.operatorToken.kind)
       && (isObjectKeyCount(node.left) || isObjectKeyCount(node.right))) {
       report(node, "exact-key comparison");
       return;
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, inTypedProjection));
   }
   visit(source);
   return violations;
@@ -128,7 +150,6 @@ function scan(directory, frontendRoot) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const violations = scan(join(frontendRoot, "app"), frontendRoot);
   for (const violation of violations) {
     error(`${violation.fileName}:${violation.line}: forbidden ${violation.construct}; use a generated API schema.`);

@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.databind.json.JsonMapper;
+
 class UserImportPreviewResponseFactoryTests {
 
 	private static final UUID PREVIEW_ID = UUID.fromString("00000000-0000-0000-0000-000000000011");
@@ -65,7 +67,8 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(response.valid()).isTrue();
 		assertThat(response.stale()).isFalse();
 		assertThat(response.confirmable()).isTrue();
-		assertThat(response.revalidatable()).isTrue();
+		assertThat(JsonMapper.builder().build().writeValueAsString(response))
+				.doesNotContain("revalidatable");
 		assertThat(response.rows()).containsExactly(
 				new UserImportPreviewResponse.Row(2, UserImportRowAction.CREATE, null,
 						new UserImportPreviewResponse.Values("Ada Lovelace", "ada@example.com", null,
@@ -100,27 +103,6 @@ class UserImportPreviewResponseFactoryTests {
 	}
 
 	@Test
-	void structuralRejectionHasNullRevisionsAndTheNonValidNonRevalidatableTruthTable() {
-		UserImportIssue issue = new UserImportIssue(UserImportIssueCode.EMPTY_FILE,
-				UserImportIssuePhase.FILE, null, null, null, UserImportIssueCode.EMPTY_FILE.message());
-		StoredUserImportPreview stored = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
-				null, null, List.of(), List.of(issue), List.of(), List.of(),
-				0, Optional.empty());
-
-		UserImportPreviewResponse response = new UserImportPreviewResponseFactory()
-				.create(new UserImportPreviewView(stored, null));
-
-		assertThat(response.capturedOrganisationRevision()).isNull();
-		assertThat(response.currentOrganisationRevision()).isNull();
-		assertThat(response.valid()).isFalse();
-		assertThat(response.stale()).isFalse();
-		assertThat(response.confirmable()).isFalse();
-		assertThat(response.revalidatable()).isFalse();
-		assertThat(response.summary()).isEqualTo(new UserImportPreviewResponse.Summary(
-				0, 0, 0, 0, 0, 1, 0, 0, 0, 0));
-	}
-
-	@Test
 	void equalViewsHaveStableStrongEtagsAndARevisionChangeChangesTheRepresentationValidator() {
 		StoredUserImportPreview stored = new StoredUserImportPreview(PREVIEW_ID, ACTOR_ID, SETTINGS,
 				source(0), 41L, List.of(), List.of(), List.of(), List.of(),
@@ -136,7 +118,6 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(stale.valid()).isTrue();
 		assertThat(stale.stale()).isTrue();
 		assertThat(stale.confirmable()).isFalse();
-		assertThat(stale.revalidatable()).isTrue();
 	}
 
 	@Test

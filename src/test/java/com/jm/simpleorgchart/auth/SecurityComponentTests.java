@@ -581,13 +581,8 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				"Name,Email,Role,Admin\nImported,imported@example.com,Imported Role,false\n"
 						.getBytes(StandardCharsets.UTF_8));
 		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-				("""
-						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
-						"emailTemplate":"{Email}","jobRoleNameTemplate":"{Role}",
-						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
-						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
-						""").getBytes(StandardCharsets.UTF_8));
-		return multipart("/api/user-import-previews").file(file).file(settings);
+				"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8));
+		return multipart("/api/user-import-drafts").file(file).file(settings);
 	}
 
 	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder confirmation(UUID previewId) {

@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -532,13 +533,30 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 			MockHttpSession session,
 			String csv,
 			String strategy) throws Exception {
-		return mockMvc.perform(withCsrf(multipart("/api/user-import-previews")
+		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv",
 						csv.getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-						settings(strategy).getBytes(StandardCharsets.UTF_8)))
+						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
 				.session(session)
-				.with(localLogin(administrator.getId()))));
+				.with(localLogin(administrator.getId()))))
+				.andExpect(status().isCreated())
+				.andReturn();
+		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
+		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings(strategy));
+		draftSettings.remove("firstRow");
+		MvcResult saved = mockMvc.perform(withCsrf(put(location + "/settings")
+				.session(session)
+				.with(localLogin(administrator.getId()))
+				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(draftSettings))))
+				.andExpect(status().isOk())
+				.andReturn();
+		return mockMvc.perform(withCsrf(post(location + "/previews")
+				.session(session)
+				.with(localLogin(administrator.getId()))
+				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG))));
 	}
 
 	private Preview preview(MvcResult result) throws Exception {

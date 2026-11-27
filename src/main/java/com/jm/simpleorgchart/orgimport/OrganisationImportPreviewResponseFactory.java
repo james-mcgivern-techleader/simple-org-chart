@@ -23,7 +23,7 @@ public class OrganisationImportPreviewResponseFactory {
 				review.positions().stream().filter(OrganisationImportReviewFactory.PositionRow::occupancyChanged).count(),
 				review.proposedVacantPositionCount());
 		return new OrganisationImportPreviewResponse(preview.id(), OrganisationImportPreviewEtag.from(view), view.valid(), view.stale(), view.confirmable(),
-				preview.confirmed(), view.revalidatable(), preview.snapshot().organisationRevision(), view.currentOrganisationRevision(), preview.evaluation().issues(),
+				preview.confirmed(), preview.snapshot().organisationRevision(), view.currentOrganisationRevision(), preview.evaluation().issues(),
 				catalogues, review.people(), review.positions(), summary);
 	}
 	private static long positionCount(OrganisationImportReviewFactory.Review review, OrganisationPositionAction action) {

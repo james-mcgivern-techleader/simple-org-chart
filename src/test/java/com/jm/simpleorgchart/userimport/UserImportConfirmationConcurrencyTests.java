@@ -8,6 +8,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.ByteBuffer;
@@ -349,15 +350,32 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 
 	private Preview createPreview(MockHttpSession session) throws Exception {
 		CsrfExchange csrf = csrfExchange();
-		MvcResult result = mockMvc.perform(withCsrf(multipart("/api/user-import-previews")
+		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv", ("""
 						Name,Email,Job,Manager,Team,Supplier,Admin
 						Concurrent User,concurrent@example.com,Concurrent Role,concurrency-admin@example.com,Concurrent Team,,false
 						""").getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-						settings().getBytes(StandardCharsets.UTF_8)))
+						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
 				.session(session)
 				.with(localLogin(administrator.getId())), csrf))
+				.andExpect(status().isCreated())
+				.andReturn();
+		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
+		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings());
+		draftSettings.remove("firstRow");
+		MvcResult saved = mockMvc.perform(withCsrf(put(location + "/settings")
+				.session(session)
+				.with(localLogin(administrator.getId()))
+				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(draftSettings)), csrf))
+				.andExpect(status().isOk())
+				.andReturn();
+		MvcResult result = mockMvc.perform(withCsrf(post(location + "/previews")
+				.session(session)
+				.with(localLogin(administrator.getId()))
+				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG)), csrf))
 				.andExpect(status().isCreated())
 				.andReturn();
 		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());

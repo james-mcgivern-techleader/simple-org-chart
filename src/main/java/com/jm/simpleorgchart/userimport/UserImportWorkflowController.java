@@ -46,13 +46,9 @@ public class UserImportWorkflowController {
 		UserImportWorkflowResponse response = switch (workflow) {
 			case StoredUserImportDraft draft -> UserImportWorkflowResponse.draft(
 					draftResponseFactory.create(draftService.view(draft)));
-			case StoredUserImportPreview preview -> {
-				Long currentRevision = preview.capturedOrganisationRevision() == null
-						? null
-						: snapshotReader.currentRevision();
-				yield UserImportWorkflowResponse.preview(previewResponseFactory.create(
-						new UserImportPreviewView(preview, currentRevision)));
-			}
+			case StoredUserImportPreview preview -> UserImportWorkflowResponse.preview(
+					previewResponseFactory.create(new UserImportPreviewView(
+							preview, snapshotReader.currentRevision())));
 		};
 		return ResponseEntity.ok(response);
 	}

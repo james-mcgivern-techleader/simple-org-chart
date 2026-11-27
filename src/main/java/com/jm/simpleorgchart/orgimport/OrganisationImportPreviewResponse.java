@@ -6,7 +6,7 @@ import com.jm.simpleorgchart.orgimport.OrganisationImportReviewFactory.Catalogue
 import com.jm.simpleorgchart.orgimport.OrganisationImportReviewFactory.PersonRow;
 
 public record OrganisationImportPreviewResponse(UUID id, String etag, boolean valid, boolean stale,
-		boolean confirmable, boolean confirmed, boolean revalidatable, long capturedOrganisationRevision,
+		boolean confirmable, boolean confirmed, long capturedOrganisationRevision,
 		long currentOrganisationRevision, List<OrganisationImportIssue> issues, Catalogues catalogues,
 		List<PersonRow> people, List<OrganisationImportReviewFactory.PositionRow> positions, Summary summary) {
 	public OrganisationImportPreviewResponse { issues = List.copyOf(issues); people = List.copyOf(people); positions = List.copyOf(positions); }

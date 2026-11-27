@@ -150,7 +150,6 @@ public class UserImportConfirmationApplier {
 	private static void validatePreconditions(UserImportConfirmationCommand command, long lockedRevision) {
 		StoredUserImportPreview preview = command.preview();
 		if (!command.actorId().equals(preview.actorId())
-				|| preview.capturedOrganisationRevision() == null
 				|| preview.capturedOrganisationRevision() != lockedRevision) {
 			throw new UserImportConfirmationPreconditionException();
 		}

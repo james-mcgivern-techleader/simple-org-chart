@@ -5,16 +5,10 @@ import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
 
 import java.io.IOException;
 import java.net.URI;
-import java.util.Collection;
-import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.Part;
-import jakarta.validation.Valid;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,11 +21,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
-import org.springframework.web.multipart.MultipartFile;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 
@@ -41,8 +32,6 @@ public class UserImportPreviewController {
 
 	private static final String ADMIN_AUTHORIZATION =
 			"@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)";
-	private static final Map<String, Long> REQUIRED_PARTS = Map.of("file", 1L, "settings", 1L);
-
 	private final UserImportPreviewService service;
 	private final UserImportPreviewResponseFactory responseFactory;
 	private final UserImportConfirmationService confirmationService;
@@ -54,19 +43,6 @@ public class UserImportPreviewController {
 		this.service = service;
 		this.responseFactory = responseFactory;
 		this.confirmationService = confirmationService;
-	}
-
-	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@PreAuthorize(ADMIN_AUTHORIZATION)
-	public ResponseEntity<UserImportPreviewResponse> create(
-			Authentication authentication,
-			MultipartHttpServletRequest servletRequest,
-			@RequestPart("file") MultipartFile file,
-			@Valid @RequestPart("settings") UserImportPreviewSettingsRequest settings) throws IOException {
-		requireExactParts(servletRequest);
-		UserImportPreviewView view = service.create(
-				localUserId(authentication), file.getBytes(), settings.toSettings());
-		return created(responseFactory.create(view));
 	}
 
 	@GetMapping("/{previewId}")
@@ -119,29 +95,6 @@ public class UserImportPreviewController {
 		return ResponseEntity.created(location)
 				.header(HttpHeaders.ETAG, response.etag())
 				.body(response);
-	}
-
-	private static void requireExactParts(MultipartHttpServletRequest request) {
-		Collection<Part> parts;
-		try {
-			parts = request.getParts();
-		} catch (IOException | ServletException exception) {
-			throw new IllegalArgumentException("Multipart request is invalid", exception);
-		}
-		Map<String, Long> counts = parts.isEmpty()
-				? partCounts(request)
-				: parts.stream()
-						.map(Part::getName)
-						.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-		if (!counts.equals(REQUIRED_PARTS)) {
-			throw new IllegalArgumentException("Multipart request must contain exactly one file and one settings part");
-		}
-	}
-
-	private static Map<String, Long> partCounts(MultipartHttpServletRequest request) {
-		return request.getMultiFileMap().entrySet().stream().collect(Collectors.toMap(
-				Map.Entry::getKey,
-				entry -> (long) entry.getValue().size()));
 	}
 
 	private static UUID parseCanonicalPreviewId(String value) {

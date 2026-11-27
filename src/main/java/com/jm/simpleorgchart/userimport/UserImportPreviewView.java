@@ -4,15 +4,11 @@ import java.util.Objects;
 
 public record UserImportPreviewView(
 		StoredUserImportPreview preview,
-		Long currentOrganisationRevision) {
+		long currentOrganisationRevision) {
 
 	public UserImportPreviewView {
 		Objects.requireNonNull(preview, "Stored preview is required");
-		if ((preview.capturedOrganisationRevision() == null) != (currentOrganisationRevision == null)) {
-			throw new IllegalArgumentException(
-					"Captured and current organisation revisions must either both be present or both be absent");
-		}
-		if (currentOrganisationRevision != null && currentOrganisationRevision < 0) {
+		if (currentOrganisationRevision < 0) {
 			throw new IllegalArgumentException("Current organisation revision must not be negative");
 		}
 	}
@@ -22,8 +18,7 @@ public record UserImportPreviewView(
 	}
 
 	public boolean stale() {
-		return currentOrganisationRevision != null
-				&& !currentOrganisationRevision.equals(preview.capturedOrganisationRevision());
+		return currentOrganisationRevision != preview.capturedOrganisationRevision();
 	}
 
 	public boolean confirmed() {
@@ -32,9 +27,5 @@ public record UserImportPreviewView(
 
 	public boolean confirmable() {
 		return valid() && !stale() && !confirmed();
-	}
-
-	public boolean revalidatable() {
-		return preview.revalidatable();
 	}
 }

@@ -84,13 +84,11 @@ class UserImportPreviewDraftControllerTests {
 	void mapsPreviewTransitionFailuresToSafeExistingEnvelopes() throws Exception {
 		when(service.resume(eq(ACTOR), eq(PREVIEW_ID), any()))
 				.thenThrow(new UserImportPreviewNotFoundException())
-				.thenThrow(new UserImportPreviewNotRevalidatableException())
 				.thenThrow(new UserImportAlreadyConfirmedException())
 				.thenThrow(new UserImportConfirmationPreconditionException())
 				.thenThrow(new UserImportPreviewChangedException());
 
 		assertError(404, "USER_IMPORT_PREVIEW_NOT_FOUND");
-		assertError(409, "USER_IMPORT_PREVIEW_NOT_REVALIDATABLE");
 		assertError(409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE");
 		assertError(412, "USER_IMPORT_PREVIEW_PRECONDITION_FAILED");
 		assertError(409, "USER_IMPORT_PREVIEW_CHANGED");

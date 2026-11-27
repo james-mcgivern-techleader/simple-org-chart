@@ -12,7 +12,7 @@ public record StoredUserImportPreview(
 		UUID actorId,
 		UserImportPreviewSettings settings,
 		ParsedImportSource source,
-		Long capturedOrganisationRevision,
+		long capturedOrganisationRevision,
 		List<UserImportRowResult> rows,
 		List<UserImportIssue> issues,
 		List<UserImportTeamReview> newTeams,
@@ -25,10 +25,8 @@ public record StoredUserImportPreview(
 		Objects.requireNonNull(id, "Preview ID is required");
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(settings, "Preview settings are required");
-		if ((source == null) != (capturedOrganisationRevision == null)) {
-			throw new IllegalArgumentException("Source and captured revision must either both be present or both be absent");
-		}
-		if (capturedOrganisationRevision != null && capturedOrganisationRevision < 0) {
+		Objects.requireNonNull(source, "Parsed import source is required");
+		if (capturedOrganisationRevision < 0) {
 			throw new IllegalArgumentException("Captured organisation revision must not be negative");
 		}
 		rows = List.copyOf(Objects.requireNonNull(rows, "Rows are required"));
@@ -46,7 +44,7 @@ public record StoredUserImportPreview(
 			UUID actorId,
 			UserImportPreviewSettings settings,
 			ParsedImportSource source,
-			Long capturedOrganisationRevision,
+			long capturedOrganisationRevision,
 			List<UserImportRowResult> rows,
 			List<UserImportIssue> issues,
 			List<UserImportTeamReview> newTeams,
@@ -66,11 +64,7 @@ public record StoredUserImportPreview(
 		return proposal.isPresent();
 	}
 
-	public boolean revalidatable() {
-		return source != null;
-	}
-
 	public int parsedRowCount() {
-		return source == null ? 0 : source.rows().size();
+		return source.rows().size();
 	}
 }

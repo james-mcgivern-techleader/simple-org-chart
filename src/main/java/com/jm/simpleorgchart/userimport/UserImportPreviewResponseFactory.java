@@ -35,7 +35,6 @@ public class UserImportPreviewResponseFactory {
 				view.stale(),
 				view.confirmed(),
 				view.confirmable(),
-				view.revalidatable(),
 				rows,
 				errors,
 				newTeams,

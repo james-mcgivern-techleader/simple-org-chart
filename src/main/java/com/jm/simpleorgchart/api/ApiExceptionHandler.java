@@ -64,7 +64,6 @@ import com.jm.simpleorgchart.userimport.UserImportIssue;
 import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
 import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
-import com.jm.simpleorgchart.userimport.UserImportPreviewNotRevalidatableException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -399,13 +398,6 @@ public class ApiExceptionHandler {
 	}
 
 	private record UserImportDraftError(int status, String code, String message, String path, List<UserImportIssue> issues) {
-	}
-
-	@ExceptionHandler(UserImportPreviewNotRevalidatableException.class)
-	ResponseEntity<ApiError> handleUserImportPreviewNotRevalidatable(
-			UserImportPreviewNotRevalidatableException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "USER_IMPORT_PREVIEW_NOT_REVALIDATABLE", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(UserImportPreviewChangedException.class)

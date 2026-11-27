@@ -15,6 +15,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -73,6 +74,7 @@ import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -240,9 +242,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	@Test
 	void unexpectedFailureUsesFixedEnvelopeAndNeverReachesGlobalLogs() throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		MvcResult preview = mockMvc.perform(validCreate(session))
-				.andExpect(status().isCreated())
-				.andReturn();
+		MvcResult preview = validCreate(session);
 		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
 		String previewId = previewBody.get("id").stringValue();
 		String etag = preview.getResponse().getHeader("ETag");
@@ -270,9 +270,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	@Test
 	void confirmationFailureSuppressesPrivateJdbcDiagnosticsWithoutDisablingUnrelatedDiagnostics() throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		MvcResult preview = mockMvc.perform(privateCreate(session))
-				.andExpect(status().isCreated())
-				.andReturn();
+		MvcResult preview = privateCreate(session);
 		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
 		String previewId = previewBody.get("id").stringValue();
 		String etag = preview.getResponse().getHeader("ETag");
@@ -360,42 +358,56 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 				.with(localLogin(administrator));
 	}
 
-	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder validCreate(
+	private MvcResult validCreate(
 			MockHttpSession session) throws Exception {
-		MockMultipartFile file = new MockMultipartFile("file", "users.csv", "text/csv",
-				"Name,Email,Role,Admin\nImported,imported-boundary@example.com,Imported Role,false\n"
-						.getBytes(StandardCharsets.UTF_8));
-		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-				("""
+		return createPreview(session, "users.csv",
+				"Name,Email,Role,Admin\nImported,imported-boundary@example.com,Imported Role,false\n",
+				"""
 						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
 						"emailTemplate":"{Email}","jobRoleNameTemplate":"{Role}",
 						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
 						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
-						""").getBytes(StandardCharsets.UTF_8));
-		return withRawCsrfHeader(multipart("/api/user-import-previews")
-				.file(file)
-				.file(settings)
-				.session(session)
-				.with(localLogin(administrator)));
+						""");
 	}
 
-	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder privateCreate(
+	private MvcResult privateCreate(
 			MockHttpSession session) throws Exception {
-		MockMultipartFile file = new MockMultipartFile("file", "private-users.csv", "text/csv",
-				("Name,Email,Role,Admin\n" + PRIVATE_NAME + "," + PRIVATE_EMAIL + ","
-						+ PRIVATE_ROLE + ",false\n").getBytes(StandardCharsets.UTF_8));
-		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-				("""
+		return createPreview(session, "private-users.csv",
+				"Name,Email,Role,Admin\n" + PRIVATE_NAME + "," + PRIVATE_EMAIL + ","
+						+ PRIVATE_ROLE + ",false\n",
+				"""
 						{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}",
 						"emailTemplate":"{Email}","jobRoleNameTemplate":"{Role}",
 						"managerEmailTemplate":null,"teamNameTemplate":null,"supplierNameTemplate":null,
 						"isAdminColumn":"Admin"},"existingEmailStrategy":"ERROR"}
-						""").getBytes(StandardCharsets.UTF_8));
-		return withRawCsrfHeader(multipart("/api/user-import-previews")
-				.file(file)
-				.file(settings)
+						""");
+	}
+
+	private MvcResult createPreview(
+			MockHttpSession session,
+			String filename,
+			String csv,
+			String settingsJson) throws Exception {
+		MvcResult draft = mockMvc.perform(withRawCsrfHeader(multipart("/api/user-import-drafts")
+				.file(new MockMultipartFile("file", filename, "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
+						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
 				.session(session)
-				.with(localLogin(administrator)));
+				.with(localLogin(administrator))))
+				.andExpect(status().isCreated()).andReturn();
+		String location = draft.getResponse().getHeader("Location");
+		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settingsJson);
+		draftSettings.remove("firstRow");
+		MvcResult saved = mockMvc.perform(withRawCsrfHeader(put(location + "/settings")
+				.session(session).with(localLogin(administrator))
+				.header("If-Match", draft.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(draftSettings))))
+				.andExpect(status().isOk()).andReturn();
+		return mockMvc.perform(withRawCsrfHeader(post(location + "/previews")
+				.session(session).with(localLogin(administrator))
+				.header("If-Match", saved.getResponse().getHeader("ETag"))))
+				.andExpect(status().isCreated()).andReturn();
 	}
 
 	private CsrfExchange csrfExchange() throws Exception {

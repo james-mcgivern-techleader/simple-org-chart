@@ -201,7 +201,7 @@ class UserImportWorkflowSessionTests {
 	}
 
 	private static StoredUserImportPreview preview(UUID previewId, UUID actorId) {
-		return new StoredUserImportPreview(previewId, actorId, settings(), null, null,
+		return new StoredUserImportPreview(previewId, actorId, settings(), SOURCE, 0,
 				List.of(), List.of(), List.of(), List.of(),
 				0, Optional.empty(), false);
 	}

@@ -232,7 +232,6 @@ class UserImportDraftPreviewServiceTests {
 		UserImportPreviewService previewService = new UserImportPreviewService(
 				session,
 				snapshots,
-				(bytes, firstRow) -> { throw new AssertionError("Draft generation must not parse bytes"); },
 				evaluator);
 		return new UserImportDraftPreviewService(
 				session, new UserImportDraftMappingPreviewer(), previewService);

@@ -20,7 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
@@ -54,20 +53,17 @@ class UserImportPreviewConcurrencyTests {
 		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
 		CountDownLatch releaseRevalidation = new CountDownLatch(1);
-		AtomicInteger evaluations = new AtomicInteger();
 		UserImportPreviewService service = new UserImportPreviewService(
 				session,
 				new FixedSnapshotReader(),
-				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
 				(source, mappings, strategy, actorId, snapshot) -> {
-					int evaluation = evaluations.incrementAndGet();
-					if (evaluation == 2) {
-						revalidationEvaluating.countDown();
-						await(releaseRevalidation, "release revalidation evaluation");
-					}
+					revalidationEvaluating.countDown();
+					await(releaseRevalidation, "release revalidation evaluation");
 					return EVALUATION;
 				});
-		UserImportPreviewView previewA = service.create(ACTOR, new byte[] {1}, SETTINGS);
+		StoredUserImportPreview storedA = preview(new UUID(0, 1));
+		session.replace(storedA);
+		UserImportPreviewView previewA = new UserImportPreviewView(storedA, 7);
 
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try {
@@ -75,7 +71,9 @@ class UserImportPreviewConcurrencyTests {
 					() -> service.revalidate(ACTOR, previewA.preview().id()));
 			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
-			UserImportPreviewView previewB = service.create(ACTOR, new byte[] {2}, SETTINGS);
+			StoredUserImportPreview storedB = preview(new UUID(0, 2));
+			session.replace(storedB);
+			UserImportPreviewView previewB = new UserImportPreviewView(storedB, 7);
 			releaseRevalidation.countDown();
 
 			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
@@ -96,19 +94,17 @@ class UserImportPreviewConcurrencyTests {
 		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
 		CountDownLatch releaseRevalidation = new CountDownLatch(1);
-		AtomicInteger evaluations = new AtomicInteger();
 		UserImportPreviewService service = new UserImportPreviewService(
 				session,
 				new FixedSnapshotReader(),
-				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
 				(source, mappings, strategy, actorId, snapshot) -> {
-					if (evaluations.incrementAndGet() == 2) {
-						revalidationEvaluating.countDown();
-						await(releaseRevalidation, "release revalidation after draft replacement");
-					}
+					revalidationEvaluating.countDown();
+					await(releaseRevalidation, "release revalidation after draft replacement");
 					return EVALUATION;
 				});
-		UserImportPreviewView preview = service.create(ACTOR, new byte[] {1}, SETTINGS);
+		StoredUserImportPreview stored = preview(new UUID(0, 3));
+		session.replace(stored);
+		UserImportPreviewView preview = new UserImportPreviewView(stored, 7);
 		StoredUserImportDraft winningDraft = new StoredUserImportDraft(
 				new UUID(0, 10),
 				ACTOR,
@@ -140,19 +136,17 @@ class UserImportPreviewConcurrencyTests {
 		UserImportWorkflowSession session = new UserImportWorkflowSession();
 		CountDownLatch revalidationEvaluating = new CountDownLatch(1);
 		CountDownLatch releaseRevalidation = new CountDownLatch(1);
-		AtomicInteger evaluations = new AtomicInteger();
 		UserImportPreviewService service = new UserImportPreviewService(
 				session,
 				new FixedSnapshotReader(),
-				(bytes, firstRow) -> new CsvParsingResult.Parsed(SOURCE),
 				(source, mappings, strategy, actorId, snapshot) -> {
-					if (evaluations.incrementAndGet() == 2) {
-						revalidationEvaluating.countDown();
-						await(releaseRevalidation, "release revalidation after confirmation");
-					}
+					revalidationEvaluating.countDown();
+					await(releaseRevalidation, "release revalidation after confirmation");
 					return EVALUATION;
 				});
-		UserImportPreviewView preview = service.create(ACTOR, new byte[] {1}, SETTINGS);
+		StoredUserImportPreview initial = preview(new UUID(0, 4));
+		session.replace(initial);
+		UserImportPreviewView preview = new UserImportPreviewView(initial, 7);
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<UserImportPreviewView> revalidation = executor.submit(

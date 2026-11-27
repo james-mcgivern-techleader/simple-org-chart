@@ -59,17 +59,6 @@ class UserImportPreviewDraftServiceTests {
 	}
 
 	@Test
-	void structuralPreviewWithoutRetainedSourceCannotReturnToMapAndRemainsCurrent() {
-		StoredUserImportPreview preview = preview(Optional.empty(), false, null, null);
-		session.replace(preview);
-
-		assertThatThrownBy(() -> service.resume(
-				ACTOR, preview.id(), StrongEtag.parse(etag(preview, null))))
-				.isInstanceOf(UserImportPreviewNotRevalidatableException.class);
-		assertThat(session.current(ACTOR)).containsSame(preview);
-	}
-
-	@Test
 	void confirmedPreviewCannotReturnToMapAndRemainsCurrent() {
 		StoredUserImportPreview preview = preview(Optional.of(proposal()), true, SOURCE, 7L);
 		session.replace(preview);
@@ -105,7 +94,7 @@ class UserImportPreviewDraftServiceTests {
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
 
-	private static String etag(StoredUserImportPreview preview, Long currentRevision) {
+	private static String etag(StoredUserImportPreview preview, long currentRevision) {
 		return UserImportPreviewEtag.from(new UserImportPreviewView(preview, currentRevision));
 	}
 
@@ -113,7 +102,7 @@ class UserImportPreviewDraftServiceTests {
 			Optional<UserImportProposal> proposal,
 			boolean confirmed,
 			ParsedImportSource source,
-			Long capturedRevision) {
+			long capturedRevision) {
 		return new StoredUserImportPreview(
 				UUID.randomUUID(), ACTOR, SETTINGS, source, capturedRevision,
 				List.of(), List.of(), List.of(), List.of(), 0, proposal, confirmed);

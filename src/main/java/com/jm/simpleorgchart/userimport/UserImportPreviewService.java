@@ -1,8 +1,6 @@
 package com.jm.simpleorgchart.userimport;
 
-import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -20,51 +18,22 @@ public class UserImportPreviewService {
 
 	private final UserImportWorkflowSession session;
 	private final UserImportSnapshotReader snapshotReader;
-	private final Parser parser;
 	private final Evaluator evaluator;
 
 	@Autowired
 	public UserImportPreviewService(
 			UserImportWorkflowSession session,
 			UserImportSnapshotReader snapshotReader) {
-		this(session, snapshotReader, new CsvImportParser()::parse, new UserImportEngine()::evaluate);
+		this(session, snapshotReader, new UserImportEngine()::evaluate);
 	}
 
 	UserImportPreviewService(
 			UserImportWorkflowSession session,
 			UserImportSnapshotReader snapshotReader,
-			Parser parser,
 			Evaluator evaluator) {
 		this.session = Objects.requireNonNull(session, "Workflow session is required");
 		this.snapshotReader = Objects.requireNonNull(snapshotReader, "Snapshot reader is required");
-		this.parser = Objects.requireNonNull(parser, "Import parser is required");
 		this.evaluator = Objects.requireNonNull(evaluator, "Import evaluator is required");
-	}
-
-	public UserImportPreviewView create(
-			UUID actorId,
-			byte[] csvBytes,
-			UserImportPreviewSettings settings) {
-		long startedAt = System.nanoTime();
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(csvBytes, "CSV bytes are required");
-		Objects.requireNonNull(settings, "Preview settings are required");
-
-		CsvParsingResult parsing = parser.parse(csvBytes, settings.firstRow());
-		UserImportPreviewView result;
-		if (parsing instanceof CsvParsingResult.Rejected(List<UserImportIssue> issues)) {
-			StoredUserImportPreview preview = new StoredUserImportPreview(
-					UuidV7Generator.generate(), actorId, settings, null, null,
-					List.of(), issues, List.of(), List.of(), 0, Optional.empty());
-			result = new UserImportPreviewView(preview, null);
-		} else {
-			ParsedImportSource source = ((CsvParsingResult.Parsed) parsing).source();
-			result = evaluate(actorId, source, settings);
-		}
-
-		session.replace(result.preview());
-		logCompleted("create", result, startedAt);
-		return result;
 	}
 
 	UserImportPreviewView evaluate(
@@ -88,17 +57,14 @@ public class UserImportPreviewService {
 
 	public UserImportPreviewView get(UUID actorId, UUID previewId) {
 		StoredUserImportPreview preview = current(actorId, previewId);
-		Long currentRevision = preview.capturedOrganisationRevision() == null
-				? null
-				: snapshotReader.currentRevision();
-		return new UserImportPreviewView(preview, currentRevision);
+		return new UserImportPreviewView(preview, snapshotReader.currentRevision());
 	}
 
 	public UserImportPreviewView revalidate(UUID actorId, UUID previewId) {
 		long startedAt = System.nanoTime();
 		StoredUserImportPreview current = current(actorId, previewId);
-		if (!current.revalidatable()) {
-			throw new UserImportPreviewNotRevalidatableException();
+		if (current.confirmed()) {
+			throw new UserImportAlreadyConfirmedException();
 		}
 
 		RevisionedUserImportSnapshot revisionedSnapshot = snapshotReader.read();
@@ -159,11 +125,6 @@ public class UserImportPreviewService {
 				.addKeyValue("row_count", result.preview().parsedRowCount())
 				.addKeyValue("elapsed_milliseconds", elapsedMilliseconds)
 				.log(COMPLETED_EVENT);
-	}
-
-	@FunctionalInterface
-	interface Parser {
-		CsvParsingResult parse(byte[] csvBytes, FirstRow firstRow);
 	}
 
 	@FunctionalInterface

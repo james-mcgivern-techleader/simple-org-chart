@@ -16,7 +16,7 @@ class OrganisationImportPreviewResponseFactoryTests {
   assertThat(response.catalogues().recolouredTeams().getFirst().currentColour()).isEqualTo("#2563eb");
   assertThat(response.catalogues().recolouredTeams().getFirst().colour()).isEqualTo("#4f46e5");
   var json = JsonMapper.builder().build().writeValueAsString(response);
-  assertThat(json).doesNotContain("actorId", "snapshot", "document", "proposal", "onboardingState");
+  assertThat(json).doesNotContain("actorId", "snapshot", "document", "proposal", "onboardingState", "revalidatable");
  }
  @Test void summaryCountsEveryDeclaredActionAndCatalogueEffect() {
   var fixture = new OrganisationImportPreviewServiceTests(); fixture.setup();
@@ -122,7 +122,7 @@ class OrganisationImportPreviewResponseFactoryTests {
   assertThat(OrganisationImportPreviewEtag.from(current)).isNotEqualTo(OrganisationImportPreviewEtag.from(stale));
   var confirmed = new StoredOrganisationImportPreview(preview.id(), preview.actorId(), preview.document(), preview.existingEmailStrategy(), preview.snapshot(), preview.teamColourDecisions(), preview.evaluation(), true);
   var done = new OrganisationImportPreviewView(confirmed, 12);
-  assertThat(done.confirmable()).isFalse(); assertThat(done.revalidatable()).isFalse();
+  assertThat(done.confirmable()).isFalse();
   assertThat(OrganisationImportPreviewEtag.from(done)).isNotEqualTo(OrganisationImportPreviewEtag.from(current));
  }
  @Test void invalidFieldsAreRedactedAndZeroBasedRowsAreRetained() {

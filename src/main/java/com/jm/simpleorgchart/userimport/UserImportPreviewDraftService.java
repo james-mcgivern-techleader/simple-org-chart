@@ -36,9 +36,6 @@ public class UserImportPreviewDraftService {
 		if (preview.confirmed()) {
 			throw new UserImportAlreadyConfirmedException();
 		}
-		if (!preview.revalidatable()) {
-			throw new UserImportPreviewNotRevalidatableException();
-		}
 		UserImportPreviewView view = new UserImportPreviewView(preview, snapshotReader.currentRevision());
 		if (!UserImportPreviewEtag.from(view).equals(ifMatch.value())) {
 			throw new UserImportConfirmationPreconditionException();

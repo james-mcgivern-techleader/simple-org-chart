@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -165,13 +166,30 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 				Name,Email,Job,Manager,Team,Supplier,Admin
 				Restart User,restarted@example.com,Restart Role,restart-admin@example.com,Restart Team,External Partner,true
 				""";
-		MvcResult result = mockMvc.perform(withCsrf(mockMvc, jsonMapper, multipart("/api/user-import-previews")
+		MvcResult draft = mockMvc.perform(withCsrf(mockMvc, jsonMapper, multipart("/api/user-import-drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv",
 						csv.getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
-						settings().getBytes(StandardCharsets.UTF_8)))
+						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
 				.session(session)
 				.with(localLogin())))
+				.andExpect(status().isCreated())
+				.andReturn();
+		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
+		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings());
+		draftSettings.remove("firstRow");
+		MvcResult saved = mockMvc.perform(withCsrf(mockMvc, jsonMapper, put(location + "/settings")
+				.session(session)
+				.with(localLogin())
+				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(draftSettings))))
+				.andExpect(status().isOk())
+				.andReturn();
+		MvcResult result = mockMvc.perform(withCsrf(mockMvc, jsonMapper, post(location + "/previews")
+				.session(session)
+				.with(localLogin())
+				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG))))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.valid").value(true))
 				.andExpect(jsonPath("$.confirmed").value(false))

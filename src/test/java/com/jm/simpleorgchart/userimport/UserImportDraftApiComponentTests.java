@@ -61,6 +61,7 @@ import com.jm.simpleorgchart.user.UserRole;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -289,14 +290,11 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	void previewDraftTransitionRejectsEveryDetectableBodyBeforeServiceAndPreservesExactWorkflow(
 			NonEmptyTransitionBody bodyKind) throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
-				.file(file("Name,Email,Job\nAda,ada@example.com,Engineer\n".getBytes(StandardCharsets.UTF_8)))
-				.file(settings("""
+		MvcResult preview = createPreview(session,
+				"Name,Email,Job\nAda,ada@example.com,Engineer\n", """
 						{\"firstRow\":\"HEADER\",\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
 						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
-						"""))
-				.session(session).with(localLogin(administrator)).with(csrf()))
-				.andExpect(status().isCreated()).andReturn();
+						""");
 		String before = workflow(session);
 		clearInvocations(draftPreviewService, previewDraftService);
 
@@ -316,14 +314,11 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	void previewDraftTransitionRejectsUnknownLengthFormParameterCsrfBeforeServiceAndPreservesExactWorkflow()
 			throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
-				.file(file("Name,Email,Job\nAda,ada@example.com,Engineer\n".getBytes(StandardCharsets.UTF_8)))
-				.file(settings("""
+		MvcResult preview = createPreview(session,
+				"Name,Email,Job\nAda,ada@example.com,Engineer\n", """
 						{\"firstRow\":\"HEADER\",\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",
 						\"jobRoleNameTemplate\":\"{Job}\",\"fixedIsAdmin\":true},\"existingEmailStrategy\":\"ERROR\"}
-						"""))
-				.session(session).with(localLogin(administrator)).with(csrf()))
-				.andExpect(status().isCreated()).andReturn();
+						""");
 		String before = workflow(session);
 		clearInvocations(draftPreviewService, previewDraftService);
 
@@ -452,12 +447,10 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void correctedUploadCanInheritFromTheCurrentPreviewAndInvalidatesItsId() throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		MvcResult preview = mockMvc.perform(multipart("/api/user-import-previews")
-				.file(file(CSV.getBytes(StandardCharsets.UTF_8))).file(settings("""
+		MvcResult preview = createPreview(session, CSV, """
 				{"firstRow":"HEADER","mappings":{"fullNameTemplate":"{Name}","emailTemplate":"{Email}",
 				"jobRoleNameTemplate":"Engineer","fixedIsAdmin":false},"existingEmailStrategy":"SKIP"}
-				""")).session(session).with(localLogin(administrator)).with(csrf()))
-				.andExpect(status().isCreated()).andReturn();
+				""");
 		mockMvc.perform(upload(CSV.getBytes(StandardCharsets.UTF_8),
 				"{\"firstRow\":\"HEADER\",\"inheritFromPreviewId\":\"" + body(preview).get("id").stringValue() + "\"}")
 				.session(session).with(localLogin(administrator)).with(csrf()))
@@ -525,6 +518,23 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	private MvcResult create(MockHttpSession session, String csv, String json) throws Exception {
 		return mockMvc.perform(upload(csv.getBytes(StandardCharsets.UTF_8), json).session(session)
 				.with(localLogin(administrator)).with(csrf())).andExpect(status().isCreated()).andReturn();
+	}
+
+	private MvcResult createPreview(MockHttpSession session, String csv, String settingsJson) throws Exception {
+		MvcResult draft = create(session, csv, "{\"firstRow\":\"HEADER\"}");
+		String location = draft.getResponse().getHeader("Location");
+		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settingsJson);
+		draftSettings.remove("firstRow");
+		MvcResult saved = mockMvc.perform(put(location + "/settings")
+				.session(session).with(localLogin(administrator)).with(csrf())
+				.header("If-Match", draft.getResponse().getHeader("ETag"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(draftSettings)))
+				.andExpect(status().isOk()).andReturn();
+		return mockMvc.perform(post(location + "/previews")
+				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
+				.header("If-Match", saved.getResponse().getHeader("ETag")))
+				.andExpect(status().isCreated()).andReturn();
 	}
 
 	private static MockMultipartHttpServletRequestBuilder upload(byte[] csv, String json) {

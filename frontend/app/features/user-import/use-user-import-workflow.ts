@@ -306,7 +306,7 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
     setMutation("revalidating");
     setError(null);
     try {
-      const result = await revalidateImportPreview(request, current.preview.id);
+      const result = await revalidateImportPreview(request, current.preview.id, current.preview.etag);
       if (!mounted.current || generation.current !== operationGeneration) return null;
       let revalidated: UserImportPreview | null = null;
       if (result.status === "success") {

@@ -42,7 +42,7 @@ function preview(overrides: Partial<UserImportPreview> = {}): UserImportPreview 
       managerEmailTemplate: null, teamNameTemplate: null, supplierNameTemplate: null,
       isAdminColumn: null, fixedIsAdmin: false },
     capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-    valid: false, stale: false, confirmed: false, confirmable: false, revalidatable: true,
+    valid: false, stale: false, confirmed: false, confirmable: false,
     rows, errors: [issue(56)], newTeams: [], newJobRoles: [],
     summary: { totalRows: 60, createRows: 59, replaceRows: 0, skipRows: 0, invalidRows: 1,
       errorCount: 1, overwriteRows: 0, newTeams: 0, newJobRoles: 0, proposedAdministratorCount: 1 },

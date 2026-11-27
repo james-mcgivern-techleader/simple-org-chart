@@ -92,7 +92,6 @@ export type UserImportPreview = {
   stale: boolean;
   confirmed: boolean;
   confirmable: boolean;
-  revalidatable: boolean;
   rows: UserImportPreviewRow[];
   errors: UserImportIssue[];
   newTeams: Array<{ name: string; colour: string; referencedRowCount: number }>;
@@ -120,10 +119,9 @@ export type UserImportConfirmationResult = {
   organisationRevision: number;
 };
 
-export type UserImportWorkflow =
-  | { kind: "empty" }
-  | { kind: "draft"; draft: UserImportDraft }
-  | { kind: "preview"; preview: UserImportPreview };
+export type UserImportDraftPayload = Omit<UserImportDraft, "etag">;
+export type UserImportPreviewPayload = Omit<UserImportPreview, "etag">;
+export type UserImportWorkflow = ImportWorkflow<UserImportDraftPayload, UserImportPreviewPayload>;
 
 const fields: UserImportField[] = ["FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN"];
 const issuePhases: UserImportIssuePhase[] = ["FILE", "MAPPING", "ROW", "PROPOSED_STATE"];
@@ -173,23 +171,20 @@ function isUuid(value: unknown): value is string {
 }
 
 export function decodeUserImportConfirmationResult(value: unknown): UserImportConfirmationResult | null {
-  if (!isRecord(value) || !isUuid(value.previewId)) return null;
-  const countKeys = [
-    "createdUsers", "updatedUsers", "createdJobRoles", "createdTeams", "organisationRevision",
-  ] as const;
-  if (!countKeys.every((key) => isNonNegativeInteger(value[key]))) return null;
+  if (!isRecord(value) || Object.keys(value).length !== 3 || !isUuid(value.previewId)
+    || !isNonNegativeInteger(value.organisationRevision) || !isRecord(value.summary)) return null;
+  const summary = value.summary;
+  const countKeys = ["createdUsers", "updatedUsers", "createdJobRoles", "createdTeams"] as const;
+  if (Object.keys(summary).length !== countKeys.length
+    || !countKeys.every((key) => isNonNegativeInteger(summary[key]))) return null;
   return {
     previewId: value.previewId,
-    createdUsers: value.createdUsers as number,
-    updatedUsers: value.updatedUsers as number,
-    createdJobRoles: value.createdJobRoles as number,
-    createdTeams: value.createdTeams as number,
-    organisationRevision: value.organisationRevision as number,
+    createdUsers: summary.createdUsers as number,
+    updatedUsers: summary.updatedUsers as number,
+    createdJobRoles: summary.createdJobRoles as number,
+    createdTeams: summary.createdTeams as number,
+    organisationRevision: value.organisationRevision,
   };
-}
-
-export function isStrongEtag(value: unknown): value is string {
-  return typeof value === "string" && /^"[^"\r\n]+"$/.test(value);
 }
 
 function decodeStringArray(value: unknown): string[] | null {
@@ -267,9 +262,8 @@ function decodeMappingSamples(value: unknown): Partial<Record<UserImportField, s
   return decoded;
 }
 
-export function decodeUserImportDraft(value: unknown): UserImportDraft | null {
-  if (!isRecord(value) || !isUuid(value.id) || !isStrongEtag(value.etag)
-    || value.etag !== `"draft:${value.id}:${draftEtagVersion(value.etag)}"`
+export function decodeUserImportDraft(value: unknown): UserImportDraftPayload | null {
+  if (!isRecord(value) || Object.keys(value).length !== 8 || !isUuid(value.id)
     || !isEnum(value.firstRow, ["HEADER", "DATA"] as const)
     || !isNonNegativeInteger(value.parsedRowCount)) return null;
   const columns = decodeArray(value.columns, decodeColumn);
@@ -279,13 +273,8 @@ export function decodeUserImportDraft(value: unknown): UserImportDraft | null {
   const clearedMappings = Array.isArray(value.clearedMappings) && value.clearedMappings.every((item) => isEnum(item, fields))
     ? [...value.clearedMappings] as UserImportField[] : null;
   if (!columns || !settings || !mappingSamples || !mappingErrors || !clearedMappings) return null;
-  return { id: value.id, etag: value.etag, firstRow: value.firstRow, parsedRowCount: value.parsedRowCount,
+  return { id: value.id, firstRow: value.firstRow, parsedRowCount: value.parsedRowCount,
     columns, settings, mappingSamples, mappingErrors, clearedMappings };
-}
-
-function draftEtagVersion(etag: string): string | null {
-  const match = /^"draft:[0-9a-f-]{36}:(0|[1-9][0-9]*)"$/.exec(etag);
-  return match?.[1] ?? null;
 }
 
 function decodePreviewValues(value: unknown): UserImportPreviewRow["values"] | null {
@@ -330,14 +319,14 @@ function decodeSummary(value: unknown): UserImportPreview["summary"] | null {
   return Object.fromEntries(keys.map((key) => [key, value[key]])) as UserImportPreview["summary"];
 }
 
-export function decodeUserImportPreview(value: unknown): UserImportPreview | null {
-  if (!isRecord(value) || !isUuid(value.id) || !isStrongEtag(value.etag)
+export function decodeUserImportPreview(value: unknown): UserImportPreviewPayload | null {
+  if (!isRecord(value) || Object.keys(value).length !== 15 || !isUuid(value.id)
     || !isEnum(value.firstRow, ["HEADER", "DATA"] as const)
     || !isEnum(value.existingEmailStrategy, ["ERROR", "REPLACE", "SKIP"] as const)
     || !isNullableNonNegativeInteger(value.capturedOrganisationRevision)
     || !isNullableNonNegativeInteger(value.currentOrganisationRevision)
     || typeof value.valid !== "boolean" || typeof value.stale !== "boolean" || typeof value.confirmed !== "boolean"
-    || typeof value.confirmable !== "boolean" || typeof value.revalidatable !== "boolean") return null;
+    || typeof value.confirmable !== "boolean") return null;
   const mappings = decodeMappings(value.mappings, true);
   const rows = decodeArray(value.rows, decodePreviewRow);
   const errors = decodeArray(value.errors, decodeImportIssue);
@@ -345,25 +334,15 @@ export function decodeUserImportPreview(value: unknown): UserImportPreview | nul
   const newJobRoles = decodeArray(value.newJobRoles, decodeJobRole);
   const summary = decodeSummary(value.summary);
   if (!mappings || !rows || !errors || !newTeams || !newJobRoles || !summary) return null;
-  return { id: value.id, etag: value.etag, firstRow: value.firstRow,
+  return { id: value.id, firstRow: value.firstRow,
     existingEmailStrategy: value.existingEmailStrategy, mappings,
     capturedOrganisationRevision: value.capturedOrganisationRevision,
     currentOrganisationRevision: value.currentOrganisationRevision,
     valid: value.valid, stale: value.stale, confirmed: value.confirmed,
-    confirmable: value.confirmable, revalidatable: value.revalidatable,
+    confirmable: value.confirmable,
     rows, errors, newTeams, newJobRoles, summary };
 }
 
-export function decodeUserImportWorkflow(value: unknown): Exclude<UserImportWorkflow, { kind: "empty" }> | null {
-  if (!isRecord(value)) return null;
-  if (value.kind === "DRAFT" && value.preview === null) {
-    const draft = decodeUserImportDraft(value.draft);
-    return draft ? { kind: "draft", draft } : null;
-  }
-  if (value.kind === "PREVIEW" && value.draft === null) {
-    const preview = decodeUserImportPreview(value.preview);
-    return preview ? { kind: "preview", preview } : null;
-  }
-  return null;
-}
+import type { ImportWorkflow } from "../import-workflow/model";
+export { isStrongEtag } from "../import-workflow/model";
 

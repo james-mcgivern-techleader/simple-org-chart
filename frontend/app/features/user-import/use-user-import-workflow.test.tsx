@@ -35,7 +35,7 @@ const preview: UserImportPreview = {
   id: "018f1f4e-7b2a-7c00-8000-000000000002", etag: '"preview-etag"', firstRow: "HEADER",
   existingEmailStrategy: "ERROR", mappings: { ...settings.mappings, fixedIsAdmin: false },
   capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true, revalidatable: true,
+  valid: true, stale: false, confirmed: false, confirmable: true,
   rows: [], errors: [], newTeams: [], newJobRoles: [],
   summary: { totalRows: 0, createRows: 0, replaceRows: 0, skipRows: 0, invalidRows: 0,
     errorCount: 0, overwriteRows: 0, newTeams: 0, newJobRoles: 0, proposedAdministratorCount: 1 },

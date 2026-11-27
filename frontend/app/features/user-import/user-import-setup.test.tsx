@@ -20,7 +20,7 @@ const preview: UserImportPreview = {
   existingEmailStrategy: "ERROR", mappings: { ...draft.settings.mappings, fullNameTemplate: "{Name}",
     emailTemplate: "ada@example.com", jobRoleNameTemplate: "Engineer", fixedIsAdmin: false },
   capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true, revalidatable: true,
+  valid: true, stale: false, confirmed: false, confirmable: true,
   rows: [], errors: [], newTeams: [], newJobRoles: [],
   summary: { totalRows: 0, createRows: 0, replaceRows: 0, skipRows: 0, invalidRows: 0,
     errorCount: 0, overwriteRows: 0, newTeams: 0, newJobRoles: 0, proposedAdministratorCount: 1 },

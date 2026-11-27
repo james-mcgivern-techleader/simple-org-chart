@@ -22,7 +22,6 @@ const preview: OrganisationImportPreview = {
   stale: false,
   confirmable: true,
   confirmed: false,
-  revalidatable: true,
   capturedOrganisationRevision: 7,
   currentOrganisationRevision: 7,
   issues: [],

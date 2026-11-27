@@ -33,7 +33,7 @@ const preview: UserImportPreview = {
   mappings: { ...draft.settings.mappings, fullNameTemplate: "{Name}", emailTemplate: "{Email}",
     jobRoleNameTemplate: "Engineer", fixedIsAdmin: false },
   capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true, revalidatable: true,
+  valid: true, stale: false, confirmed: false, confirmable: true,
   rows: [{ recordNumber: 2, action: "CREATE", existingUserId: null,
     values: { fullName: "Ada", email: "ada@example.com", managerEmail: null, teamName: "Platform",
       jobRoleName: "Engineer", supplierName: null, isAdmin: false }, overwriteFields: [], errorCodes: [] }],

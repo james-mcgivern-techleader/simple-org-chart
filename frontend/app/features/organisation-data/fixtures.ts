@@ -14,7 +14,7 @@ export const managerPositionId = "018f1f4e-7b2a-7c00-8000-000000000011";
 export const positionRow: PositionRow = { sourceIndex: 0, location: "/positions/0", action: "CREATE", before: null,
   after: { id: positionId, jobRole: "Engineer", team: "Engineering", managerPositionId,
     occupantEmail: "ada@example.com", occupantName: "Ada", vacant: false }, occupancyChanged: true, issues: [] };
-export const preview: OrganisationImportPreview = { id: previewId, etag: previewEtag, valid: true, stale: false, confirmable: true, confirmed: false, revalidatable: true, capturedOrganisationRevision: 1, currentOrganisationRevision: 1, issues: [], catalogues: { newTeams: [catalogueRow], recolouredTeams: [], reusedTeams: [], newJobRoles: [], reusedJobRoles: [] }, people: [personRow], positions: [positionRow], summary: { declaredPeople: 1, declaredTeams: 1, declaredJobRoles: 1, createdPeople: 1, replacedPeople: 0, noChangePeople: 0, skippedPeople: 0, invalidPeople: 0, newTeams: 1, recolouredTeams: 0, reusedTeams: 0, newJobRoles: 0, reusedJobRoles: 0, proposedAdministratorCount: 1, declaredPositions: 1, createdPositions: 1, updatedPositions: 0, noChangePositions: 0, invalidPositions: 0, occupancyChanges: 1, vacantPositions: 4 } };
+export const preview: OrganisationImportPreview = { id: previewId, etag: previewEtag, valid: true, stale: false, confirmable: true, confirmed: false, capturedOrganisationRevision: 1, currentOrganisationRevision: 1, issues: [], catalogues: { newTeams: [catalogueRow], recolouredTeams: [], reusedTeams: [], newJobRoles: [], reusedJobRoles: [] }, people: [personRow], positions: [positionRow], summary: { declaredPeople: 1, declaredTeams: 1, declaredJobRoles: 1, createdPeople: 1, replacedPeople: 0, noChangePeople: 0, skippedPeople: 0, invalidPeople: 0, newTeams: 1, recolouredTeams: 0, reusedTeams: 0, newJobRoles: 0, reusedJobRoles: 0, proposedAdministratorCount: 1, declaredPositions: 1, createdPositions: 1, updatedPositions: 0, noChangePositions: 0, invalidPositions: 0, occupancyChanges: 1, vacantPositions: 4 } };
 
 // Captured from Task 10 for a blank-name new person referenced by a position.
 export const unresolvedOccupantPreview: OrganisationImportPreview = {
@@ -24,7 +24,6 @@ export const unresolvedOccupantPreview: OrganisationImportPreview = {
   "stale": false,
   "confirmable": false,
   "confirmed": false,
-  "revalidatable": true,
   "capturedOrganisationRevision": 7,
   "currentOrganisationRevision": 7,
   "issues": [

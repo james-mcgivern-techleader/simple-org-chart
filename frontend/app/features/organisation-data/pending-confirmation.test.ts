@@ -19,6 +19,6 @@ describe("pending organisation import confirmation", () => {
     sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ ...pending, more: true }));
     expect(loadPendingOrganisationImportConfirmation()).toBeNull();
     expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
-    expect(() => savePendingOrganisationImportConfirmation({ ...pending, idempotencyKey: "not-a-uuid" })).toThrow("Invalid pending organisation import confirmation");
+    expect(() => savePendingOrganisationImportConfirmation({ ...pending, idempotencyKey: "not-a-uuid" })).toThrow("Invalid pending import confirmation");
   });
 });

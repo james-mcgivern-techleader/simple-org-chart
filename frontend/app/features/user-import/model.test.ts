@@ -5,7 +5,6 @@ import {
   decodeUserImportConfirmationResult,
   decodeUserImportDraft,
   decodeUserImportPreview,
-  decodeUserImportWorkflow,
 } from "./model";
 
 const draftId = "018f1f4e-7b2a-7c00-8000-000000000001";
@@ -59,7 +58,6 @@ const preview = {
   stale: false,
   confirmed: false,
   confirmable: true,
-  revalidatable: true,
   rows: [{
     recordNumber: 2,
     action: "CREATE",
@@ -93,6 +91,9 @@ const preview = {
   },
 };
 
+const { etag: draftEtag, ...draftPayload } = draft;
+const { etag: previewEtag, ...previewPayload } = preview;
+
 describe("user import model", () => {
   it("decodes durable confirmation results", () => {
     const result = {
@@ -103,18 +104,29 @@ describe("user import model", () => {
       createdTeams: 1,
       organisationRevision: 43,
     };
-    expect(decodeUserImportConfirmationResult(result)).toEqual(result);
-    expect(decodeUserImportConfirmationResult({ ...result, createdUsers: -1 })).toBeNull();
-    expect(decodeUserImportConfirmationResult({ ...result, previewId: previewId.toUpperCase() })).toBeNull();
+    const wire = {
+      previewId,
+      organisationRevision: 43,
+      summary: {
+        createdUsers: 12,
+        updatedUsers: 4,
+        createdJobRoles: 2,
+        createdTeams: 1,
+      },
+    };
+    expect(decodeUserImportConfirmationResult(wire)).toEqual(result);
+    expect(decodeUserImportConfirmationResult({ ...wire, summary: { ...wire.summary, createdUsers: -1 } })).toBeNull();
+    expect(decodeUserImportConfirmationResult({ ...wire, previewId: previewId.toUpperCase() })).toBeNull();
   });
 
-  it("decodes headed drafts and tolerates additive object fields", () => {
-    expect(decodeUserImportDraft({ ...draft, futureField: { enabled: true } })).toEqual(draft);
+  it("decodes headed drafts and rejects additive contract fields", () => {
+    expect(decodeUserImportDraft(draftPayload)).toEqual(draftPayload);
+    expect(decodeUserImportDraft({ ...draftPayload, futureField: { enabled: true } })).toBeNull();
   });
 
   it("decodes positional columns and nullable draft mappings", () => {
     const positional = {
-      ...draft,
+      ...draftPayload,
       firstRow: "DATA",
       columns: [{ position: 1, header: null, token: "#{1}", samples: ["Ada"] }],
       settings: {
@@ -128,14 +140,7 @@ describe("user import model", () => {
   });
 
   it("decodes complete previews needed by review and confirmation", () => {
-    expect(decodeUserImportPreview(preview)).toEqual(preview);
-  });
-
-  it("decodes workflow discrimination without accepting partial variants", () => {
-    expect(decodeUserImportWorkflow({ kind: "DRAFT", draft, preview: null })).toEqual({ kind: "draft", draft });
-    expect(decodeUserImportWorkflow({ kind: "PREVIEW", draft: null, preview })).toEqual({ kind: "preview", preview });
-    expect(decodeUserImportWorkflow({ kind: "DRAFT", draft: null, preview: null })).toBeNull();
-    expect(decodeUserImportWorkflow({ kind: "PREVIEW", draft, preview })).toBeNull();
+    expect(decodeUserImportPreview(previewPayload)).toEqual(previewPayload);
   });
 
   it("decodes structured upload and mapping issues", () => {
@@ -147,26 +152,25 @@ describe("user import model", () => {
 
   it.each([
     ["non-object", null],
-    ["non-canonical UUID", { ...draft, id: draftId.toUpperCase() }],
-    ["weak ETag", { ...draft, etag: `W/"draft:${draftId}:3"` }],
-    ["wrong draft ETag ID", { ...draft, etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000099:3"' }],
-    ["unknown first-row enum", { ...draft, firstRow: "AUTO" }],
-    ["invalid column", { ...draft, columns: [...draft.columns, { position: 0, header: null, token: "#{0}", samples: [] }] }],
-    ["partially valid samples", { ...draft, columns: [{ ...draft.columns[0], samples: ["Ada", 7] }] }],
-    ["invalid strategy", { ...draft, settings: { ...draft.settings, existingEmailStrategy: "MERGE" } }],
-    ["both administrator modes", { ...draft, settings: { ...draft.settings, mappings: { ...mappings, fixedIsAdmin: true } } }],
-    ["invalid mapping sample array", { ...draft, mappingSamples: { EMAIL: ["ok", 4] } }],
+    ["non-canonical UUID", { ...draftPayload, id: draftId.toUpperCase() }],
+    ["unexpected body ETag", { ...draftPayload, etag: draftEtag }],
+    ["unknown first-row enum", { ...draftPayload, firstRow: "AUTO" }],
+    ["invalid column", { ...draftPayload, columns: [...draftPayload.columns, { position: 0, header: null, token: "#{0}", samples: [] }] }],
+    ["partially valid samples", { ...draftPayload, columns: [{ ...draftPayload.columns[0], samples: ["Ada", 7] }] }],
+    ["invalid strategy", { ...draftPayload, settings: { ...draftPayload.settings, existingEmailStrategy: "MERGE" } }],
+    ["both administrator modes", { ...draftPayload, settings: { ...draftPayload.settings, mappings: { ...mappings, fixedIsAdmin: true } } }],
+    ["invalid mapping sample array", { ...draftPayload, mappingSamples: { EMAIL: ["ok", 4] } }],
   ])("rejects a malformed draft with %s", (_label, value) => {
     expect(decodeUserImportDraft(value)).toBeNull();
   });
 
   it.each([
-    ["invalid preview ETag", { ...preview, etag: "not-an-etag" }],
-    ["invalid row action", { ...preview, rows: [{ ...preview.rows[0], action: "UPDATE" }] }],
-    ["invalid overwrite field", { ...preview, rows: [{ ...preview.rows[0], overwriteFields: ["NAME"] }] }],
-    ["invalid issue code", { ...preview, errors: [{ ...issue, code: "PRIVATE_SERVER_CODE" }] }],
-    ["partially valid catalogue", { ...preview, newTeams: [...preview.newTeams, { name: "Bad", colour: "#fff", referencedRowCount: -1 }] }],
-    ["invalid summary", { ...preview, summary: { ...preview.summary, totalRows: -1 } }],
+    ["unexpected body ETag", { ...previewPayload, etag: previewEtag }],
+    ["invalid row action", { ...previewPayload, rows: [{ ...previewPayload.rows[0], action: "UPDATE" }] }],
+    ["invalid overwrite field", { ...previewPayload, rows: [{ ...previewPayload.rows[0], overwriteFields: ["NAME"] }] }],
+    ["invalid issue code", { ...previewPayload, errors: [{ ...issue, code: "PRIVATE_SERVER_CODE" }] }],
+    ["partially valid catalogue", { ...previewPayload, newTeams: [...previewPayload.newTeams, { name: "Bad", colour: "#fff", referencedRowCount: -1 }] }],
+    ["invalid summary", { ...previewPayload, summary: { ...previewPayload.summary, totalRows: -1 } }],
   ])("rejects a malformed preview with %s", (_label, value) => {
     expect(decodeUserImportPreview(value)).toBeNull();
   });

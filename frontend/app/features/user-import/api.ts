@@ -1,30 +1,39 @@
-import type { ApiRequest, ApiRequestResult } from "../../auth/session";
+import type { ApiRequest } from "../../auth/session";
+import type {
+  ConfirmImportResult,
+  ImportMutationFailure as SharedImportMutationFailure,
+  ImportRequestPassthrough,
+} from "../import-workflow/model";
+import {
+  classifyImportMutationFailure,
+  decodeImportError,
+  decodeWorkflowEnvelope,
+  decodeWorkflowResponse,
+  importRequestPassthrough,
+  readImportJson,
+  requestImportConfirmation,
+} from "../import-workflow/protocol";
 import {
   decodeImportIssue,
   decodeUserImportConfirmationResult,
   decodeUserImportDraft,
   decodeUserImportPreview,
-  decodeUserImportWorkflow,
   type ExistingEmailStrategy,
   type FirstRow,
+  type UserImportConfirmationResult,
   type UserImportDraft,
   type UserImportDraftSettings,
   type UserImportIssue,
-  type UserImportConfirmationResult,
   type UserImportPreview,
   type UserImportWorkflow,
 } from "./model";
 
-type RequestPassthrough = { status: "anonymous" } | { status: "access-denied" };
+type RequestPassthrough = ImportRequestPassthrough;
+export type ImportMutationFailure = SharedImportMutationFailure;
 export type LoadImportWorkflowResult =
   | { status: "success"; workflow: UserImportWorkflow }
   | RequestPassthrough
   | { status: "failure" };
-export type ImportMutationFailure =
-  | RequestPassthrough
-  | { status: "changed" }
-  | { status: "failure" }
-  | { status: "indeterminate" };
 export type CreateImportDraftResult =
   | { status: "success"; draft: UserImportDraft }
   | { status: "upload-rejected"; issues: UserImportIssue[] }
@@ -36,85 +45,45 @@ export type GenerateImportPreviewResult =
   | ImportMutationFailure;
 export type ReturnPreviewToDraftResult = { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
 export type RevalidateImportPreviewResult = { status: "success"; preview: UserImportPreview } | ImportMutationFailure;
-export type ConfirmImportPreviewResult =
-  | { status: "success"; result: UserImportConfirmationResult }
-  | { status: "stale" }
-  | { status: "not-confirmable" }
-  | { status: "key-reused" }
-  | { status: "failure"; indeterminate: boolean };
+export type ConfirmImportPreviewResult = ConfirmImportResult<UserImportConfirmationResult>;
 export type ImportInheritance = { kind: "draft" | "preview"; id: string };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+async function workflow(response: Response): Promise<UserImportWorkflow | null> {
+  return decodeWorkflowResponse(response, decodeUserImportDraft, decodeUserImportPreview);
 }
 
-async function readJson(response: Response): Promise<unknown | null> {
-  try {
-    return await response.json() as unknown;
-  } catch {
-    return null;
-  }
+async function draft(response: Response, status: number): Promise<UserImportDraft | null> {
+  if (response.status !== status) return null;
+  const decoded = await workflow(response);
+  return decoded?.kind === "draft" ? decoded.draft : null;
 }
 
-function passthrough(result: ApiRequestResult): RequestPassthrough | null {
-  return result.kind === "anonymous" || result.kind === "access-denied" ? { status: result.kind } : null;
-}
-
-function isChanged(value: unknown): boolean {
-  return isRecord(value) && (
-    value.code === "USER_IMPORT_DRAFT_CHANGED"
-    || value.code === "USER_IMPORT_PREVIEW_CHANGED"
-    || value.code === "USER_IMPORT_PREVIEW_PRECONDITION_FAILED"
-  );
-}
-
-function isErrorEnvelope(value: unknown, responseStatus: number): value is Record<string, unknown> {
-  return isRecord(value)
-    && value.status === responseStatus
-    && typeof value.code === "string" && value.code.length > 0
-    && typeof value.message === "string"
-    && typeof value.path === "string";
-}
-
-async function mutationFailure(response: Response): Promise<ImportMutationFailure> {
-  if (response.status >= 500) return { status: "indeterminate" };
-  const payload = await readJson(response);
-  if (!isErrorEnvelope(payload, response.status)) return { status: "indeterminate" };
-  if ((response.status === 409 || response.status === 412) && isChanged(payload)) return { status: "changed" };
-  return { status: "failure" };
-}
-
-async function decodeMutationSuccess<T extends { etag: string }>(
-  response: Response,
-  expectedStatus: number,
-  decoder: (value: unknown) => T | null,
-): Promise<T | null> {
-  if (response.status !== expectedStatus) return null;
-  const payload = await readJson(response);
-  const decoded = decoder(payload);
-  const headerEtag = response.headers.get("ETag");
-  return decoded && headerEtag === decoded.etag ? decoded : null;
+async function preview(response: Response, status: number): Promise<UserImportPreview | null> {
+  if (response.status !== status) return null;
+  const decoded = await workflow(response);
+  return decoded?.kind === "preview" ? decoded.preview : null;
 }
 
 export async function loadImportWorkflow(request: ApiRequest): Promise<LoadImportWorkflowResult> {
   try {
-    const result = await request("/api/user-import-workflow", { method: "GET", headers: { Accept: "application/json" } });
-    const auth = passthrough(result);
+    const result = await request("/api/imports/users/workflow", {
+      method: "GET", headers: { Accept: "application/json" },
+    });
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
-    if (result.kind !== "success") return { status: "failure" };
-    if (result.response.status === 204) return { status: "success", workflow: { kind: "empty" } };
-    if (result.response.status !== 200) return { status: "failure" };
-    const workflow = decodeUserImportWorkflow(await readJson(result.response));
-    return workflow ? { status: "success", workflow } : { status: "failure" };
+    if (result.kind !== "success" || result.response.status !== 200) return { status: "failure" };
+    const decoded = await workflow(result.response);
+    return decoded ? { status: "success", workflow: decoded } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }
 }
 
 function decodeUploadIssues(value: unknown): UserImportIssue[] | null {
-  if (!isRecord(value) || value.code !== "USER_IMPORT_DRAFT_INVALID" || !Array.isArray(value.issues)) return null;
+  const error = decodeImportError(value, 422);
+  if (error?.code !== "IMPORT_DRAFT_INVALID" || !Array.isArray(error.issues)) return null;
   const issues: UserImportIssue[] = [];
-  for (const item of value.issues) {
+  for (const item of error.issues) {
     const issue = decodeImportIssue(item);
     if (!issue) return null;
     issues.push(issue);
@@ -135,21 +104,21 @@ export async function createImportDraft(
   form.append("file", file);
   form.append("settings", new Blob([JSON.stringify(settings)], { type: "application/json" }));
   try {
-    const result = await request("/api/user-import-drafts", {
+    const result = await request("/api/imports/users/drafts", {
       method: "POST", headers: { Accept: "application/json" }, body: form,
     });
-    const auth = passthrough(result);
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const draft = await decodeMutationSuccess(result.response, 201, decodeUserImportDraft);
-      return draft ? { status: "success", draft } : { status: "indeterminate" };
+      const decoded = await draft(result.response, 201);
+      return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
-      const issues = decodeUploadIssues(await readJson(result.response));
+      const issues = decodeUploadIssues(await readImportJson(result.response));
       return issues ? { status: "upload-rejected", issues } : { status: "indeterminate" };
     }
-    return mutationFailure(result.response);
+    return classifyImportMutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
   }
@@ -162,19 +131,19 @@ export async function updateImportDraftSettings(
   settings: UserImportDraftSettings,
 ): Promise<UpdateImportDraftResult> {
   try {
-    const result = await request(`/api/user-import-drafts/${encodeURIComponent(draftId)}/settings`, {
+    const result = await request(`/api/imports/users/drafts/${encodeURIComponent(draftId)}`, {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json", "If-Match": etag },
       body: JSON.stringify(settings),
     });
-    const auth = passthrough(result);
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 200) {
-      const draft = await decodeMutationSuccess(result.response, 200, decodeUserImportDraft);
-      return draft ? { status: "success", draft } : { status: "indeterminate" };
+      const decoded = await draft(result.response, 200);
+      return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
-    return mutationFailure(result.response);
+    return classifyImportMutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
   }
@@ -186,21 +155,28 @@ export async function generateImportPreview(
   etag: string,
 ): Promise<GenerateImportPreviewResult> {
   try {
-    const result = await request(`/api/user-import-drafts/${encodeURIComponent(draftId)}/previews`, {
+    const result = await request(`/api/imports/users/drafts/${encodeURIComponent(draftId)}/previews`, {
       method: "POST", headers: { Accept: "application/json", "If-Match": etag },
     });
-    const auth = passthrough(result);
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const preview = await decodeMutationSuccess(result.response, 201, decodeUserImportPreview);
-      return preview ? { status: "success", preview } : { status: "indeterminate" };
+      const decoded = await preview(result.response, 201);
+      return decoded ? { status: "success", preview: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
-      const draft = await decodeMutationSuccess(result.response, 422, decodeUserImportDraft);
-      return draft ? { status: "mapping-rejected", draft } : { status: "indeterminate" };
+      const payload = await readImportJson(result.response);
+      const error = decodeImportError(payload, 422);
+      const recovered = error?.code === "IMPORT_DRAFT_INVALID"
+        ? decodeWorkflowEnvelope(error.workflow, result.response.headers.get("ETag"),
+          decodeUserImportDraft, decodeUserImportPreview)
+        : null;
+      return recovered?.kind === "draft"
+        ? { status: "mapping-rejected", draft: recovered.draft }
+        : { status: "indeterminate" };
     }
-    return mutationFailure(result.response);
+    return classifyImportMutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
   }
@@ -212,17 +188,17 @@ export async function returnPreviewToDraft(
   etag: string,
 ): Promise<ReturnPreviewToDraftResult> {
   try {
-    const result = await request(`/api/user-import-previews/${encodeURIComponent(previewId)}/drafts`, {
+    const result = await request(`/api/imports/users/previews/${encodeURIComponent(previewId)}/drafts`, {
       method: "POST", headers: { Accept: "application/json", "If-Match": etag },
     });
-    const auth = passthrough(result);
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const draft = await decodeMutationSuccess(result.response, 201, decodeUserImportDraft);
-      return draft ? { status: "success", draft } : { status: "indeterminate" };
+      const decoded = await draft(result.response, 201);
+      return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
-    return mutationFailure(result.response);
+    return classifyImportMutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
   }
@@ -231,60 +207,39 @@ export async function returnPreviewToDraft(
 export async function revalidateImportPreview(
   request: ApiRequest,
   previewId: string,
+  etag: string,
 ): Promise<RevalidateImportPreviewResult> {
   try {
-    const result = await request(`/api/user-import-previews/${encodeURIComponent(previewId)}/revalidations`, {
-      method: "POST", headers: { Accept: "application/json" },
+    const result = await request(`/api/imports/users/previews/${encodeURIComponent(previewId)}/revalidations`, {
+      method: "POST", headers: { Accept: "application/json", "If-Match": etag },
     });
-    const auth = passthrough(result);
+    const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const preview = await decodeMutationSuccess(result.response, 201, decodeUserImportPreview);
-      return preview ? { status: "success", preview } : { status: "indeterminate" };
+      const decoded = await preview(result.response, 201);
+      return decoded ? { status: "success", preview: decoded } : { status: "indeterminate" };
     }
-    return mutationFailure(result.response);
+    return classifyImportMutationFailure(result.response);
   } catch {
     return { status: "indeterminate" };
   }
 }
 
-export async function confirmImportPreview(
+export function confirmImportPreview(
   request: ApiRequest,
   previewId: string,
   etag: string,
   idempotencyKey: string,
 ): Promise<ConfirmImportPreviewResult> {
-  try {
-    const result = await request(`/api/user-import-previews/${encodeURIComponent(previewId)}/confirmation`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "If-Match": etag,
-        "Idempotency-Key": idempotencyKey,
-      },
-    });
-    if (result.kind !== "success") return { status: "failure", indeterminate: false };
-    if (result.response.status === 200) {
-      const decoded = decodeUserImportConfirmationResult(await readJson(result.response));
-      return decoded ? { status: "success", result: decoded } : { status: "failure", indeterminate: true };
-    }
-    if (result.response.status >= 500) return { status: "failure", indeterminate: true };
-    const payload = await readJson(result.response);
-    if (!isErrorEnvelope(payload, result.response.status)) return { status: "failure", indeterminate: true };
-    if (result.response.status === 412 && payload.code === "USER_IMPORT_PREVIEW_PRECONDITION_FAILED") {
-      return { status: "stale" };
-    }
-    if (result.response.status === 409 && payload.code === "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE") {
-      return { status: "not-confirmable" };
-    }
-    if (result.response.status === 409 && payload.code === "IDEMPOTENCY_KEY_REUSED") {
-      return { status: "key-reused" };
-    }
-    return { status: "failure", indeterminate: false };
-  } catch {
-    return { status: "failure", indeterminate: true };
-  }
+  return requestImportConfirmation(
+    request,
+    `/api/imports/users/previews/${encodeURIComponent(previewId)}/confirmations`,
+    previewId,
+    etag,
+    idempotencyKey,
+    decodeUserImportConfirmationResult,
+  );
 }
 
 export function blankImportSettings(): UserImportDraftSettings {
@@ -297,4 +252,3 @@ export function blankImportSettings(): UserImportDraftSettings {
     existingEmailStrategy: "ERROR" satisfies ExistingEmailStrategy,
   };
 }
-

@@ -42,7 +42,6 @@ const preview: OrganisationImportPreview = {
   stale: false,
   confirmable: false,
   confirmed: false,
-  revalidatable: true,
   capturedOrganisationRevision: 7,
   currentOrganisationRevision: 7,
   issues: [{ code: "ADMINISTRATOR_REQUIRED", location: null,

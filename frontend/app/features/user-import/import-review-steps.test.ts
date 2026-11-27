@@ -19,7 +19,6 @@ const basePreview: UserImportPreview = {
   stale: false,
   confirmed: false,
   confirmable: true,
-  revalidatable: true,
   rows: [],
   errors: [],
   newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 2 }],

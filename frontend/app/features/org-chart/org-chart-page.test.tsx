@@ -72,10 +72,10 @@ const authenticatedSession = {
 
 const orgChart: PositionTreeNode[] = [
   {
-    id: "00000000-0000-0000-0000-000000000014",
+    id: "00000000-0000-7000-8000-000000000014",
     occupancy: "OCCUPIED",
     occupant: {
-      id: "00000000-0000-0000-0000-000000000014",
+      id: "00000000-0000-7000-8000-000000000014",
       fullName: "Grace Hopper",
       email: "grace@example.com",
       supplierName: "External Partners Ltd",
@@ -83,7 +83,7 @@ const orgChart: PositionTreeNode[] = [
     },
     managerPositionId: null,
     team: { id: "0199aabb-5678-7abc-8def-012345678017", name: "Platform", colour: "#123456" },
-    jobRole: { id: "00000000-0000-0000-0000-000000000011", name: "Director" },
+    jobRole: { id: "00000000-0000-7000-8000-000000000011", name: "Director" },
     reportCount: 1,
     reports: [
       {
@@ -96,16 +96,16 @@ const orgChart: PositionTreeNode[] = [
           supplierName: null,
           roles: ["USER"],
         },
-        managerPositionId: "00000000-0000-0000-0000-000000000014",
+        managerPositionId: "00000000-0000-7000-8000-000000000014",
         team: null,
-        jobRole: { id: "00000000-0000-0000-0000-000000000012", name: "Engineering Lead" },
+        jobRole: { id: "00000000-0000-7000-8000-000000000012", name: "Engineering Lead" },
         reportCount: 1,
         reports: [
           {
-            id: "00000000-0000-0000-0000-000000000006",
+            id: "00000000-0000-7000-8000-000000000006",
             occupancy: "OCCUPIED",
             occupant: {
-              id: "00000000-0000-0000-0000-000000000006",
+              id: "00000000-0000-7000-8000-000000000006",
               fullName: "Katherine Johnson",
               email: "katherine@example.com",
               supplierName: null,
@@ -113,7 +113,7 @@ const orgChart: PositionTreeNode[] = [
             },
             managerPositionId: "00000000-0000-7000-8000-000000000004",
             team: null,
-            jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
+            jobRole: { id: "20000000-0000-7000-8000-000000000001", name: "Engineer" },
             reportCount: 0,
             reports: [],
           },
@@ -122,10 +122,10 @@ const orgChart: PositionTreeNode[] = [
     ],
   },
   {
-    id: "00000000-0000-0000-0000-000000000015",
+    id: "00000000-0000-7000-8000-000000000015",
     occupancy: "OCCUPIED",
     occupant: {
-      id: "00000000-0000-0000-0000-000000000015",
+      id: "00000000-0000-7000-8000-000000000015",
       fullName: "Dorothy Vaughan",
       email: "dorothy@example.com",
       supplierName: null,
@@ -133,7 +133,7 @@ const orgChart: PositionTreeNode[] = [
     },
     managerPositionId: null,
     team: null,
-    jobRole: { id: "00000000-0000-0000-0000-000000000013", name: "Manager" },
+    jobRole: { id: "00000000-0000-7000-8000-000000000013", name: "Manager" },
     reportCount: 0,
     reports: [],
   },
@@ -268,7 +268,7 @@ describe("OrgChartPage", () => {
     expect(await screen.findByRole("region", { name: "Organisation reporting forest" })).toBeInTheDocument();
     expect(screen.getAllByRole("region", { name: "Organisation reporting forest" })).toHaveLength(1);
     expect(graphBoundary.roots).toHaveLength(1);
-    expect(graphBoundary.roots[0]?.map((root) => root.id)).toEqual(["00000000-0000-0000-0000-000000000014", "00000000-0000-0000-0000-000000000015"]);
+    expect(graphBoundary.roots[0]?.map((root) => root.id)).toEqual(["00000000-0000-7000-8000-000000000014", "00000000-0000-7000-8000-000000000015"]);
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
 
     const chartRequests = fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/org-chart/default");
@@ -286,8 +286,8 @@ describe("OrgChartPage", () => {
 
 
   it("lets admins edit an occupied position without routing to its distinct person UUID", async () => {
-    const occupantId = "40000000-0000-0000-0000-000000000001";
-    const positionId = "10000000-0000-0000-0000-000000000001";
+    const occupantId = "40000000-0000-7000-8000-000000000001";
+    const positionId = "10000000-0000-7000-8000-000000000001";
     const occupied: PositionTreeNode = { ...orgChart[0], id: positionId, reports: [], reportCount: 0,
       occupancy: "OCCUPIED", occupant: { ...orgChart[0].occupant!, id: occupantId } };
     renderOrgChart(jsonResponse([occupied]), "/org-chart", {
@@ -309,13 +309,13 @@ describe("OrgChartPage", () => {
     const controller = new AbortController();
 
     expect(loadReports).toEqual(expect.any(Function));
-    await expect(loadReports?.("00000000-0000-0000-0000-000000000008", controller.signal)).resolves.toEqual({
+    await expect(loadReports?.("00000000-0000-7000-8000-000000000008", controller.signal)).resolves.toEqual({
       status: "success",
       roots: [],
     });
     expect(chartPaths(fetchMock)).toEqual([
       "/api/org-chart/default",
-      "/api/org-chart/positions/00000000-0000-0000-0000-000000000008/reports",
+      "/api/org-chart/positions/00000000-0000-7000-8000-000000000008/reports",
     ]);
   });
 
@@ -332,7 +332,7 @@ describe("OrgChartPage", () => {
       },
       {
         ...orgChart[1],
-        team: { id: "00000000-0000-0000-0000-000000000016", name: "Analytics", colour: "#abcdef" },
+        team: { id: "00000000-0000-7000-8000-000000000016", name: "Analytics", colour: "#abcdef" },
       },
     ];
     renderOrgChart(jsonResponse(chartWithRepeatedTeams));
@@ -387,8 +387,8 @@ describe("OrgChartPage", () => {
     const key = await screen.findByRole("region", { name: "Team colour key" });
     const newlyLoadedReport: PositionTreeNode = {
       ...orgChart[0]!.reports[0]!,
-      id: "00000000-0000-0000-0000-000000000010",
-      team: { id: "00000000-0000-0000-0000-000000000016", name: "Analytics", colour: "#abcdef" },
+      id: "00000000-0000-7000-8000-000000000010",
+      team: { id: "00000000-0000-7000-8000-000000000016", name: "Analytics", colour: "#abcdef" },
       reportCount: 0,
       reports: [],
     };
@@ -477,15 +477,15 @@ describe("OrgChartPage", () => {
   });
 
   it("loads only the direct focused URL, hydrates its selection, and exposes every descendant", async () => {
-    const fetchMock = renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=00000000-0000-0000-0000-000000000014");
+    const fetchMock = renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=00000000-0000-7000-8000-000000000014");
     const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(3);
     expect(within(hierarchy).getByText(/Katherine Johnson/)).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("Grace Hopper");
-    expect(graphBoundary.focusedUserIds).toEqual(["00000000-0000-0000-0000-000000000014"]);
+    expect(graphBoundary.focusedUserIds).toEqual(["00000000-0000-7000-8000-000000000014"]);
     expect(graphBoundary.loadReports).toEqual([undefined]);
     expect(fetchMock.mock.calls.map(([input]) => requestPath(input)).filter((path) => path.startsWith("/api/org-chart")))
-      .toEqual(["/api/org-chart/focused-user/00000000-0000-0000-0000-000000000014"]);
+      .toEqual(["/api/org-chart/focused-user/00000000-0000-7000-8000-000000000014"]);
   });
 
   it("loads and hydrates a direct team URL as a forest without treating either root as a focused user", async () => {
@@ -503,8 +503,8 @@ describe("OrgChartPage", () => {
       expect.stringContaining("Carol Example"),
     ]);
     expect(graphBoundary.roots.at(-1)?.map(({ id, managerPositionId }) => ({ id, managerPositionId }))).toEqual([
-      { id: "00000000-0000-0000-0000-000000000001", managerPositionId: null },
-      { id: "00000000-0000-0000-0000-000000000003", managerPositionId: "00000000-0000-0000-0000-000000000002" },
+      { id: "00000000-0000-7000-8000-000000000001", managerPositionId: null },
+      { id: "00000000-0000-7000-8000-000000000003", managerPositionId: "00000000-0000-7000-8000-000000000002" },
     ]);
     expect(graphBoundary.focusedUserIds.at(-1)).toBeUndefined();
     expect(graphBoundary.initialExpansion.at(-1)).toBe("all");
@@ -535,7 +535,7 @@ describe("OrgChartPage", () => {
   });
 
   it("errors a URL containing both focus parameters without requesting a chart", async () => {
-    const fetchMock = renderOrgChart(jsonResponse(orgChart), "/org-chart?view=compact&userId=00000000-0000-0000-0000-000000000001&teamId=0199aabb-5678-7abc-8def-012345678017");
+    const fetchMock = renderOrgChart(jsonResponse(orgChart), "/org-chart?view=compact&userId=00000000-0000-7000-8000-000000000001&teamId=0199aabb-5678-7abc-8def-012345678017");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Choose one user, position, or team/i);
     expect(chartPaths(fetchMock)).toEqual([]);
@@ -862,26 +862,26 @@ const teamSearchOption = { id: "0199aabb-5678-7abc-8def-012345678017", name: "Pl
 
 const teamForest: PositionTreeNode[] = [
   {
-    id: "00000000-0000-0000-0000-000000000001", occupancy: "OCCUPIED",
+    id: "00000000-0000-7000-8000-000000000001", occupancy: "OCCUPIED",
     occupant: {
-      id: "00000000-0000-0000-0000-000000000001",
+      id: "00000000-0000-7000-8000-000000000001",
       fullName: "Alice Example",
       email: "alice@example.com",
       supplierName: null,
       roles: ["USER"],
     },
-    managerPositionId: null, team: teamSearchOption, jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },  reportCount: 0, reports: [],
+    managerPositionId: null, team: teamSearchOption, jobRole: { id: "20000000-0000-7000-8000-000000000001", name: "Engineer" },  reportCount: 0, reports: [],
   },
   {
-    id: "00000000-0000-0000-0000-000000000003", occupancy: "OCCUPIED",
+    id: "00000000-0000-7000-8000-000000000003", occupancy: "OCCUPIED",
     occupant: {
-      id: "00000000-0000-0000-0000-000000000003",
+      id: "00000000-0000-7000-8000-000000000003",
       fullName: "Carol Example",
       email: "carol@example.com",
       supplierName: null,
       roles: ["USER"],
     },
-    managerPositionId: "00000000-0000-0000-0000-000000000002", team: teamSearchOption, jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },  reportCount: 0, reports: [],
+    managerPositionId: "00000000-0000-7000-8000-000000000002", team: teamSearchOption, jobRole: { id: "20000000-0000-7000-8000-000000000001", name: "Engineer" },  reportCount: 0, reports: [],
   },
 ];
 

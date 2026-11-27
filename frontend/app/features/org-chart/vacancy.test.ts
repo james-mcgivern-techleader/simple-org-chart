@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { decodePositionTree, decodeReportsByPositionId } from "./api";
-import { flattenOrgChart, mergeDirectReports } from "./model";
-const rootId = "10000000-0000-0000-0000-000000000001";
-const childId = "10000000-0000-0000-0000-000000000002";
+import { zGetDefaultOrgChartResponse, zListOrgChartReportsResponse } from "../../api/generated/zod.gen";
+import { flattenOrgChart, mergeDirectReports, projectPositionForest, projectDirectReports } from "./model";
+const rootId = "10000000-0000-7000-8000-000000000001";
+const childId = "10000000-0000-7000-8000-000000000002";
 const vacancy = {
   id: rootId, managerPositionId: null, occupancy: "VACANT" as const, occupant: null,
-  jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineering Lead" },
-  team: { id: "30000000-0000-0000-0000-000000000001", name: "Platform", colour: "#123456" },
+  jobRole: { id: "20000000-0000-7000-8000-000000000001", name: "Engineering Lead" },
+  team: { id: "30000000-0000-7000-8000-000000000001", name: "Platform", colour: "#123456" },
   reportCount: 1, reports: [],
 };
 const occupied = {
   ...vacancy, id: childId, managerPositionId: rootId, occupancy: "OCCUPIED" as const,
   occupant: {
-    id: "40000000-0000-0000-0000-000000000001",
+    id: "40000000-0000-7000-8000-000000000001",
     fullName: "Ada Lovelace",
     email: "ada@example.com",
     supplierName: null,
@@ -25,7 +25,7 @@ describe("position chart contract", () => {
     const root = { ...occupied, id: rootId, managerPositionId: null, reportCount: 2 };
     const graph = flattenOrgChart([root]);
     const before = structuredClone(graph);
-    const valid = { ...vacancy, id: "10000000-0000-0000-0000-000000000003", managerPositionId: rootId };
+    const valid = { ...vacancy, id: "10000000-0000-7000-8000-000000000003", managerPositionId: rootId };
     expect(() => mergeDirectReports(graph, rootId, [valid, occupied])).toThrow(/duplicate occupant/);
     expect(graph).toEqual(before);
   });
@@ -34,32 +34,45 @@ describe("position chart contract", () => {
     const graph = flattenOrgChart([vacancy]);
     const before = structuredClone(graph);
     expect(() => mergeDirectReports(graph, rootId, [occupied, {
-      ...occupied, id: "10000000-0000-0000-0000-000000000003",
+      ...occupied, id: "10000000-0000-7000-8000-000000000003",
     }])).toThrow(/duplicate occupant/);
     expect(graph).toEqual(before);
   });
 
   it("rejects an occupant already added through a different progressive branch", () => {
-    const otherId = "10000000-0000-0000-0000-000000000003";
+    const otherId = "10000000-0000-7000-8000-000000000003";
     const graph = mergeDirectReports(flattenOrgChart([vacancy, { ...vacancy, id: otherId }]), rootId, [occupied]);
     const before = structuredClone(graph);
-    const valid = { ...vacancy, id: "10000000-0000-0000-0000-000000000004", managerPositionId: otherId };
-    const duplicate = { ...occupied, id: "10000000-0000-0000-0000-000000000005", managerPositionId: otherId };
+    const valid = { ...vacancy, id: "10000000-0000-7000-8000-000000000004", managerPositionId: otherId };
+    const duplicate = { ...occupied, id: "10000000-0000-7000-8000-000000000005", managerPositionId: otherId };
     expect(() => mergeDirectReports(graph, otherId, [valid, duplicate])).toThrow(/duplicate occupant/);
     expect(graph).toEqual(before);
   });
 
-  it("decodes a vacant manager and occupied report without losing position identities", () => {
+  it("projects a vacant manager and occupied report without losing position identities", () => {
     const roots = [{ ...vacancy, reports: [occupied] }];
-    expect(decodePositionTree(roots)).toEqual(roots);
-    expect(decodeReportsByPositionId([occupied], rootId)).toEqual([occupied]);
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(roots), null)).toEqual(roots);
+    expect(projectDirectReports(zListOrgChartReportsResponse.parse([occupied]), rootId)).toEqual([occupied]);
   });
   it.each([
-    { ...vacancy, occupancy: "OCCUPIED" }, { ...vacancy, occupant: occupied.occupant },
+    { ...vacancy, occupancy: "OCCUPIED" },
+    { ...vacancy, occupant: occupied.occupant },
+    { ...vacancy, reports: [{ ...occupied, id: rootId }] },
+  ])("rejects an unrepresentable vacancy after transport parsing", (node) => {
+    const parsed = zGetDefaultOrgChartResponse.safeParse([node]);
+    expect(parsed.success).toBe(true);
+    expect(projectPositionForest(parsed.data!, null)).toBeNull();
+  });
+  it.each([
     { ...vacancy, occupancy: "UNKNOWN" }, { ...vacancy, id: "not-a-uuid" },
     { ...vacancy, jobRole: null }, { ...vacancy, reportCount: Number.MAX_SAFE_INTEGER + 1 },
-    { ...vacancy, fullName: "Legacy" }, { ...vacancy, reports: [{ ...occupied, id: rootId }] },
-  ])("rejects an invalid position atomically", (node) => expect(decodePositionTree([node])).toBeNull());
+  ])("rejects a structural vacancy error during transport parsing", (node) => {
+    expect(zGetDefaultOrgChartResponse.safeParse([node]).success).toBe(false);
+  });
+  it("projects a vacancy despite additive server fields", () => {
+    const parsed = zGetDefaultOrgChartResponse.parse([{ ...vacancy, fullName: "Legacy" }]);
+    expect(projectPositionForest(parsed, null)).toEqual([vacancy]);
+  });
   it("renders a vacancy as a distinct graph node and focuses its position", () => {
     const graph = flattenOrgChart([vacancy], rootId);
     expect(graph.nodes[1]).toMatchObject({ id: rootId, data: { kind: "vacant", jobRoleName: "Engineering Lead", textColour: "#ffffff" } });
@@ -68,7 +81,7 @@ describe("position chart contract", () => {
   it("rejects a mixed progressive response atomically when any parent mismatches", () => {
     const graph = flattenOrgChart([vacancy]);
     const before = structuredClone(graph);
-    expect(() => mergeDirectReports(graph, rootId, [occupied, { ...vacancy, id: "10000000-0000-0000-0000-000000000003" }])).toThrow(/managerPositionId/);
+    expect(() => mergeDirectReports(graph, rootId, [occupied, { ...vacancy, id: "10000000-0000-7000-8000-000000000003" }])).toThrow(/managerPositionId/);
     expect(graph).toEqual(before);
     expect(mergeDirectReports(graph, rootId, [occupied]).edges.at(-1)).toMatchObject({ source: rootId, target: childId });
   });

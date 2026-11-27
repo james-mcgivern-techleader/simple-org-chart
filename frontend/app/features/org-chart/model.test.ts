@@ -1,9 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type { OrgChartResponse } from "../../api/generated/types.gen";
+import {
+  zGetDefaultOrgChartResponse,
+  zGetFocusedPositionOrgChartResponse,
+  zGetFocusedTeamOrgChartResponse,
+  zListOrgChartReportsResponse,
+} from "../../api/generated/zod.gen";
+import type { LocalRole } from "../../auth/session";
 
 import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
   flattenOrgChart,
   mergeDirectReports,
+  projectPositionForest,
+  projectFocusedPosition,
+  projectDirectReports,
   type PositionTreeNode,
   type PositionOccupant,
 } from "./model";
@@ -346,5 +357,110 @@ describe("mergeDirectReports", () => {
     const merged = mergeDirectReports(original, "manager", directReports);
     expect(() => mergeDirectReports(merged, "manager", directReports)).toThrow("already loaded");
     expect(original.nodes.map((node) => node.id)).not.toContain("report-1");
+  });
+});
+
+
+const rootId = "10000000-0000-7000-8000-000000000001";
+const reportId = "10000000-0000-7000-8000-000000000002";
+const externalManagerId = "10000000-0000-7000-8000-000000000003";
+const report: OrgChartResponse = {
+  id: reportId,
+  managerPositionId: rootId,
+  occupancy: "OCCUPIED",
+  occupant: {
+    id: "20000000-0000-7000-8000-000000000002",
+    fullName: "Margaret Hamilton", email: "margaret@example.com", supplierName: null,
+    roles: ["USER", "ADMIN"],
+  },
+  team: null,
+  jobRole: { id: "30000000-0000-7000-8000-000000000001", name: "Engineer" },
+  reportCount: 0,
+  reports: [],
+};
+const root: OrgChartResponse = {
+  ...report,
+  id: rootId,
+  managerPositionId: null,
+  occupant: { ...report.occupant!, id: "20000000-0000-7000-8000-000000000001" },
+  reportCount: 1,
+  reports: [report],
+};
+
+describe("projectPositionForest", () => {
+  it("projects parsed reporting trees with local role types and unloaded descendants", () => {
+    const payload = [{ ...root, reports: [{ ...report, reportCount: 2 }] }];
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toEqual(payload);
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse([]), null)).toEqual([]);
+    expectTypeOf<PositionOccupant["roles"]>().toEqualTypeOf<LocalRole[]>();
+  });
+
+  it.each([
+    ["duplicate root position IDs", [root, { ...root, occupant: null, occupancy: "VACANT" }]],
+    ["duplicate position IDs across branches", [{ ...root, reportCount: 2, reports: [report, report] }]],
+    ["duplicate occupants across roots", [root, { ...report, id: externalManagerId, managerPositionId: null, occupant: root.occupant }]],
+    ["duplicate occupants in descendants", [{ ...root, reports: [{ ...report, occupant: root.occupant }] }]],
+    ["occupied position without an occupant", [{ ...root, occupant: null }]],
+    ["vacant position with an occupant", [{ ...root, occupancy: "VACANT" }]],
+    ["root with a manager", [{ ...root, managerPositionId: externalManagerId }]],
+    ["manager-parent mismatch", [{ ...root, reports: [{ ...report, managerPositionId: externalManagerId }] }]],
+    ["cycle returning to an ancestor position ID", [{ ...root, reports: [{ ...report, reportCount: 1,
+      reports: [{ ...root, managerPositionId: reportId, occupancy: "VACANT", occupant: null, reportCount: 0, reports: [] }],
+    }] }]],
+    ["report count below loaded descendants", [{ ...root, reportCount: 0 }]],
+  ])("rejects %s after successful transport parsing", (_label, payload) => {
+    const parsed = zGetDefaultOrgChartResponse.safeParse(payload);
+    expect(parsed.success).toBe(true);
+    expect(projectPositionForest(parsed.data!, null)).toBeNull();
+  });
+
+  it("allows a focused team root to retain its external manager", () => {
+    const payload = [{ ...root, managerPositionId: externalManagerId }];
+    expect(projectPositionForest(zGetFocusedTeamOrgChartResponse.parse(payload), undefined)).toEqual(payload);
+  });
+
+  it("still rejects broken descendants within a focused team forest", () => {
+    const payload = [{ ...root, managerPositionId: externalManagerId,
+      reports: [{ ...report, managerPositionId: externalManagerId }],
+    }];
+    const parsed = zGetFocusedTeamOrgChartResponse.safeParse(payload);
+    expect(parsed.success).toBe(true);
+    expect(projectPositionForest(parsed.data!, undefined)).toBeNull();
+  });
+});
+
+describe("projectFocusedPosition", () => {
+  it("projects a parsed focused root and its descendants", () => {
+    expect(projectFocusedPosition(zGetFocusedPositionOrgChartResponse.parse(root))).toEqual(root);
+  });
+
+  it.each([
+    ["wrong focused parent", { ...root, managerPositionId: externalManagerId }],
+    ["broken nested parent", { ...root, reports: [{ ...report, managerPositionId: externalManagerId }] }],
+  ])("rejects %s after successful transport parsing", (_label, payload) => {
+    const parsed = zGetFocusedPositionOrgChartResponse.safeParse(payload);
+    expect(parsed.success).toBe(true);
+    expect(projectFocusedPosition(parsed.data!)).toBeNull();
+  });
+});
+
+describe("projectDirectReports", () => {
+  it("projects shallow reports with unloaded descendants", () => {
+    const payload = [{ ...report, reportCount: 2 }];
+    expect(projectDirectReports(zListOrgChartReportsResponse.parse(payload), rootId)).toEqual(payload);
+    expect(projectDirectReports(zListOrgChartReportsResponse.parse([]), rootId)).toEqual([]);
+  });
+
+  it.each([
+    ["wrong manager", [{ ...report, managerPositionId: externalManagerId }]],
+    ["duplicate positions", [report, report]],
+    ["duplicate occupants", [report, { ...report, id: externalManagerId }]],
+    ["embedded descendants", [{ ...report, reportCount: 1, reports: [{
+      ...root, id: externalManagerId, managerPositionId: reportId, reportCount: 0, reports: [],
+    }] }]],
+  ])("rejects %s after successful transport parsing", (_label, payload) => {
+    const parsed = zListOrgChartReportsResponse.safeParse(payload);
+    expect(parsed.success).toBe(true);
+    expect(projectDirectReports(parsed.data!, rootId)).toBeNull();
   });
 });

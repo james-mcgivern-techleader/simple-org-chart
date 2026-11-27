@@ -1,102 +1,18 @@
+import {
+  zGetDefaultOrgChartResponse,
+  zGetFocusedPositionOrgChartResponse,
+  zGetFocusedTeamOrgChartResponse,
+  zGetFocusedUserOrgChartResponse,
+  zGetFullOrgChartResponse,
+  zListOrgChartReportsResponse,
+} from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
-import type { PositionTreeNode, PositionOccupant } from "./model";
+import { projectDirectReports, projectFocusedPosition, projectPositionForest, type PositionTreeNode } from "./model";
 
 export type LoadOrgChartResult =
   | { status: "success"; roots: PositionTreeNode[] }
   | { status: "failure" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID.test(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function exactKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-}
-
-function decodeTeam(value: unknown): PositionTreeNode["team"] | undefined {
-  if (value === null) return null;
-  if (!isRecord(value) || !exactKeys(value, ["id", "name", "colour"]) || !isUuid(value.id)
-    || typeof value.name !== "string" || typeof value.colour !== "string" || !/^#[0-9a-f]{6}$/.test(value.colour)) return undefined;
-  return { id: value.id, name: value.name, colour: value.colour };
-}
-
-function decodeJobRole(value: unknown): PositionTreeNode["jobRole"] | null {
-  if (!isRecord(value) || !exactKeys(value, ["id", "name"]) || !isUuid(value.id) || typeof value.name !== "string" || !value.name.trim()) return null;
-  return { id: value.id, name: value.name };
-}
-
-function decodeOccupant(value: unknown): PositionOccupant | null {
-  if (!isRecord(value) || !exactKeys(value, ["id", "fullName", "email", "supplierName", "roles"])
-    || !isUuid(value.id) || typeof value.fullName !== "string" || typeof value.email !== "string"
-    || (value.supplierName !== null && typeof value.supplierName !== "string")
-    || !Array.isArray(value.roles) || value.roles.length === 0
-    || !value.roles.every((role) => role === "USER" || role === "ADMIN")
-    || new Set(value.roles).size !== value.roles.length) return null;
-  return { id: value.id, fullName: value.fullName, email: value.email, supplierName: value.supplierName, roles: value.roles };
-}
-
-function decodePositionTreeNode(
-  value: unknown, seenIds: Set<string>, occupantIds: Set<string>, expectedManagerId: string | null | undefined,
-): PositionTreeNode | null {
-  if (!isRecord(value) || !exactKeys(value, ["id", "managerPositionId", "occupancy", "occupant", "team", "jobRole", "reportCount", "reports"])) return null;
-  const team = decodeTeam(value.team);
-  const jobRole = decodeJobRole(value.jobRole);
-  if (!isUuid(value.id) || (value.managerPositionId !== null && !isUuid(value.managerPositionId))
-    || team === undefined || jobRole === null || !Number.isSafeInteger(value.reportCount)
-    || (value.reportCount as number) < 0 || !Array.isArray(value.reports)
-    || (value.reportCount as number) < value.reports.length
-    || (expectedManagerId !== undefined && value.managerPositionId !== expectedManagerId)
-    || seenIds.has(value.id)) return null;
-  const occupant = value.occupancy === "OCCUPIED" ? decodeOccupant(value.occupant) : null;
-  if (value.occupancy === "OCCUPIED" ? occupant === null
-    : value.occupancy !== "VACANT" || value.occupant !== null) return null;
-  if (occupant && occupantIds.has(occupant.id)) return null;
-  seenIds.add(value.id);
-  if (occupant) occupantIds.add(occupant.id);
-  const reports: PositionTreeNode[] = [];
-  for (const child of value.reports) {
-    const report = decodePositionTreeNode(child, seenIds, occupantIds, value.id);
-    if (!report) return null;
-    reports.push(report);
-  }
-  const base = { id: value.id, managerPositionId: value.managerPositionId, team, jobRole, reportCount: value.reportCount as number, reports };
-  return occupant ? { ...base, occupancy: "OCCUPIED", occupant } : { ...base, occupancy: "VACANT", occupant: null };
-}
-
-function decodeForest(value: unknown, managerId: string | null | undefined): PositionTreeNode[] | null {
-  if (!Array.isArray(value)) return null;
-  const ids = new Set<string>();
-  const occupants = new Set<string>();
-  const roots: PositionTreeNode[] = [];
-  for (const item of value) {
-    const root = decodePositionTreeNode(item, ids, occupants, managerId);
-    if (!root) return null;
-    roots.push(root);
-  }
-  return roots;
-}
-
-export function decodePositionTree(value: unknown): PositionTreeNode[] | null {
-  return decodeForest(value, null);
-}
-
-export function decodeFocusedPositionTree(value: unknown): PositionTreeNode | null {
-  return decodePositionTreeNode(value, new Set(), new Set(), null);
-}
-
-export function decodeFocusedTeamForest(value: unknown): PositionTreeNode[] | null {
-  return decodeForest(value, undefined);
-}
-
-export function decodeReportsByPositionId(value: unknown, positionId: string): PositionTreeNode[] | null {
-  const reports = decodeForest(value, positionId);
-  return reports?.every((report) => report.reports.length === 0) ? reports : null;
-}
 
 export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartResult> {
   try {
@@ -104,7 +20,8 @@ export async function loadOrgChart(request: ApiRequest): Promise<LoadOrgChartRes
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const roots = decodePositionTree(await result.response.json());
+    const parsed = parseApiResponse(zGetDefaultOrgChartResponse, await result.response.json());
+    const roots = parsed && projectPositionForest(parsed, null);
     return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -117,7 +34,8 @@ export async function loadFullOrgChart(request: ApiRequest): Promise<LoadOrgChar
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const roots = decodePositionTree(await result.response.json());
+    const parsed = parseApiResponse(zGetFullOrgChartResponse, await result.response.json());
+    const roots = parsed && projectPositionForest(parsed, null);
     return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -138,7 +56,8 @@ export async function loadReportsByPositionId(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const roots = decodeReportsByPositionId(await result.response.json(), managerId);
+    const parsed = parseApiResponse(zListOrgChartReportsResponse, await result.response.json());
+    const roots = parsed && projectDirectReports(parsed, managerId);
     return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -154,7 +73,8 @@ export async function loadFocusedUserOrgChart(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const root = decodeFocusedPositionTree(await result.response.json());
+    const parsed = parseApiResponse(zGetFocusedUserOrgChartResponse, await result.response.json());
+    const root = parsed && projectFocusedPosition(parsed);
     return root ? { status: "success", roots: [root] } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -170,7 +90,8 @@ export async function loadFocusedTeamOrgChart(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const roots = decodeFocusedTeamForest(await result.response.json());
+    const parsed = parseApiResponse(zGetFocusedTeamOrgChartResponse, await result.response.json());
+    const roots = parsed && projectPositionForest(parsed, undefined);
     return roots ? { status: "success", roots } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -181,7 +102,8 @@ export async function loadFocusedPositionOrgChart(request: ApiRequest, positionI
   try {
     const result = await request(`/api/org-chart/focused-position/${encodeURIComponent(positionId)}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const root = decodeFocusedPositionTree(await result.response.json());
+    const parsed = parseApiResponse(zGetFocusedPositionOrgChartResponse, await result.response.json());
+    const root = parsed && projectFocusedPosition(parsed);
     return root ? { status: "success", roots: [root] } : { status: "failure" };
   } catch {
     return { status: "failure" };

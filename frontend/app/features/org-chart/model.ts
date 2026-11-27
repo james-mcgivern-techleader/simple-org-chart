@@ -1,3 +1,4 @@
+import type { OrgChartResponse as GeneratedOrgChartResponse } from "../../api/generated/types.gen";
 import type { LocalRole } from "../../auth/session";
 
 export type PositionOccupant = {
@@ -21,6 +22,60 @@ export type PositionTreeNode = PositionTreeBase & (
   | { occupancy: "OCCUPIED"; occupant: PositionOccupant }
   | { occupancy: "VACANT"; occupant: null }
 );
+
+// These projections consume parsed transport values and protect the graph's identities and hierarchy.
+export function projectPositionForest(
+  value: GeneratedOrgChartResponse[],
+  rootManagerId: string | null | undefined,
+): PositionTreeNode[] | null {
+  const positionIds = new Set<string>();
+  const occupantIds = new Set<string>();
+
+  function projectPosition(
+    position: GeneratedOrgChartResponse,
+    expectedManagerId: string | null | undefined,
+  ): PositionTreeNode | null {
+    if (positionIds.has(position.id)
+      || (expectedManagerId !== undefined && position.managerPositionId !== expectedManagerId)
+      || position.reportCount < position.reports.length) return null;
+
+    const occupant = position.occupant;
+    if ((position.occupancy === "OCCUPIED") !== (occupant !== null)
+      || (occupant !== null && occupantIds.has(occupant.id))) return null;
+
+    positionIds.add(position.id);
+    if (occupant !== null) occupantIds.add(occupant.id);
+    const reports: PositionTreeNode[] = [];
+    for (const child of position.reports) {
+      const report = projectPosition(child, position.id);
+      if (report === null) return null;
+      reports.push(report);
+    }
+    return occupant !== null
+      ? { ...position, reports, occupancy: "OCCUPIED", occupant }
+      : { ...position, reports, occupancy: "VACANT", occupant: null };
+  }
+
+  const roots: PositionTreeNode[] = [];
+  for (const position of value) {
+    const root = projectPosition(position, rootManagerId);
+    if (root === null) return null;
+    roots.push(root);
+  }
+  return roots;
+}
+
+export function projectFocusedPosition(value: GeneratedOrgChartResponse): PositionTreeNode | null {
+  return projectPositionForest([value], null)?.[0] ?? null;
+}
+
+export function projectDirectReports(
+  value: GeneratedOrgChartResponse[],
+  managerPositionId: string,
+): PositionTreeNode[] | null {
+  const reports = projectPositionForest(value, managerPositionId);
+  return reports?.every((report) => report.reports.length === 0) ? reports : null;
+}
 
 export type OrgChartFocus =
   | { kind: "user"; id: string }

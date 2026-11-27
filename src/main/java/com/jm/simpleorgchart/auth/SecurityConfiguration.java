@@ -133,7 +133,7 @@ public class SecurityConfiguration {
 		http.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers(
 						"/", "/index.html", "/assets/**", "/favicon.ico", "/favicon.svg", "/app-config.js", "/error",
-						"/oauth2/**", "/login/**", "/api/session", "/api/csrf")
+						"/oauth2/**", "/login/**", "/v3/api-docs/**", "/api/session", "/api/csrf")
 				.permitAll()
 				.requestMatchers(
 						HttpMethod.GET,

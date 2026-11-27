@@ -185,6 +185,36 @@ describe("HomeRoute", () => {
     expect(screen.queryByRole("link", { name: "Edit my profile" })).toBeNull();
   });
 
+  it("renders server-supplied totals and attention classifications even when they disagree", async () => {
+    renderHome([jsonResponse({
+      overview: {
+        ...health.overview,
+        vacantPositions: 3,
+        totalTeams: 20,
+        structure: { ...health.overview.structure, averageManagerSpan: 8 },
+      },
+      attention: {
+        ...attention,
+        additionalRootCount: 4,
+        wideManagerSpans: [{ ...attention.positionsWithoutTeams[0], directReportCount: 10 }],
+        vacantManagers: [{ ...attention.positionsWithoutTeams[0], directReportCount: 2 }],
+      },
+      futureMetric: true,
+    })], adminSession);
+
+    const attentionRegion = await screen.findByRole("region", { name: "Needs attention" });
+    expect(within(attentionRegion).getByRole("heading", { name: "Wide manager spans" })).toBeInTheDocument();
+    expect(within(attentionRegion).getByRole("link", {
+      name: "Edit Lead — Grace Hopper position (10 direct-report positions)",
+    })).toBeInTheDocument();
+    expect(within(attentionRegion).getByRole("heading", { name: "Vacant management positions" })).toBeInTheDocument();
+    expect(attentionRegion).toHaveTextContent("4 additional roots");
+    expect(screen.getByRole("main")).toHaveTextContent("20Teams");
+    expect(screen.getByRole("region", { name: "Organisation structure" }))
+      .toHaveTextContent("Average position manager span8");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("offers import and create routes when an administrator organisation is empty", async () => {
     const emptyHealth = {
       overview: {

@@ -51,7 +51,7 @@ export function useImportWorkflowRunner<D, P, M extends string, E extends string
   const mounted = useRef(false);
   const generation = useRef(0);
   const workflow = useRef<ImportWorkflow<D, P> | null>(null);
-  const transition = useRef(false);
+  const transitionOperation = useRef<number | null>(null);
   const stateStatus = useRef(state.status);
   const loadRef = useRef(load);
   const hasPendingConfirmationRef = useRef(hasPendingConfirmation);
@@ -102,7 +102,9 @@ export function useImportWorkflowRunner<D, P, M extends string, E extends string
   const reload = useCallback(async (): Promise<boolean> => {
     if (!mounted.current) return false;
     const operation = ++generation.current;
+    transitionOperation.current = null;
     setState({ status: "loading" });
+    setMutation("idle");
     setErrorState(null);
     return rediscover(operation);
   }, [rediscover]);
@@ -142,10 +144,10 @@ export function useImportWorkflowRunner<D, P, M extends string, E extends string
     action: () => Promise<T>,
     settle: (result: T, operation: number) => Promise<boolean>,
   ): Promise<boolean> => {
-    if (stateStatus.current === "error" || transition.current
+    if (stateStatus.current === "error" || transitionOperation.current !== null
       || (status !== "confirming" && hasPendingConfirmationRef.current())) return false;
-    transition.current = true;
     const operation = ++generation.current;
+    transitionOperation.current = operation;
     setMutation(status);
     setErrorState(null);
     try {
@@ -153,7 +155,7 @@ export function useImportWorkflowRunner<D, P, M extends string, E extends string
       if (!mounted.current || generation.current !== operation) return false;
       return await settle(result, operation);
     } finally {
-      transition.current = false;
+      if (transitionOperation.current === operation) transitionOperation.current = null;
       if (mounted.current && generation.current === operation) setMutation("idle");
     }
   }, []);

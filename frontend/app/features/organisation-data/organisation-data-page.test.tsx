@@ -368,6 +368,48 @@ describe("OrganisationDataPage", () => {
     expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("3");
   });
 
+  it("restores preview-derived counts for a generated-valid uppercase UUID after workflow loss and refresh", async () => {
+    const previewId = "018F1F4E-7B2A-7C00-8000-000000000002";
+    const confirm = vi.fn().mockResolvedValue(true);
+    sessionStorage.setItem("organisation-import.navigation", JSON.stringify({ previewId, step: "confirm" }));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({
+      state: { status: "preview", preview: { ...preview, id: previewId,
+        summary: { ...preview.summary, noChangePeople: 4, skippedPeople: 3 } } }, confirm,
+    }));
+    const page = renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Import organisation data" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "empty" },
+      confirmationResult: { ...confirmationResult, previewId } }));
+    page.rerender(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("3");
+    page.unmount();
+
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "empty" } }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Organisation import complete" })).toBeInTheDocument();
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("3");
+  });
+
+  it.each([
+    ["missing count", { previewId: preview.id, noChangePeople: 4 }],
+    ["wrong count type", { previewId: preview.id, noChangePeople: "4", skippedPeople: 3 }],
+    ["negative count", { previewId: preview.id, noChangePeople: -1, skippedPeople: 3 }],
+    ["fractional count", { previewId: preview.id, noChangePeople: 4, skippedPeople: 0.5 }],
+    ["another preview", { previewId: draft.id, noChangePeople: 4, skippedPeople: 3 }],
+    ["extra storage field", { previewId: preview.id, noChangePeople: 4, skippedPeople: 3, extra: true }],
+  ])("clears a stored confirmation summary with %s", (_label, summary) => {
+    sessionStorage.setItem("organisation-import.confirmation-summary", JSON.stringify(summary));
+    hook.useOrganisationImportWorkflow.mockReturnValue(workflow({ state: { status: "empty" }, confirmationResult }));
+    renderWithTheme(<MemoryRouter><OrganisationDataPage /></MemoryRouter>);
+    expect(screen.getByText("People with no changes").nextSibling).toHaveTextContent("0");
+    expect(screen.getByText("People skipped").nextSibling).toHaveTextContent("0");
+    expect(sessionStorage.getItem("organisation-import.confirmation-summary")).toBeNull();
+  });
+
   it("replays a pending confirmation before exposing Upload after session workflow loss", async () => {
     sessionStorage.setItem("organisation-import.pending-confirmation", JSON.stringify({ previewId: preview.id,
       etag: preview.etag, idempotencyKey: "00000000-0000-4000-8000-000000000021" }));

@@ -1,6 +1,8 @@
 import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
+import { zOrganisationImportPreviewResponse, zOrganisationImportPreviewSummary } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import { useSession } from "../../auth/session-context";
 import { PageHeader } from "../../components/page-header";
 import { exportOrganisation } from "./api";
@@ -21,12 +23,15 @@ import { useOrganisationImportWorkflow } from "./use-organisation-import-workflo
 
 type ReviewStep = "catalogues" | "people" | "positions" | "confirm";
 type Navigation = { previewId: string; step: ReviewStep };
-type ConfirmationSummary = { previewId: string; noChangePeople: number; skippedPeople: number };
+type ConfirmationSummary = { previewId: OrganisationImportPreview["id"] }
+  & Pick<OrganisationImportPreview["summary"], "noChangePeople" | "skippedPeople">;
 
 const navigationKey = "organisation-import.navigation";
 const confirmationSummaryKey = "organisation-import.confirmation-summary";
 const reviewStepValues: ReviewStep[] = ["catalogues", "people", "positions", "confirm"];
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const confirmationSummarySchema = zOrganisationImportPreviewSummary
+  .pick({ noChangePeople: true, skippedPeople: true })
+  .extend({ previewId: zOrganisationImportPreviewResponse.shape.id });
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,12 +72,11 @@ function loadConfirmationSummary(previewId: string): ConfirmationSummary | null 
   if (serialized === null) return null;
   try {
     const value: unknown = JSON.parse(serialized);
-    if (record(value) && Object.keys(value).length === 3 && value.previewId === previewId
-      && typeof value.previewId === "string" && uuidPattern.test(value.previewId)
-      && typeof value.noChangePeople === "number" && Number.isSafeInteger(value.noChangePeople)
-      && value.noChangePeople >= 0 && typeof value.skippedPeople === "number"
-      && Number.isSafeInteger(value.skippedPeople) && value.skippedPeople >= 0) {
-      return value as ConfirmationSummary;
+    const summary = parseApiResponse(confirmationSummarySchema, value);
+    // Stored preview fields must belong to this receipt and contain no unrelated data.
+    if (summary !== null && summary.previewId === previewId && record(value)
+      && Object.keys(value).length === Object.keys(summary).length) {
+      return summary;
     }
   } catch {
     // Corrupt presentation-only recovery state is discarded.

@@ -326,6 +326,38 @@ describe("useUserImportWorkflow", () => {
     expect(result.current.error).toBe("failure");
   });
 
+  it("adopts a recovered draft without crediting a changed return-to-map request", async () => {
+    const recovered = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"' };
+    api.loadImportWorkflow
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: recovered } });
+    api.returnPreviewToDraft.mockResolvedValue({ status: "changed" });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => { expect(await result.current.returnToMap()).toBe(false); });
+
+    expect(result.current.state).toEqual({ status: "draft", draft: recovered });
+    expect(result.current.error).toBe("failure");
+  });
+
+  it("adopts a recovered preview without crediting a changed revalidation request", async () => {
+    const recovered = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"preview:018f1f4e-7b2a-7c00-8000-000000000009"' };
+    api.loadImportWorkflow
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: recovered } });
+    api.revalidateImportPreview.mockResolvedValue({ status: "changed" });
+    const { result } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => { expect(await result.current.revalidate()).toBeNull(); });
+
+    expect(result.current.state).toEqual({ status: "preview", preview: recovered });
+    expect(result.current.error).toBe("failure");
+  });
+
   it("does not report an indeterminate replacement as successful when discovery finds its origin", async () => {
     api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
     api.createImportDraft.mockResolvedValue({ status: "indeterminate" });

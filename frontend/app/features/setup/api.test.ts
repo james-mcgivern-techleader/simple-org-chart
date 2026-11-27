@@ -9,6 +9,29 @@ const result = (payload: unknown, status = 200): ApiRequestResult => ({
 });
 
 describe("setup API", () => {
+  it("accepts and strips additive setup fields for every operation", async () => {
+    const request: ApiRequest = async () => result({ ...owner, added: true });
+    const expected = { status: "success", setup: owner };
+    await expect(createSetupJobRole(request, { name: "Engineer" })).resolves.toEqual(expected);
+    await expect(createSetupTeam(request, { name: "Platform", colour: "#123456" })).resolves.toEqual(expected);
+    await expect(skipSetupTeam(request)).resolves.toEqual(expected);
+    await expect(completeSetupProfile(request, {
+      fullName: "Ada", managerPositionId: null, teamId: null, jobRoleId: role, supplierName: null,
+    })).resolves.toEqual(expected);
+  });
+
+  it.each([{ ...owner, jobRoleId: null }, { ...owner, access: 1 }, { step: "JOB_ROLE" }])(
+    "rejects malformed required transport fields %#", async (payload) => {
+      await expect(createSetupJobRole(async () => result(payload), { name: "Engineer" }))
+        .resolves.toEqual({ status: "failure" });
+    },
+  );
+
+  it("does not classify an incomplete known error envelope", async () => {
+    await expect(createSetupJobRole(async () => result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409), { name: "Engineer" }))
+      .resolves.toEqual({ status: "failure" });
+  });
+
   it("uses exact job-role, team, and skip requests", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(result(owner));
     await expect(createSetupJobRole(request, { name: "Engineer" })).resolves.toEqual({ status: "success", setup: owner });
@@ -24,6 +47,14 @@ describe("setup API", () => {
     });
   });
 
+  it("rejects an incomplete profile form before making the required job-role request", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({ ...owner, step: "COMPLETE" }));
+    await expect(completeSetupProfile(request, {
+      fullName: "Ada", managerPositionId: null, teamId: null, jobRoleId: null, supplierName: null,
+    })).resolves.toEqual({ status: "failure" });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("normalizes the profile supplier and uses PUT", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(result({ ...owner, step: "COMPLETE" }));
     await completeSetupProfile(request, {
@@ -37,7 +68,7 @@ describe("setup API", () => {
   });
 
   it("distinguishes a duplicate job-role conflict", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 409));
 
     await expect(createSetupJobRole(request, { name: "CTO" }))
       .resolves.toEqual({ status: "duplicate-job-role" });
@@ -46,7 +77,7 @@ describe("setup API", () => {
   it("distinguishes a reporting-cycle conflict while completing the profile", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(result({
       code: "REPORTING_CYCLE",
-      message: "untrusted server copy",
+      message: "untrusted server copy", status: 409, path: "/api/setup/profile", traceId: "added",
     }, 409));
 
     await expect(completeSetupProfile(request, {
@@ -59,12 +90,12 @@ describe("setup API", () => {
   });
 
   it("keeps conflict recognition specific to each setup mutation", async () => {
-    const reportingCycle = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "REPORTING_CYCLE" }, 409));
+    const reportingCycle = vi.fn<ApiRequest>().mockResolvedValue(result({ code: "REPORTING_CYCLE", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 409));
     await expect(createSetupJobRole(reportingCycle, { name: "CTO" }))
       .resolves.toEqual({ status: "failure" });
 
     const duplicateJobRole = vi.fn<ApiRequest>()
-      .mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 409));
+      .mockResolvedValue(result({ code: "DUPLICATE_JOB_ROLE_NAME", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 409));
     await expect(completeSetupProfile(duplicateJobRole, {
       fullName: "Ada",
       managerPositionId: null,
@@ -75,7 +106,7 @@ describe("setup API", () => {
   });
 
   it.each([
-    ["unknown code", result({ code: "OTHER_CONFLICT" }, 409)],
+    ["unknown code", result({ code: "OTHER_CONFLICT", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 409)],
     ["malformed body", { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult],
     ["access denial", { kind: "access-denied" } as ApiRequestResult],
   ])("keeps a profile completion %s generic", async (_name, response) => {
@@ -103,8 +134,8 @@ describe("setup API", () => {
   });
 
   it.each([
-    ["wrong code", result({ code: "OTHER_CONFLICT" }, 409)],
-    ["wrong status", result({ code: "DUPLICATE_JOB_ROLE_NAME" }, 500)],
+    ["wrong code", result({ code: "OTHER_CONFLICT", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 409)],
+    ["wrong status", result({ code: "DUPLICATE_JOB_ROLE_NAME", status: 409, message: "Conflict", path: "/api/setup", traceId: "added" }, 500)],
     ["malformed body", { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult],
   ])("keeps %s as a generic job-role failure", async (_name, response) => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(response);

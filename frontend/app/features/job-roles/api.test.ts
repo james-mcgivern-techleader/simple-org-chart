@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import { createJobRole, deleteJobRole, listJobRoles, updateJobRole } from "./api";
 
-const jobRole = { id: "role-1", name: "Engineering Manager" };
+const jobRole = { id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineering Manager" };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -16,6 +16,31 @@ function jsonResult(payload: unknown, status = 200): ApiRequestResult {
 }
 
 describe("job-roles API", () => {
+  it("accepts and strips additive success properties", async () => {
+    await expect(listJobRoles(async () => jsonResult([{ ...jobRole, added: true }])))
+      .resolves.toEqual({ status: "success", jobRoles: [jobRole] });
+    await expect(createJobRole(async () => jsonResult({ ...jobRole, added: true }), jobRole))
+      .resolves.toEqual({ status: "success", jobRole });
+    await expect(updateJobRole(async () => jsonResult({ ...jobRole, added: true }), jobRole.id, jobRole))
+      .resolves.toEqual({ status: "success", jobRole });
+  });
+
+  it.each([{ ...jobRole, id: "invalid" }, { ...jobRole, name: 42 }, { id: jobRole.id }])(
+    "fails safely for malformed required fields %#", async (payload) => {
+      await expect(createJobRole(async () => jsonResult(payload), jobRole)).resolves.toEqual({ status: "failure" });
+    },
+  );
+
+  it("rejects the whole list when a required field is absent", async () => {
+    await expect(listJobRoles(async () => jsonResult([jobRole, { id: jobRole.id }])))
+      .resolves.toEqual({ status: "failure" });
+  });
+
+  it("does not classify an incomplete known error envelope", async () => {
+    await expect(deleteJobRole(async () => jsonResult({ code: "JOB_ROLE_IN_USE" }, 409), jobRole.id))
+      .resolves.toBe("failure");
+  });
+
   it("lists job roles from the catalogue path and decodes the complete response", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([jobRole]));
 
@@ -62,7 +87,7 @@ describe("job-roles API", () => {
   });
 
   it("interprets JOB_ROLE_IN_USE only from the conflict response", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ code: "JOB_ROLE_IN_USE" }, 409));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles", traceId: "added" }, 409));
 
     await expect(deleteJobRole(request, jobRole.id)).resolves.toBe("in-use");
   });
@@ -78,8 +103,8 @@ describe("job-roles API", () => {
   });
 
   it.each([
-    ["wrong status", jsonResult({ code: "JOB_ROLE_IN_USE" }, 500)],
-    ["wrong code", jsonResult({ code: "OTHER_CONFLICT" }, 409)],
+    ["wrong status", jsonResult({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles", traceId: "added" }, 500)],
+    ["wrong code", jsonResult({ code: "OTHER_CONFLICT", status: 409, message: "Other", path: "/api/job-roles" }, 409)],
     ["malformed JSON", { kind: "success", response: new Response("not json", { status: 409 }) } as ApiRequestResult],
   ])("returns failure when a delete conflict has the %s", async (_label, result) => {
     await expect(deleteJobRole(async () => result, jobRole.id)).resolves.toBe("failure");

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import { createTeam, deleteTeam, getTeam, listTeams, searchTeams, updateTeam } from "./api";
 
-const team = { id: "team-1", name: "Platform", colour: "#123abc" };
+const team = { id: "0199aabb-5678-7abc-8def-0123456789ab", name: "Platform", colour: "#123abc" };
 const listedTeam = { ...team, teamSize: 0 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -17,6 +17,45 @@ function jsonResult(payload: unknown, status = 200): ApiRequestResult {
 }
 
 describe("teams API", () => {
+  it("accepts and strips additive success properties", async () => {
+    await expect(listTeams(async () => jsonResult([{ ...listedTeam, added: true }])))
+      .resolves.toEqual({ status: "success", teams: [listedTeam] });
+    await expect(searchTeams(async () => jsonResult([{ ...team, added: true }]), "Pla"))
+      .resolves.toEqual({ status: "success", teams: [team] });
+    await expect(getTeam(async () => jsonResult({ ...team, added: true }), team.id))
+      .resolves.toEqual({ status: "success", team });
+    await expect(createTeam(async () => jsonResult({ ...team, added: true }), team))
+      .resolves.toEqual({ status: "success", team });
+    await expect(updateTeam(async () => jsonResult({ ...team, added: true }), team.id, team))
+      .resolves.toEqual({ status: "success", team });
+  });
+
+  it.each([{ ...team, id: "invalid" }, { ...team, name: 42 }, { id: team.id }])(
+    "fails safely for malformed required fields %#", async (payload) => {
+      await expect(createTeam(async () => jsonResult(payload), team)).resolves.toEqual({ status: "failure" });
+    },
+  );
+
+  it("accepts a schema-valid uppercase colour without imposing a browser normalization rule", async () => {
+    await expect(listTeams(async () => jsonResult([{ ...listedTeam, colour: "#123ABC" }])))
+      .resolves.toEqual({ status: "success", teams: [{ ...listedTeam, colour: "#123ABC" }] });
+  });
+
+  it.each([team, { ...listedTeam, teamSize: -1 }, { ...listedTeam, teamSize: 1.5 },
+    { ...listedTeam, teamSize: "1" },
+    { ...listedTeam, colour: "123abc" }, { ...listedTeam, colour: "#123ab" },
+    { ...listedTeam, colour: "#123abcd" }, { ...listedTeam, colour: 42 }])(
+    "rejects the complete list when an item has malformed transport fields %#", async (value) => {
+      await expect(listTeams(async () => jsonResult([listedTeam, value])))
+        .resolves.toEqual({ status: "failure" });
+    },
+  );
+
+  it("does not classify an incomplete known error envelope", async () => {
+    await expect(deleteTeam(async () => jsonResult({ code: "TEAM_IN_USE" }, 409), team.id))
+      .resolves.toBe("failure");
+  });
+
   it("lists teams from the catalogue path and decodes the complete response", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult([listedTeam]));
 
@@ -74,15 +113,15 @@ describe("teams API", () => {
   });
 
   it("classifies only the exact in-use conflict", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ code: "TEAM_IN_USE" }, 409));
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams", traceId: "added" }, 409));
 
     await expect(deleteTeam(request, team.id)).resolves.toBe("in-use");
   });
 
   it.each([
-    ["unknown conflict", async () => jsonResult({ code: "UNKNOWN" }, 409)],
+    ["unknown conflict", async () => jsonResult({ code: "UNKNOWN", status: 409, message: "Unknown", path: "/api/teams" }, 409)],
     ["malformed conflict", async () => jsonResult({}, 409)],
-    ["other status", async () => jsonResult({ code: "TEAM_IN_USE" }, 500)],
+    ["other status", async () => jsonResult({ code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams", traceId: "added" }, 500)],
     ["anonymous request", async () => ({ kind: "anonymous" }) as ApiRequestResult],
     ["access-denied request", async () => ({ kind: "access-denied" }) as ApiRequestResult],
     ["invalid JSON", async () => ({

@@ -12,8 +12,8 @@ vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request }),
 }));
 
-const director = { id: "role-1", name: "Director" };
-const engineer = { id: "role-2", name: "Engineer" };
+const director = { id: "0199aabb-1234-7abc-8def-0123456789a1", name: "Director" };
+const engineer = { id: "0199aabb-1234-7abc-8def-0123456789a2", name: "Engineer" };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -70,7 +70,7 @@ describe("useJobRoles", () => {
 
   it.each([
     ["failed request", { kind: "access-denied" } as ApiRequestResult],
-    ["partly malformed response", jsonResult([director, { id: "role-3", title: "Architect" }])],
+    ["partly malformed response", jsonResult([director, { id: "0199aabb-1234-7abc-8def-0123456789a3", title: "Architect" }])],
   ])("moves atomically to the safe error state after a %s", async (_label, response) => {
     request.mockResolvedValue(response);
 
@@ -92,7 +92,7 @@ describe("useJobRoles", () => {
   });
 
   it("adds a successfully created role and preserves name ordering", async () => {
-    const architect = { id: "role-3", name: "Architect" };
+    const architect = { id: "0199aabb-1234-7abc-8def-0123456789a3", name: "Architect" };
     request
       .mockResolvedValueOnce(jsonResult([engineer, director]))
       .mockResolvedValueOnce(jsonResult(architect, 201));
@@ -201,7 +201,7 @@ describe("useJobRoles", () => {
   });
 
   it.each([
-    ["in-use" as const, jsonResult({ code: "JOB_ROLE_IN_USE" }, 409)],
+    ["in-use" as const, jsonResult({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" }, 409)],
     ["failure" as const, jsonResult({ code: "SOMETHING_ELSE" }, 409)],
   ])("returns %s and preserves the role after rejected deletion", async (expected, response) => {
     request

@@ -1,8 +1,14 @@
+import {
+  zApiError,
+  zCreateTeamResponse,
+  zGetTeamResponse,
+  zListTeamsResponse,
+  zReplaceTeamResponse,
+  zSearchTeamsResponse,
+} from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
 import {
-  decodeTeam,
-  decodeTeamSearchResults,
-  decodeTeams,
   type Team,
   type TeamInput,
   type TeamListItem,
@@ -35,7 +41,7 @@ export async function listTeams(request: ApiRequest): Promise<TeamListResult> {
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const teams = decodeTeams(await result.response.json());
+    const teams = parseApiResponse(zListTeamsResponse, await result.response.json());
     return teams ? { status: "success", teams } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -49,7 +55,7 @@ export async function searchTeams(request: ApiRequest, query: string): Promise<T
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const teams = decodeTeamSearchResults(await result.response.json());
+    const teams = parseApiResponse(zSearchTeamsResponse, await result.response.json());
     return teams ? { status: "success", teams } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -62,7 +68,7 @@ export async function getTeam(request: ApiRequest, id: string): Promise<TeamGetR
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const team = decodeTeam(await result.response.json());
+    const team = parseApiResponse(zGetTeamResponse, await result.response.json());
     return team ? { status: "success", team } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -84,7 +90,7 @@ async function saveTeam(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const team = decodeTeam(await result.response.json());
+    const team = parseApiResponse(method === "POST" ? zCreateTeamResponse : zReplaceTeamResponse, await result.response.json());
     return team ? { status: "success", team } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -99,19 +105,14 @@ export function updateTeam(request: ApiRequest, id: string, input: TeamInput): P
   return saveTeam(request, `/api/teams/${id}`, "PUT", input);
 }
 
-function isTeamInUse(value: unknown): boolean {
-  return typeof value === "object"
-    && value !== null
-    && (value as Record<string, unknown>).code === "TEAM_IN_USE";
-}
-
 export async function deleteTeam(request: ApiRequest, id: string): Promise<DeleteTeamResult> {
   try {
     const result = await request(`/api/teams/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (result.kind !== "success") return "failure";
     if (result.response.ok) return "deleted";
     if (result.response.status !== 409) return "failure";
-    return isTeamInUse(await result.response.json()) ? "in-use" : "failure";
+    const error = parseApiResponse(zApiError, await result.response.json());
+    return error?.code === "TEAM_IN_USE" ? "in-use" : "failure";
   } catch {
     return "failure";
   }

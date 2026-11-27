@@ -1,37 +1,8 @@
-export type JobRole = {
-  id: string;
-  name: string;
-};
+import type { JobRoleResponse, JobRoleRequest } from "../../api/generated/types.gen";
 
+export type JobRole = JobRoleResponse;
 export type JobRoleOption = JobRole;
-
-export type JobRoleInput = Pick<JobRole, "name">;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-export function decodeJobRole(value: unknown): JobRole | null {
-  if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") {
-    return null;
-  }
-  return { id: value.id, name: value.name };
-}
-
-export function decodeJobRoles(value: unknown): JobRole[] | null {
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  const jobRoles: JobRole[] = [];
-  for (const item of value) {
-    const jobRole = decodeJobRole(item);
-    if (!jobRole) {
-      return null;
-    }
-    jobRoles.push(jobRole);
-  }
-  return jobRoles;
-}
+export type JobRoleInput = JobRoleRequest;
 
 export function toJobRoleOption(jobRole: JobRole): JobRoleOption {
   return { id: jobRole.id, name: jobRole.name };

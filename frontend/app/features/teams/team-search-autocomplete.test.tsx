@@ -8,8 +8,8 @@ import type { TeamSearchOption } from "./model";
 import { TeamSearchAutocomplete } from "./team-search-autocomplete";
 
 const teams: TeamSearchOption[] = [
-  { id: "a", name: "Platform", colour: "#123abc" },
-  { id: "b", name: "Platform Delivery", colour: "#456def" },
+  { id: "0199aabb-5678-7abc-8def-0123456789a1", name: "Platform", colour: "#123abc" },
+  { id: "0199aabb-5678-7abc-8def-0123456789a2", name: "Platform Delivery", colour: "#456def" },
 ];
 
 function jsonResult(payload: unknown): ApiRequestResult {

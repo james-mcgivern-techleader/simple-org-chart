@@ -1,9 +1,12 @@
+import { zGetSessionResponse } from "../api/generated/zod.gen";
+import { parseApiResponse } from "../api/parse-response";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   apiRequest,
   loadCsrf,
   loadSession,
+  toSessionState,
   type AuthenticatedSession,
 } from "./session";
 
@@ -33,6 +36,37 @@ describe("session request boundary", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("strips additive properties from the session, user, and setup", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ...authenticatedPayload, added: true,
+      user: { ...authenticatedPayload.user, added: true },
+      setup: { access: "WAITING", added: true },
+    })));
+    await expect(loadSession()).resolves.toEqual({ ...authenticatedPayload, setup: { access: "WAITING" } });
+  });
+
+  it.each([
+    { authenticated: true },
+    { authenticated: true, user: authenticatedPayload.user },
+    { authenticated: false, user: authenticatedPayload.user },
+    { authenticated: false, profileComplete: true },
+    { authenticated: false, setup: { access: "WAITING" } },
+  ])("rejects impossible session discriminants only in the presentation adapter %#", (value) => {
+    const parsed = parseApiResponse(zGetSessionResponse, value);
+    expect(parsed).not.toBeNull();
+    expect(parsed && toSessionState(parsed)).toBeNull();
+  });
+
+  it.each([
+    { authenticated: null },
+    { ...authenticatedPayload, user: { ...authenticatedPayload.user, id: "bad" } },
+    { ...authenticatedPayload, user: { ...authenticatedPayload.user, roles: ["UNKNOWN"] } },
+    { ...authenticatedPayload, setup: null },
+    { ...authenticatedPayload, profileComplete: null },
+  ])("rejects malformed session fields at generated parsing %#", (value) => {
+    expect(parseApiResponse(zGetSessionResponse, value)).toBeNull();
   });
 
   it("loads the authenticated local session with same-origin credentials", async () => {
@@ -120,6 +154,7 @@ describe("session request boundary", () => {
         parameterName: "_csrf",
         headerName: "X-XSRF-TOKEN",
         token: "csrf-value",
+        added: true,
       }),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -134,6 +169,13 @@ describe("session request boundary", () => {
       headers: { Accept: "application/json" },
     });
   });
+
+  it.each([{ headerName: "X", token: "value" }, { parameterName: "_csrf", headerName: "X", token: 1 }])(
+    "rejects malformed CSRF response %#", async (value) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(value)));
+      await expect(loadCsrf()).rejects.toThrow("Invalid CSRF response");
+    },
+  );
 
   it("sends CSRF only for unsafe requests and converts 401 to signed-out", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));

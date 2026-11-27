@@ -12,8 +12,8 @@ vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request }),
 }));
 
-const analytics = { id: "team-1", name: "Analytics", colour: "#ffffff", teamSize: 3 };
-const platform = { id: "team-2", name: "Platform", colour: "#123456", teamSize: 0 };
+const analytics = { id: "0199aabb-5678-7abc-8def-0123456789a1", name: "Analytics", colour: "#ffffff", teamSize: 3 };
+const platform = { id: "0199aabb-5678-7abc-8def-0123456789a2", name: "Platform", colour: "#123456", teamSize: 0 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -92,7 +92,7 @@ describe("useTeams", () => {
   });
 
   it("adds a successfully created team and preserves name ordering", async () => {
-    const customerSuccess = { id: "team-3", name: "Customer Success", colour: "#abcdef" };
+    const customerSuccess = { id: "0199aabb-5678-7abc-8def-0123456789a3", name: "Customer Success", colour: "#abcdef" };
     request
       .mockResolvedValueOnce(jsonResult([platform, analytics]))
       .mockResolvedValueOnce(jsonResult(customerSuccess, 201));
@@ -208,7 +208,7 @@ describe("useTeams", () => {
   });
 
   it.each([
-    ["in-use", jsonResult({ code: "TEAM_IN_USE" }, 409)],
+    ["in-use", jsonResult({ code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" }, 409)],
     ["failure", { kind: "access-denied" } as ApiRequestResult],
   ])("preserves the loaded collection after a %s delete outcome", async (expected, response) => {
     request

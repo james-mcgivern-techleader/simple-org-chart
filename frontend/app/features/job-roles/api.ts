@@ -1,5 +1,12 @@
+import {
+  zApiError,
+  zCreateJobRoleResponse,
+  zListJobRolesResponse,
+  zReplaceJobRoleResponse,
+} from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
-import { decodeJobRole, decodeJobRoles, type JobRole, type JobRoleInput } from "./model";
+import type { JobRole, JobRoleInput } from "./model";
 
 export type JobRoleListResult =
   | { status: "success"; jobRoles: JobRole[] }
@@ -22,7 +29,7 @@ export async function listJobRoles(request: ApiRequest): Promise<JobRoleListResu
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const jobRoles = decodeJobRoles(await result.response.json());
+    const jobRoles = parseApiResponse(zListJobRolesResponse, await result.response.json());
     return jobRoles ? { status: "success", jobRoles } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -44,7 +51,7 @@ async function saveJobRole(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const jobRole = decodeJobRole(await result.response.json());
+    const jobRole = parseApiResponse(method === "POST" ? zCreateJobRoleResponse : zReplaceJobRoleResponse, await result.response.json());
     return jobRole ? { status: "success", jobRole } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -63,12 +70,6 @@ export function updateJobRole(
   return saveJobRole(request, `/api/job-roles/${id}`, "PUT", input);
 }
 
-function isJobRoleInUse(value: unknown): boolean {
-  return typeof value === "object"
-    && value !== null
-    && (value as Record<string, unknown>).code === "JOB_ROLE_IN_USE";
-}
-
 export async function deleteJobRole(request: ApiRequest, id: string): Promise<DeleteJobRoleResult> {
   try {
     const result = await request(`/api/job-roles/${id}`, { method: "DELETE" });
@@ -81,7 +82,8 @@ export async function deleteJobRole(request: ApiRequest, id: string): Promise<De
     if (result.response.status !== 409) {
       return "failure";
     }
-    return isJobRoleInUse(await result.response.json()) ? "in-use" : "failure";
+    const error = parseApiResponse(zApiError, await result.response.json());
+    return error?.code === "JOB_ROLE_IN_USE" ? "in-use" : "failure";
   } catch {
     return "failure";
   }

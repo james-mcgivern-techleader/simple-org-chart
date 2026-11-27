@@ -6,9 +6,9 @@ import type { TeamSearchOption } from "./model";
 import { useTeamSearch } from "./use-team-search";
 
 const candidates: TeamSearchOption[] = [
-  { id: "core", name: "Core Platform", colour: "#111111" },
-  { id: "developer", name: "Developer Platform", colour: "#222222" },
-  { id: "people", name: "People", colour: "#333333" },
+  { id: "0199aabb-5678-7abc-8def-0123456789a1", name: "Core Platform", colour: "#111111" },
+  { id: "0199aabb-5678-7abc-8def-0123456789a2", name: "Developer Platform", colour: "#222222" },
+  { id: "0199aabb-5678-7abc-8def-0123456789a3", name: "People", colour: "#333333" },
 ];
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -53,7 +53,7 @@ describe("useTeamSearch querying", () => {
     await waitFor(() => expect(result.current.searchState).toBe("loaded"));
     expect(requestedQuery(request)).toBe("Pla");
     act(() => result.current.input("Platform"));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["core", "developer"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["0199aabb-5678-7abc-8def-0123456789a1", "0199aabb-5678-7abc-8def-0123456789a2"]);
     expect(request).toHaveBeenCalledOnce();
   });
 
@@ -64,7 +64,7 @@ describe("useTeamSearch querying", () => {
     await waitFor(() => expect(result.current.searchState).toBe("loaded"));
     expect(requestedQuery(request)).toBe("COR");
     act(() => result.current.input("core "));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["core"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["0199aabb-5678-7abc-8def-0123456789a1"]);
     expect(request).toHaveBeenCalledOnce();
   });
 

@@ -195,7 +195,7 @@ describe("TeamsPage", () => {
   });
 
   it.each([
-    [409, { code: "TEAM_IN_USE" }, "Reassign users from this team before deleting it."],
+    [409, { code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" }, "Reassign users from this team before deleting it."],
     [500, { message: "Database detail" }, "We couldn’t delete this team. Please try again."],
   ])("retains the team and confirmation after a %s delete failure", async (status, body, message) => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

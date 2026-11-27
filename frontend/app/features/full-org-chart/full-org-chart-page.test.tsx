@@ -12,7 +12,7 @@ import { FullOrgChartPage } from "./full-org-chart-page";
 vi.mock("../org-chart/graph", () => { throw new Error("Full chart must not import the interactive graph"); });
 vi.mock("@antv/g6", () => { throw new Error("Full chart must not import G6"); });
 
-const teams = [{ id: "team-1", name: "Platform", colour: "#123456", teamSize: 4 }];
+const teams = [{ id: "0199aabb-5678-7abc-8def-0123456789ab", name: "Platform", colour: "#123456", teamSize: 4 }];
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000"><text>Private chart</text></svg>';
 const createObjectURL = vi.fn<(blob: Blob) => string>();
 const revokeObjectURL = vi.fn<(url: string) => void>();
@@ -41,7 +41,7 @@ function renderPage(
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
     if (path === "/api/session") return json(authenticated ? {
-      authenticated: true, profileComplete: true, user: { id: "user-1", fullName: "Ada Lovelace", email: "ada@example.com", roles: ["USER"] },
+      authenticated: true, profileComplete: true, user: { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Ada Lovelace", email: "ada@example.com", roles: ["USER"] },
     } : { authenticated: false });
     if (path === "/api/csrf") return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" });
     if (!(input instanceof Request)) throw new Error("Expected an authenticated Request");

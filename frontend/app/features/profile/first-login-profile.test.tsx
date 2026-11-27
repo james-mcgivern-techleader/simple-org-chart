@@ -63,7 +63,7 @@ describe("FirstLoginProfile", () => {
       if (path === "/api/positions") return Promise.resolve(json([]));
       if (path === "/api/teams") return Promise.resolve(json([]));
       if (path === "/api/job-roles") {
-        return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));
+        return Promise.resolve(json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]));
       }
       return Promise.resolve(json({}, 404));
     }));
@@ -152,7 +152,7 @@ describe("FirstLoginProfile", () => {
       if (path === "/api/positions") return Promise.resolve(json([]));
       if (path === "/api/teams") return Promise.resolve(json([]));
       if (path === "/api/job-roles") {
-        return Promise.resolve(json([{ id: "role-1", name: "Engineer" }]));
+        return Promise.resolve(json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]));
       }
       return Promise.resolve(json({}, 404));
     }));

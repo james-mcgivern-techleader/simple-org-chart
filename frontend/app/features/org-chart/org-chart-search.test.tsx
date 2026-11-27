@@ -15,7 +15,7 @@ import {
 const option: UserSearchOption = {
   id: "10000000-0000-0000-0000-000000000001", positionId: "20000000-0000-0000-0000-000000000001", fullName: "Margaret Hamilton", email: "margaret@example.com",
 };
-const teamOption: TeamSearchOption = { id: "team-1", name: "Marketing", colour: "#123456" };
+const teamOption: TeamSearchOption = { id: "0199aabb-5678-7abc-8def-0123456789ab", name: "Marketing", colour: "#123456" };
 
 function renderSearch(
   disabled = false,

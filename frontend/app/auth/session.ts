@@ -1,6 +1,9 @@
-import { decodeSetupState, type SetupState } from "../features/setup/model";
+import type { CsrfResponse, SessionResponse, SessionUser } from "../api/generated/types.gen";
+import { zGetCsrfResponse, zGetSessionResponse } from "../api/generated/zod.gen";
+import { parseApiResponse } from "../api/parse-response";
+import { toSetupState, type SetupState } from "../features/setup/model";
 
-export type LocalRole = "USER" | "ADMIN";
+export type LocalRole = SessionUser["roles"][number];
 
 export type AnonymousSession = {
   authenticated: false;
@@ -9,22 +12,13 @@ export type AnonymousSession = {
 export type AuthenticatedSession = {
   authenticated: true;
   profileComplete: boolean;
-  user: {
-    id: string;
-    fullName: string;
-    email: string;
-    roles: LocalRole[];
-  };
+  user: SessionUser;
   setup?: SetupState;
 };
 
 export type SessionState = AnonymousSession | AuthenticatedSession;
 
-export type CsrfState = {
-  parameterName: string;
-  headerName: string;
-  token: string;
-};
+export type CsrfState = CsrfResponse;
 
 export type ApiRequestResult =
   | { kind: "success"; response: Response }
@@ -38,62 +32,20 @@ export type ApiRequest = (
 
 const anonymousSession: AnonymousSession = { authenticated: false };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function isLocalRole(value: unknown): value is LocalRole {
-  return value === "USER" || value === "ADMIN";
-}
-
-function decodeSession(value: unknown): SessionState | null {
-  if (!isRecord(value)) {
-    return null;
+export function toSessionState(value: SessionResponse): SessionState | null {
+  if (!value.authenticated) {
+    return value.user === undefined && value.profileComplete === undefined && value.setup === undefined
+      ? anonymousSession : null;
   }
-  if (value.authenticated === false) {
-    return anonymousSession;
-  }
-  if (!isRecord(value.user)) {
-    return null;
-  }
-  const { id, fullName, email, roles } = value.user;
-  if (
-    value.authenticated !== true ||
-    typeof value.profileComplete !== "boolean" ||
-    !isNonEmptyString(id) ||
-    !isNonEmptyString(fullName) ||
-    !isNonEmptyString(email) ||
-    !Array.isArray(roles) ||
-    roles.length === 0 ||
-    !roles.every(isLocalRole)
-  ) {
-    return null;
-  }
-  const setup = value.setup === undefined ? undefined : decodeSetupState(value.setup);
-  if (value.setup !== undefined && setup === null) {
-    return null;
-  }
+  if (value.user === undefined || value.profileComplete === undefined) return null;
+  const setup = value.setup === undefined ? undefined : toSetupState(value.setup);
+  if (setup === null) return null;
   return {
     authenticated: true,
     profileComplete: value.profileComplete,
-    user: { id, fullName, email, roles },
+    user: value.user,
     ...(setup ? { setup } : {}),
   };
-}
-
-function decodeCsrf(value: unknown): CsrfState {
-  if (!isRecord(value)) {
-    throw new Error("Invalid CSRF response");
-  }
-  const { parameterName, headerName, token } = value;
-  if (!isNonEmptyString(parameterName) || !isNonEmptyString(headerName) || !isNonEmptyString(token)) {
-    throw new Error("Invalid CSRF response");
-  }
-  return { parameterName, headerName, token };
 }
 
 async function getJson(path: string): Promise<{ status: number; value: unknown }> {
@@ -115,7 +67,8 @@ export async function loadSession(): Promise<SessionState> {
   const { status, value } = await getJson("/api/session");
   if (status === 401) return anonymousSession;
   if (status !== 200) throw new Error("Unable to load session");
-  const session = decodeSession(value);
+  const parsed = parseApiResponse(zGetSessionResponse, value);
+  const session = parsed && toSessionState(parsed);
   if (session === null) throw new Error("Invalid session response");
   return session;
 }
@@ -125,7 +78,9 @@ export async function loadCsrf(): Promise<CsrfState> {
   if (status !== 200) {
     throw new Error("Unable to load CSRF state");
   }
-  return decodeCsrf(value);
+  const csrf = parseApiResponse(zGetCsrfResponse, value);
+  if (csrf === null) throw new Error("Invalid CSRF response");
+  return csrf;
 }
 
 function requestInput(input: RequestInfo | URL): RequestInfo | URL {

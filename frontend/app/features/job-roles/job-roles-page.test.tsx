@@ -233,7 +233,7 @@ describe("JobRolesPage", () => {
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
       if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
       if (path.startsWith("/api/job-roles/") && requestMethod(input, init) === "DELETE") {
-        return Promise.resolve(jsonResponse({ code: "JOB_ROLE_IN_USE" }, 409));
+        return Promise.resolve(jsonResponse({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" }, 409));
       }
       return Promise.resolve(jsonResponse(jobRoles));
     });

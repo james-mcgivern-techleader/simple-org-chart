@@ -1,22 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { toJobRoleOption } from "./model";
 
-import { decodeJobRole, decodeJobRoles, toJobRoleOption } from "./model";
-
-const jobRole = { id: "role-1", name: "Engineering Manager" };
-
-describe("job-role model", () => {
-  it("decodes a valid job role and derives its option projection", () => {
-    const decoded = decodeJobRole(jobRole);
-
-    expect(decoded).toEqual(jobRole);
-    expect(decoded && toJobRoleOption(decoded)).toEqual({ id: "role-1", name: "Engineering Manager" });
-  });
-
-  it("rejects malformed job roles", () => {
-    expect(decodeJobRole({ id: jobRole.id })).toBeNull();
-  });
-
-  it("rejects the complete job-role list when any item is invalid", () => {
-    expect(decodeJobRoles([jobRole, { id: "role-2" }])).toBeNull();
+describe("job-roles option projection", () => {
+  it("projects the identifier and name for a picker", () => {
+    const jobRole = { id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Platform" };
+    expect(toJobRoleOption(jobRole)).toEqual({ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Platform" });
   });
 });

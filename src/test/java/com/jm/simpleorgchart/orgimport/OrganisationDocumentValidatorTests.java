@@ -12,6 +12,15 @@ class OrganisationDocumentValidatorTests {
 	private final OrganisationDocumentValidator validator = new OrganisationDocumentValidator();
 
 	@Test
+	void acceptsHexadecimalPositionIdsWithoutVersionOrVariantRestrictions() {
+		for (String id : List.of("80000000-0000-0000-0000-000000000001",
+				"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")) {
+			assertThat(codes(OrganisationJsonParserTests.validDocument().replace("80000000-0000-0000-0000-000000000001", id)))
+					.isEmpty();
+		}
+	}
+
+	@Test
 	void rejectsInvalidAndShortenedPositionUuids() {
 		for (String id : List.of("not-a-uuid", "1-1-1-1-1", "80000000-0000-0000-0000-00000000000g")) {
 			assertThat(codes(OrganisationJsonParserTests.validDocument().replace("80000000-0000-0000-0000-000000000001", id)))

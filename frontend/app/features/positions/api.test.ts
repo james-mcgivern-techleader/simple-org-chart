@@ -30,6 +30,13 @@ function result(payload: unknown, status = 200): ApiRequestResult {
 }
 
 describe("positions API", () => {
+  it("loads positions whose imported identity and manager use unrestricted UUID bits", async () => {
+    const imported = { ...position, id: "80000000-0000-0000-0000-000000000001",
+      managerPositionId: "80000000-0000-0000-0000-000000000002" };
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result(imported));
+    await expect(getPosition(request, imported.id)).resolves.toEqual({ status: "success", position: imported });
+  });
+
   it("lists and gets positions from exact encoded paths", async () => {
     const request = vi.fn<ApiRequest>()
       .mockResolvedValueOnce(result([position]))

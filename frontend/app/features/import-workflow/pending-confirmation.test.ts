@@ -25,7 +25,7 @@ describe("shared pending confirmation storage", () => {
   it.each([
     "not-json",
     JSON.stringify({ ...pending, previewId: "not-a-uuid" }),
-    JSON.stringify({ ...pending, previewId: "018f1f4e-7b2a-7c00-0000-000000000002" }),
+    JSON.stringify({ ...pending, previewId: "018f1f4e-7b2a-7c00-0000-00000000000g" }),
     JSON.stringify({ ...pending, etag: `W/${pending.etag}` }),
     JSON.stringify({ ...pending, idempotencyKey: `A${pending.idempotencyKey.slice(1)}` }),
     JSON.stringify({ ...pending, extra: true }),
@@ -39,6 +39,14 @@ describe("shared pending confirmation storage", () => {
   it("reuses the API identifier and strong ETag formats for recovery storage", () => {
     const store = createPendingConfirmationStore(userKey);
     const stored = { ...pending, previewId: pending.previewId.toUpperCase(), etag: '""' };
+    store.save(stored);
+    expect(store.load()).toEqual(stored);
+  });
+
+  it("round-trips backend-valid UUIDs with nonstandard version and variant bits", () => {
+    const store = createPendingConfirmationStore(userKey);
+    const stored = { ...pending, previewId: "80000000-0000-0000-0000-000000000001",
+      idempotencyKey: "80000000-0000-0000-0000-000000000002" };
     store.save(stored);
     expect(store.load()).toEqual(stored);
   });

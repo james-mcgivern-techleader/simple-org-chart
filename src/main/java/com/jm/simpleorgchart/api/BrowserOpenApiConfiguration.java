@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.ResolvableType;
 
+import com.jm.simpleorgchart.importworkflow.CanonicalUuid;
 import com.jm.simpleorgchart.importworkflow.ImportApiError;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
@@ -48,7 +49,7 @@ public class BrowserOpenApiConfiguration {
 		// The final lookahead enforces absolute end in JavaScript, where $ permits a final newline.
 		components.addSchemas("StrongEtag", new StringSchema().pattern("^\"[\\x21\\x23-\\x7E\\xA0-\\xFF]*\"(?![\\s\\S])"));
 		components.addSchemas("ImportIdempotencyKey", new StringSchema().format("uuid")
-				.pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])"));
+				.pattern(CanonicalUuid.LOWERCASE_PATTERN));
 		components.addResponses("ApiError", jsonResponse("Request failed", "ApiError"));
 		return new OpenAPI().components(components).info(new Info()
 				.title("Simple Org Chart Browser API").version("1.0.0"));
@@ -79,13 +80,16 @@ public class BrowserOpenApiConfiguration {
 			register(components, com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationResponse.class,
 					"OrganisationImportConfirmationResponse");
 			components.getSchemas().keySet().removeIf(name -> name.startsWith("ImportWorkflowResponse"));
-			components.getSchemas().values().forEach(BrowserOpenApiConfiguration::normalizeNullableSchemas);
+			components.getSchemas().values().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
 			// Mapping fields may be omitted on input; responses always serialize all keys.
 			components.addSchemas("UserImportMappingsRequest", new Schema<>().types(Set.of("object"))
 					.properties(new LinkedHashMap<>(components.getSchemas().get("UserImportMappings").getProperties())));
 			api.getPaths().forEach((path, item) -> item.readOperations().forEach(operation -> {
 				if (operation.getParameters() != null) {
-					operation.getParameters().forEach(parameter -> normalizeIntegerParameterEnum(parameter.getSchema()));
+					operation.getParameters().forEach(parameter -> {
+						normalizeIntegerParameterEnum(parameter.getSchema());
+						normalizeTransportSchemas(parameter.getSchema());
+					});
 				}
 				ApiResponse created = operation.getResponses().get("201");
 				if (created != null) {
@@ -167,7 +171,15 @@ public class BrowserOpenApiConfiguration {
 		}
 	}
 
-	private static void normalizeNullableSchemas(Schema<?> schema) {
+	private static void normalizeTransportSchemas(Schema<?> schema) {
+		if (schema == null) {
+			return;
+		}
+		// Java UUID and imported position IDs accept all hexadecimal version/variant bits.
+		// Preserve explicitly narrower patterns, including lowercase idempotency keys.
+		if ("uuid".equals(schema.getFormat()) && schema.getPattern() == null) {
+			schema.setPattern(CanonicalUuid.SYNTAX_PATTERN);
+		}
 		// A Java Set is an implementation detail; transport parsing does not audit uniqueness.
 		schema.setUniqueItems(null);
 		if (schema.getTypes() != null && schema.getTypes().contains("null")) {
@@ -185,10 +197,19 @@ public class BrowserOpenApiConfiguration {
 			}
 		}
 		if (schema.getProperties() != null) {
-			schema.getProperties().values().forEach(BrowserOpenApiConfiguration::normalizeNullableSchemas);
+			schema.getProperties().values().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
 		}
 		if (schema.getItems() != null) {
-			normalizeNullableSchemas(schema.getItems());
+			normalizeTransportSchemas(schema.getItems());
+		}
+		if (schema.getAnyOf() != null) {
+			schema.getAnyOf().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
+		}
+		if (schema.getOneOf() != null) {
+			schema.getOneOf().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
+		}
+		if (schema.getAllOf() != null) {
+			schema.getAllOf().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
 		}
 	}
 

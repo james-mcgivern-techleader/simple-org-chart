@@ -13,6 +13,19 @@ export default defineConfig({
       requests: { enabled: true, name: "z{{name}}Data", case: "camelCase" },
       responses: { enabled: true, name: "z{{name}}Response", case: "camelCase" },
       $resolvers: {
+        string(ctx) {
+          if (ctx.schema.format !== "uuid" || !ctx.schema.pattern) return;
+
+          // Java UUID accepts any hexadecimal version/variant bits. Use the backend
+          // grammar instead of Zod 4's stricter RFC UUID format; retain other bounds.
+          const constant = ctx.nodes.const(ctx);
+          if (constant) return constant;
+          ctx.chain.current = ctx.nodes.base(ctx);
+          ctx.chain.current = ctx.nodes.minLength(ctx) ?? ctx.chain.current;
+          ctx.chain.current = ctx.nodes.maxLength(ctx) ?? ctx.chain.current;
+          ctx.chain.current = ctx.nodes.pattern(ctx) ?? ctx.chain.current;
+          return ctx.chain.current;
+        },
         number(ctx) {
           if (ctx.schema.format !== "int64") return;
 

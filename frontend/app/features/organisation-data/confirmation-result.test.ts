@@ -23,15 +23,17 @@ describe("stored organisation confirmation result", () => {
     expect(loadOrganisationImportConfirmationResult()).toBeNull();
   });
 
-  it("accepts identifiers permitted by the generated confirmation schema", () => {
-    const receipt = { ...result, previewId: "018F1F4E-7B2A-7C00-8000-000000000002" };
+  it.each([
+    "018F1F4E-7B2A-7C00-8000-000000000002", "80000000-0000-0000-0000-000000000001",
+  ])("accepts identifier %s permitted by the generated confirmation schema", (identifier) => {
+    const receipt = { ...result, previewId: identifier };
     sessionStorage.setItem(key, JSON.stringify(receipt));
     expect(loadOrganisationImportConfirmationResult()).toEqual(receipt);
     expect(() => saveOrganisationImportConfirmationResult(receipt)).not.toThrow();
   });
 
   it.each([
-    ["invalid UUID variant", { ...result, previewId: "018f1f4e-7b2a-7c00-0000-000000000002" }],
+    ["malformed UUID syntax", { ...result, previewId: "018f1f4e-7b2a-7c00-0000-00000000000g" }],
     ["wrong count type", { ...result, createdPeople: "1" }],
     ["missing count", { ...result, createdPositions: undefined }],
     ["fractional count", { ...result, vacantPositions: 1.5 }],

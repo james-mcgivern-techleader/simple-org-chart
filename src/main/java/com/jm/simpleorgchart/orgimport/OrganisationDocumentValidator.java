@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import com.jm.simpleorgchart.importworkflow.CanonicalUuid;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.SupplierNames;
 
@@ -19,7 +20,7 @@ import com.jm.simpleorgchart.user.SupplierNames;
 public final class OrganisationDocumentValidator {
 
 	static final int MAX_NAME_LENGTH = 200;
-	private static final Pattern UUID_SYNTAX = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+	private static final Pattern UUID_SYNTAX = Pattern.compile(CanonicalUuid.SYNTAX_PATTERN);
 	private static final Pattern COLOUR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
 	public List<OrganisationImportIssue> validate(OrganisationDocumentV1 document) {

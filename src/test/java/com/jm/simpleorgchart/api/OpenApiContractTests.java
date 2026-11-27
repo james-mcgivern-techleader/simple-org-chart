@@ -298,6 +298,29 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void uuidSchemasDescribeCanonicalHexadecimalSyntaxWithoutVersionOrVariantRestrictions() throws Exception {
+		JsonNode document = openApiDocument();
+		List<JsonNode> uuidSchemas = document.findParents("format").stream()
+				.filter(schema -> "uuid".equals(schema.path("format").asString())).toList();
+		assertThat(uuidSchemas).isNotEmpty();
+		for (JsonNode schema : uuidSchemas) {
+			assertThat(schema.path("pattern").asString()).as("UUID grammar for %s", schema).isNotBlank();
+			Pattern pattern = Pattern.compile(schema.path("pattern").asString());
+			for (String value : List.of("80000000-0000-0000-0000-000000000001",
+					"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")) {
+				assertThat(pattern.matcher(value).find()).as("valid UUID %s", value).isTrue();
+			}
+			for (String value : List.of("1-1-1-1-1", "80000000000000000000000000000001",
+					"80000000-0000-0000-0000-00000000000g", "80000000-0000-0000-0000-000000000001\n",
+					" 80000000-0000-0000-0000-000000000001", "{80000000-0000-0000-0000-000000000001}")) {
+				assertThat(pattern.matcher(value).find()).as("malformed UUID %s", value).isFalse();
+			}
+		}
+		Pattern positionId = Pattern.compile(document.at("/components/schemas/PositionResponse/properties/id/pattern").asString());
+		assertThat(positionId.matcher("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE").find()).isTrue();
+	}
+
+	@Test
 	void protocolHeaderSchemasMatchTheServerGrammars() throws Exception {
 		JsonNode document = openApiDocument();
 		Pattern idempotencyKey = Pattern.compile(document.at("/components/schemas/ImportIdempotencyKey/pattern").asString());
@@ -305,6 +328,12 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(idempotencyKey.matcher(uuid).find()).isTrue();
 		assertThat(idempotencyKey.matcher(uuid.toUpperCase(java.util.Locale.ROOT)).find()).isFalse();
 		assertThat(idempotencyKey.matcher(uuid + "\n").find()).isFalse();
+		for (String value : List.of("80000000-0000-0000-0000-000000000001",
+				"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")) {
+			assertThat(com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey.parse(value).value().toString())
+					.isEqualTo(value);
+			assertThat(idempotencyKey.matcher(value).find()).isTrue();
+		}
 		Pattern pattern = Pattern.compile(document.at("/components/schemas/StrongEtag/pattern").asString());
 		for (String valid : List.of("\"\"", "\"digest-123\"", "\"\u00a0\u00ff\"")) {
 			assertThat(pattern.matcher(valid).find()).as("valid ETag %s", valid).isTrue();

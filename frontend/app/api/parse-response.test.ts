@@ -1,13 +1,44 @@
 import { describe, expect, it } from "vitest";
 
 import type { TeamRequest } from "./generated/types.gen";
-import { zApiError, zListTeamsResponse, zTeamRequest } from "./generated/zod.gen";
+import { zApiError, zImportIdempotencyKey, zListTeamsResponse, zTeamRequest } from "./generated/zod.gen";
 import { parseApiResponse } from "./parse-response";
 
 const id = "019b02b0-1234-7000-8000-123456789abc";
 const teamRequest = { name: "Platform", colour: "#123abc" } satisfies TeamRequest;
 
 describe("generated API response boundary", () => {
+  it.each([
+    "80000000-0000-0000-0000-000000000001",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+  ])("accepts backend UUID syntax without version or variant restrictions: %s", (uuid) => {
+    const team = { id: uuid, name: "Imported", colour: "#123abc", teamSize: 1 };
+    expect(parseApiResponse(zListTeamsResponse, [team])).toEqual([team]);
+  });
+
+  it.each([
+    ["80000000-0000-0000-0000-000000000001", true],
+    ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", true],
+    ["AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", false],
+    ["1-1-1-1-1", false],
+    ["80000000000000000000000000000001", false],
+    ["80000000-0000-0000-0000-00000000000g", false],
+    ["80000000-0000-0000-0000-000000000001\n", false],
+    [" 80000000-0000-0000-0000-000000000001", false],
+    ["{80000000-0000-0000-0000-000000000001}", false],
+  ])("matches backend lowercase idempotency key grammar for %s", (value, accepted) => {
+    expect(zImportIdempotencyKey.safeParse(value).success).toBe(accepted);
+  });
+
+  it.each([
+    "1-1-1-1-1", "80000000000000000000000000000001",
+    "80000000-0000-0000-0000-00000000000g", "80000000-0000-0000-0000-000000000001\n",
+    " 80000000-0000-0000-0000-000000000001", "{80000000-0000-0000-0000-000000000001}",
+  ])("rejects malformed UUID syntax in generated response fields: %s", (uuid) => {
+    expect(parseApiResponse(zListTeamsResponse, [{ id: uuid, name: "Imported", colour: "#123abc", teamSize: 1 }])).toBeNull();
+  });
+
   it("returns documented team fields and strips additive server fields", () => {
     expect(parseApiResponse(zListTeamsResponse, [
       { id, name: "Platform", colour: "#123abc", teamSize: 1, added: true },

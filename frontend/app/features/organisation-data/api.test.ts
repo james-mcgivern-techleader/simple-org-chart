@@ -33,6 +33,21 @@ function response(payload: unknown, status = 200, headers: HeadersInit = {}): Ap
 }
 
 describe("organisation data API", () => {
+  it("loads and generates previews with imported UUIDs regardless of version and variant bits", async () => {
+    const importedPreview = { ...previewPayload, positions: [{ ...positionRow, after: { ...positionRow.after,
+      id: "80000000-0000-0000-0000-000000000001", managerPositionId: "80000000-0000-0000-0000-000000000002" } }] };
+    const envelope = { kind: "preview", preview: importedPreview };
+    const request = vi.fn<ApiRequest>()
+      .mockResolvedValueOnce(response(envelope, 200, { ETag: previewEtag }))
+      .mockResolvedValueOnce(response(envelope, 201, { ETag: previewEtag }));
+    await expect(loadOrganisationImportWorkflow(request)).resolves.toEqual({
+      status: "success", workflow: { kind: "preview", preview: { ...importedPreview, etag: previewEtag } },
+    });
+    await expect(generateOrganisationImportPreview(request, draftId, draftEtag)).resolves.toEqual({
+      status: "success", preview: { ...importedPreview, etag: previewEtag },
+    });
+  });
+
   it("loads all server-authoritative workflow states", async () => {
     await expect(loadOrganisationImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue(response({ kind: "empty" })))).resolves.toEqual({ status: "success", workflow: { kind: "empty" } });
     await expect(loadOrganisationImportWorkflow(vi.fn<ApiRequest>().mockResolvedValue(response(draftEnvelope, 200, { ETag: draftEtag })))).resolves.toEqual({ status: "success", workflow: { kind: "draft", draft } });

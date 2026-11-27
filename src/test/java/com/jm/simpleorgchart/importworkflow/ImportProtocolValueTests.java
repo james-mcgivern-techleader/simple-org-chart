@@ -24,7 +24,8 @@ class ImportProtocolValueTests {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "019b1234-5678-7000-8000-000000000001", "550e8400-e29b-41d4-a716-446655440000",
-			"00000000-0000-0000-0000-000000000000" })
+			"00000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000001",
+			"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" })
 	void parsesOnlyCanonicalLowercaseUuidValues(String value) {
 		assertThat(CanonicalUuid.parse(value, "Invalid ID")).isEqualTo(UUID.fromString(value));
 		assertThat(ImportIdempotencyKey.parse(value).value()).isEqualTo(UUID.fromString(value));

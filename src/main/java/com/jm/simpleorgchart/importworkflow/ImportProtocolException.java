@@ -36,6 +36,7 @@ public final class ImportProtocolException extends RuntimeException {
 			case PREVIEW_NOT_CONFIRMABLE -> importType.displayName() + " preview is not confirmable";
 			case IDEMPOTENCY_KEY_REUSED -> importType.displayName() + " idempotency key has already been used";
 			case IF_MATCH_REQUIRED -> "If-Match is required";
+			case DRAFT_INVALID -> importType.displayName() + " draft is invalid";
 			case CONFIRMATION_FAILED -> importType.displayName() + " confirmation failed";
 		};
 	}

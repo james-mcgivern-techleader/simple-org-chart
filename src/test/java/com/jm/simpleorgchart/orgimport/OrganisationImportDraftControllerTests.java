@@ -39,19 +39,21 @@ class OrganisationImportDraftControllerTests {
 
 	@Test void returnsOnlyDraftRepresentationAndResumesItWithConditionalGet() throws Exception {
 		var session = new MockHttpSession();
-		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(ACTOR))).andExpect(status().isNoContent());
+		mvc.perform(get("/api/imports/organisation/workflow").session(session).with(login(ACTOR)))
+				.andExpect(status().isOk()).andExpect(content().json("{\"kind\":\"empty\"}", true));
 		var created = create(session);
 		var location = created.getResponse().getHeader("Location");
 		var etag = created.getResponse().getHeader("ETag");
-		assertThat(location).startsWith("/api/organisation-import-drafts/");
+		assertThat(location).startsWith("/api/imports/organisation/drafts/");
 		assertThat(created.getResponse().getContentAsString()).doesNotContain("actorId", "document", "snapshot", "private-file");
 		mvc.perform(get(location).session(session).with(login(ACTOR)).header("If-None-Match", etag))
 				.andExpect(status().isNotModified()).andExpect(content().string(""));
 		mvc.perform(get(location).session(session).with(login(ACTOR)).header("If-None-Match", "\"other\""))
 				.andExpect(status().isOk()).andExpect(header().string("ETag", etag));
-		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(ACTOR)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("DRAFT"))
-				.andExpect(jsonPath("$.draft.etag").value(etag));
+		mvc.perform(get("/api/imports/organisation/workflow").session(session).with(login(ACTOR)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("draft"))
+				.andExpect(header().string("ETag", etag))
+				.andExpect(jsonPath("$.draft.etag").doesNotExist());
 	}
 
 	@Test void requiresCurrentValidatorAndReturnsChangedValidator() throws Exception {
@@ -59,12 +61,12 @@ class OrganisationImportDraftControllerTests {
 		var location = created.getResponse().getHeader("Location"); var etag = created.getResponse().getHeader("ETag");
 		mvc.perform(update(session, location, RESOLUTIONS)).andExpect(status().isPreconditionRequired()).andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
 		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", "\"other\""))
-				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_CHANGED"))
-				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions"));
+				.andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"))
+				.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts/{draftId}"));
 		var saved = mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.existingEmailStrategy").value("SKIP")).andReturn();
+				.andExpect(status().isOk()).andExpect(jsonPath("$.draft.existingEmailStrategy").value("SKIP")).andReturn();
 		assertThat(saved.getResponse().getHeader("ETag")).isNotEqualTo(etag);
-		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag)).andExpect(status().isConflict());
+		mvc.perform(update(session, location, RESOLUTIONS).header("If-Match", etag)).andExpect(status().isPreconditionFailed());
 	}
 
 	@ParameterizedTest @ValueSource(strings = {"", " ", "*", "W/\"one\"", "\"one\", \"two\"", "\"bad value\"", "private-value"})
@@ -94,18 +96,18 @@ class OrganisationImportDraftControllerTests {
 					.andExpect(status().isBadRequest());
 		}
 		mvc.perform(update(session, location, RESOLUTIONS.replace("[]", "[" + decision + "]")).header("If-Match", etag))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.resolutionsComplete").value(true))
-				.andExpect(jsonPath("$.teamColourDecisions[0].resolution").value("KEEP_CURRENT"))
-				.andExpect(jsonPath("$.teamColourDecisions[0].currentColour").value("#2563eb"));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.draft.resolutionsComplete").value(true))
+				.andExpect(jsonPath("$.draft.teamColourDecisions[0].resolution").value("KEEP_CURRENT"))
+				.andExpect(jsonPath("$.draft.teamColourDecisions[0].currentColour").value("#2563eb"));
 	}
 
 	@Test void fatalUploadPreservesUsableDraftAndSemanticInvalidityReplacesIt() throws Exception {
 		var session = new MockHttpSession(); var created = create(session); var location = created.getResponse().getHeader("Location");
 		mvc.perform(upload(session, "{" , SETTINGS)).andExpect(status().isUnprocessableContent())
-				.andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_INVALID"));
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_INVALID"));
 		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isOk());
 		mvc.perform(upload(session, JSON.replace("Engineering", ""), SETTINGS)).andExpect(status().isCreated())
-				.andExpect(jsonPath("$.issues[0].code").value("BLANK_VALUE"));
+				.andExpect(jsonPath("$.draft.issues[0].code").value("BLANK_VALUE"));
 		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
 	}
 
@@ -113,28 +115,29 @@ class OrganisationImportDraftControllerTests {
 		var session = new MockHttpSession(); var created = create(session); var location = created.getResponse().getHeader("Location");
 		for (var request : List.of(get(location).session(new MockHttpSession()).with(login(ACTOR)),
 				get(location).session(session).with(login(UUID.randomUUID())),
-				get("/api/organisation-import-drafts/00000000-0000-0000-0000-000000000099").session(session).with(login(ACTOR)))) {
-			mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_DRAFT_NOT_FOUND"))
-					.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}"));
+				get("/api/imports/organisation/drafts/00000000-0000-0000-0000-000000000099").session(session).with(login(ACTOR)))) {
+			mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IMPORT_DRAFT_NOT_FOUND"))
+					.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts/{draftId}"));
 		}
-		mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(UUID.randomUUID()))).andExpect(status().isNoContent());
+		mvc.perform(get("/api/imports/organisation/workflow").session(session).with(login(UUID.randomUUID())))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("empty"));
 		create(session);
 		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
 	}
 
 	@ParameterizedTest @ValueSource(strings = {"1-1-1-1-1", "NOT-A-UUID", "00000000-0000-0000-0000-00000000000A", "private@example.com"})
 	void requiresCanonicalUuidPaths(String id) throws Exception {
-		var result = mvc.perform(get("/api/organisation-import-drafts/" + id).with(login(ACTOR)))
+		var result = mvc.perform(get("/api/imports/organisation/drafts/" + id).with(login(ACTOR)))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}")).andReturn();
+				.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts/{draftId}")).andReturn();
 		assertThat(result.getResponse().getContentAsString()).doesNotContain(id);
-		var invalidBody = mvc.perform(update(new MockHttpSession(), "/api/organisation-import-drafts/" + id, "{}"))
+		var invalidBody = mvc.perform(update(new MockHttpSession(), "/api/imports/organisation/drafts/" + id, "{}"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions")).andReturn();
+				.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts/{draftId}")).andReturn();
 		assertThat(invalidBody.getResponse().getContentAsString()).doesNotContain(id);
-		var missingEtag = mvc.perform(update(new MockHttpSession(), "/api/organisation-import-drafts/" + id, RESOLUTIONS))
-				.andExpect(status().isPreconditionRequired())
-				.andExpect(jsonPath("$.path").value("/api/organisation-import-drafts/{draftId}/resolutions")).andReturn();
+		var missingEtag = mvc.perform(update(new MockHttpSession(), "/api/imports/organisation/drafts/" + id, RESOLUTIONS))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts/{draftId}")).andReturn();
 		assertThat(missingEtag.getResponse().getContentAsString()).doesNotContain(id);
 	}
 
@@ -171,13 +174,13 @@ class OrganisationImportDraftControllerTests {
 	@Test void requiresExactlyOneFileAndJsonSettingsPart() throws Exception {
 		var file = file(JSON); var settings = settings(SETTINGS);
 		var extra = new MockPart("extra", "private-value".getBytes(StandardCharsets.UTF_8));
-		for (var request : List.of(multipart("/api/organisation-import-drafts").file(file),
-				multipart("/api/organisation-import-drafts").file(settings),
-				multipart("/api/organisation-import-drafts").file(file).file(file).file(settings),
-				multipart("/api/organisation-import-drafts").file(file).file(settings).file(settings),
-				multipart("/api/organisation-import-drafts").file(file).file(settings).part(extra),
-				multipart("/api/organisation-import-drafts").file(file).file(settings).file(new MockMultipartFile("extra", new byte[]{1})),
-				multipart("/api/organisation-import-drafts").file(file).file(new MockMultipartFile("settings", "", "text/plain", SETTINGS.getBytes(StandardCharsets.UTF_8))))) {
+		for (var request : List.of(multipart("/api/imports/organisation/drafts").file(file),
+				multipart("/api/imports/organisation/drafts").file(settings),
+				multipart("/api/imports/organisation/drafts").file(file).file(file).file(settings),
+				multipart("/api/imports/organisation/drafts").file(file).file(settings).file(settings),
+				multipart("/api/imports/organisation/drafts").file(file).file(settings).part(extra),
+				multipart("/api/imports/organisation/drafts").file(file).file(settings).file(new MockMultipartFile("extra", new byte[]{1})),
+				multipart("/api/imports/organisation/drafts").file(file).file(new MockMultipartFile("settings", "", "text/plain", SETTINGS.getBytes(StandardCharsets.UTF_8))))) {
 			mvc.perform(request.with(login(ACTOR)).with(csrf())).andExpect(status().isBadRequest());
 		}
 	}
@@ -199,15 +202,15 @@ class OrganisationImportDraftControllerTests {
 
 	private MvcResult create(MockHttpSession session) throws Exception {
 		return mvc.perform(upload(session, JSON, SETTINGS)).andExpect(status().isCreated())
-				.andExpect(jsonPath("$.capturedOrganisationRevision").value(12))
-				.andExpect(jsonPath("$.teamColourConflicts[0].teamName").value("Engineering"))
-				.andExpect(jsonPath("$.resolutionsComplete").value(false)).andReturn();
+				.andExpect(jsonPath("$.draft.capturedOrganisationRevision").value(12))
+				.andExpect(jsonPath("$.draft.teamColourConflicts[0].teamName").value("Engineering"))
+				.andExpect(jsonPath("$.draft.resolutionsComplete").value(false)).andReturn();
 	}
 	static MockMultipartHttpServletRequestBuilder upload(MockHttpSession session, String json, String settings) {
-		return multipart("/api/organisation-import-drafts").file(file(json)).file(settings(settings)).session(session).with(login(ACTOR)).with(csrf());
+		return multipart("/api/imports/organisation/drafts").file(file(json)).file(settings(settings)).session(session).with(login(ACTOR)).with(csrf());
 	}
 	static MockHttpServletRequestBuilder update(MockHttpSession session, String location, String json) {
-		return put(location + "/resolutions").session(session).with(login(ACTOR)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json);
+		return put(location).session(session).with(login(ACTOR)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json);
 	}
 	static MockMultipartFile file(String json) { return new MockMultipartFile("file", "private-file.txt", "text/plain", json.getBytes(StandardCharsets.UTF_8)); }
 	static MockMultipartFile settings(String json) { return new MockMultipartFile("settings", "", "application/json", json.getBytes(StandardCharsets.UTF_8)); }

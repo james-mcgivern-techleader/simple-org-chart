@@ -68,12 +68,12 @@ class UserImportConfirmationControllerTests {
 				.andExpect(status().isOk())
 				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$").isMap())
-				.andExpect(jsonPath("$.*").value(hasSize(6)))
+				.andExpect(jsonPath("$.*").value(hasSize(3)))
 				.andExpect(jsonPath("$.previewId").value(PREVIEW_ID.toString()))
-				.andExpect(jsonPath("$.createdUsers").value(12))
-				.andExpect(jsonPath("$.updatedUsers").value(4))
-				.andExpect(jsonPath("$.createdJobRoles").value(2))
-				.andExpect(jsonPath("$.createdTeams").value(1))
+				.andExpect(jsonPath("$.summary.createdUsers").value(12))
+				.andExpect(jsonPath("$.summary.updatedUsers").value(4))
+				.andExpect(jsonPath("$.summary.createdJobRoles").value(2))
+				.andExpect(jsonPath("$.summary.createdTeams").value(1))
 				.andExpect(jsonPath("$.organisationRevision").value(43))
 				.andExpect(jsonPath("$.applied").doesNotExist())
 				.andExpect(jsonPath("$.replayed").doesNotExist())
@@ -100,7 +100,7 @@ class UserImportConfirmationControllerTests {
 				.andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
 				.andExpect(jsonPath("$.path").value(
-						"/api/user-import-previews/" + PREVIEW_ID + "/confirmation"));
+						"/api/imports/users/previews/{previewId}/confirmations"));
 
 		verify(confirmationService, never()).confirm(any(), any(), any(), any());
 	}
@@ -193,11 +193,11 @@ class UserImportConfirmationControllerTests {
 						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
 						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PRECONDITION_FAILED));
 
-		assertError(404, "USER_IMPORT_PREVIEW_NOT_FOUND");
-		assertError(409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE");
-		assertError(409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE");
+		assertError(404, "IMPORT_PREVIEW_NOT_FOUND");
+		assertError(409, "IMPORT_PREVIEW_NOT_CONFIRMABLE");
+		assertError(409, "IMPORT_PREVIEW_NOT_CONFIRMABLE");
 		assertError(409, "IDEMPOTENCY_KEY_REUSED");
-		assertError(412, "USER_IMPORT_PREVIEW_PRECONDITION_FAILED");
+		assertError(412, "IMPORT_PRECONDITION_FAILED");
 	}
 
 	private void assertError(int statusCode, String code) throws Exception {
@@ -208,7 +208,7 @@ class UserImportConfirmationControllerTests {
 				.andExpect(jsonPath("$.code").value(code))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
 				.andExpect(jsonPath("$.path").value(
-						"/api/user-import-previews/" + PREVIEW_ID + "/confirmation"));
+						"/api/imports/users/previews/{previewId}/confirmations"));
 	}
 
 	private static MockHttpServletRequestBuilder validConfirmation() {
@@ -218,7 +218,7 @@ class UserImportConfirmationControllerTests {
 	}
 
 	private static MockHttpServletRequestBuilder confirmation(String previewId) {
-		return post("/api/user-import-previews/{previewId}/confirmation", previewId)
+		return post("/api/imports/users/previews/{previewId}/confirmations", previewId)
 				.with(localLogin(ACTOR_ID))
 				.with(csrf().asHeader());
 	}

@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -34,11 +37,11 @@ public class UserImportPreviewDraftService {
 		Objects.requireNonNull(ifMatch, "Preview ETag is required");
 		StoredUserImportPreview preview = current(actorId, previewId);
 		if (preview.confirmed()) {
-			throw new UserImportAlreadyConfirmedException();
+			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		}
 		UserImportPreviewView view = new UserImportPreviewView(preview, snapshotReader.currentRevision());
 		if (!UserImportPreviewEtag.from(view).equals(ifMatch.value())) {
-			throw new UserImportConfirmationPreconditionException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 
 		UserImportDraftSettings settings = new UserImportDraftSettings(
@@ -48,7 +51,7 @@ public class UserImportPreviewDraftService {
 		UserImportDraftView result = new UserImportDraftView(
 				draft, mappingPreviewer.preview(draft.source(), draft.settings()));
 		if (!session.replacePreviewIfCurrent(actorId, preview, draft)) {
-			throw new UserImportPreviewChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		return result;
 	}
@@ -58,6 +61,10 @@ public class UserImportPreviewDraftService {
 				.filter(StoredUserImportPreview.class::isInstance)
 				.map(StoredUserImportPreview.class::cast)
 				.filter(preview -> preview.id().equals(previewId))
-				.orElseThrow(UserImportPreviewNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.PREVIEW_NOT_FOUND));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 }

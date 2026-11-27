@@ -1,8 +1,8 @@
 package com.jm.simpleorgchart.api;
 
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportApiError;
 import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
-import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import java.util.List;
 
@@ -32,14 +32,6 @@ import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
-import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationPreconditionException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportAlreadyConfirmedException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportDraftChangedException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotFoundException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewChangedException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotConfirmableException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportDraftNotFoundException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportIfMatchRequiredException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftService;
 import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
@@ -54,16 +46,8 @@ import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
-import com.jm.simpleorgchart.userimport.UserImportAlreadyConfirmedException;
-import com.jm.simpleorgchart.userimport.UserImportConfirmationPreconditionException;
-import com.jm.simpleorgchart.userimport.UserImportDraftChangedException;
-import com.jm.simpleorgchart.userimport.UserImportDraftNotFoundException;
 import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
-import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
 import com.jm.simpleorgchart.userimport.UserImportIssue;
-import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
-import com.jm.simpleorgchart.userimport.UserImportPreviewNotConfirmableException;
-import com.jm.simpleorgchart.userimport.UserImportPreviewNotFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -77,40 +61,29 @@ public class ApiExceptionHandler {
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 
 	@ExceptionHandler(ImportProtocolException.class)
-	ResponseEntity<ApiError> handleImportProtocolFailure(
+	ResponseEntity<ImportApiError<Void, Void, Void>> handleImportProtocolFailure(
 			ImportProtocolException exception,
 			HttpServletRequest request) {
 		return switch (exception.failure()) {
-			case PREVIEW_NOT_FOUND -> importError(
-					exception.importType(), HttpStatus.NOT_FOUND, "PREVIEW_NOT_FOUND", exception.getMessage(), request);
-			case PREVIEW_NOT_CONFIRMABLE -> importError(
-					exception.importType(), HttpStatus.CONFLICT, "PREVIEW_NOT_CONFIRMABLE", exception.getMessage(), request);
-			case PRECONDITION_FAILED -> importError(
-					exception.importType(), HttpStatus.PRECONDITION_FAILED,
-					"PREVIEW_PRECONDITION_FAILED", exception.getMessage(), request);
-			case IDEMPOTENCY_KEY_REUSED -> error(
-					HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED",
-					"Idempotency key was already used for a different request", request);
-			case CONFIRMATION_FAILED -> importError(
-					exception.importType(), HttpStatus.INTERNAL_SERVER_ERROR,
-					"CONFIRMATION_FAILED", exception.getMessage(), request);
-			case DRAFT_NOT_FOUND -> importError(
-					exception.importType(), HttpStatus.NOT_FOUND, "DRAFT_NOT_FOUND", exception.getMessage(), request);
-			case WORKFLOW_CHANGED -> importError(
-					exception.importType(), HttpStatus.CONFLICT, "WORKFLOW_CHANGED", exception.getMessage(), request);
-			case IF_MATCH_REQUIRED -> error(
-					HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
+			case DRAFT_NOT_FOUND -> importError(HttpStatus.NOT_FOUND, "IMPORT_DRAFT_NOT_FOUND", exception, request);
+			case PREVIEW_NOT_FOUND -> importError(HttpStatus.NOT_FOUND, "IMPORT_PREVIEW_NOT_FOUND", exception, request);
+			case WORKFLOW_CHANGED -> importError(HttpStatus.CONFLICT, "IMPORT_WORKFLOW_CHANGED", exception, request);
+			case PREVIEW_NOT_CONFIRMABLE -> importError(HttpStatus.CONFLICT, "IMPORT_PREVIEW_NOT_CONFIRMABLE", exception, request);
+			case IDEMPOTENCY_KEY_REUSED -> importError(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", exception, request);
+			case PRECONDITION_FAILED -> importError(HttpStatus.PRECONDITION_FAILED, "IMPORT_PRECONDITION_FAILED", exception, request);
+			case DRAFT_INVALID -> importError(HttpStatus.UNPROCESSABLE_CONTENT, "IMPORT_DRAFT_INVALID", exception, request);
+			case IF_MATCH_REQUIRED -> importError(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception, request);
+			case CONFIRMATION_FAILED -> importError(HttpStatus.INTERNAL_SERVER_ERROR, "IMPORT_CONFIRMATION_FAILED", exception, request);
 		};
 	}
 
-	private ResponseEntity<ApiError> importError(
-			ImportType type,
+	private static ResponseEntity<ImportApiError<Void, Void, Void>> importError(
 			HttpStatus status,
-			String codeSuffix,
-			String message,
+			String code,
+			ImportProtocolException exception,
 			HttpServletRequest request) {
-		String prefix = type == ImportType.USERS ? "USER_IMPORT_" : "ORGANISATION_IMPORT_";
-		return error(status, prefix + codeSuffix, message, request);
+		return ResponseEntity.status(status).body(ImportApiError.basic(
+				status.value(), code, exception.getMessage(), request.getRequestURI()));
 	}
 
 	@ExceptionHandler(OrganisationExportLimitExceededException.class)
@@ -318,122 +291,25 @@ public class ApiExceptionHandler {
 		throw exception;
 	}
 
-	@ExceptionHandler(UserImportPreviewNotFoundException.class)
-	ResponseEntity<ApiError> handleUserImportPreviewNotFound(
-			UserImportPreviewNotFoundException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(OrganisationImportPreviewNotFoundException.class)
-	ResponseEntity<ApiError> handleOrganisationPreviewNotFound(OrganisationImportPreviewNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "ORGANISATION_IMPORT_PREVIEW_NOT_FOUND", exception.getMessage(), request);
-	}
-	@ExceptionHandler(OrganisationImportPreviewChangedException.class)
-	ResponseEntity<ApiError> handleOrganisationPreviewChanged(OrganisationImportPreviewChangedException exception, HttpServletRequest request) {
-		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
-	}
-	@ExceptionHandler({OrganisationImportPreviewNotConfirmableException.class, OrganisationImportAlreadyConfirmedException.class})
-	ResponseEntity<ApiError> handleOrganisationPreviewNotConfirmable(RuntimeException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(OrganisationImportConfirmationPreconditionException.class)
-	ResponseEntity<ApiError> handleOrganisationConfirmationPrecondition(OrganisationImportConfirmationPreconditionException exception, HttpServletRequest request) {
-		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED", "Organisation import confirmation precondition failed", request);
-	}
-
-	@ExceptionHandler(OrganisationImportDraftNotFoundException.class)
-	ResponseEntity<ApiError> handleOrganisationImportDraftNotFound(OrganisationImportDraftNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "ORGANISATION_IMPORT_DRAFT_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(OrganisationImportDraftChangedException.class)
-	ResponseEntity<ApiError> handleOrganisationImportDraftChanged(OrganisationImportDraftChangedException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "ORGANISATION_IMPORT_DRAFT_CHANGED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(OrganisationImportIfMatchRequiredException.class)
-	ResponseEntity<ApiError> handleOrganisationImportIfMatchRequired(OrganisationImportIfMatchRequiredException exception, HttpServletRequest request) {
-		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
-	}
-
 	@ExceptionHandler(OrganisationImportDraftService.InvalidDraftException.class)
-	ResponseEntity<OrganisationImportDraftError> handleInvalidOrganisationImportDraft(
+	ResponseEntity<ImportApiError<List<OrganisationImportIssue>, Void, Void>> handleInvalidOrganisationImportDraft(
 			OrganisationImportDraftService.InvalidDraftException exception, HttpServletRequest request) {
-		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new OrganisationImportDraftError(
-				422, "ORGANISATION_IMPORT_DRAFT_INVALID", "Organisation import draft is invalid", request.getRequestURI(), exception.issues()));
-	}
-
-	private record OrganisationImportDraftError(int status, String code, String message, String path, List<OrganisationImportIssue> issues) {
-		private OrganisationImportDraftError {
-			path = ApiErrorPath.sanitize(path);
-		}
-	}
-
-	@ExceptionHandler(UserImportDraftNotFoundException.class)
-	ResponseEntity<ApiError> handleUserImportDraftNotFound(
-			UserImportDraftNotFoundException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "USER_IMPORT_DRAFT_NOT_FOUND", "User import draft was not found", request);
-	}
-
-	@ExceptionHandler(UserImportDraftChangedException.class)
-	ResponseEntity<ApiError> handleUserImportDraftChanged(
-			UserImportDraftChangedException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "USER_IMPORT_DRAFT_CHANGED", "User import draft changed", request);
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new ImportApiError<>(
+				422, "IMPORT_DRAFT_INVALID", "Organisation import draft is invalid",
+				request.getRequestURI(), exception.issues(), null));
 	}
 
 	@ExceptionHandler(InvalidDraftException.class)
-	ResponseEntity<UserImportDraftError> handleInvalidUserImportDraft(
+	ResponseEntity<ImportApiError<List<UserImportIssue>, Void, Void>> handleInvalidUserImportDraft(
 			InvalidDraftException exception,
 			HttpServletRequest request) {
 		List<UserImportIssue> issues = exception.issues().stream()
 				.map(issue -> new UserImportIssue(issue.code(), issue.phase(), issue.recordNumber(), issue.field(),
 						null, issue.sourceColumn(), issue.code().message()))
 				.toList();
-		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new UserImportDraftError(
-				422, "USER_IMPORT_DRAFT_INVALID", "User import draft is invalid", request.getRequestURI(), issues));
-	}
-
-	private record UserImportDraftError(int status, String code, String message, String path, List<UserImportIssue> issues) {
-	}
-
-	@ExceptionHandler(UserImportPreviewChangedException.class)
-	ResponseEntity<ApiError> handleUserImportPreviewChanged(
-			UserImportPreviewChangedException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "USER_IMPORT_PREVIEW_CHANGED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler({UserImportPreviewNotConfirmableException.class, UserImportAlreadyConfirmedException.class})
-	ResponseEntity<ApiError> handleUserImportPreviewNotConfirmable(
-			RuntimeException exception,
-			HttpServletRequest request) {
-		return error(
-				HttpStatus.CONFLICT,
-				"USER_IMPORT_PREVIEW_NOT_CONFIRMABLE",
-				"User import preview is not confirmable",
-				request);
-	}
-
-	@ExceptionHandler(UserImportConfirmationPreconditionException.class)
-	ResponseEntity<ApiError> handleUserImportConfirmationPrecondition(
-			UserImportConfirmationPreconditionException exception,
-			HttpServletRequest request) {
-		return error(
-				HttpStatus.PRECONDITION_FAILED,
-				"USER_IMPORT_PREVIEW_PRECONDITION_FAILED",
-				exception.getMessage(),
-				request);
-	}
-
-	@ExceptionHandler(UserImportIfMatchRequiredException.class)
-	ResponseEntity<ApiError> handleUserImportIfMatchRequired(
-			UserImportIfMatchRequiredException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new ImportApiError<>(
+				422, "IMPORT_DRAFT_INVALID", "User import draft is invalid",
+				request.getRequestURI(), issues, null));
 	}
 
 	@ExceptionHandler({

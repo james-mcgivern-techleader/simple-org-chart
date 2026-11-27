@@ -45,7 +45,7 @@ class OrganisationImportDraftServiceTests {
 		assertThat(view.resolutionsComplete()).isFalse();
 		assertThat(service.currentWorkflow(actor)).contains(view.draft());
 		assertThatThrownBy(() -> service.get(UUID.randomUUID(), view.draft().id()))
-				.isInstanceOf(OrganisationImportDraftNotFoundException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 	}
 
 	@Test void fatalUploadPreservesPriorWorkflowWhileSemanticIssuesCreateDraft() {
@@ -61,7 +61,7 @@ class OrganisationImportDraftServiceTests {
 		assertThat(invalid.draft().issues()).extracting(OrganisationImportIssue::code)
 				.contains(OrganisationImportIssueCode.BLANK_VALUE);
 		assertThat(service.currentWorkflow(actor)).contains(invalid.draft());
-		assertThatThrownBy(() -> service.get(actor, old.draft().id())).isInstanceOf(OrganisationImportDraftNotFoundException.class);
+		assertThatThrownBy(() -> service.get(actor, old.draft().id())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 	}
 
 	@Test void savesExactDecisionsAndChangesEtagEvenWhenSavingSameSettings() {
@@ -75,7 +75,7 @@ class OrganisationImportDraftServiceTests {
 		assertThat(saved.draft().existingEmailStrategy()).isEqualTo(OrganisationExistingEmailStrategy.SKIP);
 		assertThat(OrganisationImportDraftEtag.from(saved.draft())).isNotEqualTo(etag);
 		assertThatThrownBy(() -> service.updateResolutions(actor, initial.draft().id(), OrganisationImportDraftEtag.parse(etag),
-				OrganisationExistingEmailStrategy.ERROR, List.of())).isInstanceOf(OrganisationImportDraftChangedException.class);
+				OrganisationExistingEmailStrategy.ERROR, List.of())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		var again = service.updateResolutions(actor, saved.draft().id(),
 				OrganisationImportDraftEtag.parse(OrganisationImportDraftEtag.from(saved.draft())),
 				OrganisationExistingEmailStrategy.SKIP, List.of(decision()));
@@ -124,7 +124,7 @@ class OrganisationImportDraftServiceTests {
 		var newer = OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), actor);
 		when(reader.read()).thenAnswer(invocation -> { session.replace(newer); return snapshot(); });
 		assertThatThrownBy(() -> service.create(actor, JSON.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.ERROR))
-				.isInstanceOf(OrganisationImportDraftChangedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(actor)).contains(newer);
 	}
 
@@ -132,7 +132,7 @@ class OrganisationImportDraftServiceTests {
 		var newer = OrganisationImportPreviewServiceTests.stored(UUID.randomUUID(), UUID.randomUUID());
 		when(reader.read()).thenAnswer(invocation -> { session.replace(newer); return snapshot(); });
 		assertThatThrownBy(() -> service.create(actor, JSON.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.ERROR))
-				.isInstanceOf(OrganisationImportDraftChangedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(newer.actorId())).contains(newer);
 	}
 
@@ -156,7 +156,7 @@ class OrganisationImportDraftServiceTests {
 		assertThatThrownBy(() -> racingService.updateResolutions(actor, initial.id(),
 				OrganisationImportDraftEtag.parse(OrganisationImportDraftEtag.from(initial)),
 				OrganisationExistingEmailStrategy.SKIP, List.of(decision())))
-				.isInstanceOf(OrganisationImportDraftChangedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(racing.current(actor)).contains(initial);
 	}
 

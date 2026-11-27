@@ -5,9 +5,7 @@ import java.util.Set;
 /** Redacts organisation-import route parameters in both MVC and security error envelopes. */
 public final class ApiErrorPath {
 
-	private static final String DRAFTS = "/api/organisation-import-drafts";
-	private static final String PREVIEWS = "/api/organisation-import-previews";
-	private static final String WORKFLOW = "/api/organisation-import-workflow";
+	private static final Set<String> TYPES = Set.of("users", "organisation");
 
 	private ApiErrorPath() {
 	}
@@ -16,14 +14,19 @@ public final class ApiErrorPath {
 		if (path == null) {
 			return null;
 		}
-		if (path.equals(DRAFTS) || path.startsWith(DRAFTS + "/")) {
-			return template(path, DRAFTS, "{draftId}", Set.of("resolutions", "previews"));
-		}
-		if (path.equals(PREVIEWS) || path.startsWith(PREVIEWS + "/")) {
-			return template(path, PREVIEWS, "{previewId}", Set.of("drafts", "revalidations", "confirmation"));
-		}
-		if (path.equals(WORKFLOW) || path.startsWith(WORKFLOW + "/")) {
-			return WORKFLOW;
+		for (String type : TYPES) {
+			String root = "/api/imports/" + type;
+			String drafts = root + "/drafts";
+			String previews = root + "/previews";
+			if (path.equals(drafts) || path.startsWith(drafts + "/")) {
+				return template(path, drafts, "{draftId}", Set.of("previews"));
+			}
+			if (path.equals(previews) || path.startsWith(previews + "/")) {
+				return template(path, previews, "{previewId}", Set.of("drafts", "revalidations", "confirmations"));
+			}
+			if (path.equals(root + "/workflow") || path.startsWith(root + "/workflow/")) {
+				return root + "/workflow";
+			}
 		}
 		return path;
 	}

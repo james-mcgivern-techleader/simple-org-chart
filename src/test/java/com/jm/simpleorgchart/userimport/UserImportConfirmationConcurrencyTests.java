@@ -248,9 +248,9 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 		assertConfirmationBody(success, preview.id());
 		ObjectNode expectedConflict = jsonMapper.createObjectNode()
 				.put("status", 409)
-				.put("code", "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE")
+				.put("code", "IMPORT_PREVIEW_NOT_CONFIRMABLE")
 				.put("message", "User import preview is not confirmable")
-				.put("path", "/api/user-import-previews/" + preview.id() + "/confirmation");
+				.put("path", "/api/imports/users/previews/{previewId}/confirmations");
 		assertThat(conflict.getResponse().getContentAsString())
 				.isEqualTo(jsonMapper.writeValueAsString(expectedConflict));
 		assertExactSingleApplication(
@@ -350,7 +350,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 
 	private Preview createPreview(MockHttpSession session) throws Exception {
 		CsrfExchange csrf = csrfExchange();
-		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
+		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/imports/users/drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv", ("""
 						Name,Email,Job,Manager,Team,Supplier,Admin
 						Concurrent User,concurrent@example.com,Concurrent Role,concurrency-admin@example.com,Concurrent Team,,false
@@ -364,7 +364,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
 		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings());
 		draftSettings.remove("firstRow");
-		MvcResult saved = mockMvc.perform(withCsrf(put(location + "/settings")
+		MvcResult saved = mockMvc.perform(withCsrf(put(location)
 				.session(session)
 				.with(localLogin(administrator.getId()))
 				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
@@ -378,7 +378,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG)), csrf))
 				.andExpect(status().isCreated())
 				.andReturn();
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		assertThat(body.get("confirmed").booleanValue()).isFalse();
 		return new Preview(
 				UUID.fromString(body.get("id").stringValue()),
@@ -386,12 +386,12 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	private void assertCurrentUnconfirmedPreview(MockHttpSession session, Preview preview) throws Exception {
-		MvcResult result = mockMvc.perform(get("/api/user-import-previews/{previewId}", preview.id())
+		MvcResult result = mockMvc.perform(get("/api/imports/users/previews/{previewId}", preview.id())
 				.session(session)
 				.with(localLogin(administrator.getId())))
 				.andExpect(status().isOk())
 				.andReturn();
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		assertThat(body.get("id").stringValue()).isEqualTo(preview.id().toString());
 		assertThat(body.get("confirmed").booleanValue()).isFalse();
 		assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(preview.etag());
@@ -402,7 +402,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 			Preview preview,
 			String key,
 			CsrfExchange csrf) {
-		return withCsrf(post("/api/user-import-previews/{previewId}/confirmation", preview.id())
+		return withCsrf(post("/api/imports/users/previews/{previewId}/confirmations", preview.id())
 				.session(session)
 				.with(localLogin(administrator.getId()))
 				.header(HttpHeaders.IF_MATCH, preview.etag())
@@ -412,11 +412,12 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	private void assertConfirmationBody(MvcResult result, UUID previewId) throws Exception {
 		ObjectNode expected = jsonMapper.createObjectNode()
 				.put("previewId", previewId.toString())
+				.put("organisationRevision", 1);
+		expected.putObject("summary")
 				.put("createdUsers", 1)
 				.put("updatedUsers", 0)
 				.put("createdJobRoles", 1)
-				.put("createdTeams", 1)
-				.put("organisationRevision", 1);
+				.put("createdTeams", 1);
 		assertThat(result.getResponse().getContentAsString())
 				.isEqualTo(jsonMapper.writeValueAsString(expected));
 	}

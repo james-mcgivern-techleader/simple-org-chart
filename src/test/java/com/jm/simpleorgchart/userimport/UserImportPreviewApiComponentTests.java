@@ -86,7 +86,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		MockHttpSession session = new MockHttpSession();
 		MvcResult draft = createDraft(session, "draft@example.com");
 
-		mockMvc.perform(multipart("/api/user-import-previews")
+		mockMvc.perform(multipart("/api/imports/users/previews")
 				.file(csv("direct@example.com"))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
 						"{}".getBytes(StandardCharsets.UTF_8)))
@@ -96,7 +96,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get(draft.getResponse().getHeader(HttpHeaders.LOCATION))
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(body(draft).get("id").stringValue()));
+				.andExpect(jsonPath("$.draft.id").value(body(draft).get("id").stringValue()));
 	}
 
 	@Test
@@ -108,15 +108,16 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get(generated.getResponse().getHeader(HttpHeaders.LOCATION))
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.revalidatable").doesNotExist())
-				.andExpect(jsonPath("$.capturedOrganisationRevision").isNumber())
-				.andExpect(jsonPath("$.currentOrganisationRevision").isNumber());
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").isNumber())
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").isNumber());
 
 		mockMvc.perform(post(generated.getResponse().getHeader(HttpHeaders.LOCATION) + "/revalidations")
-				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf()))
+				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
+				.header(HttpHeaders.IF_MATCH, generated.getResponse().getHeader(HttpHeaders.ETAG)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.revalidatable").doesNotExist())
-				.andExpect(jsonPath("$.confirmed").value(false));
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview.confirmed").value(false));
 	}
 
 	@Test
@@ -132,9 +133,9 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		MvcResult stale = mockMvc.perform(get(location)
 				.session(session).with(localLogin(administrator)).header(HttpHeaders.IF_NONE_MATCH, etag))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.stale").value(true))
-				.andExpect(jsonPath("$.confirmable").value(false))
-				.andExpect(jsonPath("$.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview.stale").value(true))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
 				.andReturn();
 		assertThat(body(stale).get("rows")).isEqualTo(rows);
 
@@ -149,7 +150,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 	private MvcResult createPreview(MockHttpSession session, String email) throws Exception {
 		MvcResult draft = createDraft(session, email);
 		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
-		MvcResult saved = mockMvc.perform(put(location + "/settings")
+		MvcResult saved = mockMvc.perform(put(location)
 				.session(session).with(localLogin(administrator)).with(csrf())
 				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -163,13 +164,13 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
 				.andReturn();
 	}
 
 	private MvcResult createDraft(MockHttpSession session, String email) throws Exception {
-		return mockMvc.perform(multipart("/api/user-import-drafts")
+		return mockMvc.perform(multipart("/api/imports/users/drafts")
 				.file(csv(email))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
 						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
@@ -184,7 +185,10 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private JsonNode body(MvcResult result) throws Exception {
-		return jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		if (body.has("draft")) return body.get("draft");
+		if (body.has("preview")) return body.get("preview");
+		return body;
 	}
 
 	private static RequestPostProcessor plainHeaderCsrf() {

@@ -75,7 +75,7 @@ class UserImportDraftServiceTests {
 		assertThat(replacement.draft().id()).isNotEqualTo(first.draft().id());
 		assertThat(session.current(ACTOR)).containsSame(replacement.draft());
 		assertThatThrownBy(() -> service.get(ACTOR, first.draft().id()))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 	}
 
@@ -255,11 +255,11 @@ class UserImportDraftServiceTests {
 
 		assertThatThrownBy(() -> service.create(
 				OTHER_ACTOR, csv("Name\nGrace\n"), FirstRow.HEADER, Optional.of(current.draft().id())))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThatThrownBy(() -> service.create(
 				ACTOR, csv("Name\nGrace\n"), FirstRow.HEADER, Optional.of(id(999))))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThat(session.current(ACTOR)).containsSame(current.draft());
 	}
@@ -302,12 +302,14 @@ class UserImportDraftServiceTests {
 
 		assertThatThrownBy(() -> service.updateSettings(
 				ACTOR, initial.draft().id(), new UserImportDraftEtag(initial.draft().id(), 0), staleSettings))
-				.isInstanceOf(UserImportDraftChangedException.class)
-				.hasMessage("User import draft changed during update");
+				.isInstanceOfSatisfying(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(
+								com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThatThrownBy(() -> service.updateSettings(
 				ACTOR, initial.draft().id(), new UserImportDraftEtag(id(999), 1), staleSettings))
-				.isInstanceOf(UserImportDraftChangedException.class)
-				.hasMessage("User import draft changed during update");
+				.isInstanceOfSatisfying(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(
+								com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThat(session.current(ACTOR)).containsSame(updated.draft());
 	}
 
@@ -360,7 +362,7 @@ class UserImportDraftServiceTests {
 			releasePreview.complete(null);
 
 			assertThat(attemptedFutureUpdate.get(5, TimeUnit.SECONDS))
-					.isInstanceOf(UserImportDraftChangedException.class);
+					.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(session.current(ACTOR)).containsSame(concurrent.draft());
 			assertThat(concurrent.draft().version()).isEqualTo(1);
 			assertThat(concurrent.draft().settings()).isEqualTo(concurrentSettings);
@@ -391,14 +393,14 @@ class UserImportDraftServiceTests {
 				ACTOR, csv("Name\nAda\n"), FirstRow.HEADER, Optional.empty());
 
 		assertThatThrownBy(() -> service.get(OTHER_ACTOR, current.draft().id()))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThatThrownBy(() -> service.updateSettings(
 				OTHER_ACTOR,
 				current.draft().id(),
 				new UserImportDraftEtag(current.draft().id(), current.draft().version()),
 				UserImportDraftSettings.blank()))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThat(session.current(ACTOR)).containsSame(current.draft());
 	}

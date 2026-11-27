@@ -6,6 +6,9 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import com.jm.simpleorgchart.id.UuidV7Generator;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 @Service
 public class OrganisationImportPreviewService {
@@ -19,12 +22,12 @@ public class OrganisationImportPreviewService {
 	public StoredOrganisationImportWorkflow generate(UUID actorId, UUID draftId, OrganisationImportDraftEtag ifMatch) {
 		var draft = session.current(actorId).filter(StoredOrganisationImportDraft.class::isInstance)
 				.map(StoredOrganisationImportDraft.class::cast).filter(value -> value.id().equals(draftId))
-				.orElseThrow(OrganisationImportDraftNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.DRAFT_NOT_FOUND));
 		if (!OrganisationImportDraftEtag.from(draft).equals(ifMatch.value())
-				|| reader.currentRevision() != draft.snapshot().organisationRevision()) throw new OrganisationImportDraftChangedException();
+				|| reader.currentRevision() != draft.snapshot().organisationRevision()) throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		if (!new OrganisationImportDraftView(draft).resolutionsComplete()) return draft;
 		var preview = evaluate(draft);
-		if (!session.replaceDraftIfCurrent(actorId, draftId, draft.version(), preview)) throw new OrganisationImportDraftChangedException();
+		if (!session.replaceDraftIfCurrent(actorId, draftId, draft.version(), preview)) throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		return preview;
 	}
 
@@ -40,7 +43,7 @@ public class OrganisationImportPreviewService {
 	public OrganisationImportDraftView returnToDraft(UUID actorId, UUID previewId, OrganisationImportPreviewEtag ifMatch) {
 		var preview = requireTransition(actorId, previewId, ifMatch);
 		var draft = regenerateDraft(preview);
-		if (!session.replacePreviewIfCurrent(actorId, preview, draft)) throw new OrganisationImportPreviewChangedException();
+		if (!session.replacePreviewIfCurrent(actorId, preview, draft)) throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		return new OrganisationImportDraftView(draft);
 	}
 
@@ -49,7 +52,7 @@ public class OrganisationImportPreviewService {
 		var draft = regenerateDraft(preview);
 		StoredOrganisationImportWorkflow replacement = new OrganisationImportDraftView(draft).resolutionsComplete()
 				&& draft.teamColourDecisions().size() == preview.teamColourDecisions().size() ? evaluate(draft) : draft;
-		if (!session.replacePreviewIfCurrent(actorId, preview, replacement)) throw new OrganisationImportPreviewChangedException();
+		if (!session.replacePreviewIfCurrent(actorId, preview, replacement)) throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		OrganisationDataAudit.logRevalidation(replacement instanceof StoredOrganisationImportDraft ? OrganisationDataAudit.WorkflowKind.DRAFT : OrganisationDataAudit.WorkflowKind.PREVIEW,
 				preview.teamColourDecisions().size() - draft.teamColourDecisions().size(), draft.document().people().size(), draft.document().teams().size(), draft.document().jobRoles().size());
 		return replacement;
@@ -57,8 +60,8 @@ public class OrganisationImportPreviewService {
 
 	private StoredOrganisationImportPreview requireTransition(UUID actorId, UUID previewId, OrganisationImportPreviewEtag ifMatch) {
 		var preview = current(actorId, previewId);
-		if (!OrganisationImportPreviewEtag.from(view(preview)).equals(ifMatch.value())) throw new OrganisationImportPreviewChangedException();
-		if (preview.confirmed()) throw new OrganisationImportPreviewNotConfirmableException();
+		if (!OrganisationImportPreviewEtag.from(view(preview)).equals(ifMatch.value())) throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
+		if (preview.confirmed()) throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		return preview;
 	}
 
@@ -92,6 +95,10 @@ public class OrganisationImportPreviewService {
 	private StoredOrganisationImportPreview current(UUID actorId, UUID previewId) {
 		return session.current(actorId).filter(StoredOrganisationImportPreview.class::isInstance)
 				.map(StoredOrganisationImportPreview.class::cast).filter(value -> value.id().equals(previewId))
-				.orElseThrow(OrganisationImportPreviewNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.PREVIEW_NOT_FOUND));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.ORGANISATION, failure);
 	}
 }

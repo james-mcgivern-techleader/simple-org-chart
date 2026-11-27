@@ -59,8 +59,8 @@ class UserImportWorkflowControllerTests {
 
 	@Test
 	void emptyWorkflowReturnsNoContent() throws Exception {
-		mockMvc.perform(get("/api/user-import-workflow").with(localLogin()))
-				.andExpect(status().isNoContent()).andExpect(content().string(""));
+		mockMvc.perform(get("/api/imports/users/workflow").with(localLogin()))
+				.andExpect(status().isOk()).andExpect(content().json("{\"kind\":\"empty\"}", true));
 	}
 
 	@Test
@@ -76,10 +76,10 @@ class UserImportWorkflowControllerTests {
 		} finally {
 			RequestContextHolder.resetRequestAttributes();
 		}
-		mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin()))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("DRAFT"))
+		mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("draft"))
 				.andExpect(jsonPath("$.draft.id").value(draft.draft().id().toString()))
-				.andExpect(jsonPath("$.draft.etag").value("\"draft:" + draft.draft().id() + ":1\""))
+				.andExpect(jsonPath("$.draft.etag").doesNotExist())
 				.andExpect(jsonPath("$.draft.columns[0].samples[0]").value("Ada"))
 				.andExpect(jsonPath("$.draft.mappingSamples.FULL_NAME[0]").value("Dr Ada"))
 				.andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("SKIP"));
@@ -120,9 +120,9 @@ class UserImportWorkflowControllerTests {
 		} finally {
 			RequestContextHolder.resetRequestAttributes();
 		}
-		mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin()))
+		mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin()))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.kind").value("PREVIEW"))
+				.andExpect(jsonPath("$.kind").value("preview"))
 				.andExpect(jsonPath("$.draft").doesNotExist())
 				.andExpect(jsonPath("$.preview.id").value(previewId.toString()))
 				.andExpect(jsonPath("$.preview.valid").value(state.valid()))
@@ -155,7 +155,7 @@ class UserImportWorkflowControllerTests {
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<ResultActions> discovery = executor.submit(() -> mockMvc.perform(
-					get("/api/user-import-workflow").session(session).with(localLogin())));
+					get("/api/imports/users/workflow").session(session).with(localLogin())));
 			UserImportDraftView replacement;
 			try {
 				assertThat(captured.await(5, TimeUnit.SECONDS)).as("Discovery captured the current workflow").isTrue();
@@ -168,14 +168,14 @@ class UserImportWorkflowControllerTests {
 			}
 			discovery.get(5, TimeUnit.SECONDS)
 					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.kind").value("DRAFT"))
+					.andExpect(jsonPath("$.kind").value("draft"))
 					.andExpect(jsonPath("$.draft.id").value(original.draft().id().toString()))
-					.andExpect(jsonPath("$.draft.etag").value("\"draft:" + original.draft().id() + ":1\""))
+					.andExpect(jsonPath("$.draft.etag").doesNotExist())
 					.andExpect(jsonPath("$.draft.columns[0].samples[0]").value("Ada"))
 					.andExpect(jsonPath("$.draft.settings.mappings.fullNameTemplate").value("Dr {Name}"))
 					.andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("SKIP"))
 					.andExpect(jsonPath("$.draft.mappingSamples.FULL_NAME[0]").value("Dr Ada"));
-			mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin()))
+			mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin()))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.draft.id").value(replacement.draft().id().toString()))
 					.andExpect(jsonPath("$.draft.columns[0].samples[0]").value("Grace"))

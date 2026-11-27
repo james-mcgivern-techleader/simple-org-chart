@@ -138,11 +138,11 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 				boundaryRole,
 				Set.of(UserRole.USER)));
 
-		mockMvc.perform(post("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
+		mockMvc.perform(post("/api/imports/users/previews/{previewId}/confirmations", PREVIEW_ID)
 				.content("anonymous-body"))
 				.andExpect(status().isUnauthorized());
 		mockMvc.perform(withRawCsrfHeader(
-				post("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
+				post("/api/imports/users/previews/{previewId}/confirmations", PREVIEW_ID)
 						.with(localLogin(nonAdministrator)))
 				.header("If-Match", IF_MATCH)
 				.header("Idempotency-Key", IDEMPOTENCY_KEY)
@@ -243,7 +243,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	void unexpectedFailureUsesFixedEnvelopeAndNeverReachesGlobalLogs() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		MvcResult preview = validCreate(session);
-		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
+		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray()).get("preview");
 		String previewId = previewBody.get("id").stringValue();
 		String etag = preview.getResponse().getHeader("ETag");
 		String messageSecret = "unexpected-confirmation-secret-2b9d";
@@ -259,7 +259,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 					.header("Idempotency-Key", IDEMPOTENCY_KEY))
 					.andExpect(status().isInternalServerError())
 					.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-					.andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+					.andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
 					.andExpect(jsonPath("$.message").value("User import confirmation failed"));
 
 			assertSingleFailedEvent(logs, previewId, etag, IDEMPOTENCY_KEY, messageSecret, causeSecret);
@@ -271,7 +271,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	void confirmationFailureSuppressesPrivateJdbcDiagnosticsWithoutDisablingUnrelatedDiagnostics() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		MvcResult preview = privateCreate(session);
-		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
+		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray()).get("preview");
 		String previewId = previewBody.get("id").stringValue();
 		String etag = preview.getResponse().getHeader("ETag");
 		String fingerprint = HexFormat.of().formatHex(ConfirmationFingerprint.from(
@@ -290,7 +290,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 						.header("Idempotency-Key", PRIVATE_IDEMPOTENCY_KEY))
 						.andExpect(status().isInternalServerError())
 						.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-						.andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+						.andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
 						.andExpect(jsonPath("$.message").value("User import confirmation failed"));
 
 				assertSingleFailedEvent(logs,
@@ -340,7 +340,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder
 			validMultipartConfirmation() throws Exception {
 		return withRawCsrfHeader(
-				multipart("/api/user-import-previews/{previewId}/confirmation", PREVIEW_ID)
+				multipart("/api/imports/users/previews/{previewId}/confirmations", PREVIEW_ID)
 						.with(localLogin(administrator)))
 				.header("If-Match", IF_MATCH)
 				.header("Idempotency-Key", IDEMPOTENCY_KEY);
@@ -354,7 +354,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 	}
 
 	private MockHttpServletRequestBuilder confirmation(String previewId) {
-		return post("/api/user-import-previews/{previewId}/confirmation", previewId)
+		return post("/api/imports/users/previews/{previewId}/confirmations", previewId)
 				.with(localLogin(administrator));
 	}
 
@@ -388,7 +388,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 			String filename,
 			String csv,
 			String settingsJson) throws Exception {
-		MvcResult draft = mockMvc.perform(withRawCsrfHeader(multipart("/api/user-import-drafts")
+		MvcResult draft = mockMvc.perform(withRawCsrfHeader(multipart("/api/imports/users/drafts")
 				.file(new MockMultipartFile("file", filename, "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
 						"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8)))
@@ -398,7 +398,7 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		String location = draft.getResponse().getHeader("Location");
 		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settingsJson);
 		draftSettings.remove("firstRow");
-		MvcResult saved = mockMvc.perform(withRawCsrfHeader(put(location + "/settings")
+		MvcResult saved = mockMvc.perform(withRawCsrfHeader(put(location)
 				.session(session).with(localLogin(administrator))
 				.header("If-Match", draft.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON)

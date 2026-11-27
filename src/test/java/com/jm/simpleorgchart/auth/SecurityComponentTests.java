@@ -457,9 +457,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		CsrfExchange csrf = csrfExchange();
 
 		mockMvc.perform(previewCreate()).andExpect(status().isUnauthorized());
-		mockMvc.perform(get("/api/user-import-previews/{id}", previewId))
+		mockMvc.perform(get("/api/imports/users/previews/{id}", previewId))
 				.andExpect(status().isUnauthorized());
-		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId))
+		mockMvc.perform(post("/api/imports/users/previews/{id}/revalidations", previewId))
 				.andExpect(status().isUnauthorized());
 		mockMvc.perform(confirmation(previewId))
 				.andExpect(status().isUnauthorized());
@@ -467,9 +467,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(previewCreate().with(localLogin(unknownUserId))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
-		mockMvc.perform(get("/api/user-import-previews/{id}", previewId).with(localLogin(unknownUserId)))
+		mockMvc.perform(get("/api/imports/users/previews/{id}", previewId).with(localLogin(unknownUserId)))
 				.andExpect(status().isForbidden());
-		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+		mockMvc.perform(post("/api/imports/users/previews/{id}/revalidations", previewId)
 				.with(localLogin(unknownUserId))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
@@ -480,9 +480,9 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(previewCreate().with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
-		mockMvc.perform(get("/api/user-import-previews/{id}", previewId).with(localLogin(user)))
+		mockMvc.perform(get("/api/imports/users/previews/{id}", previewId).with(localLogin(user)))
 				.andExpect(status().isForbidden());
-		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+		mockMvc.perform(post("/api/imports/users/previews/{id}/revalidations", previewId)
 				.with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isForbidden());
@@ -504,11 +504,11 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
-		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+		mockMvc.perform(post("/api/imports/users/previews/{id}/revalidations", previewId)
 				.with(localLogin(admin)))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
-		mockMvc.perform(post("/api/user-import-previews/{id}/revalidations", previewId)
+		mockMvc.perform(post("/api/imports/users/previews/{id}/revalidations", previewId)
 				.with(localLogin(admin))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), "invalid-token"))
 				.andExpect(status().isForbidden())
@@ -523,7 +523,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(confirmation(previewId).with(localLogin(admin))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token()))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_FOUND"));
 	}
 
 	@Test
@@ -582,11 +582,11 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 						.getBytes(StandardCharsets.UTF_8));
 		MockMultipartFile settings = new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
 				"{\"firstRow\":\"HEADER\"}".getBytes(StandardCharsets.UTF_8));
-		return multipart("/api/user-import-drafts").file(file).file(settings);
+		return multipart("/api/imports/users/drafts").file(file).file(settings);
 	}
 
 	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder confirmation(UUID previewId) {
-		return post("/api/user-import-previews/{id}/confirmation", previewId)
+		return post("/api/imports/users/previews/{id}/confirmations", previewId)
 				.header("If-Match", "\"security-preview-etag\"")
 				.header("Idempotency-Key", "00000000-0000-0000-0000-000000000021");
 	}

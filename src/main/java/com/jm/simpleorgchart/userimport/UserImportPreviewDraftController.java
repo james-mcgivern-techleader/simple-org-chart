@@ -1,10 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
-import com.jm.simpleorgchart.importworkflow.StrongEtag;
-
 import java.io.IOException;
 import java.net.URI;
-import java.util.UUID;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,19 +13,19 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
 @RestController
-@RequestMapping(value = "/api/user-import-previews", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(value = "/api/imports/users/previews", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserImportPreviewDraftController {
 
 	private static final String ADMIN_AUTHORIZATION =
 			"@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)";
-
 	private final UserImportPreviewDraftService service;
 	private final UserImportDraftResponseFactory responseFactory;
 
@@ -41,23 +38,17 @@ public class UserImportPreviewDraftController {
 
 	@PostMapping("/{previewId}/drafts")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
-	public ResponseEntity<UserImportDraftResponse> create(
+	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> create(
 			Authentication authentication,
-			@PathVariable UUID previewId,
-			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
-		if (ifMatch == null) {
-			throw new UserImportIfMatchRequiredException();
-		}
-		StrongEtag parsedIfMatch = StrongEtag.parse(ifMatch);
-		UserImportEmptyBodyRequest.requireEmpty(
-				request, "User import preview draft request body must be empty");
-		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();
-		UserImportDraftResponse response = responseFactory.create(
-				service.resume(actorId, previewId, parsedIfMatch));
-		return ResponseEntity.created(URI.create("/api/user-import-drafts/" + response.id()))
-				.eTag(response.etag())
-				.body(response);
+		ImportRequestBoundary.requireEmpty(request);
+		UserImportDraftResponse response = responseFactory.create(service.resume(
+				ImportRequestBoundary.actor(authentication),
+				ImportRequestBoundary.canonicalId(previewId),
+				ImportRequestBoundary.ifMatch(request, ImportType.USERS)));
+		return ResponseEntity.created(URI.create("/api/imports/users/drafts/" + response.id()))
+				.header(HttpHeaders.ETAG, response.etag())
+				.body(ImportWorkflowResponse.draft(response));
 	}
-
 }

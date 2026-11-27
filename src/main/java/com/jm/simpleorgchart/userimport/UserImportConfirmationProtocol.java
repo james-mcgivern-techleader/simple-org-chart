@@ -56,16 +56,8 @@ final class UserImportConfirmationProtocol implements ImportConfirmationPort<
 	@Override
 	public ImportConfirmationOutcome<UserImportConfirmationResult> apply(
 			ImportConfirmationRequest<StoredUserImportPreview> request) {
-		try {
-			return applier.confirm(new UserImportConfirmationCommand(
-					request.actorId(), request.idempotencyKey(), request.fingerprint(), request.ifMatch(), request.preview()));
-		}
-		catch (UserImportConfirmationPreconditionException exception) {
-			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
-		}
-		catch (UserImportAlreadyConfirmedException | UserImportPreviewNotConfirmableException exception) {
-			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
-		}
+		return applier.confirm(new UserImportConfirmationCommand(
+				request.actorId(), request.idempotencyKey(), request.fingerprint(), request.ifMatch(), request.preview()));
 	}
 
 	@Override

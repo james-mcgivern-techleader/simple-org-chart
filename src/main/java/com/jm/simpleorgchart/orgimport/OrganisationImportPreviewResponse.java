@@ -2,10 +2,11 @@ package com.jm.simpleorgchart.orgimport;
 
 import java.util.List;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.jm.simpleorgchart.orgimport.OrganisationImportReviewFactory.CatalogueRow;
 import com.jm.simpleorgchart.orgimport.OrganisationImportReviewFactory.PersonRow;
 
-public record OrganisationImportPreviewResponse(UUID id, String etag, boolean valid, boolean stale,
+public record OrganisationImportPreviewResponse(UUID id, @JsonIgnore String etag, boolean valid, boolean stale,
 		boolean confirmable, boolean confirmed, long capturedOrganisationRevision,
 		long currentOrganisationRevision, List<OrganisationImportIssue> issues, Catalogues catalogues,
 		List<PersonRow> people, List<OrganisationImportReviewFactory.PositionRow> positions, Summary summary) {

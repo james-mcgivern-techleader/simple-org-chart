@@ -85,13 +85,13 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 			assertConfirmationBody(jsonMapper, initialBody, preview.id());
 
 			assertExactAppliedOrganisation(jdbcTemplate, preview);
-			MvcResult confirmedPreview = mockMvc.perform(get("/api/user-import-previews/{previewId}", preview.id())
+			MvcResult confirmedPreview = mockMvc.perform(get("/api/imports/users/previews/{previewId}", preview.id())
 					.session(originalSession)
 					.with(localLogin()))
 					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.confirmed").value(true))
-					.andExpect(jsonPath("$.confirmable").value(false))
-					.andExpect(jsonPath("$.stale").value(true))
+					.andExpect(jsonPath("$.preview.confirmed").value(true))
+					.andExpect(jsonPath("$.preview.confirmable").value(false))
+					.andExpect(jsonPath("$.preview.stale").value(true))
 					.andReturn();
 			assertPreviewEtag(jsonMapper, confirmedPreview, preview.id(), 0, 1, true);
 			afterInitialConfirmation = databaseSnapshot(jdbcTemplate);
@@ -166,7 +166,7 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 				Name,Email,Job,Manager,Team,Supplier,Admin
 				Restart User,restarted@example.com,Restart Role,restart-admin@example.com,Restart Team,External Partner,true
 				""";
-		MvcResult draft = mockMvc.perform(withCsrf(mockMvc, jsonMapper, multipart("/api/user-import-drafts")
+		MvcResult draft = mockMvc.perform(withCsrf(mockMvc, jsonMapper, multipart("/api/imports/users/drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv",
 						csv.getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
@@ -178,7 +178,7 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
 		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings());
 		draftSettings.remove("firstRow");
-		MvcResult saved = mockMvc.perform(withCsrf(mockMvc, jsonMapper, put(location + "/settings")
+		MvcResult saved = mockMvc.perform(withCsrf(mockMvc, jsonMapper, put(location)
 				.session(session)
 				.with(localLogin())
 				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
@@ -191,21 +191,21 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 				.with(localLogin())
 				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG))))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.confirmed").value(false))
-				.andExpect(jsonPath("$.confirmable").value(true))
-				.andExpect(jsonPath("$.capturedOrganisationRevision").value(0))
-				.andExpect(jsonPath("$.currentOrganisationRevision").value(0))
-				.andExpect(jsonPath("$.summary.totalRows").value(1))
-				.andExpect(jsonPath("$.summary.createRows").value(1))
-				.andExpect(jsonPath("$.summary.newTeams").value(1))
-				.andExpect(jsonPath("$.summary.newJobRoles").value(1))
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.confirmed").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(true))
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(0))
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").value(0))
+				.andExpect(jsonPath("$.preview.summary.totalRows").value(1))
+				.andExpect(jsonPath("$.preview.summary.createRows").value(1))
+				.andExpect(jsonPath("$.preview.summary.newTeams").value(1))
+				.andExpect(jsonPath("$.preview.summary.newJobRoles").value(1))
 				.andReturn();
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		UUID previewId = UUID.fromString(body.get("id").stringValue());
 		String expectedEtag = expectedPreviewEtag(previewId, 0L, 0L, false);
 		assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(expectedEtag);
-		assertThat(body.get("etag").stringValue()).isEqualTo(expectedEtag);
+		assertThat(body.has("etag")).isFalse();
 		return new Preview(previewId, expectedEtag);
 	}
 
@@ -215,7 +215,7 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 			MockHttpSession session,
 			Preview preview) throws Exception {
 		return mockMvc.perform(withCsrf(mockMvc, jsonMapper,
-				post("/api/user-import-previews/{previewId}/confirmation", preview.id())
+				post("/api/imports/users/previews/{previewId}/confirmations", preview.id())
 						.session(session)
 						.with(localLogin())
 						.header(HttpHeaders.IF_MATCH, preview.etag())
@@ -239,11 +239,12 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 			throws Exception {
 		ObjectNode expected = jsonMapper.createObjectNode()
 				.put("previewId", previewId.toString())
+				.put("organisationRevision", 1);
+		expected.putObject("summary")
 				.put("createdUsers", 1)
 				.put("updatedUsers", 0)
 				.put("createdJobRoles", 1)
-				.put("createdTeams", 1)
-				.put("organisationRevision", 1);
+				.put("createdTeams", 1);
 		assertThat(actual).isEqualTo(jsonMapper.writeValueAsString(expected));
 	}
 
@@ -255,9 +256,9 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 			long currentRevision,
 			boolean confirmed) throws Exception {
 		String expected = expectedPreviewEtag(previewId, capturedRevision, currentRevision, confirmed);
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(expected);
-		assertThat(body.get("etag").stringValue()).isEqualTo(expected);
+		assertThat(body.has("etag")).isFalse();
 	}
 
 	private static void assertExactAppliedOrganisation(JdbcTemplate jdbcTemplate, Preview preview) {

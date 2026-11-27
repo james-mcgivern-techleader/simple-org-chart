@@ -33,13 +33,16 @@ import org.springframework.security.web.authentication.LoginUrlAuthenticationEnt
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.slf4j.LoggerFactory;
 
 import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.setup.ApplicationSetupAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
-import com.jm.simpleorgchart.userimport.UserImportConfirmationBoundaryFilter;
-import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationBoundaryFilter;
 import com.jm.simpleorgchart.api.ImportEmptyBodyCsrfTokenRequestHandler;
+import com.jm.simpleorgchart.importworkflow.ImportBoundaryFilter;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+import com.jm.simpleorgchart.userimport.UserImportConfirmationService;
+import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationService;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -173,11 +176,16 @@ public class SecurityConfiguration {
 						.invalidateHttpSession(true)
 						.clearAuthentication(true)
 						.deleteCookies("JSESSIONID", "XSRF-TOKEN"))
-				.addFilterAfter(
-						new UserImportConfirmationBoundaryFilter(localUserAuthorization, jsonMapper),
-						AuthorizationFilter.class)
-				.addFilterAfter(new OrganisationImportConfirmationBoundaryFilter(localUserAuthorization, jsonMapper),
-						UserImportConfirmationBoundaryFilter.class);
+				.addFilterAfter(new ImportBoundaryFilter(localUserAuthorization, jsonMapper, type -> {
+					Class<?> loggerType = type == ImportType.USERS
+							? UserImportConfirmationService.class
+							: OrganisationImportConfirmationService.class;
+					String operation = type == ImportType.USERS
+							? "user_import_confirmation"
+							: "organisation_import_confirmation";
+					LoggerFactory.getLogger(loggerType)
+							.info("operation={} outcome=failed elapsedMs=0", operation);
+				}), AuthorizationFilter.class);
 		return http.build();
 	}
 }

@@ -280,7 +280,8 @@ class UserImportConfirmationServiceTests {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
 		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenThrow(new UserImportConfirmationPreconditionException());
+		when(applier.confirm(any())).thenThrow(ImportProtocolException.of(
+				ImportType.USERS, ImportProtocolFailure.PRECONDITION_FAILED));
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
 				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
@@ -357,7 +358,8 @@ class UserImportConfirmationServiceTests {
 	void logsPreconditionFailureWithoutRequestOrImportData() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenThrow(new UserImportConfirmationPreconditionException());
+		when(applier.confirm(any())).thenThrow(ImportProtocolException.of(
+				ImportType.USERS, ImportProtocolFailure.PRECONDITION_FAILED));
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))

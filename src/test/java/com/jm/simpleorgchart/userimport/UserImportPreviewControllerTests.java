@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,6 +26,10 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -43,22 +49,23 @@ class UserImportPreviewControllerTests {
 
 	@Test
 	void directPreviewCreationIsNotMapped() throws Exception {
-		mockMvc.perform(post("/api/user-import-previews").with(localLogin(ACTOR_ID)).with(csrf()))
+		mockMvc.perform(post("/api/imports/users/previews").with(localLogin(ACTOR_ID)).with(csrf()))
 				.andExpect(status().isNotFound());
 	}
 
 	@Test
 	void revalidationCreatesAReplacementWithoutARevalidatableFlag() throws Exception {
-		when(service.revalidate(ACTOR_ID, PREVIEW_ID)).thenReturn(view(REVALIDATED_ID, false, 9, 9));
+		when(service.revalidate(eq(ACTOR_ID), eq(PREVIEW_ID), any(StrongEtag.class)))
+				.thenReturn(view(REVALIDATED_ID, false, 9, 9));
 
-		mockMvc.perform(post("/api/user-import-previews/{previewId}/revalidations", PREVIEW_ID)
-				.with(localLogin(ACTOR_ID)).with(csrf()))
+		mockMvc.perform(post("/api/imports/users/previews/{previewId}/revalidations", PREVIEW_ID)
+				.header("If-Match", "\"current\"").with(localLogin(ACTOR_ID)).with(csrf()))
 				.andExpect(status().isCreated())
-				.andExpect(header().string("Location", "/api/user-import-previews/" + REVALIDATED_ID))
+				.andExpect(header().string("Location", "/api/imports/users/previews/" + REVALIDATED_ID))
 				.andExpect(header().exists("ETag"))
-				.andExpect(jsonPath("$.id").value(REVALIDATED_ID.toString()))
-				.andExpect(jsonPath("$.valid").value(false))
-				.andExpect(jsonPath("$.revalidatable").doesNotExist());
+				.andExpect(jsonPath("$.preview.id").value(REVALIDATED_ID.toString()))
+				.andExpect(jsonPath("$.preview.valid").value(false))
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist());
 	}
 
 	@Test
@@ -67,13 +74,13 @@ class UserImportPreviewControllerTests {
 		when(service.get(ACTOR_ID, PREVIEW_ID)).thenReturn(view);
 		String etag = new UserImportPreviewResponseFactory().create(view).etag();
 
-		mockMvc.perform(get("/api/user-import-previews/{previewId}", PREVIEW_ID).with(localLogin(ACTOR_ID)))
+		mockMvc.perform(get("/api/imports/users/previews/{previewId}", PREVIEW_ID).with(localLogin(ACTOR_ID)))
 				.andExpect(status().isOk())
 				.andExpect(header().string("ETag", etag))
-				.andExpect(jsonPath("$.stale").value(true))
-				.andExpect(jsonPath("$.confirmable").value(false))
-				.andExpect(jsonPath("$.revalidatable").doesNotExist());
-		mockMvc.perform(get("/api/user-import-previews/{previewId}", PREVIEW_ID)
+				.andExpect(jsonPath("$.preview.stale").value(true))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist());
+		mockMvc.perform(get("/api/imports/users/previews/{previewId}", PREVIEW_ID)
 				.with(localLogin(ACTOR_ID)).header("If-None-Match", "\"other\", " + etag))
 				.andExpect(status().isNotModified())
 				.andExpect(header().string("ETag", etag))
@@ -82,22 +89,26 @@ class UserImportPreviewControllerTests {
 
 	@Test
 	void mapsPreviewWorkflowFailuresToSafeEnvelopes() throws Exception {
-		when(service.get(ACTOR_ID, PREVIEW_ID)).thenThrow(new UserImportPreviewNotFoundException());
-		when(service.revalidate(ACTOR_ID, PREVIEW_ID))
-				.thenThrow(new UserImportAlreadyConfirmedException())
-				.thenThrow(new UserImportPreviewChangedException());
+		when(service.get(ACTOR_ID, PREVIEW_ID)).thenThrow(failure(ImportProtocolFailure.PREVIEW_NOT_FOUND));
+		when(service.revalidate(eq(ACTOR_ID), eq(PREVIEW_ID), any(StrongEtag.class)))
+				.thenThrow(failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
+				.thenThrow(failure(ImportProtocolFailure.PRECONDITION_FAILED));
 
-		mockMvc.perform(get("/api/user-import-previews/{previewId}", PREVIEW_ID).with(localLogin(ACTOR_ID)))
+		mockMvc.perform(get("/api/imports/users/previews/{previewId}", PREVIEW_ID).with(localLogin(ACTOR_ID)))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
-		mockMvc.perform(post("/api/user-import-previews/{previewId}/revalidations", PREVIEW_ID)
-				.with(localLogin(ACTOR_ID)).with(csrf()))
+				.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_FOUND"));
+		mockMvc.perform(post("/api/imports/users/previews/{previewId}/revalidations", PREVIEW_ID)
+				.header("If-Match", "\"current\"").with(localLogin(ACTOR_ID)).with(csrf()))
 				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_CONFIRMABLE"));
-		mockMvc.perform(post("/api/user-import-previews/{previewId}/revalidations", PREVIEW_ID)
-				.with(localLogin(ACTOR_ID)).with(csrf()))
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_CHANGED"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_CONFIRMABLE"));
+		mockMvc.perform(post("/api/imports/users/previews/{previewId}/revalidations", PREVIEW_ID)
+				.header("If-Match", "\"current\"").with(localLogin(ACTOR_ID)).with(csrf()))
+				.andExpect(status().isPreconditionFailed())
+				.andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 
 	private static UserImportPreviewView view(UUID id, boolean valid, long captured, long current) {

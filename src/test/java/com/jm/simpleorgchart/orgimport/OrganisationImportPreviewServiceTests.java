@@ -41,8 +41,8 @@ class OrganisationImportPreviewServiceTests {
   assertThat(preview.id().version()).isEqualTo(7);
   assertThat(preview.id()).isNotEqualTo(draft.id());
   assertThat(service.get(ACTOR, preview.id()).confirmable()).isTrue();
-  assertThatThrownBy(() -> drafts.get(ACTOR, draft.id())).isInstanceOf(OrganisationImportDraftNotFoundException.class);
-  assertThatThrownBy(() -> service.get(UUID.randomUUID(), preview.id())).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+  assertThatThrownBy(() -> drafts.get(ACTOR, draft.id())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
+  assertThatThrownBy(() -> service.get(UUID.randomUUID(), preview.id())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
   assertThatThrownBy(() -> preview.teamColourDecisions().clear()).isInstanceOf(UnsupportedOperationException.class);
  }
  @Test void semanticallyInvalidDocumentRemainsReviewable() {
@@ -54,9 +54,9 @@ class OrganisationImportPreviewServiceTests {
  }
  @Test void staleDraftAndWrongEtagDoNotTransition() {
   var draft = resolved();
-  assertThatThrownBy(() -> service.generate(ACTOR, draft.id(), OrganisationImportDraftEtag.parse("\"wrong\""))).isInstanceOf(OrganisationImportDraftChangedException.class);
+  assertThatThrownBy(() -> service.generate(ACTOR, draft.id(), OrganisationImportDraftEtag.parse("\"wrong\""))).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
   when(reader.currentRevision()).thenReturn(13L);
-  assertThatThrownBy(() -> service.generate(ACTOR, draft.id(), draftTag(draft))).isInstanceOf(OrganisationImportDraftChangedException.class);
+  assertThatThrownBy(() -> service.generate(ACTOR, draft.id(), draftTag(draft))).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
   assertThat(session.current(ACTOR)).contains(draft);
  }
  @Test void returnToDraftPreservesDocumentPolicyAndUnchangedChoices() {
@@ -66,7 +66,7 @@ class OrganisationImportPreviewServiceTests {
   assertThat(draft.document()).isEqualTo(preview.document());
   assertThat(draft.existingEmailStrategy()).isEqualTo(OrganisationExistingEmailStrategy.REPLACE);
   assertThat(draft.teamColourDecisions()).containsKey("engineering");
-  assertThatThrownBy(() -> service.get(ACTOR, preview.id())).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+  assertThatThrownBy(() -> service.get(ACTOR, preview.id())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
  }
  @Test void colourDriftRegeneratesDraftWithoutOldDecision() {
   var preview = generate(resolved());
@@ -76,7 +76,7 @@ class OrganisationImportPreviewServiceTests {
   assertThat(draft.teamColourDecisions()).isEmpty();
   assertThat(new OrganisationImportDraftView(draft).resolutionsComplete()).isFalse();
   assertThat(draft.teamColourConflicts().getFirst().currentColour()).isEqualTo("#000000");
-  assertThatThrownBy(() -> service.get(ACTOR, preview.id())).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+  assertThatThrownBy(() -> service.get(ACTOR, preview.id())).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
  }
  @Test void removedConflictStillReturnsDraftWhenSavedTupleDrifts() {
   var preview = generate(resolved());
@@ -97,11 +97,11 @@ class OrganisationImportPreviewServiceTests {
  @Test void changedPreconditionAndConfirmedPreviewCannotTransition() {
   var preview = generate(resolved()); var oldTag = previewTag(preview);
   when(reader.currentRevision()).thenReturn(13L);
-  assertThatThrownBy(() -> service.revalidate(ACTOR, preview.id(), oldTag)).isInstanceOf(OrganisationImportPreviewChangedException.class);
+  assertThatThrownBy(() -> service.revalidate(ACTOR, preview.id(), oldTag)).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
   var confirmed = new StoredOrganisationImportPreview(preview.id(), ACTOR, preview.document(), preview.existingEmailStrategy(), preview.snapshot(), preview.teamColourDecisions(), preview.evaluation(), true);
   session.replace(confirmed);
-  assertThatThrownBy(() -> service.revalidate(ACTOR, confirmed.id(), previewTag(confirmed))).isInstanceOf(OrganisationImportPreviewNotConfirmableException.class);
-  assertThatThrownBy(() -> service.returnToDraft(ACTOR, confirmed.id(), previewTag(confirmed))).isInstanceOf(OrganisationImportPreviewNotConfirmableException.class);
+  assertThatThrownBy(() -> service.revalidate(ACTOR, confirmed.id(), previewTag(confirmed))).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
+  assertThatThrownBy(() -> service.returnToDraft(ACTOR, confirmed.id(), previewTag(confirmed))).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
  }
  StoredOrganisationImportDraft upload(String json) { return drafts.create(ACTOR, json.getBytes(StandardCharsets.UTF_8), OrganisationExistingEmailStrategy.REPLACE).draft(); }
  StoredOrganisationImportDraft resolved() {

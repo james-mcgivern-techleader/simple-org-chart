@@ -5,6 +5,10 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+
 @Service
 public class UserImportDraftPreviewService {
 
@@ -28,7 +32,7 @@ public class UserImportDraftPreviewService {
 		Objects.requireNonNull(ifMatch, "Draft ETag is required");
 		StoredUserImportDraft current = current(actorId, draftId);
 		if (!ifMatch.draftId().equals(draftId) || ifMatch.version() != current.version()) {
-			throw new UserImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 
 		UserImportDraftMappingPreview mappingPreview = mappingPreviewer.preview(
@@ -46,7 +50,7 @@ public class UserImportDraftPreviewService {
 		UserImportPreviewView preview = previewService.evaluate(actorId, current.source(), settings);
 		if (!session.replaceDraftIfCurrent(
 				actorId, draftId, ifMatch.version(), preview.preview())) {
-			throw new UserImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		return new UserImportDraftPreviewResult.Created(preview);
 	}
@@ -58,6 +62,10 @@ public class UserImportDraftPreviewService {
 				.filter(StoredUserImportDraft.class::isInstance)
 				.map(StoredUserImportDraft.class::cast)
 				.filter(draft -> draft.id().equals(draftId))
-				.orElseThrow(UserImportDraftNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.DRAFT_NOT_FOUND));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 }

@@ -54,7 +54,7 @@ class UserImportPreviewDraftServiceTests {
 			assertThat(result.clearedMappings()).isEmpty();
 			assertThat(session.current(ACTOR)).containsSame(result.draft());
 			assertThatThrownBy(() -> service.resume(ACTOR, preview.id(), StrongEtag.parse(etag)))
-					.isInstanceOf(UserImportPreviewNotFoundException.class);
+					.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		}
 	}
 
@@ -65,7 +65,7 @@ class UserImportPreviewDraftServiceTests {
 
 		assertThatThrownBy(() -> service.resume(
 				ACTOR, preview.id(), StrongEtag.parse(etag(preview, 7L))))
-				.isInstanceOf(UserImportAlreadyConfirmedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
 
@@ -76,9 +76,9 @@ class UserImportPreviewDraftServiceTests {
 		StrongEtag ifMatch = StrongEtag.parse(etag(preview, 7L));
 
 		assertThatThrownBy(() -> service.resume(OTHER_ACTOR, preview.id(), ifMatch))
-				.isInstanceOf(UserImportPreviewNotFoundException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThatThrownBy(() -> service.resume(ACTOR, new UUID(0, 99), ifMatch))
-				.isInstanceOf(UserImportPreviewNotFoundException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
 
@@ -90,7 +90,7 @@ class UserImportPreviewDraftServiceTests {
 
 		assertThatThrownBy(() -> service.resume(
 				ACTOR, preview.id(), StrongEtag.parse(etag(preview, 7L))))
-				.isInstanceOf(UserImportConfirmationPreconditionException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
 

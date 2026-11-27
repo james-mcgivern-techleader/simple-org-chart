@@ -3,6 +3,8 @@ package com.jm.simpleorgchart.orgimport;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
 
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
@@ -123,12 +125,18 @@ class OrganisationImportConfirmationApplierTests extends OrganisationConfirmatio
 		var preview = preview(changingDocument()); var before = database(); var command = command(preview);
 		var wrong = StrongEtag.parse("\"wrong\"");
 		assertThatThrownBy(() -> applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), key,
-			ConfirmationFingerprint.from(preview.id(),wrong),wrong,preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+			ConfirmationFingerprint.from(preview.id(),wrong),wrong,preview)))
+				.isInstanceOfSatisfying(ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThatThrownBy(() -> applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), key,
-			ConfirmationFingerprint.from(UUID.randomUUID(),command.ifMatch()),command.ifMatch(),preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+			ConfirmationFingerprint.from(UUID.randomUUID(),command.ifMatch()),command.ifMatch(),preview)))
+				.isInstanceOfSatisfying(ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThat(database()).isEqualTo(before);
 		jdbc.update("UPDATE application_setup SET organisation_revision=1"); before=database();
-		assertThatThrownBy(() -> applier.confirm(command)).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+		assertThatThrownBy(() -> applier.confirm(command))
+				.isInstanceOfSatisfying(ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThat(database()).isEqualTo(before);
 	}
 

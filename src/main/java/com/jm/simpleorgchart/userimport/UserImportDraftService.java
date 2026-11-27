@@ -11,6 +11,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.jm.simpleorgchart.id.UuidV7Generator;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 @Service
 public class UserImportDraftService {
@@ -50,7 +53,7 @@ public class UserImportDraftService {
 
 		if (inheritFrom.isPresent()) {
 			if (!session.replaceIfCurrent(actorId, inheritFrom.orElseThrow(), draft)) {
-				throw new UserImportDraftChangedException();
+				throw failure(ImportProtocolFailure.WORKFLOW_CHANGED);
 			}
 		} else {
 			session.replace(draft);
@@ -82,7 +85,7 @@ public class UserImportDraftService {
 		Objects.requireNonNull(settings, "Draft settings are required");
 		StoredUserImportDraft current = current(actorId, draftId);
 		if (!ifMatch.draftId().equals(draftId) || ifMatch.version() != current.version()) {
-			throw new UserImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		requireBounded(settings);
 		StoredUserImportDraft replacement = new StoredUserImportDraft(
@@ -93,7 +96,7 @@ public class UserImportDraftService {
 				Math.incrementExact(current.version()));
 		UserImportDraftView result = view(replacement, Set.of());
 		if (!session.replaceDraftIfCurrent(actorId, draftId, ifMatch.version(), replacement)) {
-			throw new UserImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		return result;
 	}
@@ -105,13 +108,13 @@ public class UserImportDraftService {
 				.filter(StoredUserImportDraft.class::isInstance)
 				.map(StoredUserImportDraft.class::cast)
 				.filter(draft -> draft.id().equals(draftId))
-				.orElseThrow(UserImportDraftNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.DRAFT_NOT_FOUND));
 	}
 
 	private InheritedSettings inheritedSettings(UUID actorId, UUID workflowId, ParsedImportSource source) {
 		StoredUserImportWorkflow workflow = session.current(actorId)
 				.filter(candidate -> candidate.id().equals(workflowId))
-				.orElseThrow(UserImportDraftNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.DRAFT_NOT_FOUND));
 		UserImportDraftSettings settings = switch (workflow) {
 			case StoredUserImportDraft draft -> draft.settings();
 			case StoredUserImportPreview preview -> new UserImportDraftSettings(
@@ -146,6 +149,10 @@ public class UserImportDraftService {
 				administrator.fixed());
 		return new InheritedSettings(
 				new UserImportDraftSettings(compatibleMappings, settings.existingEmailStrategy()), cleared);
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 
 	private static void requireBounded(UserImportDraftSettings settings) {

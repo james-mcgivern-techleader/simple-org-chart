@@ -83,7 +83,7 @@ public class UserImportConfirmationApplier {
 			throw ImportProtocolException.of(ImportType.USERS, ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED);
 		}
 		if (receiptRepository.findByPreviewId(command.preview().id()).isPresent()) {
-			throw new UserImportAlreadyConfirmedException();
+			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		}
 
 		long lockedRevision = write.currentRevision();
@@ -151,13 +151,17 @@ public class UserImportConfirmationApplier {
 		StoredUserImportPreview preview = command.preview();
 		if (!command.actorId().equals(preview.actorId())
 				|| preview.capturedOrganisationRevision() != lockedRevision) {
-			throw new UserImportConfirmationPreconditionException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		StrongEtag expected = StrongEtag.parse(
 				UserImportPreviewEtag.from(new UserImportPreviewView(preview, lockedRevision)));
 		if (!expected.equals(command.ifMatch())) {
-			throw new UserImportConfirmationPreconditionException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 
 	private Map<TeamImportReference, UUID> createTeams(UserImportProposal proposal) {

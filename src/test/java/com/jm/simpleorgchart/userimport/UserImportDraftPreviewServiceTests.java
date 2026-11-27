@@ -117,10 +117,10 @@ class UserImportDraftPreviewServiceTests {
 
 		assertThatThrownBy(() -> service.generate(
 				ACTOR, draft.id(), new UserImportDraftEtag(draft.id(), 2)))
-				.isInstanceOf(UserImportDraftChangedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThatThrownBy(() -> service.generate(
 				ACTOR, draft.id(), new UserImportDraftEtag(id(999), 3)))
-				.isInstanceOf(UserImportDraftChangedException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(draft);
 		assertThat(snapshots.readCount).isZero();
 		assertThat(evaluator.count).isZero();
@@ -136,11 +136,11 @@ class UserImportDraftPreviewServiceTests {
 
 		assertThatThrownBy(() -> service.generate(
 				OTHER_ACTOR, draft.id(), new UserImportDraftEtag(draft.id(), 0)))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThatThrownBy(() -> service.generate(
 				ACTOR, id(999), new UserImportDraftEtag(id(999), 0)))
-				.isInstanceOf(UserImportDraftNotFoundException.class)
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class)
 				.hasMessage("User import draft was not found");
 		assertThat(session.current(ACTOR)).containsSame(draft);
 	}
@@ -166,8 +166,9 @@ class UserImportDraftPreviewServiceTests {
 
 		assertThatThrownBy(() -> service(session, new FakeSnapshotReader(50, 50), evaluator).generate(
 				ACTOR, original.id(), new UserImportDraftEtag(original.id(), 0)))
-				.isInstanceOf(UserImportDraftChangedException.class)
-				.hasMessage("User import draft changed during update");
+				.isInstanceOfSatisfying(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(
+								com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PRECONDITION_FAILED));
 		assertThat(session.current(ACTOR)).containsSame(winner);
 	}
 
@@ -183,7 +184,7 @@ class UserImportDraftPreviewServiceTests {
 
 		assertThatThrownBy(() -> service.generate(
 				ACTOR, draft.id(), new UserImportDraftEtag(draft.id(), 0)))
-				.isInstanceOf(UserImportDraftNotFoundException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 	}
 
 	private static List<UserImportPreviewEvaluation> previewEvaluations() {

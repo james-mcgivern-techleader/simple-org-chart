@@ -5,6 +5,8 @@ import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
 
 import static com.jm.simpleorgchart.user.UserOnboardingState.COMPLETE;
 import static com.jm.simpleorgchart.user.UserOnboardingState.PROFILE_PENDING;
@@ -172,8 +174,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		Throwable failure = catchThrowable(() -> applier.confirm(command));
 
 		assertThat(failure)
-				.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class)
+				.isExactlyInstanceOf(ImportProtocolException.class)
 				.hasMessage("User import confirmation precondition failed");
+		assertThat(((ImportProtocolException) failure).failure())
+				.isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED);
 		assertThat(snapshot()).isEqualTo(before);
 	}
 
@@ -193,8 +197,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		Throwable failure = catchThrowable(() -> applier.confirm(command));
 
 		assertThat(failure)
-				.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class)
+				.isExactlyInstanceOf(ImportProtocolException.class)
 				.hasMessage("User import confirmation precondition failed");
+		assertThat(((ImportProtocolException) failure).failure())
+				.isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED);
 		assertThat(snapshot()).isEqualTo(before);
 	}
 
@@ -456,8 +462,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		Throwable failure = catchThrowable(() -> applier.confirm(conflicting));
 
 		assertThat(failure)
-				.isExactlyInstanceOf(UserImportAlreadyConfirmedException.class)
-				.hasMessage("User import preview is already confirmed");
+				.isExactlyInstanceOf(ImportProtocolException.class)
+				.hasMessage("User import preview is not confirmable");
+		assertThat(((ImportProtocolException) failure).failure())
+				.isEqualTo(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		assertThat(snapshot()).isEqualTo(beforeConflict);
 	}
 

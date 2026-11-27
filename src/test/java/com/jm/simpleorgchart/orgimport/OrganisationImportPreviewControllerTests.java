@@ -33,34 +33,34 @@ class OrganisationImportPreviewControllerTests {
   var preview = generate(session, draft); String location = location(preview); String tag = tag(preview);
   mvc.perform(get(location(draft)).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
   mvc.perform(get(location).session(session).with(login(ACTOR)).header("If-None-Match", tag)).andExpect(status().isNotModified());
-  mvc.perform(get("/api/organisation-import-workflow").session(session).with(login(ACTOR))).andExpect(jsonPath("$.kind").value("PREVIEW"))
+	  mvc.perform(get("/api/imports/organisation/workflow").session(session).with(login(ACTOR))).andExpect(jsonPath("$.kind").value("preview"))
     .andExpect(jsonPath("$.preview.confirmable").value(true));
   var replacement = mvc.perform(transition(session, location + "/drafts").header("If-Match", tag)).andExpect(status().isCreated()).andReturn();
-  assertThat(location(replacement)).startsWith("/api/organisation-import-drafts/").isNotEqualTo(location(draft));
+  assertThat(location(replacement)).startsWith("/api/imports/organisation/drafts/").isNotEqualTo(location(draft));
   mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
  }
  @Test void incompleteChoicesReturn422AndCurrentDraft() throws Exception {
   var session = new MockHttpSession(); var draft = uploadResult(session, OrganisationImportPreviewServiceTests.JSON);
   mvc.perform(transition(session, location(draft) + "/previews").header("If-Match", tag(draft)))
-    .andExpect(status().isUnprocessableContent()).andExpect(header().string("ETag", tag(draft))).andExpect(jsonPath("$.resolutionsComplete").value(false));
+	    .andExpect(status().isUnprocessableContent()).andExpect(header().string("ETag", tag(draft))).andExpect(jsonPath("$.workflow.draft.resolutionsComplete").value(false));
   mvc.perform(get(location(draft)).session(session).with(login(ACTOR))).andExpect(status().isOk());
  }
  @Test void invalidPreviewRemainsReadableButNotConfirmable() throws Exception {
   var session = new MockHttpSession(); var draft = uploadResult(session, EMPTY.replace("\"positions\":[],\"people\":[]", "\"positions\":[],\"people\":[{}]"));
   var result = mvc.perform(transition(session, location(draft) + "/previews").header("If-Match", tag(draft)))
-    .andExpect(status().isCreated()).andExpect(jsonPath("$.valid").value(false)).andExpect(jsonPath("$.confirmable").value(false))
-    .andExpect(jsonPath("$.people[0].sourceIndex").value(0)).andExpect(jsonPath("$.summary.invalidPeople").value(1)).andReturn();
+	    .andExpect(status().isCreated()).andExpect(jsonPath("$.preview.valid").value(false)).andExpect(jsonPath("$.preview.confirmable").value(false))
+	    .andExpect(jsonPath("$.preview.people[0].sourceIndex").value(0)).andExpect(jsonPath("$.preview.summary.invalidPeople").value(1)).andReturn();
   assertThat(result.getResponse().getContentAsString()).doesNotContain("snapshot", "document", "actorId");
  }
  @Test void staleGetChangesEtagAndRevalidationRequiresLatestRepresentation() throws Exception {
   var session = new MockHttpSession(); var preview = generate(session, uploadResult(session, EMPTY));
   when(reader.currentRevision()).thenReturn(13L); when(reader.read()).thenReturn(OrganisationImportPreviewServiceTests.snapshot(13, "#2563eb"));
   var stale = mvc.perform(get(location(preview)).session(session).with(login(ACTOR)).header("If-None-Match", tag(preview)))
-    .andExpect(status().isOk()).andExpect(jsonPath("$.stale").value(true)).andExpect(jsonPath("$.confirmable").value(false)).andReturn();
+	    .andExpect(status().isOk()).andExpect(jsonPath("$.preview.stale").value(true)).andExpect(jsonPath("$.preview.confirmable").value(false)).andReturn();
   mvc.perform(transition(session, location(preview) + "/revalidations").header("If-Match", tag(preview)))
-    .andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_PREVIEW_CHANGED"));
+	    .andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
   mvc.perform(transition(session, location(preview) + "/revalidations").header("If-Match", tag(stale)))
-    .andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("PREVIEW")).andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(13));
+	    .andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("preview")).andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(13));
   mvc.perform(get(location(preview)).session(session).with(login(ACTOR))).andExpect(status().isNotFound());
  }
  @Test void colourDriftRegenerationReturnsDiscriminatedDraft() throws Exception {
@@ -72,7 +72,7 @@ class OrganisationImportPreviewControllerTests {
   when(reader.currentRevision()).thenReturn(13L); when(reader.read()).thenReturn(OrganisationImportPreviewServiceTests.snapshot(13, "#000000"));
   var current = mvc.perform(get(location(preview)).session(session).with(login(ACTOR))).andReturn();
   mvc.perform(transition(session, location(preview) + "/revalidations").header("If-Match", tag(current)))
-    .andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("DRAFT")).andExpect(jsonPath("$.draft.teamColourDecisions").isEmpty())
+	    .andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("draft")).andExpect(jsonPath("$.draft.teamColourDecisions").isEmpty())
     .andExpect(jsonPath("$.draft.resolutionsComplete").value(false));
  }
  @ParameterizedTest @ValueSource(strings = {"", "*", "W/\"private\"", "\"one\", \"two\"", "\"bad value\"", "private@example.com"})
@@ -103,7 +103,7 @@ class OrganisationImportPreviewControllerTests {
   for (var suffix : List.of("/drafts", "/revalidations")) mvc.perform(transition(session, location(preview) + suffix).header("If-Match", tag(preview))).andExpect(status().isNotFound());
  }
  @Test void malformedPathsAreNeverReflected() throws Exception {
-  for (var path : List.of("/api/organisation-import-previews/private@example.com", "/api/organisation-import-previews/1-1-1-1-1")) {
+  for (var path : List.of("/api/imports/organisation/previews/private@example.com", "/api/imports/organisation/previews/1-1-1-1-1")) {
    assertThat(mvc.perform(get(path).with(login(ACTOR))).andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString())
       .doesNotContain("private@example.com", "1-1-1-1-1");
    for (var suffix : List.of("/drafts", "/revalidations"))
@@ -116,5 +116,5 @@ class OrganisationImportPreviewControllerTests {
  static MockHttpServletRequestBuilder transition(MockHttpSession session, String path) { return post(path).session(session).with(login(ACTOR)).with(csrf().asHeader()); }
  static String location(MvcResult result) { return result.getResponse().getHeader("Location"); }
  static String tag(MvcResult result) { return result.getResponse().getHeader("ETag"); }
- static List<String> paths() { String id = "00000000-0000-0000-0000-000000000001"; return List.of("/api/organisation-import-drafts/" + id + "/previews", "/api/organisation-import-previews/" + id + "/drafts", "/api/organisation-import-previews/" + id + "/revalidations"); }
+ static List<String> paths() { String id = "00000000-0000-0000-0000-000000000001"; return List.of("/api/imports/organisation/drafts/" + id + "/previews", "/api/imports/organisation/previews/" + id + "/drafts", "/api/imports/organisation/previews/" + id + "/revalidations"); }
 }

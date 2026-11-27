@@ -35,7 +35,7 @@ class OrganisationImportPreviewApiComponentTests extends PostgresIntegrationTest
   };
  }
  @Test void everyPreviewEndpointRequiresAdministratorAndSafeErrors() throws Exception {
-  var paths = new ArrayList<>(OrganisationImportPreviewControllerTests.paths()); paths.add("/api/organisation-import-previews/00000000-0000-0000-0000-000000000001");
+  var paths = new ArrayList<>(OrganisationImportPreviewControllerTests.paths()); paths.add("/api/imports/organisation/previews/00000000-0000-0000-0000-000000000001");
   for (var path : paths) {
    String bad = path.replace("00000000-0000-0000-0000-000000000001", "private@example.com");
    boolean read = path.equals(paths.getLast());
@@ -49,7 +49,7 @@ class OrganisationImportPreviewApiComponentTests extends PostgresIntegrationTest
  }
  @Test void csrfRequiresHeaderAndPreservesDraftOnRejection() throws Exception {
   var session = new MockHttpSession();
-  var draft = mvc.perform(multipart("/api/organisation-import-drafts")
+  var draft = mvc.perform(multipart("/api/imports/organisation/drafts")
     .file(OrganisationImportDraftControllerTests.file(OrganisationImportPreviewControllerTests.EMPTY))
     .file(OrganisationImportDraftControllerTests.settings(OrganisationImportDraftControllerTests.SETTINGS))
     .session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated()).andReturn();

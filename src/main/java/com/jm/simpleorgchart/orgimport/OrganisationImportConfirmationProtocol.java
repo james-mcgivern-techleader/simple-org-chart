@@ -58,16 +58,8 @@ final class OrganisationImportConfirmationProtocol implements ImportConfirmation
 	@Override
 	public ImportConfirmationOutcome<OrganisationImportConfirmationResult> apply(
 			ImportConfirmationRequest<StoredOrganisationImportPreview> request) {
-		try {
-			return applier.confirm(new OrganisationImportConfirmationCommand(
-					request.actorId(), request.idempotencyKey(), request.fingerprint(), request.ifMatch(), request.preview()));
-		}
-		catch (OrganisationImportConfirmationPreconditionException exception) {
-			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
-		}
-		catch (OrganisationImportAlreadyConfirmedException | OrganisationImportPreviewNotConfirmableException exception) {
-			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
-		}
+		return applier.confirm(new OrganisationImportConfirmationCommand(
+				request.actorId(), request.idempotencyKey(), request.fingerprint(), request.ifMatch(), request.preview()));
 	}
 
 	@Override

@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -51,16 +55,16 @@ class UserImportDraftPreviewControllerTests {
 		when(service.generate(ACTOR, DRAFT_ID, new UserImportDraftEtag(DRAFT_ID, 3)))
 				.thenReturn(new UserImportDraftPreviewResult.Created(view));
 
-		mockMvc.perform(post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+		mockMvc.perform(post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 				.header("If-Match", DRAFT_ETAG).with(localLogin()).with(csrf()))
 				.andExpect(status().isCreated())
-				.andExpect(header().string("Location", "/api/user-import-previews/" + PREVIEW_ID))
+				.andExpect(header().string("Location", "/api/imports/users/previews/" + PREVIEW_ID))
 				.andExpect(header().string("ETag", previewEtag))
-				.andExpect(jsonPath("$.id").value(PREVIEW_ID.toString()))
-				.andExpect(jsonPath("$.etag").value(previewEtag))
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.capturedOrganisationRevision").value(7))
-				.andExpect(jsonPath("$.currentOrganisationRevision").value(8));
+				.andExpect(jsonPath("$.preview.id").value(PREVIEW_ID.toString()))
+				.andExpect(jsonPath("$.preview.etag").doesNotExist())
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(7))
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").value(8));
 	}
 
 	@Test
@@ -69,16 +73,16 @@ class UserImportDraftPreviewControllerTests {
 		when(service.generate(ACTOR, DRAFT_ID, new UserImportDraftEtag(DRAFT_ID, 3)))
 				.thenReturn(new UserImportDraftPreviewResult.MappingRejected(draft));
 
-		mockMvc.perform(post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+		mockMvc.perform(post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 				.header("If-Match", DRAFT_ETAG).with(localLogin()).with(csrf()))
 				.andExpect(status().isUnprocessableEntity())
 				.andExpect(header().doesNotExist("Location"))
 				.andExpect(header().string("ETag", DRAFT_ETAG))
-				.andExpect(jsonPath("$.id").value(DRAFT_ID.toString()))
-				.andExpect(jsonPath("$.etag").value(DRAFT_ETAG))
-				.andExpect(jsonPath("$.mappingErrors[0].code").value("MISSING_MAPPING"))
-				.andExpect(jsonPath("$.mappingErrors[0].phase").value("MAPPING"))
-				.andExpect(jsonPath("$.mappingErrors[0].field").value("FULL_NAME"));
+				.andExpect(jsonPath("$.workflow.draft.id").value(DRAFT_ID.toString()))
+				.andExpect(jsonPath("$.workflow.draft.etag").doesNotExist())
+				.andExpect(jsonPath("$.workflow.draft.mappingErrors[0].code").value("MISSING_MAPPING"))
+				.andExpect(jsonPath("$.workflow.draft.mappingErrors[0].phase").value("MAPPING"))
+				.andExpect(jsonPath("$.workflow.draft.mappingErrors[0].field").value("FULL_NAME"));
 	}
 
 	@Test
@@ -89,7 +93,7 @@ class UserImportDraftPreviewControllerTests {
 				DRAFT_ETAG + ", " + DRAFT_ETAG,
 				"\"draft:" + DRAFT_ID + ":03\""
 		}) {
-			var request = post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+			var request = post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 					.with(localLogin()).with(csrf());
 			if (ifMatch != null) {
 				request.header("If-Match", ifMatch);
@@ -97,7 +101,7 @@ class UserImportDraftPreviewControllerTests {
 			mockMvc.perform(request)
 					.andExpect(status().is(ifMatch == null ? 428 : 400));
 		}
-		mockMvc.perform(post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+		mockMvc.perform(post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 				.header("If-Match", DRAFT_ETAG)
 				.contentType(MediaType.APPLICATION_JSON).content("{}")
 				.with(localLogin()).with(csrf()))
@@ -110,19 +114,19 @@ class UserImportDraftPreviewControllerTests {
 	@Test
 	void workflowFailuresUseExistingSafeDraftEnvelopes() throws Exception {
 		when(service.generate(eq(ACTOR), eq(DRAFT_ID), any()))
-				.thenThrow(new UserImportDraftNotFoundException())
-				.thenThrow(new UserImportDraftChangedException());
+				.thenThrow(ImportProtocolException.of(ImportType.USERS, ImportProtocolFailure.DRAFT_NOT_FOUND))
+				.thenThrow(ImportProtocolException.of(ImportType.USERS, ImportProtocolFailure.PRECONDITION_FAILED));
 
-		mockMvc.perform(post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+		mockMvc.perform(post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 				.header("If-Match", DRAFT_ETAG).with(localLogin()).with(csrf()))
 				.andExpect(status().isNotFound())
 				.andExpect(header().doesNotExist("ETag"))
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"));
-		mockMvc.perform(post("/api/user-import-drafts/{draftId}/previews", DRAFT_ID)
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_NOT_FOUND"));
+		mockMvc.perform(post("/api/imports/users/drafts/{draftId}/previews", DRAFT_ID)
 				.header("If-Match", DRAFT_ETAG).with(localLogin()).with(csrf()))
-				.andExpect(status().isConflict())
+				.andExpect(status().isPreconditionFailed())
 				.andExpect(header().doesNotExist("ETag"))
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_CHANGED"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
 	}
 
 	private static UserImportPreviewView previewView() {

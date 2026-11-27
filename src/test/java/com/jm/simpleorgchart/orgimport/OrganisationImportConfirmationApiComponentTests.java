@@ -22,7 +22,7 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 	record Preview(String location,String etag) { }
 	Preview upload(MockHttpSession session) throws Exception {
 		var document=OrganisationImportFixtures.document(List.of(new OrganisationDocumentV1.TeamEntry("New team","#aabbcc")),List.of(new OrganisationDocumentV1.JobRoleEntry("New role")),List.of(person("New Person","new@example.com")));
-		var draft=mvc.perform(multipart("/api/organisation-import-drafts")
+		var draft=mvc.perform(multipart("/api/imports/organisation/drafts")
 			.file(new MockMultipartFile("file","organisation.json","application/json",mapper.writeValueAsBytes(document)))
 			.file(new MockMultipartFile("settings","","application/json","{\"existingEmailStrategy\":\"REPLACE\"}".getBytes()))
 			.session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated()).andReturn();
@@ -31,22 +31,22 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 		return new Preview(preview.getResponse().getHeader("Location"),preview.getResponse().getHeader("ETag"));
 	}
 	MockHttpServletRequestBuilder confirm(Preview preview,MockHttpSession session) {
-		return post(preview.location()+"/confirmation").session(session).with(login(admin)).with(plainHeaderCsrf()).header("If-Match",preview.etag()).header("Idempotency-Key",key.value());
+		return post(preview.location()+"/confirmations").session(session).with(login(admin)).with(plainHeaderCsrf()).header("If-Match",preview.etag()).header("Idempotency-Key",key.value());
 	}
 	@Test void confirmationReturnsOnlyContractFieldsAndReplaysWithLostSession() throws Exception {
 		var session=new MockHttpSession();var preview=upload(session);
-		var initial=mvc.perform(confirm(preview,session)).andExpect(status().isOk()).andExpect(jsonPath("$.createdPeople").value(1))
-			.andExpect(jsonPath("$.updatedPeople").value(0)).andExpect(jsonPath("$.createdTeams").value(1)).andExpect(jsonPath("$.recolouredTeams").value(0))
-			.andExpect(jsonPath("$.createdPositions").value(1)).andExpect(jsonPath("$.updatedPositions").value(0)).andExpect(jsonPath("$.vacantPositions").value(0))
-			.andExpect(jsonPath("$.createdJobRoles").value(1)).andExpect(jsonPath("$.organisationRevision").value(1)).andReturn();
-		assertThat(mapper.readTree(initial.getResponse().getContentAsString()).size()).isEqualTo(10);
-		mvc.perform(get(preview.location()).session(session).with(login(admin))).andExpect(jsonPath("$.confirmed").value(true));
+		var initial=mvc.perform(confirm(preview,session)).andExpect(status().isOk()).andExpect(jsonPath("$.summary.createdPeople").value(1))
+			.andExpect(jsonPath("$.summary.updatedPeople").value(0)).andExpect(jsonPath("$.summary.createdTeams").value(1)).andExpect(jsonPath("$.summary.recolouredTeams").value(0))
+			.andExpect(jsonPath("$.summary.createdPositions").value(1)).andExpect(jsonPath("$.summary.updatedPositions").value(0)).andExpect(jsonPath("$.summary.vacantPositions").value(0))
+			.andExpect(jsonPath("$.summary.createdJobRoles").value(1)).andExpect(jsonPath("$.organisationRevision").value(1)).andReturn();
+		assertThat(mapper.readTree(initial.getResponse().getContentAsString()).size()).isEqualTo(3);
+		mvc.perform(get(preview.location()).session(session).with(login(admin))).andExpect(jsonPath("$.preview.confirmed").value(true));
 		var before=database();
 		mvc.perform(confirm(preview,new MockHttpSession())).andExpect(status().isOk()).andExpect(content().string(initial.getResponse().getContentAsString()));
 		assertThat(database()).isEqualTo(before);
 	}
 	@Test void csrfAndAdministratorBoundariesProtectTheConfirmationRoute() throws Exception {
-		var session=new MockHttpSession();var preview=upload(session);var before=database();String path=preview.location()+"/confirmation";
+		var session=new MockHttpSession();var preview=upload(session);var before=database();String path=preview.location()+"/confirmations";
 		mvc.perform(post(path).with(plainHeaderCsrf())).andExpect(status().isUnauthorized());
 		mvc.perform(post(path).with(login(omitted)).with(plainHeaderCsrf())).andExpect(status().isForbidden());
 		mvc.perform(post(path).session(session).with(login(admin)).header("If-Match",preview.etag()).header("Idempotency-Key",key.value())).andExpect(status().isForbidden());
@@ -56,9 +56,9 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 	@Test void staleAndMissingPreviewsHaveFixedPrivateErrors() throws Exception {
 		var session=new MockHttpSession();var preview=upload(session);
 		jdbc.update("UPDATE application_setup SET organisation_revision=1");var before=database();
-		mvc.perform(confirm(preview,session)).andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED"));
-		mvc.perform(confirm(preview,new MockHttpSession())).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_PREVIEW_NOT_FOUND"));
-		var response=mvc.perform(post("/api/organisation-import-previews/private@example.com/confirmation").with(login(admin)).with(plainHeaderCsrf()).content("private-body"))
+		mvc.perform(confirm(preview,session)).andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
+		mvc.perform(confirm(preview,new MockHttpSession())).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_FOUND"));
+		var response=mvc.perform(post("/api/imports/organisation/previews/private@example.com/confirmations").with(login(admin)).with(plainHeaderCsrf()).content("private-body"))
 			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
 		assertThat(response).doesNotContain("private@example.com","private-body");assertThat(database()).isEqualTo(before);
 	}
@@ -69,7 +69,7 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 		jdbc.execute("CREATE FUNCTION reject_api_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'private@example.com #aabbcc private-source'; END $$");
 		jdbc.execute("CREATE TRIGGER reject_api_confirmation BEFORE INSERT ON organisation_import_confirmation_receipt FOR EACH ROW EXECUTE FUNCTION reject_api_confirmation()");
 		try {
-			var response=mvc.perform(confirm(preview,session)).andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("ORGANISATION_IMPORT_CONFIRMATION_FAILED"))
+			var response=mvc.perform(confirm(preview,session)).andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
 				.andExpect(jsonPath("$.message").value("Organisation import confirmation failed")).andReturn().getResponse().getContentAsString();
 			assertThat(response).doesNotContain("private@example.com","#aabbcc","private-source");assertThat(database()).isEqualTo(before);
 			assertThat(logs.list).allSatisfy(event -> {

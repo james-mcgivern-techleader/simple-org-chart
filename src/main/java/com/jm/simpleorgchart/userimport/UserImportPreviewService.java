@@ -9,6 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.jm.simpleorgchart.id.UuidV7Generator;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
 
 @Service
 public class UserImportPreviewService {
@@ -60,11 +64,15 @@ public class UserImportPreviewService {
 		return new UserImportPreviewView(preview, snapshotReader.currentRevision());
 	}
 
-	public UserImportPreviewView revalidate(UUID actorId, UUID previewId) {
+	public UserImportPreviewView revalidate(UUID actorId, UUID previewId, StrongEtag ifMatch) {
 		long startedAt = System.nanoTime();
 		StoredUserImportPreview current = current(actorId, previewId);
+		UserImportPreviewView currentView = new UserImportPreviewView(current, snapshotReader.currentRevision());
+		if (!UserImportPreviewEtag.from(currentView).equals(ifMatch.value())) {
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
+		}
 		if (current.confirmed()) {
-			throw new UserImportAlreadyConfirmedException();
+			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		}
 
 		RevisionedUserImportSnapshot revisionedSnapshot = snapshotReader.read();
@@ -80,7 +88,7 @@ public class UserImportPreviewService {
 		UserImportPreviewView result = new UserImportPreviewView(replacement, snapshotReader.currentRevision());
 
 		if (!session.replacePreviewIfCurrent(actorId, current, replacement)) {
-			throw new UserImportPreviewChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		logCompleted("revalidate", result, startedAt);
 		return result;
@@ -93,7 +101,11 @@ public class UserImportPreviewService {
 				.filter(StoredUserImportPreview.class::isInstance)
 				.map(StoredUserImportPreview.class::cast)
 				.filter(preview -> preview.id().equals(previewId))
-				.orElseThrow(UserImportPreviewNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.PREVIEW_NOT_FOUND));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 
 	private static StoredUserImportPreview stored(

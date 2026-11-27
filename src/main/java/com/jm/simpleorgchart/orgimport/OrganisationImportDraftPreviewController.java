@@ -1,34 +1,69 @@
 package com.jm.simpleorgchart.orgimport;
 
-import static com.jm.simpleorgchart.orgimport.OrganisationImportRequestBoundary.*;
 import java.io.IOException;
 import java.net.URI;
+
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.*;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.jm.simpleorgchart.importworkflow.ImportApiError;
+import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
+import com.jm.simpleorgchart.importworkflow.ImportType;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
 @RestController
-@RequestMapping(value = "/api/organisation-import-drafts", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(value = "/api/imports/organisation/drafts", produces = MediaType.APPLICATION_JSON_VALUE)
 public class OrganisationImportDraftPreviewController {
+
+	private static final String ADMIN =
+			"@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)";
 	private final OrganisationImportPreviewService service;
 	private final OrganisationImportDraftResponseFactory drafts;
 	private final OrganisationImportPreviewResponseFactory previews;
-	public OrganisationImportDraftPreviewController(OrganisationImportPreviewService service, OrganisationImportDraftResponseFactory drafts,
-			OrganisationImportPreviewResponseFactory previews) { this.service = service; this.drafts = drafts; this.previews = previews; }
-	@PostMapping("/{draftId}/previews") @PreAuthorize(ADMIN)
-	public ResponseEntity<?> generate(Authentication authentication, @PathVariable String draftId,
-			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch, HttpServletRequest request) throws IOException, ServletException {
-		var tag = OrganisationImportDraftEtag.parse(requireIfMatch(ifMatch));
-		requireEmpty(request);
-		var result = service.generate(actor(authentication), id(draftId), tag);
+
+	public OrganisationImportDraftPreviewController(
+			OrganisationImportPreviewService service,
+			OrganisationImportDraftResponseFactory drafts,
+			OrganisationImportPreviewResponseFactory previews) {
+		this.service = service;
+		this.drafts = drafts;
+		this.previews = previews;
+	}
+
+	@PostMapping("/{draftId}/previews")
+	@PreAuthorize(ADMIN)
+	public ResponseEntity<?> generate(
+			Authentication authentication,
+			@PathVariable String draftId,
+			HttpServletRequest request) throws IOException, ServletException {
+		ImportRequestBoundary.requireEmpty(request);
+		var result = service.generate(
+				ImportRequestBoundary.actor(authentication),
+				ImportRequestBoundary.canonicalId(draftId),
+				OrganisationImportDraftEtag.parse(
+						ImportRequestBoundary.ifMatch(request, ImportType.ORGANISATION).value()));
 		if (result instanceof StoredOrganisationImportDraft draft) {
 			var response = drafts.create(new OrganisationImportDraftView(draft));
-			return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).eTag(response.etag()).body(response);
+			return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+					.header(HttpHeaders.ETAG, response.etag())
+					.body(new ImportApiError<>(422, "IMPORT_DRAFT_INVALID",
+							"Organisation import draft is invalid", request.getRequestURI(), null,
+							ImportWorkflowResponse.draft(response)));
 		}
 		var response = previews.create(service.view((StoredOrganisationImportPreview) result));
-		return ResponseEntity.created(URI.create("/api/organisation-import-previews/" + response.id())).eTag(response.etag()).body(response);
+		return ResponseEntity.created(URI.create("/api/imports/organisation/previews/" + response.id()))
+				.header(HttpHeaders.ETAG, response.etag())
+				.body(ImportWorkflowResponse.preview(response));
 	}
 }

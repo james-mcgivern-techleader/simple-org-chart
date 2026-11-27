@@ -99,12 +99,12 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void everyDraftAndDiscoveryEndpointRequiresAnAuthenticatedLocalAdministrator() throws Exception {
 		User ordinary = user("ordinary@example.com", Set.of(UserRole.USER));
-		String location = "/api/user-import-drafts/00000000-0000-0000-0000-000000000001";
+		String location = "/api/imports/users/drafts/00000000-0000-0000-0000-000000000001";
 		for (boolean authenticated : List.of(false, true)) {
 			List<AbstractMockHttpServletRequestBuilder<?>> requests = List.of(
 					upload(CSV.getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}"),
-					get(location), get("/api/user-import-workflow"),
-					put(location + "/settings").contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS)
+					get(location), get("/api/imports/users/workflow"),
+					put(location).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS)
 							.header("If-Match", "\"draft:00000000-0000-0000-0000-000000000001:0\""));
 			for (AbstractMockHttpServletRequestBuilder<?> request : requests) {
 				request.with(csrf());
@@ -125,7 +125,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(upload("Other\nReplacement\n".getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}")
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isForbidden());
-		mockMvc.perform(put(created.getResponse().getHeader("Location") + "/settings")
+		mockMvc.perform(put(created.getResponse().getHeader("Location"))
 				.session(session).with(localLogin(administrator)).header("If-Match", created.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS))
 				.andExpect(status().isForbidden());
@@ -143,7 +143,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
 				"{\"firstRow\":\"HEADER\"}");
 		String draftLocation = created.getResponse().getHeader("Location");
-		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+		MvcResult saved = mockMvc.perform(put(draftLocation)
 				.session(session).with(localLogin(administrator)).with(csrf())
 				.header("If-Match", created.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -157,20 +157,19 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 				.header("If-Match", saved.getResponse().getHeader("ETag")))
 				.andExpect(status().isCreated())
-				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/user-import-previews/")))
+				.andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/api/imports/users/previews/")))
 				.andExpect(header().string("ETag", org.hamcrest.Matchers.startsWith("\"")))
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.mappings.fixedIsAdmin").value(true))
-				.andExpect(jsonPath("$.capturedOrganisationRevision").isNumber())
-				.andExpect(jsonPath("$.currentOrganisationRevision").isNumber())
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.mappings.fixedIsAdmin").value(true))
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").isNumber())
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").isNumber())
 				.andReturn();
-		assertThat(generated.getResponse().getHeader("ETag"))
-				.isEqualTo(body(generated).get("etag").stringValue());
+		assertThat(body(generated).has("etag")).isFalse();
 		assertThat(body(generated).get("id").stringValue())
 				.isNotEqualTo(body(created).get("id").stringValue());
 		mockMvc.perform(get(draftLocation).session(session).with(localLogin(administrator)))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_NOT_FOUND"));
 	}
 
 	@Test
@@ -185,10 +184,10 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isUnprocessableEntity())
 				.andExpect(header().string("ETag", etag))
 				.andExpect(header().doesNotExist("Location"))
-				.andExpect(jsonPath("$.id").value(body(created).get("id").stringValue()))
-				.andExpect(jsonPath("$.etag").value(etag))
-				.andExpect(jsonPath("$.mappingErrors", hasSize(4)))
-				.andExpect(jsonPath("$.mappingErrors[0].phase").value("MAPPING"))
+				.andExpect(jsonPath("$.workflow.draft.id").value(body(created).get("id").stringValue()))
+				.andExpect(jsonPath("$.workflow.draft.etag").doesNotExist())
+				.andExpect(jsonPath("$.workflow.draft.mappingErrors", hasSize(4)))
+				.andExpect(jsonPath("$.workflow.draft.mappingErrors[0].phase").value("MAPPING"))
 				.andReturn();
 		MvcResult current = mockMvc.perform(get(location).session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk()).andExpect(header().string("ETag", etag)).andReturn();
@@ -203,7 +202,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				"Local User,admin@example.com,Engineer,false")) {
 			MockHttpSession session = new MockHttpSession();
 			MvcResult created = create(session, "Name,Email,Job,Admin\n" + row + "\n", "{\"firstRow\":\"HEADER\"}");
-			MvcResult saved = mockMvc.perform(put(created.getResponse().getHeader("Location") + "/settings")
+			MvcResult saved = mockMvc.perform(put(created.getResponse().getHeader("Location"))
 					.session(session).with(localLogin(administrator)).with(csrf())
 					.header("If-Match", created.getResponse().getHeader("ETag"))
 					.contentType(MediaType.APPLICATION_JSON)
@@ -217,8 +216,8 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 					.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 					.header("If-Match", saved.getResponse().getHeader("ETag")))
 					.andExpect(status().isCreated())
-					.andExpect(jsonPath("$.valid").value(false))
-					.andExpect(jsonPath("$.errors[0].phase").value(
+					.andExpect(jsonPath("$.preview.valid").value(false))
+					.andExpect(jsonPath("$.preview.errors[0].phase").value(
 							row.contains("not-an-email") ? "ROW" : "PROPOSED_STATE"));
 		}
 	}
@@ -232,7 +231,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
 				"{\"firstRow\":\"HEADER\"}");
 		String draftLocation = created.getResponse().getHeader("Location");
-		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+		MvcResult saved = mockMvc.perform(put(draftLocation)
 				.session(session).with(localLogin(administrator)).with(csrf())
 				.header("If-Match", created.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -248,7 +247,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				draftLocation + "/previews", saved.getResponse().getHeader("ETag"), session, bodyKind))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-				.andExpect(jsonPath("$.message").value("User import draft preview request body must be empty"));
+				.andExpect(jsonPath("$.message").value("Import request is invalid"));
 
 		verify(draftPreviewService, never()).generate(org.mockito.ArgumentMatchers.any(),
 				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
@@ -263,7 +262,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				"Name,Email,Job\nAda,ada@example.com,Engineer\n",
 				"{\"firstRow\":\"HEADER\"}");
 		String draftLocation = created.getResponse().getHeader("Location");
-		MvcResult saved = mockMvc.perform(put(draftLocation + "/settings")
+		MvcResult saved = mockMvc.perform(put(draftLocation)
 				.session(session).with(localLogin(administrator)).with(csrf())
 				.header("If-Match", created.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -303,7 +302,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 				preview.getResponse().getHeader("ETag"), session, bodyKind))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-				.andExpect(jsonPath("$.message").value("User import preview draft request body must be empty"));
+				.andExpect(jsonPath("$.message").value("Import request is invalid"));
 
 		verify(previewDraftService, never()).resume(org.mockito.ArgumentMatchers.any(),
 				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
@@ -370,7 +369,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		MvcResult result = mockMvc.perform(upload(csv.getBytes(StandardCharsets.UTF_8), "{\"firstRow\":\"HEADER\"}")
 				.session(session).with(localLogin(administrator)).with(csrf()))
 				.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.status").value(422))
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_INVALID"))
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_INVALID"))
 				.andExpect(jsonPath("$.issues", hasSize(1))).andExpect(jsonPath("$.issues[0].code").value(code))
 				.andExpect(jsonPath("$.issues[0].phase").value("FILE"))
 				.andExpect(jsonPath("$.issues[0].sourceHeader").isEmpty()).andReturn();
@@ -386,8 +385,8 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 			mockMvc.perform(upload(bytes, "{\"firstRow\":\"HEADER\"}").session(session)
 					.with(localLogin(administrator)).with(csrf()))
 					.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.issues", hasSize(1)));
-			mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(administrator)))
-					.andExpect(status().isNoContent());
+			mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin(administrator)))
+					.andExpect(status().isOk()).andExpect(content().json("{\"kind\":\"empty\"}", true));
 		}
 	}
 
@@ -404,20 +403,20 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 			User actor = sameSession ? other : administrator;
 			for (AbstractMockHttpServletRequestBuilder<?> request : List.of(
 					get(location).header("If-None-Match", etag),
-					put(location + "/settings").header("If-Match", etag).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS),
+					put(location).header("If-Match", etag).contentType(MediaType.APPLICATION_JSON).content(BLANK_SETTINGS),
 					post(location + "/previews").header("If-Match", etag).with(plainHeaderCsrf()),
 					upload("Other\nNew\n".getBytes(StandardCharsets.UTF_8),
 							"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + id + "\"}"))) {
 				MvcResult rejected = mockMvc.perform(request.session(session).with(localLogin(actor)).with(csrf()))
-						.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"))
+						.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IMPORT_DRAFT_NOT_FOUND"))
 						.andExpect(header().doesNotExist("ETag")).andReturn();
 				assertThat(rejected.getResponse().getContentAsString()).doesNotContain("private@example.com", "Private Person");
 			}
-			mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(actor)))
-					.andExpect(status().isNoContent()).andExpect(content().string(""));
+			mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin(actor)))
+					.andExpect(status().isOk()).andExpect(content().json("{\"kind\":\"empty\"}", true));
 		}
 		mockMvc.perform(get(location).session(ownerSession).with(localLogin(administrator)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.columns[1].samples[0]").value("private@example.com"));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.draft.columns[1].samples[0]").value("private@example.com"));
 	}
 
 	@Test
@@ -425,22 +424,22 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		MockHttpSession session = new MockHttpSession();
 		MvcResult first = create(session, CSV, "{\"firstRow\":\"HEADER\"}");
 		String location = first.getResponse().getHeader("Location");
-		mockMvc.perform(put(location + "/settings").session(session).with(localLogin(administrator)).with(csrf())
+		mockMvc.perform(put(location).session(session).with(localLogin(administrator)).with(csrf())
 				.header("If-Match", first.getResponse().getHeader("ETag")).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"mappings\":{\"fullNameTemplate\":\"{Name}\",\"emailTemplate\":\"{Email}\",\"fixedIsAdmin\":false},\"existingEmailStrategy\":\"REPLACE\"}"))
 				.andExpect(status().isOk());
 		MvcResult replacement = mockMvc.perform(upload("Name\nReplacement\n".getBytes(StandardCharsets.UTF_8),
 				"{\"firstRow\":\"HEADER\",\"inheritFromDraftId\":\"" + body(first).get("id").stringValue() + "\"}")
 				.session(session).with(localLogin(administrator)).with(csrf()))
-				.andExpect(status().isCreated()).andExpect(jsonPath("$.clearedMappings[0]").value("EMAIL"))
-				.andExpect(jsonPath("$.settings.mappings.fullNameTemplate").value("{Name}"))
-				.andExpect(jsonPath("$.settings.mappings.emailTemplate").isEmpty())
-				.andExpect(jsonPath("$.settings.mappings.fixedIsAdmin").value(false))
-				.andExpect(jsonPath("$.settings.existingEmailStrategy").value("REPLACE")).andReturn();
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.draft.clearedMappings[0]").value("EMAIL"))
+				.andExpect(jsonPath("$.draft.settings.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.draft.settings.mappings.emailTemplate").isEmpty())
+				.andExpect(jsonPath("$.draft.settings.mappings.fixedIsAdmin").value(false))
+				.andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("REPLACE")).andReturn();
 		mockMvc.perform(get(replacement.getResponse().getHeader("Location")).session(session).with(localLogin(administrator)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.clearedMappings").isEmpty());
+				.andExpect(status().isOk()).andExpect(jsonPath("$.draft.clearedMappings").isEmpty());
 		mockMvc.perform(get(location).session(session).with(localLogin(administrator)))
-				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_IMPORT_DRAFT_NOT_FOUND"));
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IMPORT_DRAFT_NOT_FOUND"));
 		assertThat(jsonMapper.readTree(discover(session)).get("draft").get("id")).isEqualTo(body(replacement).get("id"));
 	}
 
@@ -454,21 +453,21 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(upload(CSV.getBytes(StandardCharsets.UTF_8),
 				"{\"firstRow\":\"HEADER\",\"inheritFromPreviewId\":\"" + body(preview).get("id").stringValue() + "\"}")
 				.session(session).with(localLogin(administrator)).with(csrf()))
-				.andExpect(status().isCreated()).andExpect(jsonPath("$.settings.existingEmailStrategy").value("SKIP"))
-				.andExpect(jsonPath("$.settings.mappings.fullNameTemplate").value("{Name}"))
-				.andExpect(jsonPath("$.clearedMappings").isEmpty());
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("SKIP"))
+				.andExpect(jsonPath("$.draft.settings.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.draft.clearedMappings").isEmpty());
 		mockMvc.perform(get(preview.getResponse().getHeader("Location")).session(session).with(localLogin(administrator)))
 				.andExpect(status().isNotFound());
 	}
 
 	private String discover(MockHttpSession session) throws Exception {
-		return mockMvc.perform(get("/api/user-import-workflow").session(session).with(localLogin(administrator)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("DRAFT"))
+		return mockMvc.perform(get("/api/imports/users/workflow").session(session).with(localLogin(administrator)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("draft"))
 				.andReturn().getResponse().getContentAsString();
 	}
 
 	private String workflow(MockHttpSession session) throws Exception {
-		return mockMvc.perform(get("/api/user-import-workflow")
+		return mockMvc.perform(get("/api/imports/users/workflow")
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
@@ -525,7 +524,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 		String location = draft.getResponse().getHeader("Location");
 		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settingsJson);
 		draftSettings.remove("firstRow");
-		MvcResult saved = mockMvc.perform(put(location + "/settings")
+		MvcResult saved = mockMvc.perform(put(location)
 				.session(session).with(localLogin(administrator)).with(csrf())
 				.header("If-Match", draft.getResponse().getHeader("ETag"))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -538,7 +537,7 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private static MockMultipartHttpServletRequestBuilder upload(byte[] csv, String json) {
-		return multipart("/api/user-import-drafts").file(file(csv)).file(settings(json));
+		return multipart("/api/imports/users/drafts").file(file(csv)).file(settings(json));
 	}
 
 	private static MockMultipartFile file(byte[] value) {
@@ -550,7 +549,15 @@ class UserImportDraftApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private JsonNode body(MvcResult result) throws Exception {
-		return jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		if (body.has("draft")) return body.get("draft");
+		if (body.has("preview")) return body.get("preview");
+		if (body.has("workflow")) {
+			JsonNode workflow = body.get("workflow");
+			if (workflow.has("draft")) return workflow.get("draft");
+			if (workflow.has("preview")) return workflow.get("preview");
+		}
+		return body;
 	}
 
 	private User user(String email, Set<UserRole> userRoles) {

@@ -4,19 +4,17 @@ import java.util.UUID;
 
 public record UserImportConfirmationResponse(
 		UUID previewId,
-		int createdUsers,
-		int updatedUsers,
-		int createdJobRoles,
-		int createdTeams,
-		long organisationRevision) {
+		long organisationRevision,
+		Summary summary) {
 
 	public static UserImportConfirmationResponse from(UserImportConfirmationResult result) {
 		return new UserImportConfirmationResponse(
 				result.previewId(),
-				result.createdUsers(),
-				result.updatedUsers(),
-				result.createdJobRoles(),
-				result.createdTeams(),
-				result.organisationRevision());
+				result.organisationRevision(),
+				new Summary(result.createdUsers(), result.updatedUsers(),
+						result.createdJobRoles(), result.createdTeams()));
+	}
+
+	public record Summary(int createdUsers, int updatedUsers, int createdJobRoles, int createdTeams) {
 	}
 }

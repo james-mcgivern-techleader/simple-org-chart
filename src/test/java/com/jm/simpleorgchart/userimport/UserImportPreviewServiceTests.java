@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.multipart.MultipartFile;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
 
 class UserImportPreviewServiceTests {
 
@@ -85,7 +86,7 @@ class UserImportPreviewServiceTests {
 		assertThat(snapshots.currentRevisionCount).isOne();
 		assertThat(evaluator.count).isZero();
 		assertThatThrownBy(() -> service.get(OTHER_ACTOR, stored.id()))
-				.isInstanceOf(UserImportPreviewNotFoundException.class);
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 	}
 
 	@Test
@@ -97,7 +98,8 @@ class UserImportPreviewServiceTests {
 		RecordingEvaluator evaluator = new RecordingEvaluator(REJECTED_EVALUATION);
 		UserImportPreviewService service = new UserImportPreviewService(session, snapshots, evaluator);
 
-		UserImportPreviewView result = service.revalidate(ACTOR, original.id());
+		UserImportPreviewView result = service.revalidate(ACTOR, original.id(),
+				StrongEtag.parse(UserImportPreviewEtag.from(new UserImportPreviewView(original, 10))));
 
 		assertThat(evaluator.source).isSameAs(SOURCE);
 		assertThat(result.preview().source()).isSameAs(SOURCE);
@@ -106,8 +108,9 @@ class UserImportPreviewServiceTests {
 
 		StoredUserImportPreview confirmed = result.preview().withConfirmed();
 		session.replace(confirmed);
-		assertThatThrownBy(() -> service.revalidate(ACTOR, confirmed.id()))
-				.isInstanceOf(UserImportAlreadyConfirmedException.class);
+		assertThatThrownBy(() -> service.revalidate(ACTOR, confirmed.id(),
+				StrongEtag.parse(UserImportPreviewEtag.from(new UserImportPreviewView(confirmed, 10)))))
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(confirmed);
 	}
 
@@ -125,8 +128,9 @@ class UserImportPreviewServiceTests {
 					return REJECTED_EVALUATION;
 				});
 
-		assertThatThrownBy(() -> service.revalidate(ACTOR, original.id()))
-				.isInstanceOf(UserImportPreviewChangedException.class);
+		assertThatThrownBy(() -> service.revalidate(ACTOR, original.id(),
+				StrongEtag.parse(UserImportPreviewEtag.from(new UserImportPreviewView(original, 10)))))
+				.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		assertThat(session.current(ACTOR)).containsSame(newer);
 	}
 

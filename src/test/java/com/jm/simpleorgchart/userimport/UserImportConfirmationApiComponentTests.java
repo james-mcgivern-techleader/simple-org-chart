@@ -168,17 +168,17 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 
 		MvcResult confirmedPreview = getPreview(session, preview.id())
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.confirmed").value(true))
-				.andExpect(jsonPath("$.confirmable").value(false))
-				.andExpect(jsonPath("$.stale").value(true))
+				.andExpect(jsonPath("$.preview.confirmed").value(true))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.stale").value(true))
 				.andReturn();
 		assertPreviewEtag(confirmedPreview, preview.id(), 0, 1, true);
 		assertThat(confirmedPreview.getResponse().getHeader(HttpHeaders.ETAG)).isNotEqualTo(preview.etag());
-		mockMvc.perform(get("/api/user-import-workflow")
+		mockMvc.perform(get("/api/imports/users/workflow")
 				.session(session)
 				.with(localLogin(administrator.getId())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.kind").value("PREVIEW"))
+				.andExpect(jsonPath("$.kind").value("preview"))
 				.andExpect(jsonPath("$.preview.id").value(preview.id().toString()))
 				.andExpect(jsonPath("$.preview.confirmed").value(true))
 				.andExpect(jsonPath("$.preview.confirmable").value(false));
@@ -190,19 +190,23 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		Preview original = createPreview(
 				session, changingCsv("Regenerated User", "regenerated@example.com"), "ERROR");
 		teamService.create("Intervening Team", "#abcdef");
+		String currentEtag = getPreview(session, original.id())
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getHeader(HttpHeaders.ETAG);
 
 		MvcResult regeneratedResult = mockMvc.perform(withCsrf(
-				post("/api/user-import-previews/{previewId}/revalidations", original.id())
+				post("/api/imports/users/previews/{previewId}/revalidations", original.id())
 						.session(session)
-						.with(localLogin(administrator.getId()))))
+						.with(localLogin(administrator.getId()))
+						.header(HttpHeaders.IF_MATCH, currentEtag)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.stale").value(false))
-				.andExpect(jsonPath("$.confirmable").value(true))
-				.andExpect(jsonPath("$.capturedOrganisationRevision").value(1))
-				.andExpect(jsonPath("$.currentOrganisationRevision").value(1))
-				.andExpect(jsonPath("$.mappings.fullNameTemplate").value("{Name}"))
-				.andExpect(jsonPath("$.rows[0].values.email").value("regenerated@example.com"))
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.stale").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(true))
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.preview.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.preview.rows[0].values.email").value("regenerated@example.com"))
 				.andReturn();
 		Preview regenerated = preview(regeneratedResult);
 		assertThat(regenerated.id()).isNotEqualTo(original.id());
@@ -221,32 +225,36 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				Invalid User,not-an-email,Current Role,api-admin@example.com,Current Team,,false
 				""", "ERROR")
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(false))
-				.andExpect(jsonPath("$.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.valid").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
 				.andReturn();
 		Preview original = preview(originalResult);
 		teamService.create("Intervening Team", "#abcdef");
+		String currentEtag = getPreview(session, original.id())
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getHeader(HttpHeaders.ETAG);
 
 		MvcResult regeneratedResult = mockMvc.perform(withCsrf(
-				post("/api/user-import-previews/{previewId}/revalidations", original.id())
+				post("/api/imports/users/previews/{previewId}/revalidations", original.id())
 						.session(session)
-						.with(localLogin(administrator.getId()))))
+						.with(localLogin(administrator.getId()))
+						.header(HttpHeaders.IF_MATCH, currentEtag)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(false))
-				.andExpect(jsonPath("$.stale").value(false))
-				.andExpect(jsonPath("$.confirmable").value(false))
-				.andExpect(jsonPath("$.capturedOrganisationRevision").value(1))
-				.andExpect(jsonPath("$.currentOrganisationRevision").value(1))
-				.andExpect(jsonPath("$.mappings.fullNameTemplate").value("{Name}"))
-				.andExpect(jsonPath("$.rows[0].action").value("INVALID"))
-				.andExpect(jsonPath("$.rows[0].errorCodes[0]").value("INVALID_EMAIL"))
+				.andExpect(jsonPath("$.preview.valid").value(false))
+				.andExpect(jsonPath("$.preview.stale").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.preview.currentOrganisationRevision").value(1))
+				.andExpect(jsonPath("$.preview.mappings.fullNameTemplate").value("{Name}"))
+				.andExpect(jsonPath("$.preview.rows[0].action").value("INVALID"))
+				.andExpect(jsonPath("$.preview.rows[0].errorCodes[0]").value("INVALID_EMAIL"))
 				.andReturn();
 		Preview regenerated = preview(regeneratedResult);
 		assertThat(regenerated.id()).isNotEqualTo(original.id());
 
 		mockMvc.perform(confirmationRequest(session, regenerated, FIRST_KEY))
 				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_CONFIRMABLE"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_CONFIRMABLE"));
 		assertThat(receipts()).isEmpty();
 	}
 
@@ -256,17 +264,17 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		Preview replaced = createPreview(
 				session, changingCsv("Replaced User", "replaced@example.com"), "ERROR");
 		MvcResult draft = createDraft(session);
-		UUID draftId = UUID.fromString(
-				jsonMapper.readTree(draft.getResponse().getContentAsByteArray()).get("id").stringValue());
+		UUID draftId = UUID.fromString(jsonMapper.readTree(draft.getResponse().getContentAsByteArray())
+				.get("draft").get("id").stringValue());
 
 		for (UUID unavailableId : List.of(replaced.id(), draftId)) {
-			mockMvc.perform(withCsrf(post("/api/user-import-previews/{previewId}/confirmation", unavailableId)
+			mockMvc.perform(withCsrf(post("/api/imports/users/previews/{previewId}/confirmations", unavailableId)
 					.session(session)
 					.with(localLogin(administrator.getId()))
 					.header(HttpHeaders.IF_MATCH, replaced.etag())
 					.header("Idempotency-Key", FIRST_KEY)))
 					.andExpect(status().isNotFound())
-					.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_FOUND"));
+					.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_FOUND"));
 		}
 		assertThat(receipts()).isEmpty();
 	}
@@ -290,9 +298,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		assertReceipt(preview, FIRST_KEY, 0, 0, 0, 0, 0);
 		MvcResult confirmedPreview = getPreview(session, preview.id())
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.confirmed").value(true))
-				.andExpect(jsonPath("$.confirmable").value(false))
-				.andExpect(jsonPath("$.stale").value(false))
+				.andExpect(jsonPath("$.preview.confirmed").value(true))
+				.andExpect(jsonPath("$.preview.confirmable").value(false))
+				.andExpect(jsonPath("$.preview.stale").value(false))
 				.andReturn();
 		assertPreviewEtag(confirmedPreview, preview.id(), 0, 0, true);
 		assertThat(confirmedPreview.getResponse().getHeader(HttpHeaders.ETAG)).isNotEqualTo(preview.etag());
@@ -311,16 +319,16 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(confirmationRequest(session, preview, FIRST_KEY))
 				.andExpect(status().isInternalServerError())
 				.andExpect(jsonPath("$.status").value(500))
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+				.andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
 				.andExpect(jsonPath("$.message").value("User import confirmation failed"))
 				.andExpect(jsonPath("$.path")
-						.value("/api/user-import-previews/" + preview.id() + "/confirmation"));
+						.value("/api/imports/users/previews/{previewId}/confirmations"));
 
 		assertThat(databaseSnapshot()).isEqualTo(before);
 		getPreview(session, preview.id())
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.confirmed").value(false))
-				.andExpect(jsonPath("$.confirmable").value(true));
+				.andExpect(jsonPath("$.preview.confirmed").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(true));
 	}
 
     @Test
@@ -333,11 +341,11 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
         jdbcTemplate.execute("CREATE TRIGGER test_csv_occupancy_race BEFORE INSERT ON app_user FOR EACH ROW EXECUTE FUNCTION test_csv_occupancy_race()");
         try {
             confirm(session, preview, FIRST_KEY).andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("USER_IMPORT_CONFIRMATION_FAILED"))
+                    .andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
                     .andExpect(jsonPath("$.message").value("User import confirmation failed"));
             assertThat(databaseSnapshot()).isEqualTo(before);
             assertThat(jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id")).isEqualTo(positionsBefore);
-            getPreview(session, preview.id()).andExpect(status().isOk()).andExpect(jsonPath("$.confirmable").value(true));
+            getPreview(session, preview.id()).andExpect(status().isOk()).andExpect(jsonPath("$.preview.confirmable").value(true));
         } finally {
             jdbcTemplate.execute("DROP TRIGGER test_csv_occupancy_race ON app_user");
             jdbcTemplate.execute("DROP FUNCTION test_csv_occupancy_race()");
@@ -395,14 +403,14 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 
 		mockMvc.perform(confirmationRequest(session, preview, FIRST_KEY))
 				.andExpect(status().isPreconditionFailed())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_PRECONDITION_FAILED"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
 
 		assertThat(databaseSnapshot()).isEqualTo(afterMutation);
 		assertThat(receipts()).isEmpty();
 		MvcResult stale = getPreview(session, preview.id())
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.stale").value(true))
-				.andExpect(jsonPath("$.confirmed").value(false))
+				.andExpect(jsonPath("$.preview.stale").value(true))
+				.andExpect(jsonPath("$.preview.confirmed").value(false))
 				.andReturn();
 		assertPreviewEtag(stale, preview.id(), 0, 1, false);
 	}
@@ -422,7 +430,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		assertConfirmationBody(firstConfirmation, first.id(), 1, 0, 0, 0, 1);
 		mockMvc.perform(confirmationRequest(secondSession, second, SECOND_KEY))
 				.andExpect(status().isPreconditionFailed())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_PRECONDITION_FAILED"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PRECONDITION_FAILED"));
 
 		assertThat(userGraph()).containsExactly(
 				new UserGraphRow("API Administrator", "api-admin@example.com", null,
@@ -451,9 +459,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		assertConfirmationBody(noOpConfirmation, noOp.id(), 0, 0, 0, 0, 0);
 		MvcResult stillCurrent = getPreview(changingSession, changing.id())
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.stale").value(false))
-				.andExpect(jsonPath("$.confirmed").value(false))
-				.andExpect(jsonPath("$.confirmable").value(true))
+				.andExpect(jsonPath("$.preview.stale").value(false))
+				.andExpect(jsonPath("$.preview.confirmed").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(true))
 				.andReturn();
 		assertPreviewEtag(stillCurrent, changing.id(), 0, 0, false);
 		assertThat(stillCurrent.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(changing.etag());
@@ -507,7 +515,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 
 		mockMvc.perform(confirmationRequest(session, preview, SECOND_KEY))
 				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("USER_IMPORT_PREVIEW_NOT_CONFIRMABLE"));
+				.andExpect(jsonPath("$.code").value("IMPORT_PREVIEW_NOT_CONFIRMABLE"));
 
 		assertThat(databaseSnapshot()).isEqualTo(afterConfirmation);
 		assertThat(receipts()).hasSize(1);
@@ -522,9 +530,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	private Preview createPreview(MockHttpSession session, String csv, String strategy) throws Exception {
 		MvcResult result = createPreviewResult(session, csv, strategy)
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.valid").value(true))
-				.andExpect(jsonPath("$.confirmed").value(false))
-				.andExpect(jsonPath("$.confirmable").value(true))
+				.andExpect(jsonPath("$.preview.valid").value(true))
+				.andExpect(jsonPath("$.preview.confirmed").value(false))
+				.andExpect(jsonPath("$.preview.confirmable").value(true))
 				.andReturn();
 		return preview(result);
 	}
@@ -533,7 +541,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 			MockHttpSession session,
 			String csv,
 			String strategy) throws Exception {
-		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
+		MvcResult draft = mockMvc.perform(withCsrf(multipart("/api/imports/users/drafts")
 				.file(new MockMultipartFile("file", "users.csv", "text/csv",
 						csv.getBytes(StandardCharsets.UTF_8)))
 				.file(new MockMultipartFile("settings", "", MediaType.APPLICATION_JSON_VALUE,
@@ -545,7 +553,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		String location = draft.getResponse().getHeader(HttpHeaders.LOCATION);
 		ObjectNode draftSettings = (ObjectNode) jsonMapper.readTree(settings(strategy));
 		draftSettings.remove("firstRow");
-		MvcResult saved = mockMvc.perform(withCsrf(put(location + "/settings")
+		MvcResult saved = mockMvc.perform(withCsrf(put(location)
 				.session(session)
 				.with(localLogin(administrator.getId()))
 				.header(HttpHeaders.IF_MATCH, draft.getResponse().getHeader(HttpHeaders.ETAG))
@@ -560,18 +568,18 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private Preview preview(MvcResult result) throws Exception {
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		UUID id = UUID.fromString(body.get("id").stringValue());
 		long capturedRevision = body.get("capturedOrganisationRevision").longValue();
 		long currentRevision = body.get("currentOrganisationRevision").longValue();
 		String etag = result.getResponse().getHeader(HttpHeaders.ETAG);
 		assertThat(etag).isEqualTo(expectedPreviewEtag(id, capturedRevision, currentRevision, false));
-		assertThat(body.get("etag").stringValue()).isEqualTo(etag);
+		assertThat(body.has("etag")).isFalse();
 		return new Preview(id, etag, body);
 	}
 
 	private MvcResult createDraft(MockHttpSession session) throws Exception {
-		return mockMvc.perform(withCsrf(multipart("/api/user-import-drafts")
+		return mockMvc.perform(withCsrf(multipart("/api/imports/users/drafts")
 				.file(new MockMultipartFile("file", "replacement.csv", "text/csv",
 						"Name,Email\nReplacement,replacement@example.com\n"
 								.getBytes(StandardCharsets.UTF_8)))
@@ -580,7 +588,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.session(session)
 				.with(localLogin(administrator.getId()))))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.settings.existingEmailStrategy").value("ERROR"))
+				.andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("ERROR"))
 				.andReturn();
 	}
 
@@ -595,7 +603,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 			MockHttpSession session,
 			Preview preview,
 			String key) throws Exception {
-		return withCsrf(post("/api/user-import-previews/{previewId}/confirmation", preview.id())
+		return withCsrf(post("/api/imports/users/previews/{previewId}/confirmations", preview.id())
 				.session(session)
 				.with(localLogin(administrator.getId()))
 				.header(HttpHeaders.IF_MATCH, preview.etag())
@@ -604,7 +612,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 
 	private org.springframework.test.web.servlet.ResultActions getPreview(MockHttpSession session, UUID previewId)
 			throws Exception {
-		return mockMvc.perform(get("/api/user-import-previews/{previewId}", previewId)
+		return mockMvc.perform(get("/api/imports/users/previews/{previewId}", previewId)
 				.session(session)
 				.with(localLogin(administrator.getId())));
 	}
@@ -632,11 +640,12 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 			long revision) throws Exception {
 		ObjectNode expected = jsonMapper.createObjectNode()
 				.put("previewId", previewId.toString())
+				.put("organisationRevision", revision);
+		expected.putObject("summary")
 				.put("createdUsers", createdUsers)
 				.put("updatedUsers", updatedUsers)
 				.put("createdJobRoles", createdJobRoles)
-				.put("createdTeams", createdTeams)
-				.put("organisationRevision", revision);
+				.put("createdTeams", createdTeams);
 		assertThat(result.getResponse().getContentAsString())
 				.isEqualTo(jsonMapper.writeValueAsString(expected));
 	}
@@ -648,9 +657,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 			long currentRevision,
 			boolean confirmed) throws Exception {
 		String expected = expectedPreviewEtag(previewId, capturedRevision, currentRevision, confirmed);
-		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+		JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsByteArray()).get("preview");
 		assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(expected);
-		assertThat(body.get("etag").stringValue()).isEqualTo(expected);
+		assertThat(body.has("etag")).isFalse();
 	}
 
 	private void assertReceipt(

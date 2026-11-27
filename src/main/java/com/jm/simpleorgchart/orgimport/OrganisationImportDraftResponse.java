@@ -3,9 +3,11 @@ package com.jm.simpleorgchart.orgimport;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public record OrganisationImportDraftResponse(
 		UUID id,
-		String etag,
+		@JsonIgnore String etag,
 		OrganisationExistingEmailStrategy existingEmailStrategy,
 		long capturedOrganisationRevision,
 		List<OrganisationImportIssue> issues,

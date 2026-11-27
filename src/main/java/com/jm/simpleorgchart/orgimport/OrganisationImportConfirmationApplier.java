@@ -63,7 +63,7 @@ public class OrganisationImportConfirmationApplier {
 		var write = guard.lock();
 		var preview = command.preview();
 		if (!command.fingerprint().equals(ConfirmationFingerprint.from(preview.id(), command.ifMatch()))) {
-			throw new OrganisationImportConfirmationPreconditionException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		var prior = receipts.findById(new ConfirmationReceiptId(command.actorId(), command.idempotencyKey().value()));
 		if (prior.isPresent()) {
@@ -72,15 +72,21 @@ public class OrganisationImportConfirmationApplier {
 			}
 			return new ImportConfirmationOutcome<>(prior.get().result(), false);
 		}
-		if (receipts.findByPreviewId(preview.id()).isPresent() || preview.confirmed()) throw new OrganisationImportAlreadyConfirmedException();
+		if (receipts.findByPreviewId(preview.id()).isPresent() || preview.confirmed()) {
+			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
+		}
 		if (!command.actorId().equals(preview.actorId()) || preview.snapshot().organisationRevision() != write.currentRevision()
 				|| !command.ifMatch().value().equals(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(preview, write.currentRevision())))) {
-			throw new OrganisationImportConfirmationPreconditionException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
-		if (!(preview.evaluation() instanceof OrganisationImportEvaluation.Accepted accepted)) throw new OrganisationImportPreviewNotConfirmableException();
+		if (!(preview.evaluation() instanceof OrganisationImportEvaluation.Accepted accepted)) {
+			throw failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
+		}
 		var proposal = accepted.proposal();
 		if (!proposal.actorId().equals(command.actorId()) || !proposal.baseline().equals(preview.snapshot())
-				|| !snapshots.read().equals(proposal.baseline())) throw new OrganisationImportConfirmationPreconditionException();
+				|| !snapshots.read().equals(proposal.baseline())) {
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
+		}
 		integrity.validate(proposal);
 		// The independent invariant check is necessary but cannot prove that a coherent effect was reviewed.
 		var evaluated = new OrganisationImportEngine().evaluate(command.actorId(), preview.document(),
@@ -162,6 +168,10 @@ public class OrganisationImportConfirmationApplier {
 		var receipt = receipts.saveAndFlush(OrganisationImportConfirmationReceipt.create(command.actorId(),
 				command.idempotencyKey(), command.fingerprint(), result, Instant.now(clock)));
 		return new ImportConfirmationOutcome<>(receipt.result(), true);
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.ORGANISATION, failure);
 	}
 
 	private JobRole role(OrganisationImportReference reference, Map<OrganisationImportReference, UUID> ids) {

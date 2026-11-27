@@ -115,11 +115,11 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(body(draft).get("teamColourConflicts")).isEqualTo(mapper.readTree("""
 				[{"teamName":"Existing","currentColour":"#112233","importedColour":"#445566"}]
 				"""));
-		var resolved = mvc.perform(put(location(draft) + "/resolutions").session(session).with(login(admin)).with(csrf())
+		var resolved = mvc.perform(put(location(draft)).session(session).with(login(admin)).with(csrf())
 				.header("If-Match", etag(draft)).contentType(MediaType.APPLICATION_JSON).content("""
 				{"existingEmailStrategy":"REPLACE","teamColourDecisions":[
 				 {"teamName":"Existing","currentColour":"#112233","importedColour":"#445566","resolution":"USE_IMPORTED"}]}
-				""")).andExpect(status().isOk()).andExpect(jsonPath("$.resolutionsComplete").value(true)).andReturn();
+				""")).andExpect(status().isOk()).andExpect(jsonPath("$.draft.resolutionsComplete").value(true)).andReturn();
 		var changes = mvc.perform(post(location(draft) + "/previews").session(session).with(login(admin))
 				.with(plainHeaderCsrf()).header("If-Match", etag(resolved)))
 				.andExpect(status().isCreated()).andReturn();
@@ -164,7 +164,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(required("omitted@example.com").getFullName()).isEqualTo("Omitted");
 		assertThat(position(required("omitted@example.com")).getManagerPositionId()).isEqualTo(admin.getPositionId());
 		mvc.perform(get(location(changes)).session(session).with(login(admin)))
-				.andExpect(jsonPath("$.confirmed").value(true)).andExpect(jsonPath("$.confirmable").value(false));
+				.andExpect(jsonPath("$.preview.confirmed").value(true)).andExpect(jsonPath("$.preview.confirmable").value(false));
 		assertReplay(changes, changeKey, receipt);
 		// The older no-op receipt still returns revision zero after the later import and total session loss.
 		assertReplay(noOp, noOpKey, noOpReceipt);
@@ -211,10 +211,10 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(body(invalid).get("confirmable").asBoolean()).isFalse();
 		var regenerated = mvc.perform(post(location(invalid) + "/revalidations").session(session).with(login(admin))
 				.with(plainHeaderCsrf()).header("If-Match", etag(invalid)))
-				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("PREVIEW")).andReturn();
-		assertMissingProperties(body(regenerated).at("/preview/issues"));
-		assertThat(body(regenerated).at("/preview/valid").asBoolean()).isFalse();
-		mvc.perform(post(location(regenerated) + "/confirmation").session(session).with(login(admin))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("preview")).andReturn();
+		assertMissingProperties(body(regenerated).get("issues"));
+		assertThat(body(regenerated).get("valid").asBoolean()).isFalse();
+		mvc.perform(post(location(regenerated) + "/confirmations").session(session).with(login(admin))
 				.with(plainHeaderCsrf()).header("If-Match", etag(regenerated)).header("Idempotency-Key", UUID.randomUUID()))
 				.andExpect(status().isConflict());
 		assertThat(database()).isEqualTo(before);
@@ -227,7 +227,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 	}
 
 	private MvcResult upload(byte[] json, MockHttpSession session) throws Exception {
-		return mvc.perform(multipart("/api/organisation-import-drafts")
+		return mvc.perform(multipart("/api/imports/organisation/drafts")
 				.file(new MockMultipartFile("file", "organisation.json", "application/json", json))
 				.file(new MockMultipartFile("settings", "", "application/json", "{\"existingEmailStrategy\":\"REPLACE\"}".getBytes()))
 				.session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated()).andReturn();
@@ -239,7 +239,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 	}
 
 	private MvcResult confirm(MvcResult preview, MockHttpSession session, UUID requestKey) throws Exception {
-		return mvc.perform(post(location(preview) + "/confirmation").session(session).with(login(admin))
+		return mvc.perform(post(location(preview) + "/confirmations").session(session).with(login(admin))
 				.with(plainHeaderCsrf()).header("If-Match", etag(preview)).header("Idempotency-Key", requestKey))
 				.andExpect(status().isOk()).andReturn();
 	}
@@ -254,9 +254,9 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 	private void assertReceipt(MvcResult receipt, MvcResult preview, int people, int updated, int teams,
 			int recoloured, int roles, int revision) throws Exception {
 		assertThat(body(receipt)).isEqualTo(mapper.readTree("""
-				{"previewId":"%s","createdPeople":%d,"updatedPeople":%d,"createdTeams":%d,
-				 "recolouredTeams":%d,"createdJobRoles":%d,"createdPositions":%d,"updatedPositions":%d,"vacantPositions":0,"organisationRevision":%d}
-				""".formatted(body(preview).get("id").asText(), people, updated, teams, recoloured, roles, people, updated, revision)));
+				{"previewId":"%s","organisationRevision":%d,"summary":{"createdPeople":%d,"updatedPeople":%d,"createdTeams":%d,
+				 "recolouredTeams":%d,"createdJobRoles":%d,"createdPositions":%d,"updatedPositions":%d,"vacantPositions":0}}
+				""".formatted(body(preview).get("id").asText(), revision, people, updated, teams, recoloured, roles, people, updated)));
 	}
 
 	private void assertReplay(MvcResult preview, UUID requestKey, MvcResult receipt) throws Exception {
@@ -266,7 +266,12 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(database()).isEqualTo(beforeReplay);
 	}
 
-	private JsonNode body(MvcResult result) throws Exception { return mapper.readTree(result.getResponse().getContentAsString()); }
+	private JsonNode body(MvcResult result) throws Exception {
+		JsonNode body = mapper.readTree(result.getResponse().getContentAsString());
+		if (body.has("draft")) return body.get("draft");
+		if (body.has("preview")) return body.get("preview");
+		return body;
+	}
 	private static String location(MvcResult result) { return result.getResponse().getHeader("Location"); }
 	private static String etag(MvcResult result) { return result.getResponse().getHeader("ETag"); }
 }

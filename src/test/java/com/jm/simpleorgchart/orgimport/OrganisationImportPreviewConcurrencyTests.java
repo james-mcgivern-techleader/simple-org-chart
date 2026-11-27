@@ -23,7 +23,7 @@ class OrganisationImportPreviewConcurrencyTests {
    var pending = executor.submit(() -> returnToDraft ? fixture.service.returnToDraft(ACTOR, preview.id(), tag) : fixture.service.revalidate(ACTOR, preview.id(), tag));
    assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
    var newer = OrganisationImportDraftServiceTests.draft(ACTOR); fixture.session.replace(newer); release.countDown();
-   assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(OrganisationImportPreviewChangedException.class);
+   assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
    assertThat(fixture.session.current(ACTOR)).contains(newer);
   } finally { release.countDown(); }
  }
@@ -36,7 +36,7 @@ class OrganisationImportPreviewConcurrencyTests {
    assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
    var replacement = fixture.drafts.updateResolutions(ACTOR, draft.id(), tag, OrganisationExistingEmailStrategy.SKIP, java.util.List.of()).draft();
    release.countDown();
-   assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(OrganisationImportDraftChangedException.class);
+   assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
    assertThat(fixture.session.current(ACTOR)).contains(replacement);
   } finally { release.countDown(); }
  }

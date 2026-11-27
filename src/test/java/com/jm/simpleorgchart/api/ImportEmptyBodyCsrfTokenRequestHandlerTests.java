@@ -15,13 +15,13 @@ class ImportEmptyBodyCsrfTokenRequestHandlerTests {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-			"/api/user-import-previews/00000000-0000-0000-0000-000000000001/confirmation",
-			"/api/user-import-drafts/00000000-0000-0000-0000-000000000001/previews",
-			"/api/user-import-previews/00000000-0000-0000-0000-000000000001/drafts",
-			"/api/organisation-import-drafts/00000000-0000-0000-0000-000000000001/previews",
-			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/drafts",
-			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/revalidations",
-			"/api/organisation-import-previews/00000000-0000-0000-0000-000000000001/confirmation"
+			"/api/imports/users/previews/00000000-0000-0000-0000-000000000001/confirmations",
+			"/api/imports/users/drafts/00000000-0000-0000-0000-000000000001/previews",
+			"/api/imports/users/previews/00000000-0000-0000-0000-000000000001/drafts",
+			"/api/imports/organisation/drafts/00000000-0000-0000-0000-000000000001/previews",
+			"/api/imports/organisation/previews/00000000-0000-0000-0000-000000000001/drafts",
+			"/api/imports/organisation/previews/00000000-0000-0000-0000-000000000001/revalidations",
+			"/api/imports/organisation/previews/00000000-0000-0000-0000-000000000001/confirmations"
 	})
 	void emptyBodyRoutesResolveOnlyTheHeaderWithoutReadingAParameter(String path) {
 		TrackingMockHttpServletRequest request = post(path);

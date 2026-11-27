@@ -11,6 +11,8 @@ import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 
+import com.jm.simpleorgchart.importworkflow.ImportRoute;
+
 public final class ImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
 
 	private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
@@ -30,7 +32,8 @@ public final class ImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRe
 
 	@Override
 	public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
-		if (ImportEmptyBodyRoute.match(request) != null) {
+		ImportRoute route = ImportRoute.match(request);
+		if (route != null && route.requiresEmptyBody()) {
 			return request.getHeader(csrfToken.getHeaderName());
 		}
 		if (StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))) {

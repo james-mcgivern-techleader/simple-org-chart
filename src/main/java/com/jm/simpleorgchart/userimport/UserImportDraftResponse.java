@@ -8,9 +8,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public record UserImportDraftResponse(
 		UUID id,
-		String etag,
+		@JsonIgnore String etag,
 		FirstRow firstRow,
 		int parsedRowCount,
 		List<Column> columns,

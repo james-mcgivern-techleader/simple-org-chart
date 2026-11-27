@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
@@ -68,7 +69,8 @@ class UserImportPreviewConcurrencyTests {
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try {
 			Future<UserImportPreviewView> revalidation = executor.submit(
-					() -> service.revalidate(ACTOR, previewA.preview().id()));
+					() -> service.revalidate(ACTOR, previewA.preview().id(),
+							StrongEtag.parse(UserImportPreviewEtag.from(previewA))));
 			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
 			StoredUserImportPreview storedB = preview(new UUID(0, 2));
@@ -77,10 +79,10 @@ class UserImportPreviewConcurrencyTests {
 			releaseRevalidation.countDown();
 
 			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+					.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(service.get(ACTOR, previewB.preview().id()).preview()).isSameAs(previewB.preview());
 			assertThatThrownBy(() -> service.get(ACTOR, previewA.preview().id()))
-					.isInstanceOf(UserImportPreviewNotFoundException.class);
+					.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		}
 		finally {
 			releaseRevalidation.countDown();
@@ -114,17 +116,18 @@ class UserImportPreviewConcurrencyTests {
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<UserImportPreviewView> revalidation = executor.submit(
-					() -> service.revalidate(ACTOR, preview.preview().id()));
+					() -> service.revalidate(ACTOR, preview.preview().id(),
+							StrongEtag.parse(UserImportPreviewEtag.from(preview))));
 			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
 			session.replace(winningDraft);
 			releaseRevalidation.countDown();
 
 			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+					.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(session.current(ACTOR)).containsSame(winningDraft);
 			assertThatThrownBy(() -> service.get(ACTOR, preview.preview().id()))
-					.isInstanceOf(UserImportPreviewNotFoundException.class);
+					.isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 		}
 		finally {
 			releaseRevalidation.countDown();
@@ -150,14 +153,15 @@ class UserImportPreviewConcurrencyTests {
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<UserImportPreviewView> revalidation = executor.submit(
-					() -> service.revalidate(ACTOR, preview.preview().id()));
+					() -> service.revalidate(ACTOR, preview.preview().id(),
+							StrongEtag.parse(UserImportPreviewEtag.from(preview))));
 			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 			StoredUserImportPreview stored = preview.preview();
 			assertThat(session.replacePreviewIfCurrent(ACTOR, stored, stored.withConfirmed())).isTrue();
 			releaseRevalidation.countDown();
 
 			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+					.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(session.current(ACTOR)).hasValueSatisfying(current ->
 					assertThat(((StoredUserImportPreview) current).confirmed()).isTrue());
 		}
@@ -189,7 +193,7 @@ class UserImportPreviewConcurrencyTests {
 				session.releaseTransition.countDown();
 
 				assertThatThrownBy(() -> transition.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-						.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+						.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 				assertThat(session.current(ACTOR)).containsSame(winner);
 			}
 			finally {
@@ -215,7 +219,7 @@ class UserImportPreviewConcurrencyTests {
 			session.releaseTransition.countDown();
 
 			assertThatThrownBy(() -> transition.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasRootCauseInstanceOf(UserImportPreviewChangedException.class);
+					.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(((StoredUserImportPreview) session.current(ACTOR).orElseThrow()).confirmed()).isTrue();
 		}
 		finally {
@@ -255,7 +259,7 @@ class UserImportPreviewConcurrencyTests {
 
 			assertThat(confirming.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(applied);
 			assertThatThrownBy(() -> returningToMap.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
-					.hasRootCauseInstanceOf(UserImportAlreadyConfirmedException.class);
+					.hasRootCauseInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(session.current(ACTOR)).hasValueSatisfying(current -> {
 				assertThat(current).isInstanceOf(StoredUserImportPreview.class);
 				assertThat(((StoredUserImportPreview) current).confirmed()).isTrue();

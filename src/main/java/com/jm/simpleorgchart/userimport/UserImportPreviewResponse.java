@@ -3,9 +3,11 @@ package com.jm.simpleorgchart.userimport;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public record UserImportPreviewResponse(
 		UUID id,
-		String etag,
+		@JsonIgnore String etag,
 		FirstRow firstRow,
 		ExistingEmailStrategy existingEmailStrategy,
 		UserImportMappings mappings,

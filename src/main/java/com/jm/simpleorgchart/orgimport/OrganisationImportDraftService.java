@@ -9,6 +9,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import com.jm.simpleorgchart.id.UuidV7Generator;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 @Service
 public class OrganisationImportDraftService {
@@ -41,7 +44,7 @@ public class OrganisationImportDraftService {
 		var draft = new StoredOrganisationImportDraft(UuidV7Generator.generate(), actorId, document, strategy,
 				snapshot, plan.issues(), plan.teamColourConflicts(), Map.of(), 0);
 		if (!session.replaceIfUnchanged(actorId, expectedSessionVersion, draft)) {
-			throw new OrganisationImportDraftChangedException();
+			throw failure(ImportProtocolFailure.WORKFLOW_CHANGED);
 		}
 		OrganisationDataAudit.logUpload(OrganisationDataAudit.Outcome.COMPLETED, draft.issues(),
 				document.people().size(), document.teams().size(), document.jobRoles().size());
@@ -63,7 +66,7 @@ public class OrganisationImportDraftService {
 		Objects.requireNonNull(decisions, "Team colour decisions are required");
 		var current = current(actorId, draftId);
 		if (!ifMatch.value().equals(OrganisationImportDraftEtag.from(current))) {
-			throw new OrganisationImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		Map<String, TeamColourDecision> saved = new LinkedHashMap<>();
 		for (var decision : decisions) {
@@ -75,7 +78,7 @@ public class OrganisationImportDraftService {
 		var replacement = new StoredOrganisationImportDraft(current.id(), actorId, current.document(), strategy,
 				current.snapshot(), current.issues(), current.teamColourConflicts(), saved, Math.incrementExact(current.version()));
 		if (!session.replaceDraftIfCurrent(actorId, draftId, current.version(), replacement)) {
-			throw new OrganisationImportDraftChangedException();
+			throw failure(ImportProtocolFailure.PRECONDITION_FAILED);
 		}
 		OrganisationDataAudit.logColourDecisions((int) saved.values().stream().filter(d -> d.resolution() == TeamColourResolution.KEEP_CURRENT).count(),
 				(int) saved.values().stream().filter(d -> d.resolution() == TeamColourResolution.USE_IMPORTED).count());
@@ -88,7 +91,11 @@ public class OrganisationImportDraftService {
 	private StoredOrganisationImportDraft current(UUID actorId, UUID draftId) {
 		return session.current(actorId).filter(StoredOrganisationImportDraft.class::isInstance)
 				.map(StoredOrganisationImportDraft.class::cast).filter(d -> d.id().equals(draftId))
-				.orElseThrow(OrganisationImportDraftNotFoundException::new);
+				.orElseThrow(() -> failure(ImportProtocolFailure.DRAFT_NOT_FOUND));
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.ORGANISATION, failure);
 	}
 
 	public static final class InvalidDraftException extends RuntimeException {

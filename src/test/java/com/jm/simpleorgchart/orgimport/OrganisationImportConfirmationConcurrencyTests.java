@@ -33,7 +33,7 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 		var start=new CountDownLatch(1);
 		try(var executor=Executors.newFixedThreadPool(2)) {
 			var a=executor.submit(()->{start.await();return catchResult(command);});var b=executor.submit(()->{start.await();return catchResult(other);});start.countDown();
-			assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS))).anyMatch(ImportConfirmationOutcome.class::isInstance).anyMatch(OrganisationImportAlreadyConfirmedException.class::isInstance);
+			assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS))).anyMatch(ImportConfirmationOutcome.class::isInstance).anyMatch(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class::isInstance);
 			assertThat(receipts.count()).isEqualTo(1);assertThat(revision()).isEqualTo(1);
 		}
 	}
@@ -45,7 +45,7 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 			var confirmation=executor.submit(()->catchResult(command));
 			try {assertThatThrownBy(()->confirmation.get(150,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);}finally{release.countDown();}
 			writer.get(10,TimeUnit.SECONDS);
-			assertThat(confirmation.get(10,TimeUnit.SECONDS)).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+			assertThat(confirmation.get(10,TimeUnit.SECONDS)).isInstanceOf(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class);
 			assertThat(receipts.count()).isZero();assertThat(users.count()).isEqualTo(3);assertThat(revision()).isEqualTo(1);
 		}
 	}
@@ -66,7 +66,7 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 			var b = executor.submit(() -> { start.await(); return catchResult(commands.get(1)); }); start.countDown();
 			var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
 			assertThat(results).filteredOn(ImportConfirmationOutcome.class::isInstance).hasSize(1);
-			assertThat(results).filteredOn(OrganisationImportConfirmationPreconditionException.class::isInstance).hasSize(1);
+			assertThat(results).filteredOn(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class::isInstance).hasSize(1);
 			UUID target = required("replace@example.com").getPositionId(); assertThat(target).isIn(first, second);
 			assertThat(positions.count()).isEqualTo(4); assertThat(users.count()).isEqualTo(3);
 			assertThat(receipts.count()).isEqualTo(1); assertThat(revision()).isEqualTo(1);

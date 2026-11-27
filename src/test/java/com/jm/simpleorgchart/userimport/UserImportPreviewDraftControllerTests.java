@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,14 +56,14 @@ class UserImportPreviewDraftControllerTests {
 
 		mockMvc.perform(validRequest())
 				.andExpect(status().isCreated())
-				.andExpect(header().string(HttpHeaders.LOCATION, "/api/user-import-drafts/" + DRAFT_ID))
+				.andExpect(header().string(HttpHeaders.LOCATION, "/api/imports/users/drafts/" + DRAFT_ID))
 				.andExpect(header().string(HttpHeaders.ETAG, "\"draft:" + DRAFT_ID + ":0\""))
-				.andExpect(jsonPath("$.id").value(DRAFT_ID.toString()))
-				.andExpect(jsonPath("$.firstRow").value("HEADER"))
-				.andExpect(jsonPath("$.settings.mappings.fullNameTemplate").value("Person: {Name}"))
-				.andExpect(jsonPath("$.settings.mappings.fixedIsAdmin").value(false))
-				.andExpect(jsonPath("$.settings.existingEmailStrategy").value("SKIP"))
-				.andExpect(jsonPath("$.mappingSamples.FULL_NAME[0]").value("Person: Ada"));
+				.andExpect(jsonPath("$.draft.id").value(DRAFT_ID.toString()))
+				.andExpect(jsonPath("$.draft.firstRow").value("HEADER"))
+				.andExpect(jsonPath("$.draft.settings.mappings.fullNameTemplate").value("Person: {Name}"))
+				.andExpect(jsonPath("$.draft.settings.mappings.fixedIsAdmin").value(false))
+				.andExpect(jsonPath("$.draft.settings.existingEmailStrategy").value("SKIP"))
+				.andExpect(jsonPath("$.draft.mappingSamples.FULL_NAME[0]").value("Person: Ada"));
 	}
 
 	@Test
@@ -83,15 +86,19 @@ class UserImportPreviewDraftControllerTests {
 	@Test
 	void mapsPreviewTransitionFailuresToSafeExistingEnvelopes() throws Exception {
 		when(service.resume(eq(ACTOR), eq(PREVIEW_ID), any()))
-				.thenThrow(new UserImportPreviewNotFoundException())
-				.thenThrow(new UserImportAlreadyConfirmedException())
-				.thenThrow(new UserImportConfirmationPreconditionException())
-				.thenThrow(new UserImportPreviewChangedException());
+				.thenThrow(failure(ImportProtocolFailure.PREVIEW_NOT_FOUND))
+				.thenThrow(failure(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
+				.thenThrow(failure(ImportProtocolFailure.PRECONDITION_FAILED))
+				.thenThrow(failure(ImportProtocolFailure.PRECONDITION_FAILED));
 
-		assertError(404, "USER_IMPORT_PREVIEW_NOT_FOUND");
-		assertError(409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE");
-		assertError(412, "USER_IMPORT_PREVIEW_PRECONDITION_FAILED");
-		assertError(409, "USER_IMPORT_PREVIEW_CHANGED");
+		assertError(404, "IMPORT_PREVIEW_NOT_FOUND");
+		assertError(409, "IMPORT_PREVIEW_NOT_CONFIRMABLE");
+		assertError(412, "IMPORT_PRECONDITION_FAILED");
+		assertError(412, "IMPORT_PRECONDITION_FAILED");
+	}
+
+	private static ImportProtocolException failure(ImportProtocolFailure failure) {
+		return ImportProtocolException.of(ImportType.USERS, failure);
 	}
 
 	private void assertError(int statusCode, String code) throws Exception {
@@ -99,7 +106,7 @@ class UserImportPreviewDraftControllerTests {
 				.andExpect(status().is(statusCode))
 				.andExpect(jsonPath("$.code").value(code))
 				.andExpect(jsonPath("$.path").value(
-						"/api/user-import-previews/" + PREVIEW_ID + "/drafts"));
+						"/api/imports/users/previews/{previewId}/drafts"));
 	}
 
 	private static UserImportDraftView draft() {
@@ -119,7 +126,7 @@ class UserImportPreviewDraftControllerTests {
 	}
 
 	private static MockHttpServletRequestBuilder request() {
-		return post("/api/user-import-previews/{previewId}/drafts", PREVIEW_ID).with(localLogin());
+		return post("/api/imports/users/previews/{previewId}/drafts", PREVIEW_ID).with(localLogin());
 	}
 
 	private static RequestPostProcessor localLogin() {

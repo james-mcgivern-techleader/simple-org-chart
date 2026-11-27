@@ -8,6 +8,9 @@ import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @RestController
 public class SessionController {
@@ -22,6 +25,8 @@ public class SessionController {
 
 	@GetMapping("/api/session")
 	@Operation(operationId = "getSession")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = SessionResponse.class)))
 	public SessionResponse session(Authentication authentication) {
 		if (authentication == null || !authentication.isAuthenticated()
 				|| !(authentication.getPrincipal() instanceof LocalOidcUser principal)) {

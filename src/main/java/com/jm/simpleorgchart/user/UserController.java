@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @RestController
@@ -61,12 +63,19 @@ public class UserController {
 	@GetMapping
 	@Operation(operationId = "listUsers")
 	public UserListResponse list(
+			@Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
 			@RequestParam(defaultValue = "0") int page,
+			@Parameter(schema = @Schema(type = "integer", format = "int32", allowableValues = {"25", "50", "100"}, defaultValue = "25"))
 			@RequestParam(defaultValue = "25") int size,
+			@Parameter(schema = @Schema(allowableValues = {"fullName", "email", "team", "jobRole", "supplierName"},
+					defaultValue = "fullName"))
 			@RequestParam(defaultValue = "fullName") String sort,
+			@Parameter(schema = @Schema(allowableValues = {"asc", "desc"}, defaultValue = "asc"))
 			@RequestParam(defaultValue = "asc") String direction,
+			@Parameter(schema = @Schema(allowableValues = {"fullName", "email", "team", "jobRole", "supplierName"}))
 			@RequestParam(required = false) String searchField,
 			@RequestParam(required = false) String query,
+			@Parameter(schema = @Schema(allowableValues = {"without-team", "incomplete-profile"}))
 			@RequestParam(required = false) String healthFilter) {
 		return UserListResponse.from(service.list(UserListQuery.of(
 				page, size, sort, direction, searchField, query, healthFilter)));

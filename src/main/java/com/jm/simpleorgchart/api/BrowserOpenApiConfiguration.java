@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.api;
 
 import java.lang.reflect.Type;
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -83,6 +84,9 @@ public class BrowserOpenApiConfiguration {
 			components.addSchemas("UserImportMappingsRequest", new Schema<>().types(Set.of("object"))
 					.properties(new LinkedHashMap<>(components.getSchemas().get("UserImportMappings").getProperties())));
 			api.getPaths().forEach((path, item) -> item.readOperations().forEach(operation -> {
+				if (operation.getParameters() != null) {
+					operation.getParameters().forEach(parameter -> normalizeIntegerParameterEnum(parameter.getSchema()));
+				}
 				ApiResponse created = operation.getResponses().get("201");
 				if (created != null) {
 					created.addHeaderObject("Location", new io.swagger.v3.oas.models.headers.Header()
@@ -91,6 +95,18 @@ public class BrowserOpenApiConfiguration {
 				describeErrors(path, operation);
 			}));
 		};
+	}
+
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private static void normalizeIntegerParameterEnum(Schema schema) {
+		if (schema == null || schema.getEnum() == null || !("integer".equals(schema.getType())
+				|| schema.getTypes() != null && schema.getTypes().contains("integer"))) {
+			return;
+		}
+		// Swagger copies annotation allowableValues as strings even for integer parameters.
+		// JSON Schema intersects type and enum, so such an enum otherwise accepts no integers.
+		schema.setEnum(((List<?>) schema.getEnum()).stream()
+				.map(value -> value instanceof String text ? new BigInteger(text) : value).toList());
 	}
 
 	private static void describeErrors(String path, Operation operation) {

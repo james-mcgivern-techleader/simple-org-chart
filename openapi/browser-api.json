@@ -2168,13 +2168,13 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CsrfResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response"
           }
         },
         "tags" : [ "csrf-controller" ]
@@ -4789,13 +4789,13 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SessionResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response"
           }
         },
         "tags" : [ "session-controller" ]
@@ -5201,6 +5201,7 @@
           "schema" : {
             "default" : 0,
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           }
         }, {
@@ -5209,6 +5210,7 @@
           "required" : false,
           "schema" : {
             "default" : 25,
+            "enum" : [ 25, 50, 100 ],
             "format" : "int32",
             "type" : "integer"
           }
@@ -5218,6 +5220,7 @@
           "required" : false,
           "schema" : {
             "default" : "fullName",
+            "enum" : [ "fullName", "email", "team", "jobRole", "supplierName" ],
             "type" : "string"
           }
         }, {
@@ -5226,6 +5229,7 @@
           "required" : false,
           "schema" : {
             "default" : "asc",
+            "enum" : [ "asc", "desc" ],
             "type" : "string"
           }
         }, {
@@ -5233,6 +5237,7 @@
           "name" : "searchField",
           "required" : false,
           "schema" : {
+            "enum" : [ "fullName", "email", "team", "jobRole", "supplierName" ],
             "type" : "string"
           }
         }, {
@@ -5247,6 +5252,7 @@
           "name" : "healthFilter",
           "required" : false,
           "schema" : {
+            "enum" : [ "without-team", "incomplete-profile" ],
             "type" : "string"
           }
         } ],

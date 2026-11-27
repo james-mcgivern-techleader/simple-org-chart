@@ -227,6 +227,57 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void describesUserListQueryTransportConstraints() throws Exception {
+		JsonNode operation = openApiDocument().path("paths").path("/api/users").path("get");
+		JsonNode page = queryParameter(operation, "page");
+		assertThat(page.at("/schema/minimum").isNumber()).isTrue();
+		assertThat(page.at("/schema/minimum").asInt()).isZero();
+		assertThat(page.at("/schema/type").asString()).isEqualTo("integer");
+		assertThat(page.at("/schema/default").asString()).isEqualTo("0");
+		assertThat(queryParameter(operation, "size").at("/schema/default").asString()).isEqualTo("25");
+		assertThat(queryParameter(operation, "sort").at("/schema/default").asString()).isEqualTo("fullName");
+		assertThat(queryParameter(operation, "direction").at("/schema/default").asString()).isEqualTo("asc");
+		assertThat(strings(queryParameter(operation, "size").at("/schema/enum")))
+				.containsExactly("25", "50", "100");
+		assertThat(queryParameter(operation, "size").at("/schema/type").asString()).isEqualTo("integer");
+		assertThat(queryParameter(operation, "size").at("/schema/enum").valueStream()).allMatch(JsonNode::isNumber);
+		assertThat(strings(queryParameter(operation, "sort").at("/schema/enum")))
+				.containsExactly("fullName", "email", "team", "jobRole", "supplierName");
+		assertThat(strings(queryParameter(operation, "direction").at("/schema/enum")))
+				.containsExactly("asc", "desc");
+		assertThat(strings(queryParameter(operation, "searchField").at("/schema/enum")))
+				.containsExactly("fullName", "email", "team", "jobRole", "supplierName");
+		assertThat(strings(queryParameter(operation, "healthFilter").at("/schema/enum")))
+				.containsExactly("without-team", "incomplete-profile");
+		for (String name : List.of("sort", "direction", "searchField", "healthFilter")) {
+			assertThat(queryParameter(operation, name).at("/schema/type").asString()).isEqualTo("string");
+			assertThat(queryParameter(operation, name).at("/schema/enum").valueStream()).allMatch(JsonNode::isString);
+		}
+		assertThat(queryParameter(operation, "searchField").path("required").asBoolean()).isFalse();
+		assertThat(queryParameter(operation, "query").path("required").asBoolean()).isFalse();
+	}
+
+	@Test
+	void describesCsrfAndSessionSuccessBodiesAsJson() throws Exception {
+		JsonNode paths = openApiDocument().path("paths");
+		JsonNode csrfContent = paths.path("/api/csrf").at("/get/responses/200/content");
+		JsonNode sessionContent = paths.path("/api/session").at("/get/responses/200/content");
+		assertThat(csrfContent.propertyNames()).containsExactly("application/json");
+		assertThat(csrfContent.path("application/json").at("/schema/$ref").asString())
+				.isEqualTo("#/components/schemas/CsrfResponse");
+		assertThat(sessionContent.propertyNames()).containsExactly("application/json");
+		assertThat(sessionContent.path("application/json").at("/schema/$ref").asString())
+				.isEqualTo("#/components/schemas/SessionResponse");
+	}
+
+	private static JsonNode queryParameter(JsonNode operation, String name) {
+		return operation.path("parameters").valueStream()
+				.filter(parameter -> name.equals(parameter.path("name").asString())
+						&& "query".equals(parameter.path("in").asString()))
+				.findFirst().orElseThrow(() -> new AssertionError("Missing query parameter " + name));
+	}
+
+	@Test
 	void importMappingsAllowOmittedInputsButRequireSerializedResponseFields() throws Exception {
 		JsonNode schemas = openApiDocument().at("/components/schemas");
 		assertThat(schemas.at("/UserImportDraftSettingsRequest/properties/mappings/$ref").asString())

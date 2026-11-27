@@ -10,6 +10,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @RestController
 public class CsrfController {
@@ -21,6 +24,8 @@ public class CsrfController {
 
 	@GetMapping("/api/csrf")
 	@Operation(operationId = "getCsrf")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = CsrfResponse.class)))
 	public CsrfResponse csrf(HttpServletRequest request, HttpServletResponse response) {
 		Object existing = request.getAttribute(DeferredCsrfToken.class.getName());
 		if (existing instanceof DeferredCsrfToken deferredCsrfToken) {

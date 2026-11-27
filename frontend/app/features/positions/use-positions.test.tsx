@@ -81,8 +81,8 @@ describe("usePositions", () => {
     );
   });
   it.each([
-    [409, { code: "POSITION_OCCUPIED" }, "occupied"],
-    [409, { code: "POSITION_IN_USE" }, "has-reports"],
+    [409, { code: "POSITION_OCCUPIED", message: "detail", path: "/api/positions/id", status: 409 }, "occupied"],
+    [409, { code: "POSITION_IN_USE", message: "detail", path: "/api/positions/id", status: 409 }, "has-reports"],
     [200, {}, "failure"],
   ])(
     "retains a vacant leaf on deletion response %s %j",

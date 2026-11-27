@@ -49,7 +49,7 @@ describe("useUsers", () => {
   });
 
   it("fails a malformed page atomically", async () => {
-    request.mockResolvedValue(json({ ...page([ada]), totalElements: 26, totalPages: 1 }));
+    request.mockResolvedValue(json({ ...page([ada]), totalElements: "26", totalPages: 1 }));
     const { result } = renderHook(() => useUsers(query));
     await waitFor(() => expect(result.current.state).toEqual({ status: "error" }));
   });
@@ -117,7 +117,7 @@ describe("useUsers", () => {
   it("does not reload after a failed mutation or a success completed after unmount", async () => {
     const pending = deferred<ApiRequestResult>();
     request.mockResolvedValueOnce(json(page([ada])))
-      .mockResolvedValueOnce(json({ code: "POSITION_OCCUPIED" }, 409))
+      .mockResolvedValueOnce(json({ code: "POSITION_OCCUPIED", message: "detail", path: "/api/users/id", status: 409 }, 409))
       .mockReturnValueOnce(pending.promise);
     const hook = renderHook(() => useUsers(query));
     await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));

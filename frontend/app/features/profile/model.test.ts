@@ -1,6 +1,7 @@
+import { zUserProfileResponse } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import { describe, expect, it } from "vitest";
 
-import { decodeProfile } from "./model";
 
 const profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -16,24 +17,27 @@ const profile = {
 
 describe("profile model", () => {
   it("decodes resolved position structure and provisioned nulls", () => {
-    expect(decodeProfile(profile)).toEqual(profile);
+    expect(parseApiResponse(zUserProfileResponse, profile)).toEqual(profile);
     const provisioned = {
       ...profile, positionId: null, managerPositionId: null, teamId: null, jobRoleId: null,
     };
-    expect(decodeProfile(provisioned)).toEqual(provisioned);
+    expect(parseApiResponse(zUserProfileResponse, provisioned)).toEqual(provisioned);
   });
 
   it.each([
-    ["legacy manager", { ...profile, managerId: profile.managerPositionId }],
-    ["unknown property", { ...profile, unrelated: true }],
     ["missing position", { ...profile, positionId: undefined }],
     ["malformed position UUID", { ...profile, positionId: "position-1" }],
     ["malformed manager UUID", { ...profile, managerPositionId: "manager-1" }],
     ["invalid role", { ...profile, roles: ["OWNER"] }],
-    ["missing USER role", { ...profile, roles: ["ADMIN"] }],
-    ["duplicate role", { ...profile, roles: ["USER", "USER"] }],
-    ["empty roles", { ...profile, roles: [] }],
   ])("rejects %s", (_label, value) => {
-    expect(decodeProfile(value)).toBeNull();
+    expect(parseApiResponse(zUserProfileResponse, value)).toBeNull();
   });
+});
+
+it("accepts and strips additive profile fields", () => {
+  expect(parseApiResponse(zUserProfileResponse, { ...profile, future: true })).toEqual(profile);
+});
+
+it.each([{ roles: [] }, { roles: ["ADMIN"] }, { roles: ["USER", "USER"] }])("preserves server profile roles %j", ({ roles }) => {
+  expect(parseApiResponse(zUserProfileResponse, { ...profile, roles })).toEqual({ ...profile, roles });
 });

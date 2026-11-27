@@ -87,10 +87,10 @@ const orgChart: PositionTreeNode[] = [
     reportCount: 1,
     reports: [
       {
-        id: "00000000-0000-0000-0000-000000000004",
+        id: "00000000-0000-7000-8000-000000000004",
         occupancy: "OCCUPIED",
         occupant: {
-          id: "00000000-0000-0000-0000-000000000004",
+          id: "00000000-0000-7000-8000-000000000004",
           fullName: "Margaret Hamilton",
           email: "margaret@example.com",
           supplierName: null,
@@ -111,7 +111,7 @@ const orgChart: PositionTreeNode[] = [
               supplierName: null,
               roles: ["USER"],
             },
-            managerPositionId: "00000000-0000-0000-0000-000000000004",
+            managerPositionId: "00000000-0000-7000-8000-000000000004",
             team: null,
             jobRole: { id: "20000000-0000-0000-0000-000000000001", name: "Engineer" },
             reportCount: 0,
@@ -358,16 +358,16 @@ describe("OrgChartPage", () => {
 
   it("links to the server-rendered full org after the chart without forwarding search parameters", async () => {
     const fetchMock = renderOrgChart((path) => {
-      if (path === "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004") return jsonResponse(orgChart[0]);
+      if (path === "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004") return jsonResponse(orgChart[0]);
       return jsonResponse({}, 404);
-    }, "/org-chart?view=compact&userId=00000000-0000-0000-0000-000000000004");
+    }, "/org-chart?view=compact&userId=00000000-0000-7000-8000-000000000004");
     const chart = await screen.findByRole("region", { name: "Organisation reporting forest" });
     const controls = screen.getByRole("region", { name: "Org chart controls" });
     const showFullOrg = within(controls).getByRole("link", { name: "Show full org" });
 
     expect(chart.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(showFullOrg).toHaveAttribute("href", "/full-org-chart");
-    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004"]);
+    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004"]);
     expect(chartPaths(fetchMock)).not.toContain("/api/org-chart");
   });
 
@@ -572,7 +572,7 @@ describe("OrgChartPage", () => {
   });
 
   it("hydrates a nested focused user without replacing later edits with the loaded display name", async () => {
-    renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=00000000-0000-0000-0000-000000000004");
+    renderOrgChart(jsonResponse(orgChart[0]), "/org-chart?userId=00000000-0000-7000-8000-000000000004");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Ma" } });
@@ -618,23 +618,23 @@ describe("OrgChartPage", () => {
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact");
     expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/default"]);
     await chooseMargaret();
-    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("00000000-0000-0000-0000-000000000004"));
-    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=00000000-0000-0000-0000-000000000004");
+    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("00000000-0000-7000-8000-000000000004"));
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=00000000-0000-7000-8000-000000000004");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(chartPaths(fetchMock)).toHaveLength(3));
     await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBeUndefined());
     expect(screen.getByRole("combobox")).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("00000000-0000-0000-0000-000000000004"));
+    await waitFor(() => expect(graphBoundary.focusedUserIds.at(-1)).toBe("00000000-0000-7000-8000-000000000004"));
     expect(screen.getByRole("combobox")).toHaveValue("Margaret Hamilton");
     expect(chartPaths(fetchMock)).toEqual([
-      "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004", "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004",
+      "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004", "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004",
     ]);
   });
 
   it.each(["request", "decoder", "render"])("replaces both focused chart representations on %s failure", async (failure) => {
     const payload = failure === "decoder" ? { broken: true } : orgChart[0];
-    renderOrgChart(jsonResponse(payload, failure === "request" ? 500 : 200), "/org-chart?userId=00000000-0000-0000-0000-000000000004");
+    renderOrgChart(jsonResponse(payload, failure === "request" ? 500 : 200), "/org-chart?userId=00000000-0000-7000-8000-000000000004");
     if (failure === "render") {
       fireEvent.click(await screen.findByRole("button", { name: "Simulate graph error" }));
     }
@@ -671,9 +671,9 @@ describe("OrgChartPage", () => {
     expect(await screen.findByRole("list", { name: "Organisation reporting hierarchy" })).toHaveTextContent("Margaret Hamilton");
     expect(screen.getByRole("region", { name: "Organisation reporting forest" })).toBeInTheDocument();
     expect(chartPaths(fetchMock)).toEqual([
-      "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004", "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004",
+      "/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004", "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004",
     ]);
-    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=00000000-0000-0000-0000-000000000004");
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart?view=compact&userId=00000000-0000-7000-8000-000000000004");
   });
 
   it("retains a locally selected name after failure and Reset loads a fresh full chart with other parameters intact", async () => {
@@ -694,21 +694,21 @@ describe("OrgChartPage", () => {
     expect(screen.getByRole("combobox")).toHaveValue("");
     expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("list", { name: "Organisation reporting hierarchy" })).toBeNull();
-    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004", "/api/org-chart/default"]);
+    expect(chartPaths(fetchMock)).toEqual(["/api/org-chart/default", "/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004", "/api/org-chart/default"]);
     await act(async () => freshFull.resolve(jsonResponse([orgChart[1]])));
     const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     expect(within(hierarchy).getAllByRole("listitem")).toHaveLength(1);
     expect(hierarchy).toHaveTextContent("Dorothy Vaughan");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("alert");
-    expect(chartPaths(fetchMock).at(-1)).toBe("/api/org-chart/focused-user/00000000-0000-0000-0000-000000000004");
+    expect(chartPaths(fetchMock).at(-1)).toBe("/api/org-chart/focused-user/00000000-0000-7000-8000-000000000004");
   });
 
   it("allows Reset during focused loading and ignores the obsolete focused completion", async () => {
     const focused = deferredResponse();
     const full = deferredResponse();
     const fetchMock = renderOrgChart((path) => path === "/api/org-chart/default" ? full.promise : focused.promise,
-      "/org-chart?userId=00000000-0000-0000-0000-000000000004&view=compact");
+      "/org-chart?userId=00000000-0000-7000-8000-000000000004&view=compact");
     await screen.findByRole("progressbar", { name: "Loading org chart" });
     fireEvent.click(screen.getByRole("link", { name: "Reset search" }));
     await waitFor(() => expect(chartPaths(fetchMock)).toHaveLength(2));
@@ -780,7 +780,7 @@ describe("OrgChartPage", () => {
     });
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
     await chooseMargaret();
-    await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("userId=00000000-0000-0000-0000-000000000004"));
+    await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("userId=00000000-0000-7000-8000-000000000004"));
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("/org-chart"));
     await choosePlatform();
@@ -855,8 +855,8 @@ describe("OrgChartPage", () => {
 });
 
 const searchOption = {
-  id: "00000000-0000-0000-0000-000000000004", fullName: "Margaret Hamilton", email: "margaret@example.com",
-  positionId: "00000000-0000-0000-0000-000000000004"};
+  id: "00000000-0000-7000-8000-000000000004", fullName: "Margaret Hamilton", email: "margaret@example.com",
+  positionId: "00000000-0000-7000-8000-000000000004"};
 
 const teamSearchOption = { id: "0199aabb-5678-7abc-8def-012345678017", name: "Platform", colour: "#123456" };
 

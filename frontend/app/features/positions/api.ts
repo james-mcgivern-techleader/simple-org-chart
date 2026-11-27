@@ -1,5 +1,12 @@
+import type { PositionRequest, PositionOccupantRequest } from "../../api/generated/types.gen";
+import {
+  zListPositionsResponse, zGetPositionResponse, zCreatePositionResponse,
+  zReplacePositionResponse, zAssignPositionOccupantResponse,
+} from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
+import { parseApiError } from "../../conflict-response";
 import type { ApiRequest } from "../../auth/session";
-import { decodePosition, decodePositions, type Position, type PositionInput } from "./model";
+import { type Position, type PositionInput } from "./model";
 
 export type PositionListResult =
   | { status: "success"; positions: Position[] }
@@ -15,7 +22,7 @@ export async function listPositions(request: ApiRequest): Promise<PositionListRe
   try {
     const result = await request("/api/positions", { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const positions = decodePositions(await result.response.json());
+    const positions = parseApiResponse(zListPositionsResponse, await result.response.json());
     return positions === null ? { status: "failure" } : { status: "success", positions };
   } catch {
     return { status: "failure" };
@@ -26,7 +33,7 @@ export async function getPosition(request: ApiRequest, id: string): Promise<Posi
   try {
     const result = await request(`/api/positions/${encodeURIComponent(id)}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const position = decodePosition(await result.response.json());
+    const position = parseApiResponse(zGetPositionResponse, await result.response.json());
     return position === null ? { status: "failure" } : { status: "success", position };
   } catch {
     return { status: "failure" };
@@ -44,10 +51,10 @@ async function savePosition(
     const result = await request(path, {
       method,
       headers: jsonHeaders,
-      body: JSON.stringify({ managerPositionId, teamId, jobRoleId }),
+      body: JSON.stringify({ managerPositionId, teamId, jobRoleId } satisfies PositionRequest),
     });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const position = decodePosition(await result.response.json());
+    const position = parseApiResponse(method === "POST" ? zCreatePositionResponse : zReplacePositionResponse, await result.response.json());
     return position === null ? { status: "failure" } : { status: "success", position };
   } catch {
     return { status: "failure" };
@@ -75,10 +82,10 @@ export async function assignPositionOccupant(
     const result = await request(`/api/positions/${encodeURIComponent(positionId)}/occupant`, {
       method: "PUT",
       headers: jsonHeaders,
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify({ userId } satisfies PositionOccupantRequest),
     });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const position = decodePosition(await result.response.json());
+    const position = parseApiResponse(zAssignPositionOccupantResponse, await result.response.json());
     return position === null ? { status: "failure" } : { status: "success", position };
   } catch {
     return { status: "failure" };
@@ -93,10 +100,9 @@ export async function deletePosition(request: ApiRequest, id: string): Promise<D
     if (result.kind !== "success") return "failure";
     if (result.response.status === 204) return "deleted";
     if (result.response.status !== 409) return "failure";
-    const payload: unknown = await result.response.json();
-    if (typeof payload !== "object" || payload === null || !("code" in payload)) return "failure";
-    if (payload.code === "POSITION_OCCUPIED") return "occupied";
-    if (payload.code === "POSITION_IN_USE") return "has-reports";
+    const payload = await parseApiError(result.response);
+    if (payload?.code === "POSITION_OCCUPIED") return "occupied";
+    if (payload?.code === "POSITION_IN_USE") return "has-reports";
     return "failure";
   } catch {
     return "failure";

@@ -234,7 +234,7 @@ describe("useProfile", () => {
     });
 
     await act(async () => {
-      saveCompletion.resolve(jsonResult({ code: "REPORTING_CYCLE" }, 409));
+      saveCompletion.resolve(jsonResult({ code: "REPORTING_CYCLE", message: "detail", path: "/api/profile", status: 409 }, 409));
       expect(await saveResult).toBe(false);
     });
 

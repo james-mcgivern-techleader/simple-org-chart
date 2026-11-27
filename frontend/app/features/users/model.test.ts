@@ -1,6 +1,8 @@
+import { zUserResponse, zUserListResponse, zUserSearchResponse } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import { describe, expect, it } from "vitest";
 
-import { decodeUser, decodeUserSearchOption, normalizeSupplierName } from "./model";
+import { normalizeSupplierName } from "./model";
 
 const user = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -12,26 +14,26 @@ const user = {
 };
 
 describe("user wire model", () => {
-  it("decodes only the position-backed user contract", () => {
-    expect(decodeUser(user)).toEqual(user);
-    expect(decodeUser({ ...user, positionId: null })).toEqual({ ...user, positionId: null });
-    expect(decodeUser({ ...user, managerId: null })).toBeNull();
-    expect(decodeUser({ ...user, teamId: null })).toBeNull();
-    expect(decodeUser({ ...user, jobRoleId: user.positionId })).toBeNull();
-    expect(decodeUser({ ...user, positionId: "position-1" })).toBeNull();
-    expect(decodeUser({ ...user, supplierName: undefined })).toBeNull();
+  it("decodes the position-backed user contract and strips additions", () => {
+    expect(parseApiResponse(zUserResponse, user)).toEqual(user);
+    expect(parseApiResponse(zUserResponse, { ...user, positionId: null })).toEqual({ ...user, positionId: null });
+    expect(parseApiResponse(zUserResponse, { ...user, managerId: null })).toEqual(user);
+    expect(parseApiResponse(zUserResponse, { ...user, teamId: null })).toEqual(user);
+    expect(parseApiResponse(zUserResponse, { ...user, jobRoleId: user.positionId })).toEqual(user);
+    expect(parseApiResponse(zUserResponse, { ...user, positionId: "position-1" })).toBeNull();
+    expect(parseApiResponse(zUserResponse, { ...user, supplierName: undefined })).toBeNull();
   });
 
-  it("decodes the exact position-backed user search projection", () => {
+  it("decodes the position-backed user search projection and strips additions", () => {
     const option = {
       id: user.id,
       fullName: user.fullName,
       email: user.email,
       positionId: user.positionId,
     };
-    expect(decodeUserSearchOption(option)).toEqual(option);
-    expect(decodeUserSearchOption({ ...option, jobRoleId: user.positionId })).toBeNull();
-    expect(decodeUserSearchOption({ ...option, positionId: null })).toEqual({ ...option, positionId: null });
+    expect(parseApiResponse(zUserSearchResponse, option)).toEqual(option);
+    expect(parseApiResponse(zUserSearchResponse, { ...option, jobRoleId: user.positionId })).toEqual(option);
+    expect(parseApiResponse(zUserSearchResponse, { ...option, positionId: null })).toEqual({ ...option, positionId: null });
   });
 });
 
@@ -58,4 +60,21 @@ describe("supplier name normalization", () => {
     expect(() => normalizeSupplierName(whitespace + "x".repeat(201) + whitespace)).toThrow();
     expect(() => normalizeSupplierName(whitespace + "😀".repeat(100) + "x" + whitespace)).toThrow();
   });
+});
+
+it.each([{ roles: [] }, { roles: ["ADMIN"] }, { roles: ["USER", "USER"] }])("preserves server role membership %j", ({ roles }) => {
+  expect(parseApiResponse(zUserResponse, { ...user, roles })).toEqual({ ...user, roles });
+});
+
+it.each([
+  { users: [user], page: 9, size: 25, totalElements: 0, totalPages: 4 },
+  { users: [user, user], page: 0, size: 1, totalElements: 1, totalPages: 0 },
+])("accepts server pagination aggregates independently of users", (page) => {
+  expect(parseApiResponse(zUserListResponse, { ...page, future: true })).toEqual(page);
+});
+
+it.each([
+  { ...user, fullName: 42 }, { ...user, roles: ["OWNER"] }, { ...user, email: undefined },
+])("rejects malformed user fields", (value) => {
+  expect(parseApiResponse(zUserResponse, value)).toBeNull();
 });

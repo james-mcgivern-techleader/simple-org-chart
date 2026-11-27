@@ -40,7 +40,7 @@ describe("useProfile with SessionProvider", () => {
   });
 
   it("keeps the PUT response across CSRF rotation and loads fresh data on a later visit", async () => {
-    const savedProfile = { ...profile, supplierName: null };
+    const savedProfile = { ...profile, jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d", supplierName: null };
     let serverProfile = profile;
     let csrfLoads = 0;
     const updateTokens: (string | null)[] = [];

@@ -1,7 +1,10 @@
+import type { UserProfileRequest } from "../../api/generated/types.gen";
+import { zGetProfileResponse, zReplaceProfileResponse } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
 import { isReportingCycleResponse } from "../../conflict-response";
 import { normalizeSupplierName } from "../users/model";
-import { decodeProfile, type Profile, type ProfileInput } from "./model";
+import { type Profile, type ProfileInput } from "./model";
 
 export type ProfileLoadResult =
   | { status: "success"; profile: Profile }
@@ -16,7 +19,7 @@ async function profileResult(response: Awaited<ReturnType<ApiRequest>>): Promise
   if (response.kind !== "success" || !response.response.ok) {
     return { status: "failure" };
   }
-  const profile = decodeProfile(await response.response.json());
+  const profile = parseApiResponse(zGetProfileResponse, await response.response.json());
   return profile ? { status: "success", profile } : { status: "failure" };
 }
 
@@ -34,6 +37,7 @@ export async function saveProfile(
 ): Promise<ProfileSaveResult> {
   try {
     const { fullName, managerPositionId, teamId, jobRoleId, supplierName } = input;
+    if (jobRoleId === null) return { status: "failure" };
     const result = await request("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -43,7 +47,7 @@ export async function saveProfile(
         teamId,
         jobRoleId,
         supplierName: normalizeSupplierName(supplierName),
-      }),
+      } satisfies UserProfileRequest),
     });
     if (result.kind !== "success") return { status: "failure" };
     if (!result.response.ok) {
@@ -51,7 +55,7 @@ export async function saveProfile(
         ? { status: "reporting-cycle" }
         : { status: "failure" };
     }
-    const profile = decodeProfile(await result.response.json());
+    const profile = parseApiResponse(zReplaceProfileResponse, await result.response.json());
     return profile ? { status: "success", profile } : { status: "failure" };
   } catch {
     return { status: "failure" };

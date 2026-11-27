@@ -1,8 +1,11 @@
+import type { UserRequest } from "../../api/generated/types.gen";
+import {
+  zListUsersResponse, zGetUserResponse, zCreateUserResponse, zReplaceUserResponse, zSearchUsersResponse,
+} from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
+import { parseApiError } from "../../conflict-response";
 import type { ApiRequest } from "../../auth/session";
 import {
-  decodeUser,
-  decodeUserPage,
-  decodeUserSearchOptions,
   normalizeSupplierName,
   type ManagerOption,
   type User,
@@ -21,12 +24,11 @@ export type SaveUserResult =
   | { status: "failure" };
 export type DeleteUserResult = "deleted" | "administrator-required" | "self-delete" | "failure";
 
-async function decodeSaveFailure(response: Response): Promise<Exclude<SaveUserResult, { status: "success" }>> {
+async function classifySaveFailure(response: Response): Promise<Exclude<SaveUserResult, { status: "success" }>> {
   try {
-    const payload: unknown = await response.json();
-    if (response.status !== 409 || typeof payload !== "object" || payload === null || Array.isArray(payload)
-      || !("code" in payload)) return { status: "failure" };
-    switch (payload.code) {
+    if (response.status !== 409) return { status: "failure" };
+    const payload = await parseApiError(response);
+    switch (payload?.code) {
       case "POSITION_OCCUPIED": return { status: "position-occupied" };
       case "ADMINISTRATOR_REQUIRED": return { status: "administrator-required" };
       case "SELF_ADMIN_CHANGE_NOT_ALLOWED": return { status: "self-admin-change-not-allowed" };
@@ -49,7 +51,7 @@ export async function listUsers(request: ApiRequest, query: UserPageQuery): Prom
     if (query.healthFilter !== null) parameters.set("healthFilter", query.healthFilter);
     const result = await request(`/api/users?${parameters.toString()}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const page = decodeUserPage(await result.response.json());
+    const page = parseApiResponse(zListUsersResponse, await result.response.json());
     return page === null ? { status: "failure" } : { status: "success", page };
   } catch {
     return { status: "failure" };
@@ -72,11 +74,11 @@ async function saveUser(
         positionId: input.positionId,
         supplierName: normalizeSupplierName(input.supplierName),
         roles: input.roles,
-      }),
+      } satisfies UserRequest),
     });
     if (result.kind !== "success") return { status: "failure" };
-    if (!result.response.ok) return decodeSaveFailure(result.response);
-    const user = decodeUser(await result.response.json());
+    if (!result.response.ok) return classifySaveFailure(result.response);
+    const user = parseApiResponse(method === "POST" ? zCreateUserResponse : zReplaceUserResponse, await result.response.json());
     return user === null ? { status: "failure" } : { status: "success", user };
   } catch {
     return { status: "failure" };
@@ -97,12 +99,9 @@ export async function deleteUser(request: ApiRequest, id: string): Promise<Delet
     if (result.kind !== "success") return "failure";
     if (result.response.status === 204) return "deleted";
     if (result.response.status !== 409) return "failure";
-    const payload: unknown = await result.response.json();
-    if (typeof payload !== "object" || payload === null || Array.isArray(payload) || !("code" in payload)) {
-      return "failure";
-    }
-    if (payload.code === "ADMINISTRATOR_REQUIRED") return "administrator-required";
-    if (payload.code === "SELF_ADMIN_CHANGE_NOT_ALLOWED") return "self-delete";
+    const payload = await parseApiError(result.response);
+    if (payload?.code === "ADMINISTRATOR_REQUIRED") return "administrator-required";
+    if (payload?.code === "SELF_ADMIN_CHANGE_NOT_ALLOWED") return "self-delete";
     return "failure";
   } catch {
     return "failure";
@@ -122,7 +121,7 @@ export async function getUserDetails(request: ApiRequest, id: string): Promise<G
     if (result.kind !== "success") return { status: "failure" };
     if (result.response.status === 404) return { status: "not-found" };
     if (!result.response.ok) return { status: "failure" };
-    const user = decodeUser(await result.response.json());
+    const user = parseApiResponse(zGetUserResponse, await result.response.json());
     return user === null ? { status: "failure" } : { status: "success", user };
   } catch {
     return { status: "failure" };
@@ -146,7 +145,7 @@ export async function searchUsers(request: ApiRequest, query: string): Promise<U
     const parameters = new URLSearchParams({ query });
     const result = await request(`/api/users/search?${parameters.toString()}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const users = decodeUserSearchOptions(await result.response.json());
+    const users = parseApiResponse(zSearchUsersResponse, await result.response.json());
     return users === null ? { status: "failure" } : { status: "success", users };
   } catch {
     return { status: "failure" };

@@ -4,10 +4,12 @@ import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import {
   assignPositionOccupant,
   createPosition,
+  deletePosition,
   getPosition,
   listPositions,
   replacePosition,
 } from "./api";
+import type { PositionRequest, PositionOccupantRequest } from "../../api/generated/types.gen";
 import type { PositionInput } from "./model";
 
 const position = {
@@ -17,11 +19,11 @@ const position = {
   jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   occupant: null,
 } as const;
-const input: PositionInput = {
+const input = {
   managerPositionId: null,
   teamId: position.teamId,
   jobRoleId: position.jobRoleId,
-};
+} satisfies PositionRequest;
 
 function result(payload: unknown, status = 200): ApiRequestResult {
   return { kind: "success", response: new Response(JSON.stringify(payload), { status }) };
@@ -74,7 +76,7 @@ describe("positions API", () => {
     expect(request).toHaveBeenCalledWith(`/api/positions/${encodeURIComponent(position.id)}/occupant`, {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: occupied.occupant.id }),
+      body: JSON.stringify({ userId: occupied.occupant.id } satisfies PositionOccupantRequest),
     });
   });
 
@@ -95,4 +97,34 @@ describe("positions API", () => {
         .resolves.toEqual({ status: "failure" });
     }
   });
+});
+
+it.each(["POSITION_OCCUPIED", "POSITION_IN_USE"])("classifies extended %s errors", async (code) => {
+  const request = vi.fn<ApiRequest>().mockResolvedValue(result({
+    code, message: "detail", path: "/api/positions/id", status: 409, future: true,
+  }, 409));
+  await expect(deletePosition(request, position.id)).resolves.toBe(code === "POSITION_OCCUPIED" ? "occupied" : "has-reports");
+});
+
+it.each([
+  { code: "POSITION_OCCUPIED" },
+  { code: "POSITION_IN_USE", message: 42, path: "/api/positions/id", status: 409 },
+  { code: "UNKNOWN", message: "detail", path: "/api/positions/id", status: 409 },
+])("keeps malformed and unknown position errors generic", async (error) => {
+  await expect(deletePosition(vi.fn<ApiRequest>().mockResolvedValue(result(error, 409)), position.id))
+    .resolves.toBe("failure");
+});
+
+it("accepts and strips additive fields for all position operations", async () => {
+  for (const operation of [
+    (request: ApiRequest) => getPosition(request, position.id),
+    (request: ApiRequest) => createPosition(request, input),
+    (request: ApiRequest) => replacePosition(request, position.id, input),
+    (request: ApiRequest) => assignPositionOccupant(request, position.id, position.id),
+  ]) {
+    await expect(operation(vi.fn<ApiRequest>().mockResolvedValue(result({ ...position, future: true }))))
+      .resolves.toEqual({ status: "success", position });
+  }
+  await expect(listPositions(vi.fn<ApiRequest>().mockResolvedValue(result([{ ...position, future: true }]))))
+    .resolves.toEqual({ status: "success", positions: [position] });
 });

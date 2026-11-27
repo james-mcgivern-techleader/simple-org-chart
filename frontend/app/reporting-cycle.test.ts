@@ -6,7 +6,7 @@ import { REPORTING_CYCLE_MESSAGE } from "./reporting-cycle";
 describe("reporting-cycle response decoding", () => {
   it("recognizes only the reporting-cycle error code", async () => {
     const response = new Response(
-      JSON.stringify({ code: "REPORTING_CYCLE", message: "untrusted server copy" }),
+      JSON.stringify({ code: "REPORTING_CYCLE", message: "untrusted server copy", path: "/api/profile", status: 409 }),
       { status: 409, headers: { "Content-Type": "application/json" } },
     );
 

@@ -1,8 +1,7 @@
 package com.jm.simpleorgchart.orgimport;
 
-import java.util.UUID;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowState;
 
-public sealed interface StoredOrganisationImportWorkflow permits StoredOrganisationImportDraft, StoredOrganisationImportPreview {
-	UUID id();
-	UUID actorId();
+public sealed interface StoredOrganisationImportWorkflow extends ImportWorkflowState
+		permits StoredOrganisationImportDraft, StoredOrganisationImportPreview {
 }

@@ -3,12 +3,14 @@ package com.jm.simpleorgchart.userimport;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.jm.simpleorgchart.importworkflow.ImportDraftState;
+
 public record StoredUserImportDraft(
 		UUID id,
 		UUID actorId,
 		ParsedImportSource source,
 		UserImportDraftSettings settings,
-		long version) implements StoredUserImportWorkflow {
+		long version) implements StoredUserImportWorkflow, ImportDraftState {
 
 	public StoredUserImportDraft {
 		Objects.requireNonNull(id, "Draft ID is required");

@@ -120,7 +120,9 @@ class UserImportWorkflowSessionTests {
 
 		assertThat(session.replaceIfCurrent(ACTOR, original.id(), replacement)).isTrue();
 		assertThat(session.replaceIfCurrent(ACTOR, original.id(), staleReplacement)).isFalse();
-		assertThat(session.replaceIfCurrent(OTHER_ACTOR, replacement.id(), staleReplacement)).isFalse();
+		assertThatThrownBy(() -> session.replaceIfCurrent(OTHER_ACTOR, replacement.id(), staleReplacement))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Replacement workflow must belong to the current actor");
 		assertThat(session.current(ACTOR)).containsSame(replacement);
 	}
 
@@ -151,40 +153,41 @@ class UserImportWorkflowSessionTests {
 	}
 
 	@Test
-	void confirmIfCurrentMarksOnlyTheExpectedActorPreviewConfirmed() {
+	void previewReplacementMarksOnlyTheExactActorPreviewConfirmed() {
 		StoredUserImportPreview preview = preview(id(11), ACTOR);
+		StoredUserImportPreview confirmed = preview.withConfirmed();
 		session.replace(preview);
 
-		assertThat(session.confirmIfCurrent(OTHER_ACTOR, preview.id())).isFalse();
-		assertThat(session.confirmIfCurrent(ACTOR, id(12))).isFalse();
+		assertThat(session.replacePreviewIfCurrent(
+				OTHER_ACTOR, preview, preview(id(11), OTHER_ACTOR).withConfirmed())).isFalse();
+		assertThat(session.replacePreviewIfCurrent(ACTOR, preview(id(12), ACTOR), confirmed)).isFalse();
 		assertThat(session.current(ACTOR)).containsSame(preview);
-		assertThat(session.confirmIfCurrent(ACTOR, preview.id())).isTrue();
+		assertThat(session.replacePreviewIfCurrent(ACTOR, preview, confirmed)).isTrue();
 
-		StoredUserImportPreview confirmed = (StoredUserImportPreview) session.current(ACTOR).orElseThrow();
-		assertThat(confirmed).isNotSameAs(preview);
-		assertThat(confirmed.confirmed()).isTrue();
+		assertThat(session.current(ACTOR)).containsSame(confirmed);
 		assertThat(preview.confirmed()).isFalse();
-		assertThat(session.confirmIfCurrent(ACTOR, preview.id())).isFalse();
+		assertThat(session.replacePreviewIfCurrent(ACTOR, preview, preview.withConfirmed())).isFalse();
 	}
 
 	@Test
-	void confirmIfCurrentDoesNotOverwriteANewerPreview() {
+	void previewReplacementDoesNotOverwriteANewerPreview() {
 		StoredUserImportPreview original = preview(id(11), ACTOR);
 		StoredUserImportPreview newer = preview(id(12), ACTOR);
 		session.replace(original);
 		session.replace(newer);
 
-		assertThat(session.confirmIfCurrent(ACTOR, original.id())).isFalse();
+		assertThat(session.replacePreviewIfCurrent(ACTOR, original, original.withConfirmed())).isFalse();
 		assertThat(session.current(ACTOR)).containsSame(newer);
 		assertThat(newer.confirmed()).isFalse();
 	}
 
 	@Test
-	void confirmIfCurrentCannotConfirmADraft() {
+	void previewReplacementCannotReplaceADraft() {
 		StoredUserImportDraft draft = draft(id(11), ACTOR);
+		StoredUserImportPreview preview = preview(id(11), ACTOR);
 		session.replace(draft);
 
-		assertThat(session.confirmIfCurrent(ACTOR, draft.id())).isFalse();
+		assertThat(session.replacePreviewIfCurrent(ACTOR, preview, preview.withConfirmed())).isFalse();
 		assertThat(session.current(ACTOR)).containsSame(draft);
 	}
 

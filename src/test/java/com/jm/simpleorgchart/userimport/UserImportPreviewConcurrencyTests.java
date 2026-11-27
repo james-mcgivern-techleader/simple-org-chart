@@ -158,7 +158,8 @@ class UserImportPreviewConcurrencyTests {
 			Future<UserImportPreviewView> revalidation = executor.submit(
 					() -> service.revalidate(ACTOR, preview.preview().id()));
 			assertThat(revalidationEvaluating.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-			assertThat(session.confirmIfCurrent(ACTOR, preview.preview().id())).isTrue();
+			StoredUserImportPreview stored = preview.preview();
+			assertThat(session.replacePreviewIfCurrent(ACTOR, stored, stored.withConfirmed())).isTrue();
 			releaseRevalidation.countDown();
 
 			assertThatThrownBy(() -> revalidation.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
@@ -216,7 +217,7 @@ class UserImportPreviewConcurrencyTests {
 			Future<UserImportDraftView> transition = executor.submit(() -> service.resume(
 					ACTOR, original.id(), StrongEtag.parse(etag)));
 			assertThat(session.transitionReady.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-			assertThat(session.confirmIfCurrent(ACTOR, original.id())).isTrue();
+			assertThat(session.replacePreviewIfCurrent(ACTOR, original, original.withConfirmed())).isTrue();
 			session.releaseTransition.countDown();
 
 			assertThatThrownBy(() -> transition.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
@@ -342,10 +343,13 @@ class UserImportPreviewConcurrencyTests {
 		}
 
 		@Override
-		public boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
+		public boolean replacePreviewIfCurrent(
+				UUID actorId,
+				StoredUserImportPreview expected,
+				StoredUserImportPreview replacement) {
 			confirmationAboutToMark.countDown();
 			await(releaseConfirmation, "release confirmation session update");
-			return super.confirmIfCurrent(actorId, expectedId);
+			return super.replacePreviewIfCurrent(actorId, expected, replacement);
 		}
 
 		@Override

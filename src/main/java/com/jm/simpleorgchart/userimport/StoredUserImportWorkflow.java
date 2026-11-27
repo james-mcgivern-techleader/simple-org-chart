@@ -1,10 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
-import java.util.UUID;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowState;
 
-public sealed interface StoredUserImportWorkflow permits StoredUserImportDraft, StoredUserImportPreview {
-
-	UUID id();
-
-	UUID actorId();
+public sealed interface StoredUserImportWorkflow extends ImportWorkflowState
+		permits StoredUserImportDraft, StoredUserImportPreview {
 }

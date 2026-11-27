@@ -119,7 +119,8 @@ class UserImportConfirmationServiceTests {
 		order.verify(receiptRepository).findById(receiptId());
 		order.verify(session).current(ACTOR_ID);
 		order.verify(receiptRepository).findById(receiptId());
-		verify(session, never()).confirmIfCurrent(any(), any());
+		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
+				any(StoredUserImportPreview.class));
 		verifyNoMoreInteractions(receiptRepository, session);
 		verifyNoInteractions(applier);
 	}
@@ -192,7 +193,8 @@ class UserImportConfirmationServiceTests {
 				.isExactlyInstanceOf(UserImportPreviewNotConfirmableException.class)
 				.hasMessage("User import preview is not confirmable");
 		verify(session).current(ACTOR_ID);
-		verify(session, never()).confirmIfCurrent(any(), any());
+		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
+				any(StoredUserImportPreview.class));
 		verifyNoInteractions(applier);
 	}
 
@@ -206,7 +208,8 @@ class UserImportConfirmationServiceTests {
 				.hasMessage("User import preview is already confirmed");
 		verify(session).current(ACTOR_ID);
 		verify(receiptRepository, times(2)).findById(receiptId());
-		verify(session, never()).confirmIfCurrent(any(), any());
+		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
+				any(StoredUserImportPreview.class));
 		verifyNoInteractions(applier);
 	}
 
@@ -235,7 +238,6 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(committed, true));
-		when(session.confirmIfCurrent(ACTOR_ID, PREVIEW_ID)).thenReturn(true);
 
 		UserImportConfirmationResult result =
 				service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
@@ -248,7 +250,7 @@ class UserImportConfirmationServiceTests {
 		order.verify(session).current(ACTOR_ID);
 		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(applier).confirm(command.capture());
-		order.verify(session).confirmIfCurrent(ACTOR_ID, PREVIEW_ID);
+		order.verify(session).replacePreviewIfCurrent(ACTOR_ID, preview, preview.withConfirmed());
 		assertThat(command.getValue()).isEqualTo(new UserImportConfirmationCommand(
 				ACTOR_ID,
 				KEY,
@@ -270,7 +272,8 @@ class UserImportConfirmationServiceTests {
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
 				.isSameAs(failure);
 		verify(applier).confirm(any());
-		verify(session, never()).confirmIfCurrent(any(), any());
+		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
+				any(StoredUserImportPreview.class));
 	}
 
 	@Test
@@ -283,7 +286,8 @@ class UserImportConfirmationServiceTests {
 		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(persisted, false));
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag)).isEqualTo(persisted);
-		verify(session, never()).confirmIfCurrent(any(), any());
+		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
+				any(StoredUserImportPreview.class));
 	}
 
 	@Test

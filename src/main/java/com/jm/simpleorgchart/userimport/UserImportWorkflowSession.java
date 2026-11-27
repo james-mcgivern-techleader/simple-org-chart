@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.userimport;
 
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -8,103 +7,55 @@ import java.util.function.Function;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.SessionScope;
 
+import com.jm.simpleorgchart.importworkflow.ImportPreviewSession;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowStore;
+
 @Component
 @SessionScope
-public class UserImportWorkflowSession {
+public class UserImportWorkflowSession implements ImportPreviewSession<StoredUserImportPreview> {
 
-	private StoredUserImportWorkflow current;
+	private final ImportWorkflowStore<StoredUserImportWorkflow> store = new ImportWorkflowStore<>();
 
-	public synchronized Optional<StoredUserImportWorkflow> current(UUID actorId) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		return current != null && current.actorId().equals(actorId)
-				? Optional.of(current)
-				: Optional.empty();
+	public Optional<StoredUserImportWorkflow> current(UUID actorId) {
+		return store.current(actorId);
 	}
 
-	public synchronized void replace(StoredUserImportWorkflow replacement) {
-		current = Objects.requireNonNull(replacement, "Replacement workflow is required");
+	public void replace(StoredUserImportWorkflow replacement) {
+		store.replace(replacement);
 	}
 
-	public synchronized boolean replaceIfCurrent(
-			UUID actorId,
-			UUID expectedId,
-			StoredUserImportWorkflow replacement) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(expectedId, "Expected workflow ID is required");
-		Objects.requireNonNull(replacement, "Replacement workflow is required");
-		if (current == null || !current.actorId().equals(actorId) || !current.id().equals(expectedId)) {
-			return false;
-		}
-		if (!replacement.actorId().equals(actorId)) {
-			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
-		}
-		current = replacement;
-		return true;
+	public boolean replaceIfCurrent(UUID actorId, UUID expectedId, StoredUserImportWorkflow replacement) {
+		return store.replaceIfCurrent(actorId, expectedId, replacement);
 	}
 
-	public synchronized boolean replaceDraftIfCurrent(
+	public boolean replaceDraftIfCurrent(
 			UUID actorId,
 			UUID expectedId,
 			long expectedVersion,
 			StoredUserImportWorkflow replacement) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(expectedId, "Expected draft ID is required");
-		Objects.requireNonNull(replacement, "Replacement workflow is required");
-		if (!(current instanceof StoredUserImportDraft draft)
-				|| !draft.actorId().equals(actorId)
-				|| !draft.id().equals(expectedId)
-				|| draft.version() != expectedVersion) {
-			return false;
-		}
-		if (!replacement.actorId().equals(actorId)) {
-			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
-		}
-		current = replacement;
-		return true;
+		return store.replaceDraftIfCurrent(actorId, expectedId, expectedVersion, replacement);
 	}
 
-	public synchronized boolean replacePreviewIfCurrent(
+	public boolean replacePreviewIfCurrent(
 			UUID actorId,
 			StoredUserImportPreview expected,
 			StoredUserImportWorkflow replacement) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(expected, "Expected preview is required");
-		Objects.requireNonNull(replacement, "Replacement workflow is required");
-		if (current != expected || !expected.actorId().equals(actorId)) {
-			return false;
-		}
-		if (!replacement.actorId().equals(actorId)) {
-			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
-		}
-		current = replacement;
-		return true;
+		return store.replacePreviewIfCurrent(actorId, expected, replacement);
 	}
 
-	public synchronized <T> Optional<T> withCurrentPreview(
+	@Override
+	public boolean replacePreviewIfCurrent(
+			UUID actorId,
+			StoredUserImportPreview expected,
+			StoredUserImportPreview replacement) {
+		return store.replacePreviewIfCurrent(actorId, expected, replacement);
+	}
+
+	@Override
+	public <T> Optional<T> withCurrentPreview(
 			UUID actorId,
 			UUID expectedId,
 			Function<StoredUserImportPreview, T> operation) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(expectedId, "Expected preview ID is required");
-		Objects.requireNonNull(operation, "Preview operation is required");
-		if (!(current instanceof StoredUserImportPreview preview)
-				|| !preview.id().equals(expectedId)
-				|| !preview.actorId().equals(actorId)) {
-			return Optional.empty();
-		}
-		return Optional.of(Objects.requireNonNull(operation.apply(preview), "Preview operation result is required"));
-	}
-
-	public synchronized boolean confirmIfCurrent(UUID actorId, UUID expectedId) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(expectedId, "Expected preview ID is required");
-		if (!(current instanceof StoredUserImportPreview preview)
-				|| !current.actorId().equals(actorId)
-				|| !current.id().equals(expectedId)
-				|| preview.confirmed()) {
-			return false;
-		}
-		current = preview.withConfirmed();
-		return true;
+		return store.withCurrentPreview(actorId, expectedId, StoredUserImportPreview.class, operation);
 	}
 }

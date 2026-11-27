@@ -1,74 +1,75 @@
 package com.jm.simpleorgchart.orgimport;
 
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.SessionScope;
 
+import com.jm.simpleorgchart.importworkflow.ImportPreviewSession;
+import com.jm.simpleorgchart.importworkflow.ImportWorkflowStore;
+
 @Component
 @SessionScope
-public class OrganisationImportWorkflowSession {
-	private StoredOrganisationImportWorkflow current;
-	private long version;
+public class OrganisationImportWorkflowSession implements ImportPreviewSession<StoredOrganisationImportPreview> {
 
-	public synchronized Optional<StoredOrganisationImportWorkflow> current(UUID actorId) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		return current != null && current.actorId().equals(actorId) ? Optional.of(current) : Optional.empty();
+	private final ImportWorkflowStore<StoredOrganisationImportWorkflow> store = new ImportWorkflowStore<>();
+
+	public Optional<StoredOrganisationImportWorkflow> current(UUID actorId) {
+		return store.current(actorId);
 	}
 
-	public synchronized void replace(StoredOrganisationImportWorkflow replacement) {
-		Objects.requireNonNull(replacement, "Replacement workflow is required");
-		version = Math.incrementExact(version);
-		current = replacement;
+	public void replace(StoredOrganisationImportWorkflow replacement) {
+		store.replace(replacement);
 	}
 
-	// The opaque version detects changes even when another actor's workflow is invisible to this actor.
-	public synchronized long version() {
-		return version;
+	public long version() {
+		return store.version();
 	}
 
-	public synchronized boolean replaceIfUnchanged(UUID actorId, long expectedVersion,
+	public boolean replaceIfUnchanged(
+			UUID actorId,
+			long expectedVersion,
 			StoredOrganisationImportWorkflow replacement) {
-		requireActor(actorId, replacement);
-		if (version != expectedVersion) {
-			return false;
-		}
-		replace(replacement);
-		return true;
+		return store.replaceIfUnchanged(actorId, expectedVersion, replacement);
 	}
 
-	public synchronized boolean replaceDraftIfCurrent(UUID actorId, UUID expectedId, long expectedVersion,
+	public boolean replaceIfCurrent(
+			UUID actorId,
+			UUID expectedId,
 			StoredOrganisationImportWorkflow replacement) {
-		requireActor(actorId, replacement);
-		Objects.requireNonNull(expectedId, "Expected draft ID is required");
-		if (!(current instanceof StoredOrganisationImportDraft draft) || !draft.actorId().equals(actorId)
-				|| !draft.id().equals(expectedId) || draft.version() != expectedVersion) return false;
-		replace(replacement);
-		return true;
+		return store.replaceIfCurrent(actorId, expectedId, replacement);
 	}
 
-	public synchronized boolean replacePreviewIfCurrent(UUID actorId, StoredOrganisationImportPreview expected,
+	public boolean replaceDraftIfCurrent(
+			UUID actorId,
+			UUID expectedId,
+			long expectedVersion,
 			StoredOrganisationImportWorkflow replacement) {
-		requireActor(actorId, replacement);
-		if (current != expected || !expected.actorId().equals(actorId)) return false;
-		replace(replacement);
-		return true;
+		return store.replaceDraftIfCurrent(actorId, expectedId, expectedVersion, replacement);
 	}
 
-	/** Holds the workflow stable until the atomic database confirmation has returned. */
-	public synchronized <T> Optional<T> withCurrentPreview(UUID actorId, UUID previewId,
-			java.util.function.Function<StoredOrganisationImportPreview, T> action) {
-		if (!(current instanceof StoredOrganisationImportPreview preview) || !preview.actorId().equals(actorId)
-				|| !preview.id().equals(previewId)) return Optional.empty();
-		return Optional.of(action.apply(preview));
+	public boolean replacePreviewIfCurrent(
+			UUID actorId,
+			StoredOrganisationImportPreview expected,
+			StoredOrganisationImportWorkflow replacement) {
+		return store.replacePreviewIfCurrent(actorId, expected, replacement);
 	}
 
-	private static void requireActor(UUID actorId, StoredOrganisationImportWorkflow replacement) {
-		Objects.requireNonNull(actorId, "Actor ID is required");
-		Objects.requireNonNull(replacement, "Replacement workflow is required");
-		if (!actorId.equals(replacement.actorId())) {
-			throw new IllegalArgumentException("Replacement workflow must belong to the current actor");
-		}
+	@Override
+	public boolean replacePreviewIfCurrent(
+			UUID actorId,
+			StoredOrganisationImportPreview expected,
+			StoredOrganisationImportPreview replacement) {
+		return store.replacePreviewIfCurrent(actorId, expected, replacement);
+	}
+
+	@Override
+	public <T> Optional<T> withCurrentPreview(
+			UUID actorId,
+			UUID expectedId,
+			Function<StoredOrganisationImportPreview, T> operation) {
+		return store.withCurrentPreview(actorId, expectedId, StoredOrganisationImportPreview.class, operation);
 	}
 }

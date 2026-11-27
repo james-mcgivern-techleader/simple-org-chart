@@ -94,7 +94,7 @@ public class UserImportConfirmationService {
 			ImportConfirmationOutcome<UserImportConfirmationResult> outcome = applier.confirm(new UserImportConfirmationCommand(
 					actorId, key, fingerprint, ifMatch, preview));
 			if (outcome.applied()) {
-				session.confirmIfCurrent(actorId, previewId);
+				session.replacePreviewIfCurrent(actorId, preview, preview.withConfirmed());
 			}
 			return outcome;
 		}).orElseGet(() -> receiptRepository.findById(receiptId)

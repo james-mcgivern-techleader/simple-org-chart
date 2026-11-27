@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.jm.simpleorgchart.importworkflow.ImportDraftState;
+
 public record StoredOrganisationImportDraft(
 		UUID id,
 		UUID actorId,
@@ -14,7 +16,7 @@ public record StoredOrganisationImportDraft(
 		List<OrganisationImportIssue> issues,
 		List<TeamColourConflict> teamColourConflicts,
 		Map<String, TeamColourDecision> teamColourDecisions,
-		long version) implements StoredOrganisationImportWorkflow {
+		long version) implements StoredOrganisationImportWorkflow, ImportDraftState {
 	public StoredOrganisationImportDraft {
 		Objects.requireNonNull(id, "Draft ID is required");
 		Objects.requireNonNull(actorId, "Actor ID is required");

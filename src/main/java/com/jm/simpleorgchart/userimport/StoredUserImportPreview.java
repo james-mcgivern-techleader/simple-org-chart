@@ -5,6 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jm.simpleorgchart.importworkflow.ImportPreviewState;
+
 public record StoredUserImportPreview(
 		UUID id,
 		UUID actorId,
@@ -17,7 +19,7 @@ public record StoredUserImportPreview(
 		List<UserImportJobRoleReview> newJobRoles,
 		int proposedAdministratorCount,
 		Optional<UserImportProposal> proposal,
-		boolean confirmed) implements StoredUserImportWorkflow {
+		boolean confirmed) implements StoredUserImportWorkflow, ImportPreviewState {
 
 	public StoredUserImportPreview {
 		Objects.requireNonNull(id, "Preview ID is required");

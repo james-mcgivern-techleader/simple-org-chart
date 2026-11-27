@@ -432,7 +432,9 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		Throwable failure = catchThrowable(() -> applier.confirm(conflicting));
 
 		assertThat(failure)
-				.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class)
+				.isInstanceOfSatisfying(com.jm.simpleorgchart.importworkflow.ImportProtocolException.class,
+						exception -> assertThat(exception.failure()).isEqualTo(
+								com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED))
 				.hasMessage("User import idempotency key has already been used");
 		assertThat(snapshot()).isEqualTo(beforeConflict);
 	}

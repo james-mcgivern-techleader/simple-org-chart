@@ -1,6 +1,8 @@
 package com.jm.simpleorgchart.api;
 
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import java.util.List;
 
@@ -31,8 +33,6 @@ import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
 import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationPreconditionException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationFailedException;
-import com.jm.simpleorgchart.orgimport.OrganisationImportIdempotencyKeyReusedException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportAlreadyConfirmedException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftChangedException;
 import com.jm.simpleorgchart.orgimport.OrganisationImportPreviewNotFoundException;
@@ -56,11 +56,9 @@ import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
 import com.jm.simpleorgchart.userimport.UserImportAlreadyConfirmedException;
 import com.jm.simpleorgchart.userimport.UserImportConfirmationPreconditionException;
-import com.jm.simpleorgchart.userimport.UserImportConfirmationFailedException;
 import com.jm.simpleorgchart.userimport.UserImportDraftChangedException;
 import com.jm.simpleorgchart.userimport.UserImportDraftNotFoundException;
 import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
-import com.jm.simpleorgchart.userimport.UserImportIdempotencyKeyReusedException;
 import com.jm.simpleorgchart.userimport.UserImportIfMatchRequiredException;
 import com.jm.simpleorgchart.userimport.UserImportIssue;
 import com.jm.simpleorgchart.userimport.UserImportPreviewChangedException;
@@ -78,6 +76,43 @@ public class ApiExceptionHandler {
 	private static final String POSITION_MANAGER_CONSTRAINT = "fk_org_position_manager";
 	private static final String POSITION_TEAM_CONSTRAINT = "fk_org_position_team";
 	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
+
+	@ExceptionHandler(ImportProtocolException.class)
+	ResponseEntity<ApiError> handleImportProtocolFailure(
+			ImportProtocolException exception,
+			HttpServletRequest request) {
+		return switch (exception.failure()) {
+			case PREVIEW_NOT_FOUND -> importError(
+					exception.importType(), HttpStatus.NOT_FOUND, "PREVIEW_NOT_FOUND", exception.getMessage(), request);
+			case PREVIEW_NOT_CONFIRMABLE -> importError(
+					exception.importType(), HttpStatus.CONFLICT, "PREVIEW_NOT_CONFIRMABLE", exception.getMessage(), request);
+			case PRECONDITION_FAILED -> importError(
+					exception.importType(), HttpStatus.PRECONDITION_FAILED,
+					"PREVIEW_PRECONDITION_FAILED", exception.getMessage(), request);
+			case IDEMPOTENCY_KEY_REUSED -> error(
+					HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED",
+					"Idempotency key was already used for a different request", request);
+			case CONFIRMATION_FAILED -> importError(
+					exception.importType(), HttpStatus.INTERNAL_SERVER_ERROR,
+					"CONFIRMATION_FAILED", exception.getMessage(), request);
+			case DRAFT_NOT_FOUND -> importError(
+					exception.importType(), HttpStatus.NOT_FOUND, "DRAFT_NOT_FOUND", exception.getMessage(), request);
+			case WORKFLOW_CHANGED -> importError(
+					exception.importType(), HttpStatus.CONFLICT, "WORKFLOW_CHANGED", exception.getMessage(), request);
+			case IF_MATCH_REQUIRED -> error(
+					HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
+		};
+	}
+
+	private ResponseEntity<ApiError> importError(
+			ImportType type,
+			HttpStatus status,
+			String codeSuffix,
+			String message,
+			HttpServletRequest request) {
+		String prefix = type == ImportType.USERS ? "USER_IMPORT_" : "ORGANISATION_IMPORT_";
+		return error(status, prefix + codeSuffix, message, request);
+	}
 
 	@ExceptionHandler(OrganisationExportLimitExceededException.class)
 	ResponseEntity<OrganisationExportLimitError> handleOrganisationExportLimitExceeded(
@@ -308,14 +343,6 @@ public class ApiExceptionHandler {
 	ResponseEntity<ApiError> handleOrganisationConfirmationPrecondition(OrganisationImportConfirmationPreconditionException exception, HttpServletRequest request) {
 		return error(HttpStatus.PRECONDITION_FAILED, "ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED", "Organisation import confirmation precondition failed", request);
 	}
-	@ExceptionHandler(OrganisationImportIdempotencyKeyReusedException.class)
-	ResponseEntity<ApiError> handleOrganisationIdempotencyConflict(OrganisationImportIdempotencyKeyReusedException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used for a different request", request);
-	}
-	@ExceptionHandler(OrganisationImportConfirmationFailedException.class)
-	ResponseEntity<ApiError> handleOrganisationConfirmationFailure(OrganisationImportConfirmationFailedException exception, HttpServletRequest request) {
-		return error(HttpStatus.INTERNAL_SERVER_ERROR, "ORGANISATION_IMPORT_CONFIRMATION_FAILED", "Organisation import confirmation failed", request);
-	}
 
 	@ExceptionHandler(OrganisationImportDraftNotFoundException.class)
 	ResponseEntity<ApiError> handleOrganisationImportDraftNotFound(OrganisationImportDraftNotFoundException exception, HttpServletRequest request) {
@@ -399,13 +426,6 @@ public class ApiExceptionHandler {
 				request);
 	}
 
-	@ExceptionHandler(UserImportIdempotencyKeyReusedException.class)
-	ResponseEntity<ApiError> handleUserImportIdempotencyKeyReused(
-			UserImportIdempotencyKeyReusedException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", exception.getMessage(), request);
-	}
-
 	@ExceptionHandler(UserImportConfirmationPreconditionException.class)
 	ResponseEntity<ApiError> handleUserImportConfirmationPrecondition(
 			UserImportConfirmationPreconditionException exception,
@@ -422,17 +442,6 @@ public class ApiExceptionHandler {
 			UserImportIfMatchRequiredException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(UserImportConfirmationFailedException.class)
-	ResponseEntity<ApiError> handleUserImportConfirmationFailed(
-			UserImportConfirmationFailedException exception,
-			HttpServletRequest request) {
-		return error(
-				HttpStatus.INTERNAL_SERVER_ERROR,
-				"USER_IMPORT_CONFIRMATION_FAILED",
-				"User import confirmation failed",
-				request);
 	}
 
 	@ExceptionHandler({

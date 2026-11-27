@@ -11,5 +11,6 @@ public interface OrganisationImportConfirmationReceiptRepository
 		extends JpaRepository<OrganisationImportConfirmationReceipt, ConfirmationReceiptId> {
 
 	Optional<OrganisationImportConfirmationReceipt> findByPreviewId(UUID previewId);
+	Optional<OrganisationImportConfirmationReceipt> findByPreviewIdAndIdActorId(UUID previewId, UUID actorId);
 	boolean existsByPreviewIdAndIdActorId(UUID previewId, UUID actorId);
 }

@@ -212,7 +212,7 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void requestHoldingTheOldPreviewWhileTheWinnerCommitsReplaysTheWinner() throws Exception {
+	void requestWaitingToClaimThePreviewWhileTheWinnerCommitsReplaysTheWinner() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		Preview preview = createPreview(session);
 		CountDownLatch loserCapturedPreview = new CountDownLatch(1);
@@ -596,16 +596,14 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 					thread, previewId, captured, release, new AtomicBoolean(true)));
 		}
 
-		void afterLookup(Object found) {
+		void beforeClaim(UUID previewId) {
 			PreviewLookupPause current = pause.get();
 			if (current == null
 					|| Thread.currentThread() != current.thread().get()
 					|| !current.first().compareAndSet(true, false)) {
 				return;
 			}
-			StoredUserImportPreview captured = (StoredUserImportPreview) ((Optional<?>) found).orElseThrow();
-			assertThat(captured.id()).isEqualTo(current.previewId());
-			assertThat(captured.confirmed()).isFalse();
+			assertThat(previewId).isEqualTo(current.previewId());
 			current.captured().countDown();
 			await(current.release(), "release after the winner commits");
 		}
@@ -652,11 +650,10 @@ class UserImportConfirmationConcurrencyTests extends PostgresIntegrationTest {
 			this.probe = probe;
 		}
 
-		@Around("execution(* com.jm.simpleorgchart.userimport.UserImportWorkflowSession.current(..))")
-		Object captureLookup(ProceedingJoinPoint invocation) throws Throwable {
-			Object found = invocation.proceed();
-			probe.afterLookup(found);
-			return found;
+		@Around("execution(* com.jm.simpleorgchart.userimport.UserImportWorkflowSession.withCurrentPreview(..))")
+		Object captureClaim(ProceedingJoinPoint invocation) throws Throwable {
+			probe.beforeClaim(invocation.getArgs()[1] instanceof UUID previewId ? previewId : null);
+			return invocation.proceed();
 		}
 	}
 

@@ -4,6 +4,9 @@ import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
 import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -64,7 +67,9 @@ public class OrganisationImportConfirmationApplier {
 		}
 		var prior = receipts.findById(new ConfirmationReceiptId(command.actorId(), command.idempotencyKey().value()));
 		if (prior.isPresent()) {
-			if (!prior.get().matches(command.fingerprint())) throw new OrganisationImportIdempotencyKeyReusedException();
+			if (!prior.get().matches(command.fingerprint())) {
+				throw ImportProtocolException.of(ImportType.ORGANISATION, ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED);
+			}
 			return new ImportConfirmationOutcome<>(prior.get().result(), false);
 		}
 		if (receipts.findByPreviewId(preview.id()).isPresent() || preview.confirmed()) throw new OrganisationImportAlreadyConfirmedException();

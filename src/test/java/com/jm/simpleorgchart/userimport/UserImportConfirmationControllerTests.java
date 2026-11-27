@@ -177,11 +177,21 @@ class UserImportConfirmationControllerTests {
 	@Test
 	void mapsEveryConfirmationWorkflowFailureToItsFixedSafeEnvelope() throws Exception {
 		when(confirmationService.confirm(any(), any(), any(), any()))
-				.thenThrow(new UserImportPreviewNotFoundException())
-				.thenThrow(new UserImportPreviewNotConfirmableException())
-				.thenThrow(new UserImportAlreadyConfirmedException())
-				.thenThrow(new UserImportIdempotencyKeyReusedException())
-				.thenThrow(new UserImportConfirmationPreconditionException());
+				.thenThrow(com.jm.simpleorgchart.importworkflow.ImportProtocolException.of(
+						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
+						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PREVIEW_NOT_FOUND))
+				.thenThrow(com.jm.simpleorgchart.importworkflow.ImportProtocolException.of(
+						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
+						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
+				.thenThrow(com.jm.simpleorgchart.importworkflow.ImportProtocolException.of(
+						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
+						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
+				.thenThrow(com.jm.simpleorgchart.importworkflow.ImportProtocolException.of(
+						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
+						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED))
+				.thenThrow(com.jm.simpleorgchart.importworkflow.ImportProtocolException.of(
+						com.jm.simpleorgchart.importworkflow.ImportType.USERS,
+						com.jm.simpleorgchart.importworkflow.ImportProtocolFailure.PRECONDITION_FAILED));
 
 		assertError(404, "USER_IMPORT_PREVIEW_NOT_FOUND");
 		assertError(409, "USER_IMPORT_PREVIEW_NOT_CONFIRMABLE");

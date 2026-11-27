@@ -11,4 +11,6 @@ public interface UserImportConfirmationReceiptRepository
 		extends JpaRepository<UserImportConfirmationReceipt, ConfirmationReceiptId> {
 
 	Optional<UserImportConfirmationReceipt> findByPreviewId(UUID previewId);
+
+	Optional<UserImportConfirmationReceipt> findByPreviewIdAndIdActorId(UUID previewId, UUID actorId);
 }

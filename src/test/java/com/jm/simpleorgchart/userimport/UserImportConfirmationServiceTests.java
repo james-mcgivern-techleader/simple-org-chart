@@ -5,6 +5,9 @@ import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
+import com.jm.simpleorgchart.importworkflow.ImportType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,7 +92,10 @@ class UserImportConfirmationServiceTests {
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.of(receipt));
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class)
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception -> {
+					assertThat(exception.importType()).isEqualTo(ImportType.USERS);
+					assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED);
+				})
 				.hasMessage("User import idempotency key has already been used")
 				.hasMessageNotContaining(STORED_PREVIEW_ID.toString())
 				.hasMessageNotContaining(STORED_ETAG.value())
@@ -109,16 +115,20 @@ class UserImportConfirmationServiceTests {
 			UnavailablePreview unavailable) {
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.empty());
-		when(session.current(ACTOR_ID)).thenReturn(unavailable.current());
+		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportPreviewNotFoundException.class)
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception -> {
+					assertThat(exception.importType()).isEqualTo(ImportType.USERS);
+					assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PREVIEW_NOT_FOUND);
+				})
 				.hasMessage("User import preview was not found");
 
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
-		order.verify(session).current(ACTOR_ID);
+		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(receiptRepository).findById(receiptId());
+		order.verify(receiptRepository).findByPreviewIdAndIdActorId(PREVIEW_ID, ACTOR_ID);
 		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
 				any(StoredUserImportPreview.class));
 		verifyNoMoreInteractions(receiptRepository, session);
@@ -132,13 +142,13 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
-		when(session.current(ACTOR_ID)).thenReturn(Optional.of(replacement));
+		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
 
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
-		order.verify(session).current(ACTOR_ID);
+		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(receiptRepository).findById(receiptId());
 		verifyNoMoreInteractions(receiptRepository, session);
 		verifyNoInteractions(applier);
@@ -150,16 +160,18 @@ class UserImportConfirmationServiceTests {
 				PREVIEW_ID, ACTOR_ID, SOURCE, UserImportDraftSettings.blank(), 0);
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.empty());
-		when(session.current(ACTOR_ID)).thenReturn(Optional.of(draft));
+		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportPreviewNotFoundException.class)
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PREVIEW_NOT_FOUND))
 				.hasMessage("User import preview was not found");
 
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
-		order.verify(session).current(ACTOR_ID);
+		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(receiptRepository).findById(receiptId());
+		order.verify(receiptRepository).findByPreviewIdAndIdActorId(PREVIEW_ID, ACTOR_ID);
 		verifyNoMoreInteractions(receiptRepository, session);
 		verifyNoInteractions(applier);
 	}
@@ -170,15 +182,16 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(STORED_PREVIEW_ID, 91, 82, 73, 64, 55);
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.of(receipt(STORED_PREVIEW_ID, STORED_ETAG, persisted)));
-		when(session.current(ACTOR_ID)).thenReturn(Optional.empty());
+		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class)
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED))
 				.hasMessage("User import idempotency key has already been used");
 
 		InOrder order = inOrder(receiptRepository, session);
 		order.verify(receiptRepository).findById(receiptId());
-		order.verify(session).current(ACTOR_ID);
+		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		order.verify(receiptRepository).findById(receiptId());
 		verifyNoMoreInteractions(receiptRepository, session);
 		verifyNoInteractions(applier);
@@ -190,9 +203,10 @@ class UserImportConfirmationServiceTests {
 		givenNoReceiptAndCurrent(preview);
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportPreviewNotConfirmableException.class)
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
 				.hasMessage("User import preview is not confirmable");
-		verify(session).current(ACTOR_ID);
+		verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
 				any(StoredUserImportPreview.class));
 		verifyNoInteractions(applier);
@@ -204,9 +218,10 @@ class UserImportConfirmationServiceTests {
 		givenNoReceiptAndCurrent(preview);
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-				.isExactlyInstanceOf(UserImportAlreadyConfirmedException.class)
-				.hasMessage("User import preview is already confirmed");
-		verify(session).current(ACTOR_ID);
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE))
+				.hasMessage("User import preview is not confirmable");
+		verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		verify(receiptRepository, times(2)).findById(receiptId());
 		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
 				any(StoredUserImportPreview.class));
@@ -220,13 +235,12 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		when(receiptRepository.findById(receiptId()))
 				.thenReturn(Optional.empty(), Optional.of(receipt(PREVIEW_ID, IF_MATCH, persisted)));
-		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
 		givenCurrentClaimSucceeds(preview);
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH)).isEqualTo(persisted);
 
 		verify(receiptRepository, times(2)).findById(receiptId());
-		verify(session).current(ACTOR_ID);
+		verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
 		verifyNoInteractions(applier);
 	}
 
@@ -238,6 +252,7 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(committed, true));
+		when(session.replacePreviewIfCurrent(ACTOR_ID, preview, preview.withConfirmed())).thenReturn(true);
 
 		UserImportConfirmationResult result =
 				service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
@@ -247,8 +262,8 @@ class UserImportConfirmationServiceTests {
 				ArgumentCaptor.forClass(UserImportConfirmationCommand.class);
 		InOrder order = inOrder(receiptRepository, session, applier);
 		order.verify(receiptRepository).findById(receiptId());
-		order.verify(session).current(ACTOR_ID);
 		order.verify(session).withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any());
+		order.verify(receiptRepository).findById(receiptId());
 		order.verify(applier).confirm(command.capture());
 		order.verify(session).replacePreviewIfCurrent(ACTOR_ID, preview, preview.withConfirmed());
 		assertThat(command.getValue()).isEqualTo(new UserImportConfirmationCommand(
@@ -264,13 +279,12 @@ class UserImportConfirmationServiceTests {
 	void authoritativeApplierPreconditionFailureDoesNotMutateTheSession() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
 		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
-		UserImportConfirmationPreconditionException failure =
-				new UserImportConfirmationPreconditionException();
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenThrow(failure);
+		when(applier.confirm(any())).thenThrow(new UserImportConfirmationPreconditionException());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
-				.isSameAs(failure);
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED));
 		verify(applier).confirm(any());
 		verify(session, never()).replacePreviewIfCurrent(any(), any(StoredUserImportPreview.class),
 				any(StoredUserImportPreview.class));
@@ -295,11 +309,11 @@ class UserImportConfirmationServiceTests {
 		StoredUserImportPreview original = confirmablePreview(PREVIEW_ID);
 		StrongEtag acceptedEtag = etag(original, CAPTURED_REVISION);
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty(), Optional.empty());
-		when(session.current(ACTOR_ID)).thenReturn(Optional.of(original));
 		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag))
-				.isExactlyInstanceOf(UserImportPreviewNotFoundException.class);
+				.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+						assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PREVIEW_NOT_FOUND));
 
 		verify(receiptRepository, times(2)).findById(receiptId());
 		verifyNoInteractions(applier);
@@ -313,6 +327,7 @@ class UserImportConfirmationServiceTests {
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
 		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(committed, true));
+		when(session.replacePreviewIfCurrent(ACTOR_ID, preview, preview.withConfirmed())).thenReturn(true);
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
@@ -346,7 +361,8 @@ class UserImportConfirmationServiceTests {
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-					.isExactlyInstanceOf(UserImportConfirmationPreconditionException.class);
+					.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+							assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.PRECONDITION_FAILED));
 
 			assertSanitized(logs.single(),
 					"operation=user_import_confirmation outcome=precondition_failed elapsedMs=\\d+");
@@ -362,7 +378,8 @@ class UserImportConfirmationServiceTests {
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			assertThatThrownBy(() -> service().confirm(ACTOR_ID, PREVIEW_ID, KEY, IF_MATCH))
-					.isExactlyInstanceOf(UserImportIdempotencyKeyReusedException.class);
+					.isInstanceOfSatisfying(ImportProtocolException.class, exception ->
+							assertThat(exception.failure()).isEqualTo(ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED));
 
 			assertSanitized(logs.single(),
 					"operation=user_import_confirmation outcome=idempotency_conflict elapsedMs=\\d+");
@@ -441,7 +458,6 @@ class UserImportConfirmationServiceTests {
 
 	private void givenNoReceiptAndCurrent(StoredUserImportPreview preview) {
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty());
-		when(session.current(ACTOR_ID)).thenReturn(Optional.of(preview));
 		givenCurrentClaimSucceeds(preview);
 	}
 
@@ -502,25 +518,6 @@ class UserImportConfirmationServiceTests {
 	}
 
 	private enum UnavailablePreview {
-		MISSING {
-			@Override
-			Optional<StoredUserImportWorkflow> current() {
-				return Optional.empty();
-			}
-		},
-		FOREIGN {
-			@Override
-			Optional<StoredUserImportWorkflow> current() {
-				return Optional.of(preview(PREVIEW_ID, id(2), Optional.of(PROPOSAL), false));
-			}
-		},
-		REPLACED {
-			@Override
-			Optional<StoredUserImportWorkflow> current() {
-				return Optional.of(confirmablePreview(id(98)));
-			}
-		};
-
-		abstract Optional<StoredUserImportWorkflow> current();
+		MISSING, FOREIGN, REPLACED
 	}
 }

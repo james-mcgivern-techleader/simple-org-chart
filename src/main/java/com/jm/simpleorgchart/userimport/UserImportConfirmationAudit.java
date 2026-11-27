@@ -1,13 +1,15 @@
 package com.jm.simpleorgchart.userimport;
 
-import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
-
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationAudit;
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
 
 final class UserImportConfirmationAudit {
 
@@ -16,6 +18,10 @@ final class UserImportConfirmationAudit {
 	private static final Logger LOGGER = LoggerFactory.getLogger(UserImportConfirmationService.class);
 
 	private UserImportConfirmationAudit() {
+	}
+
+	static ImportConfirmationAudit<UserImportConfirmationResult> adapter() {
+		return new Adapter();
 	}
 
 	static long start() {
@@ -55,5 +61,28 @@ final class UserImportConfirmationAudit {
 
 	private static long elapsedMillis(long startedAt) {
 		return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+	}
+
+	private static final class Adapter implements ImportConfirmationAudit<UserImportConfirmationResult> {
+
+		@Override
+		public long start() {
+			return UserImportConfirmationAudit.start();
+		}
+
+		@Override
+		public void success(ImportConfirmationOutcome<UserImportConfirmationResult> outcome, long startedAt) {
+			logSuccess(outcome, startedAt);
+		}
+
+		@Override
+		public void failure(ImportProtocolFailure failure, long startedAt) {
+			String outcome = switch (failure) {
+				case PRECONDITION_FAILED -> "precondition_failed";
+				case IDEMPOTENCY_KEY_REUSED -> "idempotency_conflict";
+				default -> "failed";
+			};
+			logFailure(outcome, startedAt);
+		}
 	}
 }

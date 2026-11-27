@@ -2,6 +2,8 @@ package com.jm.simpleorgchart.orgimport;
 
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
 import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolException;
+import com.jm.simpleorgchart.importworkflow.ImportProtocolFailure;
 
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
@@ -26,8 +28,8 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 		assertThat(service().confirm(admin.getId(),preview.id(),key,etag(preview))).isEqualTo(result);
 		session=new OrganisationImportWorkflowSession();
 		assertThat(service().confirm(admin.getId(),preview.id(),key,etag(preview))).isEqualTo(result);
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),new ImportIdempotencyKey(UUID.randomUUID()),etag(preview))).isInstanceOf(OrganisationImportAlreadyConfirmedException.class);
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"different\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
+		assertFailure(() -> service().confirm(admin.getId(),preview.id(),new ImportIdempotencyKey(UUID.randomUUID()),etag(preview)), ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
+		assertFailure(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"different\"")), ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED);
 		assertThat(database()).isEqualTo(before);
 	}
 
@@ -52,14 +54,14 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 
 	@Test void missingForeignSupersededAndInvalidPreviewsNeverWrite() {
 		var preview=preview(changingDocument()); var before=database();
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+		assertFailure(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview)), ImportProtocolFailure.PREVIEW_NOT_FOUND);
 		session.replace(preview);
-		assertThatThrownBy(() -> service().confirm(UUID.randomUUID(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+		assertFailure(() -> service().confirm(UUID.randomUUID(),preview.id(),key,etag(preview)), ImportProtocolFailure.PREVIEW_NOT_FOUND);
 		session.replace(preview(OrganisationImportFixtures.document(List.of(),List.of(),List.of())));
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview))).isInstanceOf(OrganisationImportPreviewNotFoundException.class);
+		assertFailure(() -> service().confirm(admin.getId(),preview.id(),key,etag(preview)), ImportProtocolFailure.PREVIEW_NOT_FOUND);
 		var invalid=preview(OrganisationImportFixtures.document(List.of(),List.of(),List.of(new OrganisationDocumentV1.PersonEntry("Admin", "admin@example.com",null,false))));
 		session.replace(invalid);
-		assertThatThrownBy(() -> service().confirm(admin.getId(),invalid.id(),key,etag(invalid))).isInstanceOf(OrganisationImportPreviewNotConfirmableException.class);
+		assertFailure(() -> service().confirm(admin.getId(),invalid.id(),key,etag(invalid)), ImportProtocolFailure.PREVIEW_NOT_CONFIRMABLE);
 		assertThat(database()).isEqualTo(before);
 	}
 
@@ -70,12 +72,16 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 			var preview=preview(changingDocument()); session.replace(preview);
 			service().confirm(admin.getId(),preview.id(),key,etag(preview));
 			service().confirm(admin.getId(),preview.id(),key,etag(preview));
-			assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"private@example.com\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
+			assertFailure(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"private@example.com\"")), ImportProtocolFailure.IDEMPOTENCY_KEY_REUSED);
 			String logs=appender.list.stream().map(ILoggingEvent::getFormattedMessage).reduce("",(a,b)->a+"\n"+b);
 			assertThat(logs).contains("outcome=applied", "outcome=replayed", "outcome=idempotency_conflict", "createdPeople=2", "recolouredTeams=1")
 				.doesNotContain("@", "#445566", "Admin", "Supplier", preview.id().toString(),key.value().toString(),admin.getId().toString());
 			assertThat(appender.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
 		} finally { logger.detachAppender(appender); appender.stop(); }
+	}
+	private static void assertFailure(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ImportProtocolFailure failure) {
+		assertThatThrownBy(call).isInstanceOfSatisfying(ImportProtocolException.class,
+				exception -> assertThat(exception.failure()).isEqualTo(failure));
 	}
 	List<String> entityVersions() {
 		return List.of("app_user","team","job_role").stream().map(t -> jdbc.queryForObject("SELECT string_agg(id::text || ':' || xmin::text, ',' ORDER BY id) FROM "+t,String.class)).toList();

@@ -1,10 +1,16 @@
-import type { OrganisationImportWorkflowResponse } from "../../api/generated/types.gen";
+import type { z } from "zod";
+
+import type { OrganisationImportDraftCreateRequest, OrganisationImportDraftResolutionsRequest, OrganisationImportWorkflowResponse } from "../../api/generated/types.gen";
 import {
   zConfirmOrganisationImportPreviewResponse,
+  zCreateOrganisationImportDraftResponse,
+  zCreateOrganisationImportPreviewResponse,
   zGetOrganisationImportWorkflowResponse,
+  zReturnOrganisationImportPreviewToDraftResponse,
+  zRevalidateOrganisationImportPreviewResponse,
+  zUpdateOrganisationImportDraftResponse,
   zOrganisationImportApiError,
 } from "../../api/generated/zod.gen";
-import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
 import type {
   ConfirmImportResult,
@@ -15,13 +21,13 @@ import {
   classifyImportMutationFailure,
   parseImportError,
   attachWorkflowEtag,
+  parseWorkflowResponse,
   importRequestPassthrough,
   readImportJson,
   requestImportConfirmation,
 } from "../import-workflow/protocol";
 import {
-  decodeOrganisationImportDraft,
-  decodeOrganisationImportPreview,
+  toOrganisationImportConfirmationResult,
   type OrganisationExistingEmailStrategy,
   type OrganisationImportConfirmationResult,
   type OrganisationImportDraft,
@@ -36,36 +42,19 @@ export type OrganisationMutationFailure = ImportMutationFailure;
 export type ConfirmOrganisationImportPreviewResult = ConfirmImportResult<OrganisationImportConfirmationResult>;
 const defaultFilename = "organisation-data.json";
 
-async function workflow(response: Response): Promise<OrganisationImportWorkflow | null> {
-  const parsed = parseApiResponse(zGetOrganisationImportWorkflowResponse, await readImportJson(response));
-  return parsed === null ? null : projectOrganisationWorkflow(parsed, response.headers.get("ETag"));
+async function workflow(response: Response, schema: z.ZodType<OrganisationImportWorkflowResponse>): Promise<OrganisationImportWorkflow | null> {
+  return parseWorkflowResponse(response, schema);
 }
 
-function projectOrganisationWorkflow(
-  parsed: OrganisationImportWorkflowResponse,
-  etag: string | null,
-): OrganisationImportWorkflow | null {
-  // Keep the existing organisation projection until its separate contract migration.
-  if (parsed.kind === "draft") {
-    const draft = decodeOrganisationImportDraft(parsed.draft);
-    return draft === null ? null : attachWorkflowEtag({ ...parsed, draft }, etag);
-  }
-  if (parsed.kind === "preview") {
-    const preview = decodeOrganisationImportPreview(parsed.preview);
-    return preview === null ? null : attachWorkflowEtag({ ...parsed, preview }, etag);
-  }
-  return attachWorkflowEtag(parsed, etag);
-}
-
-async function draft(response: Response, status: number): Promise<OrganisationImportDraft | null> {
+async function draft(response: Response, status: number, schema: z.ZodType<OrganisationImportWorkflowResponse>): Promise<OrganisationImportDraft | null> {
   if (response.status !== status) return null;
-  const decoded = await workflow(response);
+  const decoded = await workflow(response, schema);
   return decoded?.kind === "draft" ? decoded.draft : null;
 }
 
-async function preview(response: Response, status: number): Promise<OrganisationImportPreview | null> {
+async function preview(response: Response, status: number, schema: z.ZodType<OrganisationImportWorkflowResponse>): Promise<OrganisationImportPreview | null> {
   if (response.status !== status) return null;
-  const decoded = await workflow(response);
+  const decoded = await workflow(response, schema);
   return decoded?.kind === "preview" ? decoded.preview : null;
 }
 
@@ -110,7 +99,7 @@ export async function loadOrganisationImportWorkflow(
     const direct = importRequestPassthrough(result);
     if (direct) return direct;
     if (result.kind !== "success" || result.response.status !== 200) return { status: "failure" };
-    const decoded = await workflow(result.response);
+    const decoded = await workflow(result.response, zGetOrganisationImportWorkflowResponse);
     return decoded ? { status: "success", workflow: decoded } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -128,9 +117,10 @@ export async function createOrganisationImportDraft(
   existingEmailStrategy: OrganisationExistingEmailStrategy,
 ): Promise<{ status: "success"; draft: OrganisationImportDraft }
   | { status: "upload-rejected"; issues: OrganisationImportIssue[] } | OrganisationMutationFailure> {
+  const settings: OrganisationImportDraftCreateRequest = { existingEmailStrategy };
   const form = new FormData();
   form.append("file", file);
-  form.append("settings", new Blob([JSON.stringify({ existingEmailStrategy })], { type: "application/json" }));
+  form.append("settings", new Blob([JSON.stringify(settings)], { type: "application/json" }));
   try {
     const result = await request("/api/imports/organisation/drafts", {
       method: "POST", headers: { Accept: "application/json" }, body: form,
@@ -139,7 +129,7 @@ export async function createOrganisationImportDraft(
     if (direct) return direct;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await draft(result.response, 201);
+      const decoded = await draft(result.response, 201, zCreateOrganisationImportDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
@@ -159,17 +149,18 @@ export async function updateOrganisationImportResolutions(
   existingEmailStrategy: OrganisationExistingEmailStrategy,
   teamColourDecisions: TeamColourDecision[],
 ): Promise<{ status: "success"; draft: OrganisationImportDraft } | OrganisationMutationFailure> {
+  const resolutions: OrganisationImportDraftResolutionsRequest = { existingEmailStrategy, teamColourDecisions };
   try {
     const result = await request(`/api/imports/organisation/drafts/${encodeURIComponent(id)}`, {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json", "If-Match": etag },
-      body: JSON.stringify({ existingEmailStrategy, teamColourDecisions }),
+      body: JSON.stringify(resolutions),
     });
     const direct = importRequestPassthrough(result);
     if (direct) return direct;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 200) {
-      const decoded = await draft(result.response, 200);
+      const decoded = await draft(result.response, 200, zUpdateOrganisationImportDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     return classifyImportMutationFailure(result.response, zOrganisationImportApiError);
@@ -192,14 +183,14 @@ export async function generateOrganisationImportPreview(
     if (direct) return direct;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await preview(result.response, 201);
+      const decoded = await preview(result.response, 201, zCreateOrganisationImportPreviewResponse);
       return decoded ? { status: "success", preview: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
       const payload = await readImportJson(result.response);
       const error = parseImportError(zOrganisationImportApiError, payload, 422);
       const recovered = error?.code === "IMPORT_DRAFT_INVALID" && error.workflow !== undefined
-        ? projectOrganisationWorkflow(error.workflow, result.response.headers.get("ETag"))
+        ? attachWorkflowEtag(error.workflow, result.response.headers.get("ETag"))
         : null;
       return recovered?.kind === "draft"
         ? { status: "draft-invalid", draft: recovered.draft }
@@ -224,7 +215,7 @@ export async function returnOrganisationPreviewToDraft(
     if (direct) return direct;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await draft(result.response, 201);
+      const decoded = await draft(result.response, 201, zReturnOrganisationImportPreviewToDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     return classifyImportMutationFailure(result.response, zOrganisationImportApiError);
@@ -247,7 +238,7 @@ export async function revalidateOrganisationImportPreview(
     if (direct) return direct;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status !== 201) return classifyImportMutationFailure(result.response, zOrganisationImportApiError);
-    const decoded = await workflow(result.response);
+    const decoded = await workflow(result.response, zRevalidateOrganisationImportPreviewResponse);
     return decoded && decoded.kind !== "empty"
       ? { status: "success", workflow: decoded }
       : { status: "indeterminate" };
@@ -272,7 +263,5 @@ export async function confirmOrganisationImportPreview(
     zOrganisationImportApiError,
   );
   if (outcome.status !== "success") return outcome;
-  const receipt = outcome.result;
-  return { status: "success", result: { previewId: receipt.previewId,
-    organisationRevision: receipt.organisationRevision, ...receipt.summary } };
+  return { status: "success", result: toOrganisationImportConfirmationResult(outcome.result) };
 }

@@ -1,24 +1,19 @@
-import { decodeOrganisationImportConfirmationResult, type OrganisationImportConfirmationResult } from "./model";
+import { zConfirmOrganisationImportPreviewResponse } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import { isRecord } from "../import-workflow/model";
+import { toOrganisationImportConfirmationResult, type OrganisationImportConfirmationResult } from "./model";
 
 const key = "organisation-import.confirmation-result";
 
 function decodeStoredResult(value: unknown): OrganisationImportConfirmationResult | null {
-  if (!isRecord(value) || Object.keys(value).length !== 10) return null;
-  return decodeOrganisationImportConfirmationResult({
-    previewId: value.previewId,
-    organisationRevision: value.organisationRevision,
-    summary: {
-      createdPeople: value.createdPeople,
-      updatedPeople: value.updatedPeople,
-      createdTeams: value.createdTeams,
-      recolouredTeams: value.recolouredTeams,
-      createdJobRoles: value.createdJobRoles,
-      createdPositions: value.createdPositions,
-      updatedPositions: value.updatedPositions,
-      vacantPositions: value.vacantPositions,
-    },
-  });
+  if (!isRecord(value)) return null;
+  // Storage keeps the flattened presentation result; validate its wire shape first.
+  const { previewId, organisationRevision, ...summary } = value;
+  const receipt = parseApiResponse(zConfirmOrganisationImportPreviewResponse, { previewId, organisationRevision, summary });
+  if (receipt === null) return null;
+  const result = toOrganisationImportConfirmationResult(receipt);
+  // This browser-owned record must contain only receipt fields.
+  return Object.keys(value).length === Object.keys(result).length ? result : null;
 }
 
 export function loadOrganisationImportConfirmationResult(): OrganisationImportConfirmationResult | null {

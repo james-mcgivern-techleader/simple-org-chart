@@ -150,8 +150,8 @@ describe("organisation data recovery journeys", () => {
     fireEvent.click(screen.getByRole("radio", { name: strategy === "SKIP" ? "Skip existing person fields" : "Replace existing person fields" }));
     fireEvent.click(screen.getByRole("button", { name: "Review import" }));
     expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
-    expect(request.mock.calls[2][1]).toMatchObject({ method: "PUT", headers: { "If-Match": completeDraft.etag },
-      body: JSON.stringify({ existingEmailStrategy: strategy, teamColourDecisions: [] }) });
+    expect(request.mock.calls[2][1]).toMatchObject({ method: "PUT", headers: { "If-Match": completeDraft.etag } });
+    expect(JSON.parse(request.mock.calls[2][1]?.body as string)).toEqual({ existingEmailStrategy: strategy, teamColourDecisions: [] });
     expect(request.mock.calls[3][1]?.headers).toMatchObject({ "If-Match": saved.etag });
   });
 
@@ -168,7 +168,7 @@ describe("organisation data recovery journeys", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Skip existing person fields" }));
     fireEvent.click(screen.getByRole("button", { name: "Review import" }));
     expect(await screen.findByRole("heading", { name: "Review catalogues" })).toBeInTheDocument();
-    expect(request.mock.calls[2][1]?.body).toBe(JSON.stringify({ existingEmailStrategy: "SKIP", teamColourDecisions: [decision] }));
+    expect(JSON.parse(request.mock.calls[2][1]?.body as string)).toEqual({ existingEmailStrategy: "SKIP", teamColourDecisions: [decision] });
   });
 
   it.each([false, true])("explains definite versus indeterminate confirmation rejection (indeterminate=%s)", async (indeterminate) => {

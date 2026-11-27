@@ -24,7 +24,8 @@ describe("shared pending confirmation storage", () => {
 
   it.each([
     "not-json",
-    JSON.stringify({ ...pending, previewId: pending.previewId.toUpperCase() }),
+    JSON.stringify({ ...pending, previewId: "not-a-uuid" }),
+    JSON.stringify({ ...pending, previewId: "018f1f4e-7b2a-7c00-0000-000000000002" }),
     JSON.stringify({ ...pending, etag: `W/${pending.etag}` }),
     JSON.stringify({ ...pending, idempotencyKey: `A${pending.idempotencyKey.slice(1)}` }),
     JSON.stringify({ ...pending, extra: true }),
@@ -33,6 +34,13 @@ describe("shared pending confirmation storage", () => {
     sessionStorage.setItem(userKey, stored);
     expect(store.load()).toBeNull();
     expect(sessionStorage.getItem(userKey)).toBeNull();
+  });
+
+  it("reuses the API identifier and strong ETag formats for recovery storage", () => {
+    const store = createPendingConfirmationStore(userKey);
+    const stored = { ...pending, previewId: pending.previewId.toUpperCase(), etag: '""' };
+    store.save(stored);
+    expect(store.load()).toEqual(stored);
   });
 
   it("keeps configured storage keys independent and rejects invalid saves", () => {

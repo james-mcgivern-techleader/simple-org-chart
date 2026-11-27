@@ -19,6 +19,12 @@ describe("user import navigation storage", () => {
       .toEqual({ previewId: firstPreview, step });
   });
 
+  it("accepts the generated API identifier format before applying the stored step", () => {
+    const previewId = firstPreview.toUpperCase();
+    saveImportNavigationStep(previewId, "users");
+    expect(loadImportNavigationStep(previewId)).toBe("users");
+  });
+
   it("scopes navigation to one preview and clears the old preview on mismatch", () => {
     saveImportNavigationStep(firstPreview, "users");
     expect(loadImportNavigationStep(secondPreview)).toBeNull();

@@ -1,3 +1,6 @@
+import type { ApiError } from "../../api/generated/types.gen";
+import { zStrongEtag } from "../../api/generated/zod.gen";
+
 export type Etagged<T> = T & { etag: string };
 
 export type ImportWorkflow<D, P> =
@@ -22,13 +25,13 @@ export type ConfirmImportResult<R> =
   | { status: "key-reused" }
   | { status: "failure"; indeterminate: boolean };
 
-export type ImportErrorEnvelope = {
-  status: number;
-  code: string;
-  message: string;
-  path: string;
-  issues?: unknown;
-  workflow?: unknown;
+export type ImportErrorEnvelope = ApiError;
+
+// The wire envelope has optional bodies; the UI projection selects the active one.
+export type ImportWorkflowPayload<D, P> = {
+  kind: "empty" | "draft" | "preview";
+  draft?: D;
+  preview?: P;
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,14 +39,5 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isStrongEtag(value: unknown): value is string {
-  if (typeof value !== "string" || value.length < 3 || value[0] !== '"' || value.at(-1) !== '"') return false;
-  return [...value.slice(1, -1)].every((character) => {
-    const code = character.charCodeAt(0);
-    return code > 0x20 && code < 0x7f && character !== '"';
-  });
-}
-
-export function isCanonicalUuid(value: unknown): value is string {
-  return typeof value === "string"
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+  return zStrongEtag.safeParse(value).success;
 }

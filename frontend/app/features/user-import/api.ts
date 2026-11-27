@@ -1,3 +1,16 @@
+import type { z } from "zod";
+
+import type { UserImportDraftCreateRequest, UserImportDraftSettingsRequest, UserImportWorkflowResponse } from "../../api/generated/types.gen";
+import {
+  zConfirmUserImportPreviewResponse,
+  zCreateUserImportDraftResponse,
+  zCreateUserImportPreviewResponse,
+  zGetUserImportWorkflowResponse,
+  zReturnUserImportPreviewToDraftResponse,
+  zRevalidateUserImportPreviewResponse,
+  zUpdateUserImportDraftResponse,
+  zUserImportApiError,
+} from "../../api/generated/zod.gen";
 import type { ApiRequest } from "../../auth/session";
 import type {
   ConfirmImportResult,
@@ -6,18 +19,15 @@ import type {
 } from "../import-workflow/model";
 import {
   classifyImportMutationFailure,
-  decodeImportError,
-  decodeWorkflowEnvelope,
-  decodeWorkflowResponse,
+  parseImportError,
+  attachWorkflowEtag,
+  parseWorkflowResponse,
   importRequestPassthrough,
   readImportJson,
   requestImportConfirmation,
 } from "../import-workflow/protocol";
 import {
-  decodeImportIssue,
-  decodeUserImportConfirmationResult,
-  decodeUserImportDraft,
-  decodeUserImportPreview,
+  toUserImportConfirmationResult,
   type ExistingEmailStrategy,
   type FirstRow,
   type UserImportConfirmationResult,
@@ -48,19 +58,19 @@ export type RevalidateImportPreviewResult = { status: "success"; preview: UserIm
 export type ConfirmImportPreviewResult = ConfirmImportResult<UserImportConfirmationResult>;
 export type ImportInheritance = { kind: "draft" | "preview"; id: string };
 
-async function workflow(response: Response): Promise<UserImportWorkflow | null> {
-  return decodeWorkflowResponse(response, decodeUserImportDraft, decodeUserImportPreview);
+async function workflow(response: Response, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportWorkflow | null> {
+  return parseWorkflowResponse(response, schema);
 }
 
-async function draft(response: Response, status: number): Promise<UserImportDraft | null> {
+async function draft(response: Response, status: number, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportDraft | null> {
   if (response.status !== status) return null;
-  const decoded = await workflow(response);
+  const decoded = await workflow(response, schema);
   return decoded?.kind === "draft" ? decoded.draft : null;
 }
 
-async function preview(response: Response, status: number): Promise<UserImportPreview | null> {
+async function preview(response: Response, status: number, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportPreview | null> {
   if (response.status !== status) return null;
-  const decoded = await workflow(response);
+  const decoded = await workflow(response, schema);
   return decoded?.kind === "preview" ? decoded.preview : null;
 }
 
@@ -72,23 +82,11 @@ export async function loadImportWorkflow(request: ApiRequest): Promise<LoadImpor
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success" || result.response.status !== 200) return { status: "failure" };
-    const decoded = await workflow(result.response);
+    const decoded = await workflow(result.response, zGetUserImportWorkflowResponse);
     return decoded ? { status: "success", workflow: decoded } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }
-}
-
-function decodeUploadIssues(value: unknown): UserImportIssue[] | null {
-  const error = decodeImportError(value, 422);
-  if (error?.code !== "IMPORT_DRAFT_INVALID" || !Array.isArray(error.issues)) return null;
-  const issues: UserImportIssue[] = [];
-  for (const item of error.issues) {
-    const issue = decodeImportIssue(item);
-    if (!issue) return null;
-    issues.push(issue);
-  }
-  return issues;
 }
 
 export async function createImportDraft(
@@ -97,7 +95,7 @@ export async function createImportDraft(
   firstRow: FirstRow,
   inheritFrom?: ImportInheritance,
 ): Promise<CreateImportDraftResult> {
-  const settings: { firstRow: FirstRow; inheritFromDraftId?: string; inheritFromPreviewId?: string } = { firstRow };
+  const settings: UserImportDraftCreateRequest = { firstRow };
   if (inheritFrom?.kind === "draft") settings.inheritFromDraftId = inheritFrom.id;
   if (inheritFrom?.kind === "preview") settings.inheritFromPreviewId = inheritFrom.id;
   const form = new FormData();
@@ -111,14 +109,15 @@ export async function createImportDraft(
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await draft(result.response, 201);
+      const decoded = await draft(result.response, 201, zCreateUserImportDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
-      const issues = decodeUploadIssues(await readImportJson(result.response));
-      return issues ? { status: "upload-rejected", issues } : { status: "indeterminate" };
+      const error = parseImportError(zUserImportApiError, await readImportJson(result.response), 422);
+      return error?.code === "IMPORT_DRAFT_INVALID" && error.issues !== undefined
+        ? { status: "upload-rejected", issues: error.issues } : { status: "indeterminate" };
     }
-    return classifyImportMutationFailure(result.response);
+    return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
     return { status: "indeterminate" };
   }
@@ -134,16 +133,16 @@ export async function updateImportDraftSettings(
     const result = await request(`/api/imports/users/drafts/${encodeURIComponent(draftId)}`, {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json", "If-Match": etag },
-      body: JSON.stringify(settings),
+      body: JSON.stringify(settings satisfies UserImportDraftSettingsRequest),
     });
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 200) {
-      const decoded = await draft(result.response, 200);
+      const decoded = await draft(result.response, 200, zUpdateUserImportDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
-    return classifyImportMutationFailure(result.response);
+    return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
     return { status: "indeterminate" };
   }
@@ -162,21 +161,20 @@ export async function generateImportPreview(
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await preview(result.response, 201);
+      const decoded = await preview(result.response, 201, zCreateUserImportPreviewResponse);
       return decoded ? { status: "success", preview: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
       const payload = await readImportJson(result.response);
-      const error = decodeImportError(payload, 422);
-      const recovered = error?.code === "IMPORT_DRAFT_INVALID"
-        ? decodeWorkflowEnvelope(error.workflow, result.response.headers.get("ETag"),
-          decodeUserImportDraft, decodeUserImportPreview)
+      const error = parseImportError(zUserImportApiError, payload, 422);
+      const recovered = error?.code === "IMPORT_DRAFT_INVALID" && error.workflow !== undefined
+        ? attachWorkflowEtag(error.workflow, result.response.headers.get("ETag"))
         : null;
       return recovered?.kind === "draft"
         ? { status: "mapping-rejected", draft: recovered.draft }
         : { status: "indeterminate" };
     }
-    return classifyImportMutationFailure(result.response);
+    return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
     return { status: "indeterminate" };
   }
@@ -195,10 +193,10 @@ export async function returnPreviewToDraft(
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await draft(result.response, 201);
+      const decoded = await draft(result.response, 201, zReturnUserImportPreviewToDraftResponse);
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
-    return classifyImportMutationFailure(result.response);
+    return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
     return { status: "indeterminate" };
   }
@@ -217,29 +215,32 @@ export async function revalidateImportPreview(
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
     if (result.response.status === 201) {
-      const decoded = await preview(result.response, 201);
+      const decoded = await preview(result.response, 201, zRevalidateUserImportPreviewResponse);
       return decoded ? { status: "success", preview: decoded } : { status: "indeterminate" };
     }
-    return classifyImportMutationFailure(result.response);
+    return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
     return { status: "indeterminate" };
   }
 }
 
-export function confirmImportPreview(
+export async function confirmImportPreview(
   request: ApiRequest,
   previewId: string,
   etag: string,
   idempotencyKey: string,
 ): Promise<ConfirmImportPreviewResult> {
-  return requestImportConfirmation(
+  const outcome = await requestImportConfirmation(
     request,
     `/api/imports/users/previews/${encodeURIComponent(previewId)}/confirmations`,
     previewId,
     etag,
     idempotencyKey,
-    decodeUserImportConfirmationResult,
+    zConfirmUserImportPreviewResponse,
+    zUserImportApiError,
   );
+  return outcome.status === "success"
+    ? { status: "success", result: toUserImportConfirmationResult(outcome.result) } : outcome;
 }
 
 export function blankImportSettings(): UserImportDraftSettings {

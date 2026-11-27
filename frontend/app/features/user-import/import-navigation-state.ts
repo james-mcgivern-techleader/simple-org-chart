@@ -1,7 +1,8 @@
+import { zConfirmUserImportPreviewPath } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { UserImportReviewStep } from "./import-review-steps";
 
 const storageKey = "user-import.navigation";
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const steps: UserImportReviewStep[] = ["teams", "jobRoles", "users", "confirm"];
 
 type StoredNavigation = { previewId: string; step: UserImportReviewStep };
@@ -9,10 +10,10 @@ type StoredNavigation = { previewId: string; step: UserImportReviewStep };
 function decode(value: unknown): StoredNavigation | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).length !== 2 || typeof record.previewId !== "string"
-    || !uuidPattern.test(record.previewId) || typeof record.step !== "string"
+  const path = parseApiResponse(zConfirmUserImportPreviewPath, record);
+  if (path === null || Object.keys(record).length !== 2 || typeof record.step !== "string"
     || !steps.includes(record.step as UserImportReviewStep)) return null;
-  return { previewId: record.previewId, step: record.step as UserImportReviewStep };
+  return { previewId: path.previewId, step: record.step as UserImportReviewStep };
 }
 
 export function loadImportNavigationStep(previewId: string): UserImportReviewStep | null {

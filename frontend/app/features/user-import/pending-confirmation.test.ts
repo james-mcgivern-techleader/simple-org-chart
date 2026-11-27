@@ -15,7 +15,7 @@ const pending = {
 describe("pending import confirmation storage", () => {
   beforeEach(() => sessionStorage.clear());
 
-  it("round-trips only a canonical preview UUID, strong ETag, and canonical idempotency UUID", () => {
+  it("round-trips only a preview UUID, strong ETag, and canonical idempotency UUID", () => {
     savePendingImportConfirmation(pending);
     expect(loadPendingImportConfirmation()).toEqual(pending);
     expect(Object.values(JSON.parse(sessionStorage.getItem("user-import.pending-confirmation")!)))
@@ -26,7 +26,7 @@ describe("pending import confirmation storage", () => {
 
   it.each([
     "not-json",
-    JSON.stringify({ ...pending, previewId: pending.previewId.toUpperCase() }),
+    JSON.stringify({ ...pending, previewId: "not-a-uuid" }),
     JSON.stringify({ ...pending, etag: `W/${pending.etag}` }),
     JSON.stringify({ ...pending, idempotencyKey: "A0000000-0000-4000-8000-000000000021" }),
     JSON.stringify({ ...pending, csv: "Ada,ada@example.com" }),

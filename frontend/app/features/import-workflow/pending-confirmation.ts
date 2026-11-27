@@ -1,4 +1,6 @@
-import { isCanonicalUuid, isRecord, isStrongEtag } from "./model";
+import { zConfirmUserImportPreviewPath, zImportIdempotencyKey, zStrongEtag } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
+import { isRecord } from "./model";
 
 export type PendingImportConfirmation = {
   previewId: string;
@@ -15,13 +17,14 @@ export type PendingConfirmationStore = {
 const fields = ["previewId", "etag", "idempotencyKey"] as const;
 
 function decode(value: unknown): PendingImportConfirmation | null {
-  if (!isRecord(value)
+  if (!isRecord(value)) return null;
+  const path = parseApiResponse(zConfirmUserImportPreviewPath, value);
+  const etag = parseApiResponse(zStrongEtag, value.etag);
+  const idempotencyKey = parseApiResponse(zImportIdempotencyKey, value.idempotencyKey);
+  if (path === null || etag === null || idempotencyKey === null
     || Object.keys(value).length !== fields.length
-    || !fields.every((field) => Object.hasOwn(value, field))
-    || !isCanonicalUuid(value.previewId)
-    || !isStrongEtag(value.etag)
-    || !isCanonicalUuid(value.idempotencyKey)) return null;
-  return { previewId: value.previewId, etag: value.etag, idempotencyKey: value.idempotencyKey };
+    || !fields.every((field) => Object.hasOwn(value, field))) return null;
+  return { previewId: path.previewId, etag, idempotencyKey };
 }
 
 export function createPendingConfirmationStore(storageKey: string): PendingConfirmationStore {

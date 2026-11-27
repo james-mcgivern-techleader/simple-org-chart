@@ -1,3 +1,7 @@
+import type { z } from "zod";
+
+import { zApiError, zStrongEtag } from "../../api/generated/zod.gen";
+import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import {
   type ConfirmImportResult,
@@ -5,11 +9,8 @@ import {
   type ImportMutationFailure,
   type ImportRequestPassthrough,
   type ImportWorkflow,
-  isRecord,
-  isStrongEtag,
+  type ImportWorkflowPayload,
 } from "./model";
-
-const errorKeys = new Set(["status", "code", "message", "path", "issues", "workflow"]);
 
 export async function readImportJson(response: Response): Promise<unknown | null> {
   try {
@@ -23,56 +24,46 @@ export function importRequestPassthrough(result: ApiRequestResult): ImportReques
   return result.kind === "anonymous" || result.kind === "access-denied" ? { status: result.kind } : null;
 }
 
-export function decodeImportError(value: unknown, responseStatus: number): ImportErrorEnvelope | null {
-  if (!isRecord(value)
-    || Object.keys(value).some((key) => !errorKeys.has(key))
-    || value.status !== responseStatus
-    || typeof value.code !== "string" || value.code.length === 0
-    || typeof value.message !== "string"
-    || typeof value.path !== "string") return null;
-  return {
-    status: responseStatus,
-    code: value.code,
-    message: value.message,
-    path: value.path,
-    ...(Object.hasOwn(value, "issues") ? { issues: value.issues } : {}),
-    ...(Object.hasOwn(value, "workflow") ? { workflow: value.workflow } : {}),
-  };
+export function parseImportError<E extends ImportErrorEnvelope>(
+  schema: z.ZodType<E>,
+  value: unknown,
+  responseStatus: number,
+): E | null {
+  const error = parseApiResponse(schema, value);
+  return error?.status === responseStatus ? error : null;
 }
 
-export function decodeWorkflowEnvelope<D, P>(
-  value: unknown,
+export function attachWorkflowEtag<D, P>(
+  parsedWorkflow: ImportWorkflowPayload<D, P>,
   headerEtag: string | null,
-  decodeDraft: (value: unknown) => D | null,
-  decodePreview: (value: unknown) => P | null,
 ): ImportWorkflow<D, P> | null {
-  if (!isRecord(value)) return null;
-  if (Object.keys(value).length === 1 && value.kind === "empty") return { kind: "empty" };
-  if (!isStrongEtag(headerEtag)) return null;
-  if (Object.keys(value).length === 2 && value.kind === "draft" && Object.hasOwn(value, "draft")) {
-    const draft = decodeDraft(value.draft);
-    return draft === null ? null : { kind: "draft", draft: { ...draft, etag: headerEtag } };
+  if (parsedWorkflow.kind === "empty") return { kind: "empty" };
+  const etag = parseApiResponse(zStrongEtag, headerEtag);
+  if (etag === null) return null;
+  // A missing active body cannot be represented by the local discriminated state.
+  if (parsedWorkflow.kind === "draft" && parsedWorkflow.draft !== undefined) {
+    return { kind: "draft", draft: { ...parsedWorkflow.draft, etag } };
   }
-  if (Object.keys(value).length === 2 && value.kind === "preview" && Object.hasOwn(value, "preview")) {
-    const preview = decodePreview(value.preview);
-    return preview === null ? null : { kind: "preview", preview: { ...preview, etag: headerEtag } };
+  if (parsedWorkflow.kind === "preview" && parsedWorkflow.preview !== undefined) {
+    return { kind: "preview", preview: { ...parsedWorkflow.preview, etag } };
   }
   return null;
 }
 
-export async function decodeWorkflowResponse<D, P>(
+export async function parseWorkflowResponse<D, P>(
   response: Response,
-  decodeDraft: (value: unknown) => D | null,
-  decodePreview: (value: unknown) => P | null,
+  schema: z.ZodType<ImportWorkflowPayload<D, P>>,
 ): Promise<ImportWorkflow<D, P> | null> {
-  return decodeWorkflowEnvelope(
-    await readImportJson(response), response.headers.get("ETag"), decodeDraft, decodePreview,
-  );
+  const parsed = parseApiResponse(schema, await readImportJson(response));
+  return parsed === null ? null : attachWorkflowEtag(parsed, response.headers.get("ETag"));
 }
 
-export async function classifyImportMutationFailure(response: Response): Promise<ImportMutationFailure> {
+export async function classifyImportMutationFailure(
+  response: Response,
+  errorSchema: z.ZodType<ImportErrorEnvelope>,
+): Promise<ImportMutationFailure> {
   if (response.status >= 500) return { status: "indeterminate" };
-  const error = decodeImportError(await readImportJson(response), response.status);
+  const error = parseImportError(errorSchema, await readImportJson(response), response.status);
   if (error === null) return { status: "indeterminate" };
   if ((response.status === 409 && error.code === "IMPORT_WORKFLOW_CHANGED")
     || (response.status === 412 && error.code === "IMPORT_PRECONDITION_FAILED")) {
@@ -87,7 +78,8 @@ export async function requestImportConfirmation<R extends { previewId: string }>
   previewId: string,
   etag: string,
   idempotencyKey: string,
-  decodeResult: (value: unknown) => R | null,
+  responseSchema: z.ZodType<R>,
+  errorSchema: z.ZodType<ImportErrorEnvelope> = zApiError,
 ): Promise<ConfirmImportResult<R>> {
   try {
     const result = await request(path, {
@@ -96,13 +88,13 @@ export async function requestImportConfirmation<R extends { previewId: string }>
     });
     if (result.kind !== "success") return { status: "failure", indeterminate: false };
     if (result.response.status === 200) {
-      const decoded = decodeResult(await readImportJson(result.response));
+      const decoded = parseApiResponse(responseSchema, await readImportJson(result.response));
       return decoded !== null && decoded.previewId === previewId
         ? { status: "success", result: decoded }
         : { status: "failure", indeterminate: true };
     }
     if (result.response.status >= 500) return { status: "failure", indeterminate: true };
-    const error = decodeImportError(await readImportJson(result.response), result.response.status);
+    const error = parseImportError(errorSchema, await readImportJson(result.response), result.response.status);
     if (error === null) return { status: "failure", indeterminate: true };
     if (result.response.status === 412 && error.code === "IMPORT_PRECONDITION_FAILED") {
       return { status: "stale" };

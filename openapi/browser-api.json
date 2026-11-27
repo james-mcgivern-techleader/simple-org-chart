@@ -1,160 +1,36 @@
 {
   "components" : {
+    "responses" : {
+      "ApiError" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "description" : "Request failed"
+      }
+    },
     "schemas" : {
-      "Attention" : {
+      "ApiError" : {
         "properties" : {
-          "additionalRootCount" : {
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
             "format" : "int32",
-            "type" : "integer"
-          },
-          "incompleteProfiles" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Person"
-            },
-            "type" : "array"
-          },
-          "onePersonTeams" : {
-            "items" : {
-              "$ref" : "#/components/schemas/TeamIndicator"
-            },
-            "type" : "array"
-          },
-          "positionsWithoutTeams" : {
-            "items" : {
-              "$ref" : "#/components/schemas/PositionIndicator"
-            },
-            "type" : "array"
-          },
-          "rootCandidates" : {
-            "items" : {
-              "$ref" : "#/components/schemas/PositionIndicator"
-            },
-            "type" : "array"
-          },
-          "similarJobRoles" : {
-            "items" : {
-              "$ref" : "#/components/schemas/SimilarJobRoles"
-            },
-            "type" : "array"
-          },
-          "vacantManagers" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ManagerSpan"
-            },
-            "type" : "array"
-          },
-          "wideManagerSpans" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ManagerSpan"
-            },
-            "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
-      "CatalogueRow" : {
-        "properties" : {
-          "action" : {
-            "enum" : [ "CREATE", "REUSE", "UPDATE", "CONFLICT", "INVALID" ],
-            "type" : "string"
-          },
-          "colour" : {
-            "type" : "string"
-          },
-          "currentColour" : {
-            "type" : "string"
-          },
-          "issues" : {
-            "items" : {
-              "$ref" : "#/components/schemas/OrganisationImportIssue"
-            },
-            "type" : "array"
-          },
-          "location" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "sourceIndex" : {
-            "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           }
         },
-        "type" : "object"
-      },
-      "Catalogues" : {
-        "properties" : {
-          "newJobRoles" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogueRow"
-            },
-            "type" : "array"
-          },
-          "newTeams" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogueRow"
-            },
-            "type" : "array"
-          },
-          "recolouredTeams" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogueRow"
-            },
-            "type" : "array"
-          },
-          "reusedJobRoles" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogueRow"
-            },
-            "type" : "array"
-          },
-          "reusedTeams" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogueRow"
-            },
-            "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
-      "Column" : {
-        "properties" : {
-          "header" : {
-            "type" : "string"
-          },
-          "position" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "samples" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "token" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "CreateRequest" : {
-        "properties" : {
-          "firstRow" : {
-            "enum" : [ "HEADER", "DATA" ],
-            "type" : "string"
-          },
-          "inheritFromDraftId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "inheritFromPreviewId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "firstRow" ],
+        "required" : [ "code", "message", "path", "status" ],
         "type" : "object"
       },
       "CsrfResponse" : {
@@ -169,68 +45,13 @@
             "type" : "string"
           }
         },
+        "required" : [ "headerName", "parameterName", "token" ],
         "type" : "object"
       },
-      "Error" : {
-        "properties" : {
-          "code" : {
-            "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
-            "type" : "string"
-          },
-          "field" : {
-            "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN" ],
-            "type" : "string"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "phase" : {
-            "enum" : [ "FILE", "MAPPING", "ROW", "PROPOSED_STATE" ],
-            "type" : "string"
-          },
-          "recordNumber" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "sourceColumn" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "sourceHeader" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse" : {
-        "properties" : {
-          "draft" : {
-            "$ref" : "#/components/schemas/OrganisationImportDraftResponse"
-          },
-          "kind" : {
-            "enum" : [ "empty", "draft", "preview" ],
-            "type" : "string"
-          },
-          "preview" : {
-            "$ref" : "#/components/schemas/OrganisationImportPreviewResponse"
-          }
-        },
-        "type" : "object"
-      },
-      "ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse" : {
-        "properties" : {
-          "draft" : {
-            "$ref" : "#/components/schemas/UserImportDraftResponse"
-          },
-          "kind" : {
-            "enum" : [ "empty", "draft", "preview" ],
-            "type" : "string"
-          },
-          "preview" : {
-            "$ref" : "#/components/schemas/UserImportPreviewResponse"
-          }
-        },
-        "type" : "object"
+      "ImportIdempotencyKey" : {
+        "format" : "uuid",
+        "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])",
+        "type" : "string"
       },
       "JobRoleRequest" : {
         "properties" : {
@@ -253,9 +74,10 @@
             "type" : "string"
           }
         },
+        "required" : [ "id", "name" ],
         "type" : "object"
       },
-      "JobRoleSummary" : {
+      "OrgChartJobRoleSummary" : {
         "properties" : {
           "id" : {
             "format" : "uuid",
@@ -265,89 +87,10 @@
             "type" : "string"
           }
         },
+        "required" : [ "id", "name" ],
         "type" : "object"
       },
-      "ManagerSpan" : {
-        "properties" : {
-          "directReportCount" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "jobRoleName" : {
-            "type" : "string"
-          },
-          "occupantFullName" : {
-            "type" : "string"
-          },
-          "positionId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "vacant" : {
-            "type" : "boolean"
-          }
-        },
-        "type" : "object"
-      },
-      "MappingError" : {
-        "properties" : {
-          "code" : {
-            "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
-            "type" : "string"
-          },
-          "field" : {
-            "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN" ],
-            "type" : "string"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "phase" : {
-            "enum" : [ "FILE", "MAPPING", "ROW", "PROPOSED_STATE" ],
-            "type" : "string"
-          },
-          "recordNumber" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "sourceColumn" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "sourceHeader" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "NewJobRole" : {
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "referencedRowCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "NewTeam" : {
-        "properties" : {
-          "colour" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "referencedRowCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "Occupant" : {
+      "OrgChartOccupant" : {
         "properties" : {
           "email" : {
             "type" : "string"
@@ -358,8 +101,19 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "roles" : {
+            "items" : {
+              "enum" : [ "USER", "ADMIN" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "supplierName" : {
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "email", "fullName", "id", "roles", "supplierName" ],
         "type" : "object"
       },
       "OrgChartResponse" : {
@@ -369,20 +123,26 @@
             "type" : "string"
           },
           "jobRole" : {
-            "$ref" : "#/components/schemas/JobRoleSummary"
+            "$ref" : "#/components/schemas/OrgChartJobRoleSummary"
           },
           "managerPositionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "occupancy" : {
+            "enum" : [ "VACANT", "OCCUPIED" ],
             "type" : "string"
           },
           "occupant" : {
-            "$ref" : "#/components/schemas/Occupant"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OrgChartOccupant"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reportCount" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "reports" : {
@@ -392,26 +152,520 @@
             "type" : "array"
           },
           "team" : {
-            "$ref" : "#/components/schemas/TeamSummary"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OrgChartTeamSummary"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
+        "required" : [ "id", "jobRole", "managerPositionId", "occupancy", "occupant", "reportCount", "reports", "team" ],
+        "type" : "object"
+      },
+      "OrgChartTeamSummary" : {
+        "properties" : {
+          "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "colour", "id", "name" ],
+        "type" : "object"
+      },
+      "OrganisationDocumentV1" : {
+        "properties" : {
+          "jobRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationDocumentV1JobRoleEntry"
+            },
+            "type" : "array"
+          },
+          "orgVersion" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "people" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationDocumentV1PersonEntry"
+            },
+            "type" : "array"
+          },
+          "positions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationDocumentV1PositionEntry"
+            },
+            "type" : "array"
+          },
+          "teams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationDocumentV1TeamEntry"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "jobRoles", "orgVersion", "people", "positions", "teams" ],
+        "type" : "object"
+      },
+      "OrganisationDocumentV1JobRoleEntry" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "OrganisationDocumentV1PersonEntry" : {
+        "properties" : {
+          "administrator" : {
+            "type" : "boolean"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "supplierName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "administrator", "email", "fullName", "supplierName" ],
+        "type" : "object"
+      },
+      "OrganisationDocumentV1PositionEntry" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "jobRole" : {
+            "type" : "string"
+          },
+          "managerPositionId" : {
+            "type" : [ "string", "null" ]
+          },
+          "occupantEmail" : {
+            "type" : [ "string", "null" ]
+          },
+          "team" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "jobRole", "managerPositionId", "occupantEmail", "team" ],
+        "type" : "object"
+      },
+      "OrganisationDocumentV1TeamEntry" : {
+        "properties" : {
+          "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "colour", "name" ],
+        "type" : "object"
+      },
+      "OrganisationExportError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "incompleteProfiles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "incompleteProfiles", "message", "path", "status" ],
+        "type" : "object"
+      },
+      "OrganisationExportLimitError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "jobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "people" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "positions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "status" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "teams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "jobRoles", "message", "path", "people", "positions", "status", "teams" ],
+        "type" : "object"
+      },
+      "OrganisationHealthAttention" : {
+        "properties" : {
+          "additionalRootCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "incompleteProfiles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthPerson"
+            },
+            "type" : "array"
+          },
+          "onePersonTeams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthTeamIndicator"
+            },
+            "type" : "array"
+          },
+          "positionsWithoutTeams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthPositionIndicator"
+            },
+            "type" : "array"
+          },
+          "rootCandidates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthPositionIndicator"
+            },
+            "type" : "array"
+          },
+          "similarJobRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthSimilarJobRoles"
+            },
+            "type" : "array"
+          },
+          "vacantManagers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthManagerSpan"
+            },
+            "type" : "array"
+          },
+          "wideManagerSpans" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthManagerSpan"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "additionalRootCount", "incompleteProfiles", "onePersonTeams", "positionsWithoutTeams", "rootCandidates", "similarJobRoles", "vacantManagers", "wideManagerSpans" ],
+        "type" : "object"
+      },
+      "OrganisationHealthManagerSpan" : {
+        "properties" : {
+          "directReportCount" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "jobRoleName" : {
+            "type" : "string"
+          },
+          "occupantFullName" : {
+            "type" : [ "string", "null" ]
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vacant" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "directReportCount", "jobRoleName", "occupantFullName", "positionId", "vacant" ],
+        "type" : "object"
+      },
+      "OrganisationHealthOverview" : {
+        "properties" : {
+          "contractorCount" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "occupiedPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "structure" : {
+            "$ref" : "#/components/schemas/OrganisationHealthStructure"
+          },
+          "teamSizes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationHealthTeamSize"
+            },
+            "type" : "array"
+          },
+          "totalPeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "totalPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "totalTeams" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "vacancyRate" : {
+            "format" : "double",
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "vacantPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contractorCount", "occupiedPositions", "structure", "teamSizes", "totalPeople", "totalPositions", "totalTeams", "vacancyRate", "vacantPositions" ],
+        "type" : "object"
+      },
+      "OrganisationHealthPerson" : {
+        "properties" : {
+          "fullName" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fullName", "userId" ],
+        "type" : "object"
+      },
+      "OrganisationHealthPositionIndicator" : {
+        "properties" : {
+          "jobRoleName" : {
+            "type" : "string"
+          },
+          "occupantFullName" : {
+            "type" : [ "string", "null" ]
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vacant" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "jobRoleName", "occupantFullName", "positionId", "vacant" ],
         "type" : "object"
       },
       "OrganisationHealthResponse" : {
         "properties" : {
           "attention" : {
-            "$ref" : "#/components/schemas/Attention"
+            "$ref" : "#/components/schemas/OrganisationHealthAttention"
           },
           "overview" : {
-            "$ref" : "#/components/schemas/Overview"
+            "$ref" : "#/components/schemas/OrganisationHealthOverview"
           }
         },
+        "required" : [ "overview" ],
+        "type" : "object"
+      },
+      "OrganisationHealthSimilarJobRoles" : {
+        "properties" : {
+          "firstRoleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "firstRoleName" : {
+            "type" : "string"
+          },
+          "secondRoleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "secondRoleName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "firstRoleId", "firstRoleName", "secondRoleId", "secondRoleName" ],
+        "type" : "object"
+      },
+      "OrganisationHealthStructure" : {
+        "properties" : {
+          "averageManagerSpan" : {
+            "format" : "double",
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "averageReportingDepth" : {
+            "format" : "double",
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "managerCount" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "maximumManagerSpan" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "maximumReportingDepth" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "averageManagerSpan", "averageReportingDepth", "managerCount", "maximumManagerSpan", "maximumReportingDepth" ],
+        "type" : "object"
+      },
+      "OrganisationHealthTeamIndicator" : {
+        "properties" : {
+          "teamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "teamId", "teamName" ],
+        "type" : "object"
+      },
+      "OrganisationHealthTeamSize" : {
+        "properties" : {
+          "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : "string"
+          },
+          "memberCount" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "colour", "memberCount", "teamId", "teamName" ],
+        "type" : "object"
+      },
+      "OrganisationImportApiError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportIssue"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "workflow" : {
+            "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
+          }
+        },
+        "required" : [ "code", "message", "path", "status" ],
+        "type" : "object"
+      },
+      "OrganisationImportCatalogueRow" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "CREATE", "REUSE", "UPDATE", "CONFLICT", "INVALID" ],
+            "type" : "string"
+          },
+          "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : [ "string", "null" ]
+          },
+          "currentColour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : [ "string", "null" ]
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportIssue"
+            },
+            "type" : "array"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "sourceIndex" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "action", "colour", "currentColour", "issues", "location", "name", "sourceIndex" ],
         "type" : "object"
       },
       "OrganisationImportConfirmationResponse" : {
         "properties" : {
           "organisationRevision" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "previewId" : {
@@ -419,15 +673,91 @@
             "type" : "string"
           },
           "summary" : {
-            "$ref" : "#/components/schemas/Summary"
+            "$ref" : "#/components/schemas/OrganisationImportConfirmationSummary"
           }
         },
+        "required" : [ "organisationRevision", "previewId", "summary" ],
+        "type" : "object"
+      },
+      "OrganisationImportConfirmationSummary" : {
+        "properties" : {
+          "createdJobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdPeople" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "recolouredTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updatedPeople" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updatedPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "vacantPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdJobRoles", "createdPeople", "createdPositions", "createdTeams", "recolouredTeams", "updatedPeople", "updatedPositions", "vacantPositions" ],
+        "type" : "object"
+      },
+      "OrganisationImportDraftCreateRequest" : {
+        "properties" : {
+          "existingEmailStrategy" : {
+            "enum" : [ "ERROR", "SKIP", "REPLACE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "existingEmailStrategy" ],
+        "type" : "object"
+      },
+      "OrganisationImportDraftResolutionsRequest" : {
+        "properties" : {
+          "existingEmailStrategy" : {
+            "enum" : [ "ERROR", "SKIP", "REPLACE" ],
+            "type" : "string"
+          },
+          "teamColourDecisions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TeamColourDecision"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "existingEmailStrategy", "teamColourDecisions" ],
         "type" : "object"
       },
       "OrganisationImportDraftResponse" : {
         "properties" : {
           "capturedOrganisationRevision" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "existingEmailStrategy" : {
@@ -460,6 +790,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "capturedOrganisationRevision", "existingEmailStrategy", "id", "issues", "resolutionsComplete", "teamColourConflicts", "teamColourDecisions" ],
         "type" : "object"
       },
       "OrganisationImportIssue" : {
@@ -469,122 +800,16 @@
             "type" : "string"
           },
           "location" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "message" : {
             "type" : "string"
           }
         },
+        "required" : [ "code", "location", "message" ],
         "type" : "object"
       },
-      "OrganisationImportPreviewResponse" : {
-        "properties" : {
-          "capturedOrganisationRevision" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "catalogues" : {
-            "$ref" : "#/components/schemas/Catalogues"
-          },
-          "confirmable" : {
-            "type" : "boolean"
-          },
-          "confirmed" : {
-            "type" : "boolean"
-          },
-          "currentOrganisationRevision" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "issues" : {
-            "items" : {
-              "$ref" : "#/components/schemas/OrganisationImportIssue"
-            },
-            "type" : "array"
-          },
-          "people" : {
-            "items" : {
-              "$ref" : "#/components/schemas/PersonRow"
-            },
-            "type" : "array"
-          },
-          "positions" : {
-            "items" : {
-              "$ref" : "#/components/schemas/PositionRow"
-            },
-            "type" : "array"
-          },
-          "stale" : {
-            "type" : "boolean"
-          },
-          "summary" : {
-            "$ref" : "#/components/schemas/Summary"
-          },
-          "valid" : {
-            "type" : "boolean"
-          }
-        },
-        "type" : "object"
-      },
-      "Overview" : {
-        "properties" : {
-          "contractorCount" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "occupiedPositions" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "structure" : {
-            "$ref" : "#/components/schemas/Structure"
-          },
-          "teamSizes" : {
-            "items" : {
-              "$ref" : "#/components/schemas/TeamSize"
-            },
-            "type" : "array"
-          },
-          "totalPeople" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "totalPositions" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "totalTeams" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "vacancyRate" : {
-            "format" : "double",
-            "type" : "number"
-          },
-          "vacantPositions" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "Person" : {
-        "properties" : {
-          "fullName" : {
-            "type" : "string"
-          },
-          "userId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "PersonRow" : {
+      "OrganisationImportPersonRow" : {
         "properties" : {
           "action" : {
             "enum" : [ "CREATE", "REPLACE", "NO_CHANGES", "SKIP", "INVALID" ],
@@ -608,47 +833,337 @@
           },
           "sourceIndex" : {
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
           "values" : {
-            "$ref" : "#/components/schemas/PersonValues"
+            "$ref" : "#/components/schemas/OrganisationImportPersonValues"
           }
         },
+        "required" : [ "action", "issues", "location", "overwriteFields", "sourceIndex", "values" ],
         "type" : "object"
       },
-      "PersonValues" : {
+      "OrganisationImportPersonValues" : {
         "properties" : {
           "administrator" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fullName" : {
+            "type" : [ "string", "null" ]
+          },
+          "supplierName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "administrator", "email", "fullName", "supplierName" ],
+        "type" : "object"
+      },
+      "OrganisationImportPositionRow" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "CREATE", "UPDATE", "NO_CHANGES", "INVALID" ],
+            "type" : "string"
+          },
+          "after" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OrganisationImportPositionValues"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "before" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OrganisationImportPositionValues"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportIssue"
+            },
+            "type" : "array"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "occupancyChanged" : {
             "type" : "boolean"
           },
+          "sourceIndex" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "action", "after", "before", "issues", "location", "occupancyChanged", "sourceIndex" ],
+        "type" : "object"
+      },
+      "OrganisationImportPositionValues" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "jobRole" : {
+            "type" : [ "string", "null" ]
+          },
+          "managerPositionId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "occupantEmail" : {
+            "type" : [ "string", "null" ]
+          },
+          "occupantName" : {
+            "type" : [ "string", "null" ]
+          },
+          "team" : {
+            "type" : [ "string", "null" ]
+          },
+          "vacant" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "id", "jobRole", "managerPositionId", "occupantEmail", "occupantName", "team", "vacant" ],
+        "type" : "object"
+      },
+      "OrganisationImportPreviewCatalogues" : {
+        "properties" : {
+          "newJobRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportCatalogueRow"
+            },
+            "type" : "array"
+          },
+          "newTeams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportCatalogueRow"
+            },
+            "type" : "array"
+          },
+          "recolouredTeams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportCatalogueRow"
+            },
+            "type" : "array"
+          },
+          "reusedJobRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportCatalogueRow"
+            },
+            "type" : "array"
+          },
+          "reusedTeams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportCatalogueRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "newJobRoles", "newTeams", "recolouredTeams", "reusedJobRoles", "reusedTeams" ],
+        "type" : "object"
+      },
+      "OrganisationImportPreviewResponse" : {
+        "properties" : {
+          "capturedOrganisationRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "catalogues" : {
+            "$ref" : "#/components/schemas/OrganisationImportPreviewCatalogues"
+          },
+          "confirmable" : {
+            "type" : "boolean"
+          },
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "currentOrganisationRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportIssue"
+            },
+            "type" : "array"
+          },
+          "people" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportPersonRow"
+            },
+            "type" : "array"
+          },
+          "positions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrganisationImportPositionRow"
+            },
+            "type" : "array"
+          },
+          "stale" : {
+            "type" : "boolean"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/OrganisationImportPreviewSummary"
+          },
+          "valid" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "capturedOrganisationRevision", "catalogues", "confirmable", "confirmed", "currentOrganisationRevision", "id", "issues", "people", "positions", "stale", "summary", "valid" ],
+        "type" : "object"
+      },
+      "OrganisationImportPreviewSummary" : {
+        "properties" : {
+          "createdPeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "declaredJobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "declaredPeople" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "declaredPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "declaredTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "invalidPeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "invalidPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "newJobRoles" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "newTeams" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "noChangePeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "noChangePositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "occupancyChanges" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "proposedAdministratorCount" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "recolouredTeams" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "replacedPeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "reusedJobRoles" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "reusedTeams" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "skippedPeople" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updatedPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "vacantPositions" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdPeople", "createdPositions", "declaredJobRoles", "declaredPeople", "declaredPositions", "declaredTeams", "invalidPeople", "invalidPositions", "newJobRoles", "newTeams", "noChangePeople", "noChangePositions", "occupancyChanges", "proposedAdministratorCount", "recolouredTeams", "replacedPeople", "reusedJobRoles", "reusedTeams", "skippedPeople", "updatedPositions", "vacantPositions" ],
+        "type" : "object"
+      },
+      "OrganisationImportWorkflowResponse" : {
+        "properties" : {
+          "draft" : {
+            "$ref" : "#/components/schemas/OrganisationImportDraftResponse"
+          },
+          "kind" : {
+            "enum" : [ "empty", "draft", "preview" ],
+            "type" : "string"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/OrganisationImportPreviewResponse"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "PositionOccupant" : {
+        "properties" : {
           "email" : {
             "type" : "string"
           },
           "fullName" : {
             "type" : "string"
           },
-          "supplierName" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "PositionIndicator" : {
-        "properties" : {
-          "jobRoleName" : {
-            "type" : "string"
-          },
-          "occupantFullName" : {
-            "type" : "string"
-          },
-          "positionId" : {
+          "id" : {
             "format" : "uuid",
             "type" : "string"
-          },
-          "vacant" : {
-            "type" : "boolean"
           }
         },
+        "required" : [ "email", "fullName", "id" ],
         "type" : "object"
       },
       "PositionOccupantRequest" : {
@@ -669,11 +1184,11 @@
           },
           "managerPositionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "teamId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "jobRoleId" ],
@@ -691,127 +1206,21 @@
           },
           "managerPositionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "occupant" : {
-            "$ref" : "#/components/schemas/Occupant"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/PositionOccupant"
+            }, {
+              "type" : "null"
+            } ]
           },
           "teamId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
-        "type" : "object"
-      },
-      "PositionRow" : {
-        "properties" : {
-          "action" : {
-            "enum" : [ "CREATE", "UPDATE", "NO_CHANGES", "INVALID" ],
-            "type" : "string"
-          },
-          "after" : {
-            "$ref" : "#/components/schemas/PositionValues"
-          },
-          "before" : {
-            "$ref" : "#/components/schemas/PositionValues"
-          },
-          "issues" : {
-            "items" : {
-              "$ref" : "#/components/schemas/OrganisationImportIssue"
-            },
-            "type" : "array"
-          },
-          "location" : {
-            "type" : "string"
-          },
-          "occupancyChanged" : {
-            "type" : "boolean"
-          },
-          "sourceIndex" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "PositionValues" : {
-        "properties" : {
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "jobRole" : {
-            "type" : "string"
-          },
-          "managerPositionId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "occupantEmail" : {
-            "type" : "string"
-          },
-          "occupantName" : {
-            "type" : "string"
-          },
-          "team" : {
-            "type" : "string"
-          },
-          "vacant" : {
-            "type" : "boolean"
-          }
-        },
-        "type" : "object"
-      },
-      "ResolutionsRequest" : {
-        "properties" : {
-          "existingEmailStrategy" : {
-            "enum" : [ "ERROR", "SKIP", "REPLACE" ],
-            "type" : "string"
-          },
-          "teamColourDecisions" : {
-            "items" : {
-              "$ref" : "#/components/schemas/TeamColourDecision"
-            },
-            "maxItems" : 1000,
-            "minItems" : 0,
-            "type" : "array"
-          }
-        },
-        "required" : [ "existingEmailStrategy", "teamColourDecisions" ],
-        "type" : "object"
-      },
-      "Row" : {
-        "properties" : {
-          "action" : {
-            "enum" : [ "CREATE", "REPLACE", "SKIP", "INVALID" ],
-            "type" : "string"
-          },
-          "errorCodes" : {
-            "items" : {
-              "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "existingUserId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "overwriteFields" : {
-            "items" : {
-              "enum" : [ "FULL_NAME", "EMAIL", "MANAGER", "TEAM", "JOB_ROLE", "SUPPLIER_NAME", "ADMINISTRATOR" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "recordNumber" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "values" : {
-            "$ref" : "#/components/schemas/Values"
-          }
-        },
+        "required" : [ "id", "jobRoleId", "managerPositionId", "occupant", "teamId" ],
         "type" : "object"
       },
       "SessionResponse" : {
@@ -829,6 +1238,7 @@
             "$ref" : "#/components/schemas/SessionUser"
           }
         },
+        "required" : [ "authenticated" ],
         "type" : "object"
       },
       "SessionUser" : {
@@ -845,11 +1255,13 @@
           },
           "roles" : {
             "items" : {
+              "enum" : [ "USER", "ADMIN" ],
               "type" : "string"
             },
             "type" : "array"
           }
         },
+        "required" : [ "email", "fullName", "id", "roles" ],
         "type" : "object"
       },
       "SetupResponse" : {
@@ -871,117 +1283,38 @@
             "type" : "string"
           }
         },
+        "required" : [ "access" ],
         "type" : "object"
       },
-      "SimilarJobRoles" : {
-        "properties" : {
-          "firstRoleId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "firstRoleName" : {
-            "type" : "string"
-          },
-          "secondRoleId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "secondRoleName" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "Structure" : {
-        "properties" : {
-          "averageManagerSpan" : {
-            "format" : "double",
-            "type" : "number"
-          },
-          "averageReportingDepth" : {
-            "format" : "double",
-            "type" : "number"
-          },
-          "managerCount" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "maximumManagerSpan" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "maximumReportingDepth" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "Summary" : {
-        "properties" : {
-          "createRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "errorCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "invalidRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "newJobRoles" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "newTeams" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "overwriteRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "proposedAdministratorCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "replaceRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "skipRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "totalRows" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
+      "StrongEtag" : {
+        "pattern" : "^\"[\\x21\\x23-\\x7E\\xA0-\\xFF]*\"(?![\\s\\S])",
+        "type" : "string"
       },
       "TeamColourConflict" : {
         "properties" : {
           "currentColour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "importedColour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "teamName" : {
             "type" : "string"
           }
         },
+        "required" : [ "currentColour", "importedColour", "teamName" ],
         "type" : "object"
       },
       "TeamColourDecision" : {
         "properties" : {
           "currentColour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "importedColour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "resolution" : {
@@ -992,23 +1325,13 @@
             "type" : "string"
           }
         },
-        "type" : "object"
-      },
-      "TeamIndicator" : {
-        "properties" : {
-          "teamId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "teamName" : {
-            "type" : "string"
-          }
-        },
+        "required" : [ "currentColour", "importedColour", "resolution", "teamName" ],
         "type" : "object"
       },
       "TeamListResponse" : {
         "properties" : {
           "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "id" : {
@@ -1020,9 +1343,11 @@
           },
           "teamSize" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           }
         },
+        "required" : [ "colour", "id", "name", "teamSize" ],
         "type" : "object"
       },
       "TeamRequest" : {
@@ -1043,6 +1368,7 @@
       "TeamResponse" : {
         "properties" : {
           "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
             "type" : "string"
           },
           "id" : {
@@ -1053,46 +1379,43 @@
             "type" : "string"
           }
         },
+        "required" : [ "colour", "id", "name" ],
         "type" : "object"
       },
-      "TeamSize" : {
+      "UserImportApiError" : {
         "properties" : {
-          "colour" : {
+          "code" : {
             "type" : "string"
           },
-          "memberCount" : {
-            "format" : "int64",
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UserImportIssue"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
-          "teamId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "teamName" : {
-            "type" : "string"
+          "workflow" : {
+            "$ref" : "#/components/schemas/UserImportWorkflowResponse"
           }
         },
-        "type" : "object"
-      },
-      "TeamSummary" : {
-        "properties" : {
-          "colour" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
+        "required" : [ "code", "message", "path", "status" ],
         "type" : "object"
       },
       "UserImportConfirmationResponse" : {
         "properties" : {
           "organisationRevision" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "previewId" : {
@@ -1100,9 +1423,111 @@
             "type" : "string"
           },
           "summary" : {
-            "$ref" : "#/components/schemas/Summary"
+            "$ref" : "#/components/schemas/UserImportConfirmationSummary"
           }
         },
+        "required" : [ "organisationRevision", "previewId", "summary" ],
+        "type" : "object"
+      },
+      "UserImportConfirmationSummary" : {
+        "properties" : {
+          "createdJobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdUsers" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updatedUsers" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdJobRoles", "createdTeams", "createdUsers", "updatedUsers" ],
+        "type" : "object"
+      },
+      "UserImportDraftColumn" : {
+        "properties" : {
+          "header" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "samples" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "header", "position", "samples", "token" ],
+        "type" : "object"
+      },
+      "UserImportDraftCreateRequest" : {
+        "properties" : {
+          "firstRow" : {
+            "enum" : [ "HEADER", "DATA" ],
+            "type" : "string"
+          },
+          "inheritFromDraftId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "inheritFromPreviewId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "firstRow" ],
+        "type" : "object"
+      },
+      "UserImportDraftMappingError" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
+            "type" : "string"
+          },
+          "field" : {
+            "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN", null ],
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "phase" : {
+            "enum" : [ "FILE", "MAPPING", "ROW", "PROPOSED_STATE" ],
+            "type" : "string"
+          },
+          "recordNumber" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceColumn" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceHeader" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "field", "message", "phase", "recordNumber", "sourceColumn", "sourceHeader" ],
         "type" : "object"
       },
       "UserImportDraftResponse" : {
@@ -1112,12 +1537,11 @@
               "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN" ],
               "type" : "string"
             },
-            "type" : "array",
-            "uniqueItems" : true
+            "type" : "array"
           },
           "columns" : {
             "items" : {
-              "$ref" : "#/components/schemas/Column"
+              "$ref" : "#/components/schemas/UserImportDraftColumn"
             },
             "type" : "array"
           },
@@ -1131,7 +1555,7 @@
           },
           "mappingErrors" : {
             "items" : {
-              "$ref" : "#/components/schemas/MappingError"
+              "$ref" : "#/components/schemas/UserImportDraftMappingError"
             },
             "type" : "array"
           },
@@ -1146,12 +1570,14 @@
           },
           "parsedRowCount" : {
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
           "settings" : {
             "$ref" : "#/components/schemas/UserImportDraftSettings"
           }
         },
+        "required" : [ "clearedMappings", "columns", "firstRow", "id", "mappingErrors", "mappingSamples", "parsedRowCount", "settings" ],
         "type" : "object"
       },
       "UserImportDraftSettings" : {
@@ -1164,6 +1590,7 @@
             "$ref" : "#/components/schemas/UserImportMappings"
           }
         },
+        "required" : [ "existingEmailStrategy", "mappings" ],
         "type" : "object"
       },
       "UserImportDraftSettingsRequest" : {
@@ -1173,45 +1600,176 @@
             "type" : "string"
           },
           "mappings" : {
-            "$ref" : "#/components/schemas/UserImportMappings"
+            "$ref" : "#/components/schemas/UserImportMappingsRequest"
           }
         },
         "required" : [ "existingEmailStrategy", "mappings" ],
         "type" : "object"
       },
+      "UserImportIssue" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
+            "type" : "string"
+          },
+          "field" : {
+            "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN", null ],
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "phase" : {
+            "enum" : [ "FILE", "MAPPING", "ROW", "PROPOSED_STATE" ],
+            "type" : "string"
+          },
+          "recordNumber" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceColumn" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceHeader" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "field", "message", "phase", "recordNumber", "sourceColumn", "sourceHeader" ],
+        "type" : "object"
+      },
       "UserImportMappings" : {
         "properties" : {
           "emailTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fixedIsAdmin" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "fullNameTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "isAdminColumn" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "jobRoleNameTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "managerEmailTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "supplierNameTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "teamNameTemplate" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "emailTemplate", "fixedIsAdmin", "fullNameTemplate", "isAdminColumn", "jobRoleNameTemplate", "managerEmailTemplate", "supplierNameTemplate", "teamNameTemplate" ],
+        "type" : "object"
+      },
+      "UserImportMappingsRequest" : {
+        "properties" : {
+          "emailTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "fixedIsAdmin" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "fullNameTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "isAdminColumn" : {
+            "type" : [ "string", "null" ]
+          },
+          "jobRoleNameTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "managerEmailTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "supplierNameTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "teamNameTemplate" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "UserImportPreviewError" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
+            "type" : "string"
+          },
+          "field" : {
+            "enum" : [ "FULL_NAME", "EMAIL", "MANAGER_EMAIL", "TEAM_NAME", "JOB_ROLE_NAME", "SUPPLIER_NAME", "IS_ADMIN", null ],
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "phase" : {
+            "enum" : [ "FILE", "MAPPING", "ROW", "PROPOSED_STATE" ],
+            "type" : "string"
+          },
+          "recordNumber" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceColumn" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "sourceHeader" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "field", "message", "phase", "recordNumber", "sourceColumn", "sourceHeader" ],
+        "type" : "object"
+      },
+      "UserImportPreviewNewJobRole" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "referencedRowCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "name", "referencedRowCount" ],
+        "type" : "object"
+      },
+      "UserImportPreviewNewTeam" : {
+        "properties" : {
+          "colour" : {
+            "pattern" : "^#[0-9a-fA-F]{6}$",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "referencedRowCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "colour", "name", "referencedRowCount" ],
         "type" : "object"
       },
       "UserImportPreviewResponse" : {
         "properties" : {
           "capturedOrganisationRevision" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "confirmable" : {
@@ -1222,11 +1780,12 @@
           },
           "currentOrganisationRevision" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "errors" : {
             "items" : {
-              "$ref" : "#/components/schemas/Error"
+              "$ref" : "#/components/schemas/UserImportPreviewError"
             },
             "type" : "array"
           },
@@ -1247,19 +1806,19 @@
           },
           "newJobRoles" : {
             "items" : {
-              "$ref" : "#/components/schemas/NewJobRole"
+              "$ref" : "#/components/schemas/UserImportPreviewNewJobRole"
             },
             "type" : "array"
           },
           "newTeams" : {
             "items" : {
-              "$ref" : "#/components/schemas/NewTeam"
+              "$ref" : "#/components/schemas/UserImportPreviewNewTeam"
             },
             "type" : "array"
           },
           "rows" : {
             "items" : {
-              "$ref" : "#/components/schemas/Row"
+              "$ref" : "#/components/schemas/UserImportPreviewRow"
             },
             "type" : "array"
           },
@@ -1267,30 +1826,170 @@
             "type" : "boolean"
           },
           "summary" : {
-            "$ref" : "#/components/schemas/Summary"
+            "$ref" : "#/components/schemas/UserImportPreviewSummary"
           },
           "valid" : {
             "type" : "boolean"
           }
         },
+        "required" : [ "capturedOrganisationRevision", "confirmable", "confirmed", "currentOrganisationRevision", "errors", "existingEmailStrategy", "firstRow", "id", "mappings", "newJobRoles", "newTeams", "rows", "stale", "summary", "valid" ],
+        "type" : "object"
+      },
+      "UserImportPreviewRow" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "CREATE", "REPLACE", "SKIP", "INVALID" ],
+            "type" : "string"
+          },
+          "errorCodes" : {
+            "items" : {
+              "enum" : [ "FILE_TOO_LARGE", "INVALID_UTF8", "EMPTY_FILE", "MALFORMED_CSV", "TOO_MANY_ROWS", "NO_DATA_ROWS", "BLANK_HEADER", "DUPLICATE_HEADER", "INCONSISTENT_COLUMN_COUNT", "MISSING_MAPPING", "MULTIPLE_ADMINISTRATOR_MAPPINGS", "INVALID_TEMPLATE", "MAPPING_TOO_COMPLEX", "UNKNOWN_TEMPLATE_HEADER", "UNKNOWN_DIRECT_COLUMN", "INVALID_COLUMN_REFERENCE", "COLUMN_OUT_OF_RANGE", "HEADER_REFERENCE_NOT_ALLOWED", "REQUIRED_VALUE", "VALUE_TOO_LONG", "INVALID_EMAIL", "INVALID_BOOLEAN", "DUPLICATE_CSV_EMAIL", "EXISTING_EMAIL_CONFLICT", "MANAGER_NOT_FOUND", "SELF_MANAGER", "REPORTING_CYCLE", "SELF_ADMIN_CHANGE_NOT_ALLOWED", "ADMINISTRATOR_REQUIRED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "existingUserId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "overwriteFields" : {
+            "items" : {
+              "enum" : [ "FULL_NAME", "EMAIL", "MANAGER", "TEAM", "JOB_ROLE", "SUPPLIER_NAME", "ADMINISTRATOR" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "recordNumber" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "values" : {
+            "$ref" : "#/components/schemas/UserImportPreviewValues"
+          }
+        },
+        "required" : [ "action", "errorCodes", "existingUserId", "overwriteFields", "recordNumber", "values" ],
+        "type" : "object"
+      },
+      "UserImportPreviewSummary" : {
+        "properties" : {
+          "createRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "errorCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "invalidRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "newJobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "newTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "overwriteRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "proposedAdministratorCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "replaceRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "skipRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "totalRows" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createRows", "errorCount", "invalidRows", "newJobRoles", "newTeams", "overwriteRows", "proposedAdministratorCount", "replaceRows", "skipRows", "totalRows" ],
+        "type" : "object"
+      },
+      "UserImportPreviewValues" : {
+        "properties" : {
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fullName" : {
+            "type" : [ "string", "null" ]
+          },
+          "isAdmin" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "jobRoleName" : {
+            "type" : [ "string", "null" ]
+          },
+          "managerEmail" : {
+            "type" : [ "string", "null" ]
+          },
+          "supplierName" : {
+            "type" : [ "string", "null" ]
+          },
+          "teamName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "email", "fullName", "isAdmin", "jobRoleName", "managerEmail", "supplierName", "teamName" ],
+        "type" : "object"
+      },
+      "UserImportWorkflowResponse" : {
+        "properties" : {
+          "draft" : {
+            "$ref" : "#/components/schemas/UserImportDraftResponse"
+          },
+          "kind" : {
+            "enum" : [ "empty", "draft", "preview" ],
+            "type" : "string"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/UserImportPreviewResponse"
+          }
+        },
+        "required" : [ "kind" ],
         "type" : "object"
       },
       "UserListResponse" : {
         "properties" : {
           "page" : {
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
           "size" : {
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
           "totalElements" : {
             "format" : "int64",
+            "minimum" : 0,
             "type" : "integer"
           },
           "totalPages" : {
             "format" : "int32",
+            "minimum" : 0,
             "type" : "integer"
           },
           "users" : {
@@ -1300,6 +1999,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "page", "size", "totalElements", "totalPages", "users" ],
         "type" : "object"
       },
       "UserProfileRequest" : {
@@ -1315,16 +2015,16 @@
           },
           "managerPositionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "supplierName" : {
             "maxLength" : 200,
             "minLength" : 0,
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "teamId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "fullName", "jobRoleId" ],
@@ -1344,15 +2044,15 @@
           },
           "jobRoleId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "managerPositionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "positionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "roles" : {
             "items" : {
@@ -1362,13 +2062,14 @@
             "type" : "array"
           },
           "supplierName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "teamId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "email", "fullName", "id", "jobRoleId", "managerPositionId", "positionId", "roles", "supplierName", "teamId" ],
         "type" : "object"
       },
       "UserRequest" : {
@@ -1397,7 +2098,7 @@
           "supplierName" : {
             "maxLength" : 200,
             "minLength" : 0,
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "email", "fullName", "positionId", "roles" ],
@@ -1417,7 +2118,7 @@
           },
           "positionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "roles" : {
             "items" : {
@@ -1427,9 +2128,10 @@
             "type" : "array"
           },
           "supplierName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "email", "fullName", "id", "positionId", "roles", "supplierName" ],
         "type" : "object"
       },
       "UserSearchResponse" : {
@@ -1446,35 +2148,10 @@
           },
           "positionId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
-        "type" : "object"
-      },
-      "Values" : {
-        "properties" : {
-          "email" : {
-            "type" : "string"
-          },
-          "fullName" : {
-            "type" : "string"
-          },
-          "isAdmin" : {
-            "type" : "boolean"
-          },
-          "jobRoleName" : {
-            "type" : "string"
-          },
-          "managerEmail" : {
-            "type" : "string"
-          },
-          "supplierName" : {
-            "type" : "string"
-          },
-          "teamName" : {
-            "type" : "string"
-          }
-        },
+        "required" : [ "email", "fullName", "id", "positionId" ],
         "type" : "object"
       }
     }
@@ -1487,7 +2164,7 @@
   "paths" : {
     "/api/csrf" : {
       "get" : {
-        "operationId" : "csrf",
+        "operationId" : "getCsrf",
         "responses" : {
           "200" : {
             "content" : {
@@ -1505,10 +2182,15 @@
     },
     "/api/imports/organisation/drafts" : {
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "createOrganisationImportDraft",
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
+              "encoding" : {
+                "settings" : {
+                  "contentType" : "application/json"
+                }
+              },
               "schema" : {
                 "properties" : {
                   "file" : {
@@ -1516,25 +2198,87 @@
                     "type" : "string"
                   },
                   "settings" : {
-                    "$ref" : "#/components/schemas/CreateRequest"
+                    "$ref" : "#/components/schemas/OrganisationImportDraftCreateRequest"
                   }
                 },
                 "required" : [ "file", "settings" ],
                 "type" : "object"
               }
             }
-          }
+          },
+          "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-draft-controller" ]
@@ -1542,11 +2286,18 @@
     },
     "/api/imports/organisation/drafts/{draftId}" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "getOrganisationImportDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
           "schema" : {
             "type" : "string"
           }
@@ -1556,30 +2307,93 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-draft-controller" ]
       },
       "put" : {
-        "operationId" : "updateResolutions",
+        "operationId" : "updateOrganisationImportDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/ResolutionsRequest"
+                "$ref" : "#/components/schemas/OrganisationImportDraftResolutionsRequest"
               }
             }
           },
@@ -1590,11 +2404,75 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-draft-controller" ]
@@ -1602,25 +2480,121 @@
     },
     "/api/imports/organisation/drafts/{draftId}/previews" : {
       "post" : {
-        "operationId" : "generate_1",
+        "operationId" : "createOrganisationImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "type" : "object"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-draft-preview-controller" ]
@@ -1628,11 +2602,18 @@
     },
     "/api/imports/organisation/previews/{previewId}" : {
       "get" : {
-        "operationId" : "get_11",
+        "operationId" : "getOrganisationImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
           "schema" : {
             "type" : "string"
           }
@@ -1642,11 +2623,66 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-preview-controller" ]
@@ -1654,13 +2690,28 @@
     },
     "/api/imports/organisation/previews/{previewId}/confirmations" : {
       "post" : {
-        "operationId" : "confirm_1",
+        "operationId" : "confirmOrganisationImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ImportIdempotencyKey"
           }
         } ],
         "responses" : {
@@ -1672,7 +2723,73 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-preview-controller" ]
@@ -1680,25 +2797,104 @@
     },
     "/api/imports/organisation/previews/{previewId}/drafts" : {
       "post" : {
-        "operationId" : "returnToDraft",
+        "operationId" : "returnOrganisationImportPreviewToDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-preview-draft-controller" ]
@@ -1706,25 +2902,104 @@
     },
     "/api/imports/organisation/previews/{previewId}/revalidations" : {
       "post" : {
-        "operationId" : "revalidate_1",
+        "operationId" : "revalidateOrganisationImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "organisation-import-preview-controller" ]
@@ -1732,17 +3007,41 @@
     },
     "/api/imports/organisation/workflow" : {
       "get" : {
-        "operationId" : "get_10",
+        "operationId" : "getOrganisationImportWorkflow",
         "responses" : {
           "200" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseOrganisationImportDraftResponseOrganisationImportPreviewResponse"
+                  "$ref" : "#/components/schemas/OrganisationImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "organisation-import-workflow-controller" ]
@@ -1750,10 +3049,15 @@
     },
     "/api/imports/users/drafts" : {
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "createUserImportDraft",
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
+              "encoding" : {
+                "settings" : {
+                  "contentType" : "application/json"
+                }
+              },
               "schema" : {
                 "properties" : {
                   "file" : {
@@ -1761,25 +3065,87 @@
                     "type" : "string"
                   },
                   "settings" : {
-                    "$ref" : "#/components/schemas/CreateRequest"
+                    "$ref" : "#/components/schemas/UserImportDraftCreateRequest"
                   }
                 },
                 "required" : [ "file", "settings" ],
                 "type" : "object"
               }
             }
-          }
+          },
+          "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-draft-controller" ]
@@ -1787,11 +3153,18 @@
     },
     "/api/imports/users/drafts/{draftId}" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "getUserImportDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
           "schema" : {
             "type" : "string"
           }
@@ -1801,23 +3174,86 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-draft-controller" ]
       },
       "put" : {
-        "operationId" : "updateSettings",
+        "operationId" : "updateUserImportDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "requestBody" : {
@@ -1835,11 +3271,75 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-draft-controller" ]
@@ -1847,25 +3347,121 @@
     },
     "/api/imports/users/drafts/{draftId}/previews" : {
       "post" : {
-        "operationId" : "generate",
+        "operationId" : "createUserImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "draftId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "type" : "object"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-draft-preview-controller" ]
@@ -1873,11 +3469,18 @@
     },
     "/api/imports/users/previews/{previewId}" : {
       "get" : {
-        "operationId" : "get_9",
+        "operationId" : "getUserImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
           "schema" : {
             "type" : "string"
           }
@@ -1887,11 +3490,66 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-preview-controller" ]
@@ -1899,13 +3557,28 @@
     },
     "/api/imports/users/previews/{previewId}/confirmations" : {
       "post" : {
-        "operationId" : "confirm",
+        "operationId" : "confirmUserImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ImportIdempotencyKey"
           }
         } ],
         "responses" : {
@@ -1917,7 +3590,73 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-preview-controller" ]
@@ -1925,25 +3664,104 @@
     },
     "/api/imports/users/previews/{previewId}/drafts" : {
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "returnUserImportPreviewToDraft",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-preview-draft-controller" ]
@@ -1951,25 +3769,104 @@
     },
     "/api/imports/users/previews/{previewId}/revalidations" : {
       "post" : {
-        "operationId" : "revalidate",
+        "operationId" : "revalidateUserImportPreview",
         "parameters" : [ {
           "in" : "path",
           "name" : "previewId",
           "required" : true,
           "schema" : {
+            "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
           }
         } ],
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
           }
         },
         "tags" : [ "user-import-preview-controller" ]
@@ -1977,17 +3874,41 @@
     },
     "/api/imports/users/workflow" : {
       "get" : {
-        "operationId" : "get_8",
+        "operationId" : "getUserImportWorkflow",
         "responses" : {
           "200" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ImportWorkflowResponseUserImportDraftResponseUserImportPreviewResponse"
+                  "$ref" : "#/components/schemas/UserImportWorkflowResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Successful response",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserImportApiError"
+                }
+              }
+            },
+            "description" : "Import protocol failure"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-import-workflow-controller" ]
@@ -1995,7 +3916,7 @@
     },
     "/api/job-roles" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "listJobRoles",
         "responses" : {
           "200" : {
             "content" : {
@@ -2009,12 +3930,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "job-role-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "createJobRole",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2026,7 +3956,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2034,7 +3964,28 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created",
+            "headers" : {
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "job-role-controller" ]
@@ -2042,7 +3993,7 @@
     },
     "/api/job-roles/{id}" : {
       "delete" : {
-        "operationId" : "delete_3",
+        "operationId" : "deleteJobRole",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2053,14 +4004,29 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "Deleted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "job-role-controller" ]
       },
       "get" : {
-        "operationId" : "get_4",
+        "operationId" : "getJobRole",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2080,12 +4046,24 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "job-role-controller" ]
       },
       "put" : {
-        "operationId" : "replace_3",
+        "operationId" : "replaceJobRole",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2115,6 +4093,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "job-role-controller" ]
@@ -2122,7 +4115,7 @@
     },
     "/api/org-chart" : {
       "get" : {
-        "operationId" : "getOrgChart",
+        "operationId" : "getFullOrgChart",
         "responses" : {
           "200" : {
             "content" : {
@@ -2136,6 +4129,18 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2157,6 +4162,18 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2184,6 +4201,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2214,6 +4246,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2221,7 +4268,7 @@
     },
     "/api/org-chart/focused-user/{userId}" : {
       "get" : {
-        "operationId" : "getFocusedOrgChart",
+        "operationId" : "getFocusedUserOrgChart",
         "parameters" : [ {
           "in" : "path",
           "name" : "userId",
@@ -2241,6 +4288,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2248,18 +4310,36 @@
     },
     "/api/org-chart/image.svg" : {
       "get" : {
-        "operationId" : "getImage",
+        "operationId" : "renderOrgChartImage",
         "responses" : {
           "200" : {
             "content" : {
               "image/svg+xml" : {
                 "schema" : {
-                  "format" : "byte",
+                  "format" : "binary",
                   "type" : "string"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Rendered SVG image"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "503" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "504" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-image-controller" ]
@@ -2267,7 +4347,7 @@
     },
     "/api/org-chart/positions/{positionId}/reports" : {
       "get" : {
-        "operationId" : "findReportsByPositionId",
+        "operationId" : "listOrgChartReports",
         "parameters" : [ {
           "in" : "path",
           "name" : "positionId",
@@ -2290,6 +4370,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "org-chart-controller" ]
@@ -2297,18 +4392,40 @@
     },
     "/api/organisation-export" : {
       "get" : {
-        "operationId" : "export",
+        "operationId" : "exportOrganisation",
         "responses" : {
           "200" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "format" : "byte",
-                  "type" : "string"
+                  "$ref" : "#/components/schemas/OrganisationDocumentV1"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Portable organisation JSON"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/OrganisationExportError"
+                  }, {
+                    "$ref" : "#/components/schemas/OrganisationExportLimitError"
+                  } ]
+                }
+              }
+            },
+            "description" : "Export unavailable"
           }
         },
         "tags" : [ "organisation-export-controller" ]
@@ -2316,7 +4433,7 @@
     },
     "/api/organisation-health" : {
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "getOrganisationHealth",
         "responses" : {
           "200" : {
             "content" : {
@@ -2327,6 +4444,15 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "organisation-health-controller" ]
@@ -2334,7 +4460,7 @@
     },
     "/api/positions" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "listPositions",
         "responses" : {
           "200" : {
             "content" : {
@@ -2348,12 +4474,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "createPosition",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2365,7 +4500,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2373,7 +4508,31 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created",
+            "headers" : {
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
@@ -2381,7 +4540,7 @@
     },
     "/api/positions/{id}" : {
       "delete" : {
-        "operationId" : "delete_2",
+        "operationId" : "deletePosition",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2392,14 +4551,29 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "Deleted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
       },
       "get" : {
-        "operationId" : "get_3",
+        "operationId" : "getPosition",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2419,12 +4593,24 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
       },
       "put" : {
-        "operationId" : "replace_2",
+        "operationId" : "replacePosition",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2454,6 +4640,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
@@ -2461,7 +4662,7 @@
     },
     "/api/positions/{id}/occupant" : {
       "put" : {
-        "operationId" : "assignOccupant",
+        "operationId" : "assignPositionOccupant",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2491,6 +4692,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "position-controller" ]
@@ -2498,7 +4714,7 @@
     },
     "/api/profile" : {
       "get" : {
-        "operationId" : "get_2",
+        "operationId" : "getProfile",
         "responses" : {
           "200" : {
             "content" : {
@@ -2509,12 +4725,24 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-profile-controller" ]
       },
       "put" : {
-        "operationId" : "update",
+        "operationId" : "replaceProfile",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2535,6 +4763,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-profile-controller" ]
@@ -2542,7 +4785,7 @@
     },
     "/api/session" : {
       "get" : {
-        "operationId" : "session",
+        "operationId" : "getSession",
         "responses" : {
           "200" : {
             "content" : {
@@ -2560,7 +4803,7 @@
     },
     "/api/setup/job-role" : {
       "post" : {
-        "operationId" : "createJobRole",
+        "operationId" : "createSetupJobRole",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2581,6 +4824,18 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "setup-controller" ]
@@ -2588,7 +4843,7 @@
     },
     "/api/setup/profile" : {
       "put" : {
-        "operationId" : "completeProfile",
+        "operationId" : "completeSetupProfile",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2609,6 +4864,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "setup-controller" ]
@@ -2616,7 +4886,7 @@
     },
     "/api/setup/team" : {
       "post" : {
-        "operationId" : "createTeam",
+        "operationId" : "createSetupTeam",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2637,6 +4907,18 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "setup-controller" ]
@@ -2644,7 +4926,7 @@
     },
     "/api/setup/team/skip" : {
       "post" : {
-        "operationId" : "skipTeam",
+        "operationId" : "skipSetupTeam",
         "responses" : {
           "200" : {
             "content" : {
@@ -2655,6 +4937,18 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "setup-controller" ]
@@ -2662,7 +4956,7 @@
     },
     "/api/teams" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "listTeams",
         "responses" : {
           "200" : {
             "content" : {
@@ -2676,12 +4970,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "createTeam",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2693,7 +4996,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2701,7 +5004,28 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created",
+            "headers" : {
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
@@ -2709,7 +5033,7 @@
     },
     "/api/teams/search" : {
       "get" : {
-        "operationId" : "search_1",
+        "operationId" : "searchTeams",
         "parameters" : [ {
           "in" : "query",
           "name" : "query",
@@ -2731,6 +5055,15 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
@@ -2738,7 +5071,7 @@
     },
     "/api/teams/{id}" : {
       "delete" : {
-        "operationId" : "delete_1",
+        "operationId" : "deleteTeam",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2749,14 +5082,29 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "Deleted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
       },
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "getTeam",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2776,12 +5124,24 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
       },
       "put" : {
-        "operationId" : "replace_1",
+        "operationId" : "replaceTeam",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2811,6 +5171,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "team-controller" ]
@@ -2818,7 +5193,7 @@
     },
     "/api/users" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "listUsers",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -2885,12 +5260,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]
       },
       "post" : {
-        "operationId" : "create",
+        "operationId" : "createUser",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2902,7 +5286,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2910,7 +5294,31 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created",
+            "headers" : {
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]
@@ -2918,7 +5326,7 @@
     },
     "/api/users/search" : {
       "get" : {
-        "operationId" : "search",
+        "operationId" : "searchUsers",
         "parameters" : [ {
           "in" : "query",
           "name" : "query",
@@ -2940,6 +5348,15 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]
@@ -2947,7 +5364,7 @@
     },
     "/api/users/{id}" : {
       "delete" : {
-        "operationId" : "delete",
+        "operationId" : "deleteUser",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2958,14 +5375,29 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "Deleted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]
       },
       "get" : {
-        "operationId" : "get",
+        "operationId" : "getUser",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2985,12 +5417,24 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]
       },
       "put" : {
-        "operationId" : "replace",
+        "operationId" : "replaceUser",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3020,6 +5464,21 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-controller" ]

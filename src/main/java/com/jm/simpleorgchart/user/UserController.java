@@ -22,6 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/users", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserController {
@@ -34,23 +38,28 @@ public class UserController {
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "createUser")
+	@ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
 	public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
 		UserResponse response = UserResponse.from(service.create(request.toCommand()));
 		return ResponseEntity.created(URI.create("/api/users/" + response.id())).body(response);
 	}
 
 	@GetMapping("/{id}")
+	@Operation(operationId = "getUser")
 	public UserResponse get(@PathVariable UUID id) {
 		return UserResponse.from(service.get(id));
 	}
 
 	@GetMapping("/search")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "searchUsers")
 	public List<UserSearchResponse> search(@RequestParam String query) {
 		return service.search(UserSearchQuery.of(query)).stream().map(UserSearchResponse::from).toList();
 	}
 
 	@GetMapping
+	@Operation(operationId = "listUsers")
 	public UserListResponse list(
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "25") int size,
@@ -65,6 +74,7 @@ public class UserController {
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "replaceUser")
 	public UserResponse replace(
 			Authentication authentication,
 			@PathVariable UUID id,
@@ -74,6 +84,8 @@ public class UserController {
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "deleteUser")
+	@ApiResponse(responseCode = "204", description = "Deleted", content = @Content)
 	public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
 		service.delete(localUserId(authentication), id);
 		return ResponseEntity.noContent().build();

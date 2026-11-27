@@ -31,6 +31,15 @@ import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
 import com.jm.simpleorgchart.importworkflow.ImportType;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Encoding;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/organisation/drafts", produces = MediaType.APPLICATION_JSON_VALUE)
 public class OrganisationImportDraftController {
@@ -49,6 +58,15 @@ public class OrganisationImportDraftController {
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "createOrganisationImportDraft")
+	@ApiResponse(responseCode = "201", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+			content = @Content(mediaType = "multipart/form-data",
+					encoding = @Encoding(name = "settings", contentType = "application/json")))
 	public ResponseEntity<ImportWorkflowResponse<OrganisationImportDraftResponse, OrganisationImportPreviewResponse>> create(
 			Authentication authentication,
 			MultipartHttpServletRequest servletRequest,
@@ -64,9 +82,20 @@ public class OrganisationImportDraftController {
 
 	@GetMapping("/{draftId}")
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "getOrganisationImportDraft")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@ApiResponse(responseCode = "304", description = "Not modified",
+			content = @Content,
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-None-Match", in = ParameterIn.HEADER, schema = @Schema(type = "string"))
 	public ResponseEntity<ImportWorkflowResponse<OrganisationImportDraftResponse, OrganisationImportPreviewResponse>> get(
 			Authentication authentication,
-			@PathVariable String draftId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String draftId,
 			WebRequest request) {
 		var response = responseFactory.create(service.get(
 				ImportRequestBoundary.actor(authentication), ImportRequestBoundary.canonicalId(draftId)));
@@ -78,9 +107,16 @@ public class OrganisationImportDraftController {
 
 	@PutMapping(value = "/{draftId}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "updateOrganisationImportDraft")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
 	public ResponseEntity<ImportWorkflowResponse<OrganisationImportDraftResponse, OrganisationImportPreviewResponse>> updateResolutions(
 			Authentication authentication,
-			@PathVariable String draftId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String draftId,
 			@Valid @RequestBody ResolutionsRequest settings,
 			HttpServletRequest request) {
 		var response = responseFactory.create(service.updateResolutions(
@@ -93,11 +129,14 @@ public class OrganisationImportDraftController {
 		return ResponseEntity.ok().eTag(response.etag()).body(ImportWorkflowResponse.draft(response));
 	}
 
-	public record CreateRequest(@NotNull OrganisationExistingEmailStrategy existingEmailStrategy) {
+	@Schema(name = "OrganisationImportDraftCreateRequest")
+	public record CreateRequest(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull OrganisationExistingEmailStrategy existingEmailStrategy) {
 	}
 
+	@Schema(name = "OrganisationImportDraftResolutionsRequest")
 	public record ResolutionsRequest(
-			@NotNull OrganisationExistingEmailStrategy existingEmailStrategy,
-			@NotNull @Size(max = 1000) List<@NotNull TeamColourDecision> teamColourDecisions) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull OrganisationExistingEmailStrategy existingEmailStrategy,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Size(max = 1000) List<@NotNull TeamColourDecision> teamColourDecisions) {
 	}
 }

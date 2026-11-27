@@ -9,13 +9,16 @@ import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonIgnoreProperties(ignoreUnknown = false)
+@Schema(name = "UserProfileRequest")
 public record UserProfileRequest(
-		@NotBlank @Size(max = 200) String fullName,
-		UUID managerPositionId,
-		UUID teamId,
-		@NotNull UUID jobRoleId,
-		@Size(max = 200) String supplierName) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank @Size(max = 200) String fullName,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) UUID managerPositionId,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) UUID teamId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull UUID jobRoleId,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) @Size(max = 200) String supplierName) {
 
 	public UserProfileRequest {
 		supplierName = SupplierNames.normalize(supplierName);

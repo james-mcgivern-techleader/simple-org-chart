@@ -13,29 +13,69 @@ import java.util.stream.Collectors;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.SupplierNames;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** Projects only validated values and fixed diagnostics; internal references and raw invalid fields stay internal. */
 public final class OrganisationImportReviewFactory {
 
 	public enum CatalogueAction { CREATE, REUSE, UPDATE, CONFLICT, INVALID }
 	public enum OverwriteField { FULL_NAME, SUPPLIER, ADMINISTRATOR }
 
-	public record PersonValues(String fullName, String email, String supplierName, Boolean administrator) { }
-	public record PersonRow(int sourceIndex, String location, OrganisationPersonAction action, PersonValues values,
-			List<OverwriteField> overwriteFields, List<OrganisationImportIssue> issues) {
+	@Schema(name = "OrganisationImportPersonValues")
+	public record PersonValues(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String fullName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String email,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String supplierName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Boolean administrator) { }
+	@Schema(name = "OrganisationImportPersonRow")
+	public record PersonRow(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int sourceIndex,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String location,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) OrganisationPersonAction action,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) PersonValues values,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OverwriteField> overwriteFields,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrganisationImportIssue> issues) {
 		public PersonRow { overwriteFields = List.copyOf(overwriteFields); issues = List.copyOf(issues); }
 	}
-	public record CatalogueRow(int sourceIndex, String location, CatalogueAction action, String name, String colour,
-			String currentColour, List<OrganisationImportIssue> issues) {
+	@Schema(name = "OrganisationImportCatalogueRow")
+	public record CatalogueRow(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int sourceIndex,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String location,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) CatalogueAction action,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String name,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, pattern = "^#[0-9a-fA-F]{6}$") String colour,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, pattern = "^#[0-9a-fA-F]{6}$") String currentColour,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrganisationImportIssue> issues) {
 		public CatalogueRow { issues = List.copyOf(issues); }
 	}
-	public record PositionValues(java.util.UUID id, String jobRole, String team, java.util.UUID managerPositionId,
-			String occupantEmail, String occupantName, boolean vacant) { }
-	public record PositionRow(int sourceIndex, String location, OrganisationPositionAction action,
-			PositionValues before, PositionValues after, boolean occupancyChanged, List<OrganisationImportIssue> issues) {
+	@Schema(name = "OrganisationImportPositionValues")
+	public record PositionValues(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) java.util.UUID id,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String jobRole,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String team,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) java.util.UUID managerPositionId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String occupantEmail,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String occupantName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean vacant) { }
+	@Schema(name = "OrganisationImportPositionRow")
+	public record PositionRow(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int sourceIndex,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String location,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) OrganisationPositionAction action,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) PositionValues before,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) PositionValues after,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean occupancyChanged,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrganisationImportIssue> issues) {
 		public PositionRow { issues = List.copyOf(issues); }
 	}
-	public record Review(List<CatalogueRow> teams, List<CatalogueRow> jobRoles, List<PersonRow> people,
-			List<PositionRow> positions, List<OrganisationImportIssue> issues, long proposedAdministratorCount, long proposedVacantPositionCount) {
+	public record Review(
+		List<CatalogueRow> teams,
+		List<CatalogueRow> jobRoles,
+		List<PersonRow> people,
+		List<PositionRow> positions,
+		List<OrganisationImportIssue> issues,
+		long proposedAdministratorCount,
+		long proposedVacantPositionCount) {
 		public Review {
 			teams = List.copyOf(teams); jobRoles = List.copyOf(jobRoles); people = List.copyOf(people); positions = List.copyOf(positions); issues = List.copyOf(issues);
 		}

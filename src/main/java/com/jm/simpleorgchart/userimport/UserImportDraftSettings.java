@@ -2,9 +2,12 @@ package com.jm.simpleorgchart.userimport;
 
 import java.util.Objects;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "UserImportDraftSettings")
 public record UserImportDraftSettings(
-		UserImportMappings mappings,
-		ExistingEmailStrategy existingEmailStrategy) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportMappings mappings,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExistingEmailStrategy existingEmailStrategy) {
 
 	public UserImportDraftSettings {
 		Objects.requireNonNull(mappings, "Import mappings are required");

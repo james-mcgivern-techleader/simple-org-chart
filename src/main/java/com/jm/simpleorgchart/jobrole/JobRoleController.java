@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/job-roles", produces = MediaType.APPLICATION_JSON_VALUE)
 public class JobRoleController {
@@ -30,6 +34,8 @@ public class JobRoleController {
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "createJobRole")
+	@ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
 	public ResponseEntity<JobRoleResponse> create(@Valid @RequestBody JobRoleRequest request) {
 		JobRoleResponse response = JobRoleResponse.from(service.create(request.name()));
 		return ResponseEntity.created(URI.create("/api/job-roles/" + response.id())).body(response);
@@ -37,24 +43,29 @@ public class JobRoleController {
 
 	@GetMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "getJobRole")
 	public JobRoleResponse get(@PathVariable UUID id) {
 		return JobRoleResponse.from(service.get(id));
 	}
 
 	@GetMapping
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "listJobRoles")
 	public List<JobRoleResponse> list() {
 		return service.list().stream().map(JobRoleResponse::from).toList();
 	}
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "replaceJobRole")
 	public JobRoleResponse replace(@PathVariable UUID id, @Valid @RequestBody JobRoleRequest request) {
 		return JobRoleResponse.from(service.replace(id, request.name()));
 	}
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "deleteJobRole")
+	@ApiResponse(responseCode = "204", description = "Deleted", content = @Content)
 	public ResponseEntity<Void> delete(@PathVariable UUID id) {
 		service.delete(id);
 		return ResponseEntity.noContent().build();

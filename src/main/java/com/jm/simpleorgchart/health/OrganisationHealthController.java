@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jm.simpleorgchart.auth.LocalUserAuthorization;
 import com.jm.simpleorgchart.user.UserRole;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 @RestController
 @RequestMapping(value = "/api/organisation-health", produces = MediaType.APPLICATION_JSON_VALUE)
 public class OrganisationHealthController {
@@ -26,6 +28,7 @@ public class OrganisationHealthController {
 
 	@GetMapping
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "getOrganisationHealth")
 	public OrganisationHealthResponse get(Authentication authentication) {
 		boolean includeAttention = localUserAuthorization.hasRole(authentication, UserRole.ADMIN);
 		return OrganisationHealthResponse.from(service.calculate(includeAttention));

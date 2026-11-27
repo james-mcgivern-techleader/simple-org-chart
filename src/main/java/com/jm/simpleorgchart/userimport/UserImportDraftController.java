@@ -31,6 +31,15 @@ import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
 import com.jm.simpleorgchart.importworkflow.ImportType;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Encoding;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/users/drafts", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserImportDraftController {
@@ -47,6 +56,15 @@ public class UserImportDraftController {
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "createUserImportDraft")
+	@ApiResponse(responseCode = "201", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+			content = @Content(mediaType = "multipart/form-data",
+					encoding = @Encoding(name = "settings", contentType = "application/json")))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> create(
 			Authentication authentication,
 			MultipartHttpServletRequest servletRequest,
@@ -62,9 +80,20 @@ public class UserImportDraftController {
 
 	@GetMapping("/{draftId}")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "getUserImportDraft")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@ApiResponse(responseCode = "304", description = "Not modified",
+			content = @Content,
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-None-Match", in = ParameterIn.HEADER, schema = @Schema(type = "string"))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> get(
 			Authentication authentication,
-			@PathVariable String draftId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String draftId,
 			WebRequest request) {
 		UserImportDraftResponse response = responseFactory.create(service.get(
 				ImportRequestBoundary.actor(authentication), ImportRequestBoundary.canonicalId(draftId)));
@@ -76,9 +105,16 @@ public class UserImportDraftController {
 
 	@PutMapping(value = "/{draftId}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "updateUserImportDraft")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> updateSettings(
 			Authentication authentication,
-			@PathVariable String draftId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String draftId,
 			@Valid @RequestBody UserImportDraftSettingsRequest settings,
 			HttpServletRequest request) {
 		UUID id = ImportRequestBoundary.canonicalId(draftId);
@@ -89,10 +125,11 @@ public class UserImportDraftController {
 		return ResponseEntity.ok().eTag(response.etag()).body(ImportWorkflowResponse.draft(response));
 	}
 
+	@Schema(name = "UserImportDraftCreateRequest")
 	public record CreateRequest(
-			@NotNull FirstRow firstRow,
-			UUID inheritFromDraftId,
-			UUID inheritFromPreviewId) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull FirstRow firstRow,
+			@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) UUID inheritFromDraftId,
+			@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) UUID inheritFromPreviewId) {
 
 		Optional<UUID> inheritFrom() {
 			if (inheritFromDraftId != null && inheritFromPreviewId != null) {

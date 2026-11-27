@@ -7,8 +7,12 @@ import jakarta.validation.constraints.NotNull;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonIgnoreProperties(ignoreUnknown = false)
-public record PositionOccupantRequest(@NotNull UUID userId) {
+@Schema(name = "PositionOccupantRequest")
+public record PositionOccupantRequest(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull UUID userId) {
 
 	@JsonAnySetter
 	public void rejectUnknownField(String field, Object value) {

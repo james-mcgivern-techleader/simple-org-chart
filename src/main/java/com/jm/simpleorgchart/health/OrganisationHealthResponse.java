@@ -5,8 +5,13 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record OrganisationHealthResponse(Overview overview, Attention attention) {
+@Schema(name = "OrganisationHealthResponse")
+public record OrganisationHealthResponse(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Overview overview,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) Attention attention) {
 
 	public static OrganisationHealthResponse from(OrganisationHealthSnapshot snapshot) {
 		return new OrganisationHealthResponse(
@@ -14,16 +19,17 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 				snapshot.attention() == null ? null : Attention.from(snapshot.attention()));
 	}
 
+	@Schema(name = "OrganisationHealthOverview")
 	public record Overview(
-			long totalPositions,
-			long occupiedPositions,
-			long vacantPositions,
-			double vacancyRate,
-			long totalPeople,
-			long contractorCount,
-			long totalTeams,
-			List<TeamSize> teamSizes,
-			Structure structure) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalPositions,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long occupiedPositions,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long vacantPositions,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") double vacancyRate,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalPeople,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long contractorCount,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalTeams,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TeamSize> teamSizes,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Structure structure) {
 
 		private static Overview from(OrganisationHealthSnapshot.Overview overview) {
 			return new Overview(
@@ -39,19 +45,25 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
-	public record TeamSize(UUID teamId, String teamName, String colour, long memberCount) {
+	@Schema(name = "OrganisationHealthTeamSize")
+	public record TeamSize(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID teamId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String teamName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^#[0-9a-fA-F]{6}$") String colour,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long memberCount) {
 
 		private static TeamSize from(OrganisationHealthSnapshot.TeamSize team) {
 			return new TeamSize(team.teamId(), team.teamName(), team.colour(), team.memberCount());
 		}
 	}
 
+	@Schema(name = "OrganisationHealthStructure")
 	public record Structure(
-			long managerCount,
-			double averageManagerSpan,
-			long maximumManagerSpan,
-			double averageReportingDepth,
-			int maximumReportingDepth) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long managerCount,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") double averageManagerSpan,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long maximumManagerSpan,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") double averageReportingDepth,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int maximumReportingDepth) {
 
 		private static Structure from(OrganisationHealthSnapshot.Structure structure) {
 			return new Structure(
@@ -63,15 +75,16 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
+	@Schema(name = "OrganisationHealthAttention")
 	public record Attention(
-			int additionalRootCount,
-			List<PositionIndicator> rootCandidates,
-			List<PositionIndicator> positionsWithoutTeams,
-			List<Person> incompleteProfiles,
-			List<TeamIndicator> onePersonTeams,
-			List<SimilarJobRoles> similarJobRoles,
-			List<ManagerSpan> wideManagerSpans,
-			List<ManagerSpan> vacantManagers) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int additionalRootCount,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PositionIndicator> rootCandidates,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PositionIndicator> positionsWithoutTeams,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Person> incompleteProfiles,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TeamIndicator> onePersonTeams,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SimilarJobRoles> similarJobRoles,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ManagerSpan> wideManagerSpans,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ManagerSpan> vacantManagers) {
 
 		private static Attention from(OrganisationHealthSnapshot.Attention attention) {
 			return new Attention(
@@ -86,25 +99,32 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
-	public record Person(UUID userId, String fullName) {
+	@Schema(name = "OrganisationHealthPerson")
+	public record Person(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID userId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String fullName) {
 
 		private static Person from(OrganisationHealthSnapshot.Person person) {
 			return new Person(person.userId(), person.fullName());
 		}
 	}
 
-	public record TeamIndicator(UUID teamId, String teamName) {
+	@Schema(name = "OrganisationHealthTeamIndicator")
+	public record TeamIndicator(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID teamId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String teamName) {
 
 		private static TeamIndicator from(OrganisationHealthSnapshot.TeamIndicator team) {
 			return new TeamIndicator(team.teamId(), team.teamName());
 		}
 	}
 
+	@Schema(name = "OrganisationHealthSimilarJobRoles")
 	public record SimilarJobRoles(
-			UUID firstRoleId,
-			String firstRoleName,
-			UUID secondRoleId,
-			String secondRoleName) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID firstRoleId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String firstRoleName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID secondRoleId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String secondRoleName) {
 
 		private static SimilarJobRoles from(OrganisationHealthSnapshot.SimilarJobRoles roles) {
 			return new SimilarJobRoles(
@@ -115,7 +135,12 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
-	public record PositionIndicator(UUID positionId, String jobRoleName, String occupantFullName, boolean vacant) {
+	@Schema(name = "OrganisationHealthPositionIndicator")
+	public record PositionIndicator(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID positionId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String jobRoleName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String occupantFullName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean vacant) {
 
 		private static PositionIndicator from(OrganisationHealthSnapshot.PositionIndicator position) {
 			return new PositionIndicator(position.positionId(), position.jobRoleName(),
@@ -123,12 +148,13 @@ public record OrganisationHealthResponse(Overview overview, Attention attention)
 		}
 	}
 
+	@Schema(name = "OrganisationHealthManagerSpan")
 	public record ManagerSpan(
-			UUID positionId,
-			String jobRoleName,
-			String occupantFullName,
-			boolean vacant,
-			long directReportCount) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID positionId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String jobRoleName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String occupantFullName,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean vacant,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long directReportCount) {
 
 		private static ManagerSpan from(OrganisationHealthSnapshot.ManagerSpan span) {
 			return new ManagerSpan(span.positionId(), span.jobRoleName(), span.occupantFullName(),

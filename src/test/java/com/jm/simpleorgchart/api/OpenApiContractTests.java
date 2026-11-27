@@ -8,7 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,6 +103,194 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(liveDocument)
 				.as("live OpenAPI differs from %s; refresh it with: %s", SNAPSHOT, UPDATE_COMMAND)
 				.isEqualTo(snapshotDocument);
+	}
+
+	@Test
+	void exposesStableOperationAndComponentNames() throws Exception {
+		JsonNode document = openApiDocument();
+		List<String> operationIds = new ArrayList<>();
+		document.required("paths").forEach(path -> path.forEach(operation ->
+				operationIds.add(operation.path("operationId").asString())));
+		assertThat(operationIds).doesNotHaveDuplicates().allMatch(id -> !id.isBlank());
+		assertThat(operationIds).containsExactlyInAnyOrder(
+				"getCsrf",
+				"getSession",
+				"getOrganisationHealth",
+				"createJobRole",
+				"getJobRole",
+				"listJobRoles",
+				"replaceJobRole",
+				"deleteJobRole",
+				"getFullOrgChart",
+				"getDefaultOrgChart",
+				"listOrgChartReports",
+				"getFocusedPositionOrgChart",
+				"getFocusedUserOrgChart",
+				"getFocusedTeamOrgChart",
+				"renderOrgChartImage",
+				"exportOrganisation",
+				"createOrganisationImportDraft",
+				"getOrganisationImportDraft",
+				"updateOrganisationImportDraft",
+				"createOrganisationImportPreview",
+				"getOrganisationImportPreview",
+				"revalidateOrganisationImportPreview",
+				"confirmOrganisationImportPreview",
+				"returnOrganisationImportPreviewToDraft",
+				"getOrganisationImportWorkflow",
+				"listPositions",
+				"getPosition",
+				"createPosition",
+				"replacePosition",
+				"deletePosition",
+				"assignPositionOccupant",
+				"createSetupJobRole",
+				"createSetupTeam",
+				"skipSetupTeam",
+				"completeSetupProfile",
+				"createTeam",
+				"searchTeams",
+				"getTeam",
+				"listTeams",
+				"replaceTeam",
+				"deleteTeam",
+				"createUser",
+				"getUser",
+				"searchUsers",
+				"listUsers",
+				"replaceUser",
+				"deleteUser",
+				"getProfile",
+				"replaceProfile",
+				"createUserImportDraft",
+				"getUserImportDraft",
+				"updateUserImportDraft",
+				"createUserImportPreview",
+				"getUserImportPreview",
+				"revalidateUserImportPreview",
+				"confirmUserImportPreview",
+				"returnUserImportPreviewToDraft",
+				"getUserImportWorkflow");
+		assertThat(document.at("/components/schemas").propertyNames()).contains(
+				"ApiError", "CsrfResponse", "SessionResponse", "TeamResponse", "PositionResponse",
+				"UserResponse", "OrganisationHealthResponse", "OrgChartResponse", "StrongEtag",
+				"UserImportDraftResponse", "UserImportPreviewResponse",
+				"OrganisationImportDraftResponse", "OrganisationImportPreviewResponse",
+				"UserImportWorkflowResponse", "OrganisationImportWorkflowResponse",
+				"UserImportApiError", "OrganisationImportApiError",
+				"PositionOccupant", "OrgChartOccupant", "OrganisationHealthOverview",
+				"UserImportPreviewSummary", "OrganisationImportPreviewSummary");
+	}
+
+	@Test
+	void describesRequiredOptionalAndNullableTransportFields() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		assertThat(schemas.at("/TeamResponse/properties/id/format").asString()).isEqualTo("uuid");
+		assertThat(schemas.at("/TeamResponse/properties/colour/pattern").asString()).isEqualTo("^#[0-9a-fA-F]{6}$");
+		assertThat(strings(schemas.at("/SessionResponse/required"))).containsExactly("authenticated");
+		assertThat(schemas.at("/SessionResponse/properties/profileComplete/type").asString()).isEqualTo("boolean");
+		assertThat(strings(schemas.at("/SetupResponse/required"))).containsExactly("access");
+		assertThat(strings(schemas.at("/PositionResponse/required"))).contains("managerPositionId", "occupant");
+		assertThat(strings(schemas.at("/PositionResponse/properties/managerPositionId/type"))).contains("string", "null");
+		assertThat(strings(schemas.at("/UserImportWorkflowResponse/required"))).containsExactly("kind");
+		assertThat(schemas.at("/UserImportWorkflowResponse/properties/draft/$ref").asString()).isEqualTo("#/components/schemas/UserImportDraftResponse");
+		assertThat(strings(schemas.at("/UserImportPreviewValues/required"))).contains("managerEmail");
+		assertThat(strings(schemas.at("/UserImportPreviewValues/properties/managerEmail/type"))).contains("string", "null");
+		assertThat(schemas.at("/OrganisationHealthManagerSpan/properties/directReportCount/minimum").isNumber()).isTrue();
+		assertThat(schemas.at("/OrganisationHealthManagerSpan/properties/directReportCount/minimum").asInt()).isZero();
+		assertThat(strings(schemas.at("/OrgChartResponse/properties/occupancy/enum"))).containsExactly("VACANT", "OCCUPIED");
+		assertThat(schemas.at("/StrongEtag/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/StrongEtag/pattern").asString()).isNotBlank();
+		assertThat(schemas.at("/UserImportApiError/properties/issues/items/$ref").asString()).isEqualTo("#/components/schemas/UserImportIssue");
+		assertThat(schemas.at("/OrganisationImportApiError/properties/workflow/$ref").asString()).isEqualTo("#/components/schemas/OrganisationImportWorkflowResponse");
+	}
+
+	@Test
+	void describesHttpBodiesHeadersStatusesAndReusableErrors() throws Exception {
+		JsonNode document = openApiDocument();
+		JsonNode paths = document.required("paths");
+		JsonNode upload = paths.path("/api/imports/users/drafts").path("post");
+		assertThat(upload.at("/requestBody/content/multipart~1form-data/schema/properties").propertyNames()).contains("file", "settings");
+		assertThat(upload.at("/responses/201/headers/Location/schema/type").asString()).isEqualTo("string");
+		assertThat(upload.at("/responses/201/headers/ETag/schema/$ref").asString()).isEqualTo("#/components/schemas/StrongEtag");
+		assertThat(paths.path("/api/imports/users/previews/{previewId}/confirmations").path("post").path("parameters")
+				.findValuesAsString("name")).contains("If-Match", "Idempotency-Key");
+		assertThat(paths.path("/api/teams/{id}").at("/delete/responses/204").has("content")).isFalse();
+		assertThat(paths.path("/api/teams/{id}").at("/delete/responses").has("204")).isTrue();
+		assertThat(paths.path("/api/teams/{id}").at("/get/responses/404/$ref").asString()).isEqualTo("#/components/responses/ApiError");
+		assertThat(paths.path("/api/org-chart/image.svg").at("/get/responses/200/content").propertyNames()).contains("image/svg+xml");
+		assertThat(paths.path("/api/org-chart/image.svg").at("/get/responses/200/content/image~1svg+xml/schema/format").asString()).isEqualTo("binary");
+		assertThat(paths.path("/api/imports/users/previews/{previewId}/confirmations").path("post").has("requestBody")).isFalse();
+		assertThat(paths.path("/api/imports/users/previews/{previewId}").at("/get/responses/304").has("content")).isFalse();
+		assertThat(paths.path("/api/organisation-export").at("/get/responses/200/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/OrganisationDocumentV1");
+		assertThat(paths.path("/api/imports/users/drafts/{draftId}/previews").at("/post/responses/422/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/UserImportApiError");
+	}
+
+	@Test
+	void importMappingsAllowOmittedInputsButRequireSerializedResponseFields() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		assertThat(schemas.at("/UserImportDraftSettingsRequest/properties/mappings/$ref").asString())
+				.isEqualTo("#/components/schemas/UserImportMappingsRequest");
+		assertThat(schemas.at("/UserImportMappingsRequest/required").isMissingNode()).isTrue();
+		assertThat(strings(schemas.at("/UserImportMappings/required"))).contains("fixedIsAdmin", "emailTemplate");
+		assertThat(strings(schemas.at("/SessionUser/properties/roles/items/enum"))).containsExactly("USER", "ADMIN");
+	}
+
+	@Test
+	void nullableReferencesAndEnumsAcceptExplicitNull() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		assertThat(schemas.at("/PositionResponse/properties/occupant/anyOf/0/$ref").asString())
+				.isEqualTo("#/components/schemas/PositionOccupant");
+		assertThat(schemas.at("/PositionResponse/properties/occupant/anyOf/1/type").asString()).isEqualTo("null");
+		assertThat(schemas.at("/UserImportPreviewError/properties/field/enum").valueStream())
+				.anyMatch(JsonNode::isNull);
+	}
+
+	@Test
+	void protocolHeaderSchemasMatchTheServerGrammars() throws Exception {
+		JsonNode document = openApiDocument();
+		Pattern idempotencyKey = Pattern.compile(document.at("/components/schemas/ImportIdempotencyKey/pattern").asString());
+		String uuid = "019a1a1a-1111-7111-8111-111111111111";
+		assertThat(idempotencyKey.matcher(uuid).find()).isTrue();
+		assertThat(idempotencyKey.matcher(uuid.toUpperCase(java.util.Locale.ROOT)).find()).isFalse();
+		assertThat(idempotencyKey.matcher(uuid + "\n").find()).isFalse();
+		Pattern pattern = Pattern.compile(document.at("/components/schemas/StrongEtag/pattern").asString());
+		for (String valid : List.of("\"\"", "\"digest-123\"", "\"\u00a0\u00ff\"")) {
+			assertThat(pattern.matcher(valid).find()).as("valid ETag %s", valid).isTrue();
+		}
+		for (String invalid : List.of("", "unquoted", "W/\"weak\"", "\"with space\"", "\"a\"b\"", "\"\u007f\"", "\"\u0085\"", "\"\u0100\"", "\"digest\"\n")) {
+			assertThat(pattern.matcher(invalid).find()).as("invalid ETag %s", invalid).isFalse();
+		}
+	}
+
+	@Test
+	void responseMetadataDoesNotRequireCrossRecordUniqueness() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		assertThat(schemas.findValues("uniqueItems")).noneMatch(JsonNode::asBoolean);
+		assertThat(schemas.at("/OrganisationHealthManagerSpan/properties/directReportCount/minimum").isNumber()).isTrue();
+		assertThat(schemas.at("/OrganisationHealthManagerSpan/properties/directReportCount/minimum").asInt()).isZero();
+	}
+
+	@Test
+	void everyReferenceResolvesToAnExistingComponent() throws Exception {
+		JsonNode document = openApiDocument();
+		assertReferencesResolve(document, document);
+	}
+
+	private static void assertReferencesResolve(JsonNode document, JsonNode node) {
+		if (node.isObject() && node.has("$ref")) {
+			String reference = node.path("$ref").asString();
+			assertThat(document.at(reference.substring(1)).isMissingNode()).as("unresolved %s", reference).isFalse();
+		}
+		if ((node.isObject() || node.isArray())) {
+			node.forEach(child -> assertReferencesResolve(document, child));
+		}
+	}
+
+	private static List<String> strings(JsonNode node) {
+		List<String> values = new ArrayList<>();
+		node.forEach(value -> values.add(value.asString()));
+		return values;
 	}
 
 	private JsonNode openApiDocument() throws Exception {

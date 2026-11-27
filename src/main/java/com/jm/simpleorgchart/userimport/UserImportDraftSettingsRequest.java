@@ -4,9 +4,12 @@ import java.util.Objects;
 
 import jakarta.validation.constraints.NotNull;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "UserImportDraftSettingsRequest")
 public record UserImportDraftSettingsRequest(
-		@NotNull UserImportMappings mappings,
-		@NotNull ExistingEmailStrategy existingEmailStrategy) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, ref = "#/components/schemas/UserImportMappingsRequest") @NotNull UserImportMappings mappings,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull ExistingEmailStrategy existingEmailStrategy) {
 
 	public UserImportDraftSettingsRequest {
 		Objects.requireNonNull(mappings, "Import mappings are required");

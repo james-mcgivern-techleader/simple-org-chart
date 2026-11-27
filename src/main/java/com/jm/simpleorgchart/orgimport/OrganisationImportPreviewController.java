@@ -23,6 +23,14 @@ import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
 import com.jm.simpleorgchart.importworkflow.ImportType;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/organisation/previews", produces = MediaType.APPLICATION_JSON_VALUE)
 public class OrganisationImportPreviewController {
@@ -47,9 +55,20 @@ public class OrganisationImportPreviewController {
 
 	@GetMapping("/{previewId}")
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "getOrganisationImportPreview")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@ApiResponse(responseCode = "304", description = "Not modified",
+			content = @Content,
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-None-Match", in = ParameterIn.HEADER, schema = @Schema(type = "string"))
 	public ResponseEntity<ImportWorkflowResponse<OrganisationImportDraftResponse, OrganisationImportPreviewResponse>> get(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			WebRequest request) {
 		var response = previews.create(service.get(
 				ImportRequestBoundary.actor(authentication), ImportRequestBoundary.canonicalId(previewId)));
@@ -61,9 +80,16 @@ public class OrganisationImportPreviewController {
 
 	@PostMapping("/{previewId}/revalidations")
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "revalidateOrganisationImportPreview")
+	@ApiResponse(responseCode = "201", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
 	public ResponseEntity<ImportWorkflowResponse<OrganisationImportDraftResponse, OrganisationImportPreviewResponse>> revalidate(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		ImportRequestBoundary.requireEmpty(request);
 		var result = service.revalidate(
@@ -85,9 +111,15 @@ public class OrganisationImportPreviewController {
 
 	@PostMapping("/{previewId}/confirmations")
 	@PreAuthorize(ADMIN)
+	@Operation(operationId = "confirmOrganisationImportPreview")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/OrganisationImportConfirmationResponse")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
+	@Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/ImportIdempotencyKey"))
 	public ResponseEntity<OrganisationImportConfirmationResponse> confirm(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		ImportRequestBoundary.requireEmpty(request);
 		var result = confirmation.confirm(

@@ -2,8 +2,13 @@ package com.jm.simpleorgchart.importworkflow;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ImportWorkflowResponse<D, P>(ImportWorkflowKind kind, D draft, P preview) {
+public record ImportWorkflowResponse<D, P>(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) ImportWorkflowKind kind,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) D draft,
+		@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) P preview) {
 
 	public static <D, P> ImportWorkflowResponse<D, P> empty() {
 		return new ImportWorkflowResponse<>(ImportWorkflowKind.EMPTY, null, null);

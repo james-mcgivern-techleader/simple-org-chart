@@ -20,6 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jm.simpleorgchart.user.UserService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/positions", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PositionController {
@@ -34,18 +38,22 @@ public class PositionController {
 
 	@GetMapping
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "listPositions")
 	public List<PositionResponse> list() {
 		return positionService.listWithOccupants().stream().map(PositionResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@Operation(operationId = "getPosition")
 	public PositionResponse get(@PathVariable UUID id) {
 		return response(positionService.get(id));
 	}
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "createPosition")
+	@ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
 	public ResponseEntity<PositionResponse> create(@Valid @RequestBody PositionRequest request) {
 		PositionResponse response = response(positionService.create(request.toCommand()));
 		return ResponseEntity.created(URI.create("/api/positions/" + response.id())).body(response);
@@ -53,12 +61,15 @@ public class PositionController {
 
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "replacePosition")
 	public PositionResponse replace(@PathVariable UUID id, @Valid @RequestBody PositionRequest request) {
 		return response(positionService.replace(id, request.toCommand()));
 	}
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "deletePosition")
+	@ApiResponse(responseCode = "204", description = "Deleted", content = @Content)
 	public ResponseEntity<Void> delete(@PathVariable UUID id) {
 		positionService.delete(id);
 		return ResponseEntity.noContent().build();
@@ -66,6 +77,7 @@ public class PositionController {
 
 	@PutMapping(value = "/{id}/occupant", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "assignPositionOccupant")
 	public PositionResponse assignOccupant(
 			@PathVariable UUID id,
 			@Valid @RequestBody PositionOccupantRequest request) {

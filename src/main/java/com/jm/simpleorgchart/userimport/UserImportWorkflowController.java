@@ -14,6 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/users/workflow", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserImportWorkflowController {
@@ -39,6 +46,12 @@ public class UserImportWorkflowController {
 
 	@GetMapping
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "getUserImportWorkflow")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> get(
 			Authentication authentication) {
 		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();

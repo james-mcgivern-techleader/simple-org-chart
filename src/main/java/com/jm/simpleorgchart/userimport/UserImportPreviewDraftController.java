@@ -20,6 +20,14 @@ import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
 import com.jm.simpleorgchart.importworkflow.ImportType;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/users/previews", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserImportPreviewDraftController {
@@ -38,9 +46,16 @@ public class UserImportPreviewDraftController {
 
 	@PostMapping("/{previewId}/drafts")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "returnUserImportPreviewToDraft")
+	@ApiResponse(responseCode = "201", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> create(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		ImportRequestBoundary.requireEmpty(request);
 		UserImportDraftResponse response = responseFactory.create(service.resume(

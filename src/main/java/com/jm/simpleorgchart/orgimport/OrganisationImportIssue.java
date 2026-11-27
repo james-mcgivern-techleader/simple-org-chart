@@ -3,8 +3,14 @@ package com.jm.simpleorgchart.orgimport;
 import java.util.Objects;
 import java.util.Set;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** A parser or later validation issue that never incorporates untrusted source content. */
-public record OrganisationImportIssue(OrganisationImportIssueCode code, String location, String message) {
+@Schema(name = "OrganisationImportIssue")
+public record OrganisationImportIssue(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) OrganisationImportIssueCode code,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String location,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message) {
 
 	public OrganisationImportIssue {
 		code = Objects.requireNonNull(code, "Issue code is required");

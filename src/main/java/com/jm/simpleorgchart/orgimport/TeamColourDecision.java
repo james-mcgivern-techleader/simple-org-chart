@@ -2,12 +2,15 @@ package com.jm.simpleorgchart.orgimport;
 
 import java.util.Objects;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** A saved colour choice bound to the exact conflict values shown to the administrator. */
+@Schema(name = "TeamColourDecision")
 public record TeamColourDecision(
-		String teamName,
-		String currentColour,
-		String importedColour,
-		TeamColourResolution resolution) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String teamName,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^#[0-9a-fA-F]{6}$") String currentColour,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^#[0-9a-fA-F]{6}$") String importedColour,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) TeamColourResolution resolution) {
 
 	public TeamColourDecision {
 		teamName = Objects.requireNonNull(teamName, "Team name is required");

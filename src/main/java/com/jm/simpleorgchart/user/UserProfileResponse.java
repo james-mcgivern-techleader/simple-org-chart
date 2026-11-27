@@ -6,16 +6,19 @@ import java.util.UUID;
 
 import com.jm.simpleorgchart.position.Position;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "UserProfileResponse")
 public record UserProfileResponse(
-		UUID id,
-		String fullName,
-		String email,
-		UUID positionId,
-		UUID managerPositionId,
-		UUID teamId,
-		UUID jobRoleId,
-		List<UserRole> roles,
-		String supplierName) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String fullName,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String email,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID positionId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID managerPositionId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID teamId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID jobRoleId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UserRole> roles,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String supplierName) {
 
 	static UserProfileResponse from(User user, Position position) {
 		return new UserProfileResponse(

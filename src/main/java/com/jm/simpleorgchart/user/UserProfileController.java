@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 @RestController
 @RequestMapping(value = "/api/profile", produces = MediaType.APPLICATION_JSON_VALUE)
 @PreAuthorize("@localUserAuthorization.isKnown(authentication)")
@@ -25,11 +27,13 @@ public class UserProfileController {
 	}
 
 	@GetMapping
+	@Operation(operationId = "getProfile")
 	public UserProfileResponse get(Authentication authentication) {
 		return service.get(localUserId(authentication));
 	}
 
 	@PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(operationId = "replaceProfile")
 	public UserProfileResponse update(Authentication authentication, @Valid @RequestBody UserProfileRequest request) {
 		return service.update(localUserId(authentication), request.toCommand());
 	}

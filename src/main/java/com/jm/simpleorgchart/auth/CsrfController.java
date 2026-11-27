@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 @RestController
 public class CsrfController {
 	private final CookieCsrfTokenRepository csrfTokenRepository;
@@ -18,6 +20,7 @@ public class CsrfController {
 	}
 
 	@GetMapping("/api/csrf")
+	@Operation(operationId = "getCsrf")
 	public CsrfResponse csrf(HttpServletRequest request, HttpServletResponse response) {
 		Object existing = request.getAttribute(DeferredCsrfToken.class.getName());
 		if (existing instanceof DeferredCsrfToken deferredCsrfToken) {

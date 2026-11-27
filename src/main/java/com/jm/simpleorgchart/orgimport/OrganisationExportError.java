@@ -1,9 +1,12 @@
 package com.jm.simpleorgchart.orgimport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "OrganisationExportError")
 public record OrganisationExportError(
-		int status,
-		String code,
-		String message,
-		String path,
-		int incompleteProfiles) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int status,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String path,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int incompleteProfiles) {
 }

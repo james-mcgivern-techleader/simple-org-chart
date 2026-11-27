@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 @RestController
 public class SessionController {
 
@@ -19,6 +21,7 @@ public class SessionController {
 	}
 
 	@GetMapping("/api/session")
+	@Operation(operationId = "getSession")
 	public SessionResponse session(Authentication authentication) {
 		if (authentication == null || !authentication.isAuthenticated()
 				|| !(authentication.getPrincipal() instanceof LocalOidcUser principal)) {

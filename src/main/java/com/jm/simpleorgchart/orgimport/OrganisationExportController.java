@@ -11,6 +11,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 public class OrganisationExportController {
 
@@ -30,6 +35,10 @@ public class OrganisationExportController {
 	@GetMapping(value = "/api/organisation-export", produces = "application/json")
 	@PreAuthorize("@applicationSetupAuthorization.canMutateNormally(authentication) "
 			+ "and @localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+	@Operation(operationId = "exportOrganisation")
+	@ApiResponse(responseCode = "200", description = "Portable organisation JSON",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = com.jm.simpleorgchart.orgimport.OrganisationDocumentV1.class)))
 	public ResponseEntity<byte[]> export() {
 		String filename = "simple-org-chart-" + FILENAME_TIMESTAMP.format(clock.instant()) + ".json";
 		return ResponseEntity.ok()

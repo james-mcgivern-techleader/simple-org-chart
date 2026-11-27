@@ -23,6 +23,14 @@ import com.jm.simpleorgchart.importworkflow.ImportRequestBoundary;
 import com.jm.simpleorgchart.importworkflow.ImportType;
 import com.jm.simpleorgchart.importworkflow.ImportWorkflowResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 @RestController
 @RequestMapping(value = "/api/imports/users/previews", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UserImportPreviewController {
@@ -44,9 +52,20 @@ public class UserImportPreviewController {
 
 	@GetMapping("/{previewId}")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "getUserImportPreview")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@ApiResponse(responseCode = "304", description = "Not modified",
+			content = @Content,
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-None-Match", in = ParameterIn.HEADER, schema = @Schema(type = "string"))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> get(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			WebRequest request) {
 		UserImportPreviewResponse response = responseFactory.create(service.get(
 				ImportRequestBoundary.actor(authentication), ImportRequestBoundary.canonicalId(previewId)));
@@ -58,9 +77,16 @@ public class UserImportPreviewController {
 
 	@PostMapping("/{previewId}/revalidations")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "revalidateUserImportPreview")
+	@ApiResponse(responseCode = "201", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportWorkflowResponse")),
+			headers = @Header(name = "ETag",
+					schema = @Schema(ref = "#/components/schemas/StrongEtag")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
 	public ResponseEntity<ImportWorkflowResponse<UserImportDraftResponse, UserImportPreviewResponse>> revalidate(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		ImportRequestBoundary.requireEmpty(request);
 		UserImportPreviewView view = service.revalidate(
@@ -72,9 +98,15 @@ public class UserImportPreviewController {
 
 	@PostMapping("/{previewId}/confirmations")
 	@PreAuthorize(ADMIN_AUTHORIZATION)
+	@Operation(operationId = "confirmUserImportPreview")
+	@ApiResponse(responseCode = "200", description = "Successful response",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(ref = "#/components/schemas/UserImportConfirmationResponse")))
+	@Parameter(name = "If-Match", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/StrongEtag"))
+	@Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = true, schema = @Schema(ref = "#/components/schemas/ImportIdempotencyKey"))
 	public ResponseEntity<UserImportConfirmationResponse> confirm(
 			Authentication authentication,
-			@PathVariable String previewId,
+			@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		ImportRequestBoundary.requireEmpty(request);
 		UserImportConfirmationAudit.markServiceInvoked(request);

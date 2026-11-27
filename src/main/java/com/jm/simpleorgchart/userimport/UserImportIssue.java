@@ -3,14 +3,17 @@ package com.jm.simpleorgchart.userimport;
 import java.util.Comparator;
 import java.util.Objects;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "UserImportIssue")
 public record UserImportIssue(
-		UserImportIssueCode code,
-		UserImportIssuePhase phase,
-		Long recordNumber,
-		UserImportField field,
-		String sourceHeader,
-		Integer sourceColumn,
-		String message) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportIssueCode code,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportIssuePhase phase,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minimum = "1") Long recordNumber,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UserImportField field,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String sourceHeader,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minimum = "1") Integer sourceColumn,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message) {
 
 	public static final Comparator<UserImportIssue> ORDER = Comparator
 			.comparing(UserImportIssue::phase)

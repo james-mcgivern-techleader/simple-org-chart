@@ -10,16 +10,19 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(name = "UserImportDraftResponse")
 public record UserImportDraftResponse(
-		UUID id,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 		@JsonIgnore String etag,
-		FirstRow firstRow,
-		int parsedRowCount,
-		List<Column> columns,
-		UserImportDraftSettings settings,
-		Map<UserImportField, List<String>> mappingSamples,
-		List<MappingError> mappingErrors,
-		Set<UserImportField> clearedMappings) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) FirstRow firstRow,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int parsedRowCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Column> columns,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportDraftSettings settings,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<UserImportField, List<String>> mappingSamples,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MappingError> mappingErrors,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Set<UserImportField> clearedMappings) {
 
 	public UserImportDraftResponse {
 		Objects.requireNonNull(id, "Draft ID is required");
@@ -44,7 +47,12 @@ public record UserImportDraftResponse(
 		return Collections.unmodifiableMap(copied);
 	}
 
-	public record Column(int position, String header, String token, List<String> samples) {
+	@Schema(name = "UserImportDraftColumn")
+	public record Column(
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") int position,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String header,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String token,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> samples) {
 
 		public Column {
 			if (position <= 0) {
@@ -55,14 +63,15 @@ public record UserImportDraftResponse(
 		}
 	}
 
+	@Schema(name = "UserImportDraftMappingError")
 	public record MappingError(
-			UserImportIssueCode code,
-			UserImportIssuePhase phase,
-			Long recordNumber,
-			UserImportField field,
-			String sourceHeader,
-			Integer sourceColumn,
-			String message) {
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportIssueCode code,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserImportIssuePhase phase,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minimum = "1") Long recordNumber,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UserImportField field,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String sourceHeader,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minimum = "1") Integer sourceColumn,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message) {
 
 		public MappingError {
 			Objects.requireNonNull(code, "Issue code is required");

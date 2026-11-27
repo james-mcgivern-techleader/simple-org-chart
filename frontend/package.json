@@ -15,7 +15,8 @@
     "typecheck:source": "react-router typegen && tsc --noEmit",
     "lint": "npm run generate:api && npm run lint:source",
     "lint:source": "eslint .",
-    "verify": "npm run generate:api && npm run lint:source && npm run typecheck:source && npm run test:source",
+    "check:api-boundaries": "node scripts/check-api-contract-boundaries.mjs",
+    "verify": "npm run generate:api && npm run check:api-boundaries && npm run lint:source && npm run typecheck:source && npm run test:source",
     "build": "npm run generate:api && react-router build"
   },
   "dependencies": {

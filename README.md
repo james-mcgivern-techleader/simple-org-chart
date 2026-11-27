@@ -657,12 +657,37 @@ java -jar target/simple-org-chart-0.0.2-SNAPSHOT.jar
 Node 24 is optional for frontend-only work; Maven installs the pinned toolchain automatically for full builds. Useful commands from `frontend/` are:
 
 ```shell
+npm run generate:api
+npm run check:api-boundaries
 npm run lint
 npm run typecheck
 npm test
 npm run verify
 npm run build
 ```
+
+## Browser API contracts
+
+Spring MVC controller signatures, browser-facing DTO records, Jakarta validation, and explicit OpenAPI annotations own the browser transport contract. Springdoc derives the OpenAPI document from them. The committed `openapi/browser-api.json` snapshot is the frontend's build input; `@hey-api/openapi-ts` generates TypeScript transport types and Zod runtime schemas from it. Feature APIs validate untrusted JSON with these generated schemas through `parseApiResponse` before projecting values into their view models. The existing authenticated request wrapper still owns credentials, CSRF, HTTP status handling, cancellation, downloads, and multipart requests.
+
+For an intentional API contract change, update the backend declarations first, then run from the repository root:
+
+```shell
+./mvnw -Dtest=OpenApiContractTests -Dopenapi.snapshot.update=true test -ntp
+cd frontend
+npm run generate:api
+npm run verify
+```
+
+Review and commit the resulting `openapi/browser-api.json` diff alongside the backend and consuming frontend changes. Do not hand-edit the snapshot. Ordinary `./mvnw -Dtest=OpenApiContractTests test -ntp` compares live Springdoc output with the snapshot without rewriting it; `./mvnw test -ntp` runs that comparison, the full Java suite, and frontend verification. The OpenAPI endpoint is enabled only by the contract-test/export profile and remains disabled in production.
+
+`frontend/app/api/generated/` is ignored, deterministic, and machine-owned: never edit it or commit it. `npm run generate:api` recreates it from the committed snapshot without a running backend. The `dev`, `build`, `lint`, `typecheck`, `test`, and `verify` entry points generate before consuming these files; Maven uses those same build and verification entry points. The `*:source` scripts are internal steps for an already-generated tree.
+
+Response schemas accept additive server properties and retain the documented fields needed by the client. Do not add exact-key checks or strict object schemas to API response handling. Missing or incorrectly typed required fields still fail safely. Business calculations and classifications, including health totals, wide-manager spans, and import confirmability, remain server-owned.
+
+Keep presentation projections separate and named for their purpose: graph projections may reject duplicate identities or unsafe parent relationships after generated parsing, and session/setup adapters may select supported UI states. URL filters, `sessionStorage` recovery/navigation state, `window.__APP_CONFIG__`, and rendering-library adapters are browser-owned boundaries. A stored copy of an API response must reuse its generated schema before applying storage-specific identity or extra-field policy.
+
+`npm run check:api-boundaries`, also included in `verify`, uses the TypeScript AST to report unknown-body `decode*` functions and exact-key checks in production code with their file and line. Its path-exact exceptions are limited to the configuration, URL-filter, and dedicated storage modules listed in `frontend/scripts/check-api-contract-boundaries.mjs`; feature API/model/page files are not exempt. Generated output and test sources are excluded. This narrow regression guard supports code review; it does not establish ownership for arbitrary renamed validation code.
 
 ## Frontend architecture
 

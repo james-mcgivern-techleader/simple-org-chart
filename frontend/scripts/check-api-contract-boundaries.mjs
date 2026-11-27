@@ -1,0 +1,138 @@
+import { error, log } from "node:console";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
+
+// Exact paths only: these boundaries belong to the browser, not the JSON API.
+const browserOwnedBoundaries = new Set([
+  "app/application-config.ts", // Executable window.__APP_CONFIG__ bootstrap.
+  "app/features/users/health-filter.ts", // URL query filter.
+  "app/features/user-import/import-navigation-state.ts", // Stored navigation.
+  "app/features/import-workflow/pending-confirmation.ts", // Stored retry identity.
+  "app/features/organisation-data/confirmation-result.ts", // Stored generated receipt projection.
+  "app/features/organisation-data/browser-storage.ts", // Stored navigation and summary projection.
+]);
+
+function appPath(fileName) {
+  const normalized = fileName.replaceAll("\\", "/");
+  const frontend = normalized.lastIndexOf("/frontend/app/");
+  return frontend >= 0 ? normalized.slice(frontend + "/frontend/".length)
+    : normalized.replace(/^frontend\//, "");
+}
+
+function excluded(fileName) {
+  const path = appPath(fileName);
+  return browserOwnedBoundaries.has(path)
+    || path.startsWith("app/api/generated/")
+    || path.startsWith("app/test/")
+    || /\.(test|spec)\.tsx?$/.test(path)
+    || path.endsWith(".d.ts");
+}
+
+function identifierName(node) {
+  return node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : null;
+}
+
+function functionName(node) {
+  if (ts.isVariableDeclaration(node.parent)) return identifierName(node.parent.name);
+  if (ts.isPropertyAssignment(node.parent)) return identifierName(node.parent.name);
+  return identifierName(node.name);
+}
+
+function containsUnknown(type) {
+  return !!type && (type.kind === ts.SyntaxKind.UnknownKeyword
+    || !!ts.forEachChild(type, containsUnknown));
+}
+
+function isExactKeyHelper(name) {
+  return name === "exactKeys" || name === "hasExactKeys";
+}
+
+function unparenthesized(node) {
+  return ts.isParenthesizedExpression(node) ? unparenthesized(node.expression) : node;
+}
+
+function isObjectKeyCount(node) {
+  node = unparenthesized(node);
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== "length") return false;
+  const call = unparenthesized(node.expression);
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return false;
+  return ts.isIdentifier(call.expression.expression) && call.expression.expression.text === "Object"
+    && call.expression.name.text === "keys";
+}
+
+const comparisons = new Set([
+  ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
+/**
+ * Narrow policy check, not a replacement for reviewing boundary ownership.
+ * Presentation projections consume generated types rather than decoding unknown bodies.
+ * @param {string} sourceText
+ * @param {string} fileName
+ * @returns {import("./check-api-contract-boundaries.mjs").BoundaryViolation[]}
+ */
+export function findManualApiDecoders(sourceText, fileName) {
+  if (excluded(fileName)) return [];
+  const source = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true);
+  const violations = [];
+  function report(node, construct) {
+    violations.push({ fileName, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, construct });
+  }
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)
+      || ts.isArrowFunction(node) || ts.isMethodDeclaration(node)) {
+      const name = functionName(node);
+      if (isExactKeyHelper(name)) {
+        report(node, `exact-key helper ${name}`);
+        return;
+      }
+      if (name && /^decode(?:[A-Z]|$)/.test(name) && node.parameters.some((parameter) => containsUnknown(parameter.type))) {
+        report(node, `decoder ${name}`);
+        return;
+      }
+    }
+    if (ts.isCallExpression(node)) {
+      const name = identifierName(ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression);
+      if (isExactKeyHelper(name)) {
+        report(node, `exact-key helper ${name}`);
+        return;
+      }
+    }
+    if (ts.isBinaryExpression(node) && comparisons.has(node.operatorToken.kind)
+      && (isObjectKeyCount(node.left) || isObjectKeyCount(node.right))) {
+      report(node, "exact-key comparison");
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return violations;
+}
+
+function scan(directory, frontendRoot) {
+  return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    const fileName = relative(frontendRoot, path).replaceAll("\\", "/");
+    if (excluded(fileName) || fileName === "app/api/generated" || fileName === "app/test") return [];
+    if (entry.isDirectory()) return scan(path, frontendRoot);
+    return entry.isFile() && /\.tsx?$/.test(entry.name)
+      ? findManualApiDecoders(readFileSync(path, "utf8"), fileName) : [];
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const violations = scan(join(frontendRoot, "app"), frontendRoot);
+  for (const violation of violations) {
+    error(`${violation.fileName}:${violation.line}: forbidden ${violation.construct}; use a generated API schema.`);
+  }
+  if (violations.length > 0) process.exitCode = 1;
+  else log("Browser API contract boundaries are clean.");
+}

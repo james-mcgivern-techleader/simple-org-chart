@@ -19,7 +19,6 @@ export type {
   TeamColourConflict,
   TeamColourDecision,
 } from "../../api/generated/types.gen";
-export { isStrongEtag } from "../import-workflow/model";
 
 export type OrganisationExistingEmailStrategy = OrganisationImportDraftResponse["existingEmailStrategy"];
 export type TeamColourResolution = ColourDecision["resolution"];

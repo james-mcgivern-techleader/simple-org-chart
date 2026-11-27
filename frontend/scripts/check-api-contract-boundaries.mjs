@@ -68,25 +68,46 @@ function localTypeDeclarations(node, name) {
   return [];
 }
 
-function containsOpaqueType(type, seen = new Set()) {
+function bindTypeArguments(declaration, typeArguments, bound, seen) {
+  const instantiated = new Set(bound);
+  for (const [index, parameter] of (declaration.typeParameters ?? []).entries()) {
+    const supplied = typeArguments?.[index];
+    const argument = supplied ?? parameter.default;
+    if (!argument || containsOpaqueType(argument, supplied ? bound : instantiated, seen)) return null;
+    // Opacity is all this policy needs; retain declaration identity to respect shadowing.
+    instantiated.add(parameter);
+  }
+  return instantiated;
+}
+
+function containsOpaqueType(type, bound = new Set(), seen = new Map()) {
   if (type.kind === ts.SyntaxKind.UnknownKeyword || type.kind === ts.SyntaxKind.AnyKeyword
     || type.kind === ts.SyntaxKind.ObjectKeyword) return true;
-  if (seen.has(type)) return false;
-  seen.add(type);
+  // The same recursive type can be visited with different type-parameter bindings.
+  const bindingKey = [...bound].map((parameter) => parameter.pos).sort((a, b) => a - b).join(",");
+  const contexts = seen.get(type) ?? new Set();
+  if (contexts.has(bindingKey)) return false;
+  contexts.add(bindingKey);
+  seen.set(type, contexts);
   if (ts.isTypeReferenceNode(type) || ts.isExpressionWithTypeArguments(type)) {
     const name = identifierName(ts.isTypeReferenceNode(type) ? type.typeName : type.expression);
     // Qualified names cannot be resolved safely by this syntax-local policy.
     if (!name) return true;
     for (const declaration of localTypeDeclarations(type, name)) {
-      if (ts.isTypeAliasDeclaration(declaration) && containsOpaqueType(declaration.type, seen)) return true;
-      if (ts.isTypeParameterDeclaration(declaration)
-        && (!declaration.constraint || containsOpaqueType(declaration.constraint, seen))) return true;
+      if (ts.isTypeParameterDeclaration(declaration)) {
+        if (!bound.has(declaration)
+          && (!declaration.constraint || containsOpaqueType(declaration.constraint, bound, seen))) return true;
+        continue;
+      }
+      const instantiated = bindTypeArguments(declaration, type.typeArguments, bound, seen);
+      if (instantiated === null) return true;
+      if (ts.isTypeAliasDeclaration(declaration) && containsOpaqueType(declaration.type, instantiated, seen)) return true;
       if (ts.isInterfaceDeclaration(declaration)
-        && (declaration.members.some((member) => containsOpaqueType(member, seen))
-          || declaration.heritageClauses?.some((heritage) => containsOpaqueType(heritage, seen)))) return true;
+        && (declaration.members.some((member) => containsOpaqueType(member, instantiated, seen))
+          || declaration.heritageClauses?.some((heritage) => containsOpaqueType(heritage, instantiated, seen)))) return true;
     }
   }
-  return !!ts.forEachChild(type, (child) => containsOpaqueType(child, seen));
+  return !!ts.forEachChild(type, (child) => containsOpaqueType(child, bound, seen));
 }
 
 function isTypedProjection(node, name) {

@@ -138,6 +138,47 @@ const valid = Object.keys(body).length === 2;`, apiFile)).toEqual([
     expect(findManualApiDecoders(source, apiFile)).toEqual([]);
   });
 
+  it.each([
+    "type ById<T> = Record<string, T>; function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "interface ById<T> { [key: string]: T }; function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "interface ById<T> extends Record<string, T> {} function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "type ById<T = PositionResponse> = Record<string, T>; function projectPositionForest(value: ById) { return Object.keys(value).length === 0; }",
+    "interface ById<T = PositionResponse> { [key: string]: T }; function projectPositionForest(value: ById) { return Object.keys(value).length === 0; }",
+    "type ById<T = unknown> = Record<string, T>; function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "type ById<T> = Record<string, T>; type Outer<T> = ById<T>; function projectPositionForest(value: Outer<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "type ById<T> = Record<string, T>; function projectPositionForest<T extends PositionResponse>(value: ById<T>) { return Object.keys(value).length === 0; }",
+    "type Tree<T> = { value: T; children: Tree<T>[] }; function projectPositionForest(value: Tree<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "interface Tree<T> { value: T; children: Tree<T>[] }; function projectPositionForest(value: Tree<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "type Pair<T = PositionResponse, U = T> = [T, U]; function projectPositionForest(value: Pair) { return Object.keys(value).length === 0; }",
+    "type T = unknown; type ById<T> = Record<string, T>; function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "interface Pair<T> { first: T }; interface Pair<T> { second: T }; function projectPositionForest(value: Pair<PositionResponse>) { return Object.keys(value).length === 0; }",
+    "type ById<T extends unknown> = Record<string, T>; function projectPositionForest(value: ById<PositionResponse>) { return Object.keys(value).length === 0; }",
+  ])("substitutes domain arguments and defaults in generic projections: %s", (source) => {
+    expect(findManualApiDecoders(source, apiFile)).toEqual([]);
+  });
+
+  it.each([
+    "type ById<T> = Record<string, T>; function projectTeam(value: ById<unknown>) { return Object.keys(value).length === 2; }",
+    "interface ById<T> { [key: string]: T }; function projectTeam(value: ById<unknown>) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; function projectTeam(value: ById<any>) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; function projectTeam(value: ById<object>) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; function projectTeam(value: ById) { return Object.keys(value).length === 2; }",
+    "interface ById<T> { [key: string]: T }; function projectTeam(value: ById) { return Object.keys(value).length === 2; }",
+    "type ById<T = unknown> = Record<string, T>; function projectTeam(value: ById) { return Object.keys(value).length === 2; }",
+    "interface ById<T = unknown> { [key: string]: T }; function projectTeam(value: ById) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; type Outer<T> = ById<T>; function projectTeam(value: Outer<Record<string, unknown>>) { return Object.keys(value).length === 2; }",
+    "type Tree<T> = { value: T; children: Tree<unknown>[] }; function projectTeam(value: Tree<PositionResponse>) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; type Mixed = [ById<PositionResponse>, ById<unknown>]; function projectTeam(value: Mixed) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; function projectTeam<T>(value: ById<T>) { return Object.keys(value).length === 2; }",
+    "type T = PositionResponse; type ById<U> = Record<string, U>; function projectTeam<T>(value: ById<T>) { return Object.keys(value).length === 2; }",
+    "type Pair<T = PositionResponse, U = unknown> = [T, U]; function projectTeam(value: Pair) { return Object.keys(value).length === 2; }",
+    "type ById<T> = Record<string, T>; interface Outer<T> extends ById<unknown> { value: T }; function projectTeam(value: Outer<PositionResponse>) { return Object.keys(value).length === 2; }",
+  ])("keeps opaque, missing and nested generic projection inputs checked: %s", (source) => {
+    expect(findManualApiDecoders(source, apiFile)).toEqual([
+      { fileName: apiFile, line: 1, construct: "exact-key comparison" },
+    ]);
+  });
+
   it("does not mistake comments, strings, URL filters or named projections for transport decoders", () => {
     expect(findManualApiDecoders(`
 // function decodeTeam(value: unknown) { return null; }

@@ -1,5 +1,10 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -62,15 +67,15 @@ public class UserImportConfirmationApplier {
 	}
 
 	@Transactional
-	public UserImportConfirmationOutcome confirm(UserImportConfirmationCommand command) {
+	public ImportConfirmationOutcome<UserImportConfirmationResult> confirm(UserImportConfirmationCommand command) {
 		OrganisationWrite write = organisationWriteGuard.lock();
-		UserImportConfirmationReceiptId receiptId = new UserImportConfirmationReceiptId(
+		ConfirmationReceiptId receiptId = new ConfirmationReceiptId(
 				command.actorId(), command.idempotencyKey().value());
 		Optional<UserImportConfirmationReceipt> existingReceipt = receiptRepository.findById(receiptId);
 		if (existingReceipt.isPresent()) {
 			UserImportConfirmationReceipt receipt = existingReceipt.orElseThrow();
 			if (receipt.matches(command.fingerprint())) {
-				return new UserImportConfirmationOutcome(receipt.result(), false);
+				return new ImportConfirmationOutcome<>(receipt.result(), false);
 			}
 			throw new UserImportIdempotencyKeyReusedException();
 		}
@@ -136,7 +141,7 @@ public class UserImportConfirmationApplier {
 		UserImportConfirmationReceipt receipt = receiptRepository.saveAndFlush(
 				UserImportConfirmationReceipt.create(command.actorId(), command.idempotencyKey(),
 						command.fingerprint(), result, Instant.now(clock)));
-		return new UserImportConfirmationOutcome(receipt.result(), true);
+		return new ImportConfirmationOutcome<>(receipt.result(), true);
 	}
 
 	private static void validatePreconditions(UserImportConfirmationCommand command, long lockedRevision) {
@@ -146,7 +151,7 @@ public class UserImportConfirmationApplier {
 				|| preview.capturedOrganisationRevision() != lockedRevision) {
 			throw new UserImportConfirmationPreconditionException();
 		}
-		UserImportStrongEtag expected = UserImportStrongEtag.parse(
+		StrongEtag expected = StrongEtag.parse(
 				UserImportPreviewEtag.from(new UserImportPreviewView(preview, lockedRevision)));
 		if (!expected.equals(command.ifMatch())) {
 			throw new UserImportConfirmationPreconditionException();

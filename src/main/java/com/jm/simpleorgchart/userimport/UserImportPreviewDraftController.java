@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
@@ -47,7 +49,7 @@ public class UserImportPreviewDraftController {
 		if (ifMatch == null) {
 			throw new UserImportIfMatchRequiredException();
 		}
-		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
+		StrongEtag parsedIfMatch = StrongEtag.parse(ifMatch);
 		UserImportEmptyBodyRequest.requireEmpty(
 				request, "User import preview draft request body must be empty");
 		UUID actorId = ((LocalOidcUser) authentication.getPrincipal()).localUserId();

@@ -1,5 +1,12 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationJdbcErrorSuppression;
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,12 +32,12 @@ public class UserImportConfirmationService {
 	public UserImportConfirmationResult confirm(
 			UUID actorId,
 			UUID previewId,
-			UserImportIdempotencyKey key,
-			UserImportStrongEtag ifMatch) {
+			ImportIdempotencyKey key,
+			StrongEtag ifMatch) {
 		long startedAt = UserImportConfirmationAudit.start();
 		try {
-			UserImportConfirmationOutcome outcome =
-					UserImportConfirmationJdbcErrorSuppression.withinConfirmationPersistence(
+			ImportConfirmationOutcome<UserImportConfirmationResult> outcome =
+					ImportConfirmationJdbcErrorSuppression.withinConfirmationPersistence(
 							() -> confirmOutcome(actorId, previewId, key, ifMatch));
 			UserImportConfirmationAudit.logSuccess(outcome, startedAt);
 			return outcome.result();
@@ -51,15 +58,15 @@ public class UserImportConfirmationService {
 		}
 	}
 
-	private UserImportConfirmationOutcome confirmOutcome(
+	private ImportConfirmationOutcome<UserImportConfirmationResult> confirmOutcome(
 			UUID actorId,
 			UUID previewId,
-			UserImportIdempotencyKey key,
-			UserImportStrongEtag ifMatch) {
+			ImportIdempotencyKey key,
+			StrongEtag ifMatch) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(key, "Idempotency key is required");
-		UserImportConfirmationFingerprint fingerprint = UserImportConfirmationFingerprint.from(previewId, ifMatch);
-		UserImportConfirmationReceiptId receiptId = new UserImportConfirmationReceiptId(actorId, key.value());
+		ConfirmationFingerprint fingerprint = ConfirmationFingerprint.from(previewId, ifMatch);
+		ConfirmationReceiptId receiptId = new ConfirmationReceiptId(actorId, key.value());
 		Optional<UserImportConfirmationReceipt> receipt = receiptRepository.findById(receiptId);
 		if (receipt.isPresent()) {
 			return replay(receipt.orElseThrow(), fingerprint);
@@ -84,7 +91,7 @@ public class UserImportConfirmationService {
 						.map(found -> replay(found, fingerprint))
 						.orElseThrow(UserImportAlreadyConfirmedException::new);
 			}
-			UserImportConfirmationOutcome outcome = applier.confirm(new UserImportConfirmationCommand(
+			ImportConfirmationOutcome<UserImportConfirmationResult> outcome = applier.confirm(new UserImportConfirmationCommand(
 					actorId, key, fingerprint, ifMatch, preview));
 			if (outcome.applied()) {
 				session.confirmIfCurrent(actorId, previewId);
@@ -95,11 +102,11 @@ public class UserImportConfirmationService {
 				.orElseThrow(UserImportPreviewNotFoundException::new));
 	}
 
-	private static UserImportConfirmationOutcome replay(
+	private static ImportConfirmationOutcome<UserImportConfirmationResult> replay(
 			UserImportConfirmationReceipt receipt,
-			UserImportConfirmationFingerprint fingerprint) {
+			ConfirmationFingerprint fingerprint) {
 		if (receipt.matches(fingerprint)) {
-			return new UserImportConfirmationOutcome(receipt.result(), false);
+			return new ImportConfirmationOutcome<>(receipt.result(), false);
 		}
 		throw new UserImportIdempotencyKeyReusedException();
 	}

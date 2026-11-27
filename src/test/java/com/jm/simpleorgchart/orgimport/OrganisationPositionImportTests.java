@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static com.jm.simpleorgchart.user.UserRole.*;
 import java.util.*;
@@ -69,10 +72,10 @@ class OrganisationPositionImportTests {
 		var second = document(position(VACANT, null, null));
 		var a = new StoredOrganisationImportPreview(previewId, ACTOR, first, OrganisationExistingEmailStrategy.SKIP, baseline(), Map.of(), evaluate(first, OrganisationExistingEmailStrategy.SKIP), false);
 		var b = new StoredOrganisationImportPreview(previewId, ACTOR, second, OrganisationExistingEmailStrategy.SKIP, baseline(), Map.of(), evaluate(second, OrganisationExistingEmailStrategy.SKIP), false);
-		var tagA = OrganisationImportStrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(a, 7)));
-		var tagB = OrganisationImportStrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(b, 7)));
+		var tagA = StrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(a, 7)));
+		var tagB = StrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(b, 7)));
 		assertThat(tagA).isNotEqualTo(tagB);
-		assertThat(OrganisationImportConfirmationFingerprint.from(previewId, tagA)).isNotEqualTo(OrganisationImportConfirmationFingerprint.from(previewId, tagB));
+		assertThat(ConfirmationFingerprint.from(previewId, tagA)).isNotEqualTo(ConfirmationFingerprint.from(previewId, tagB));
 	}
 
 	@Test void previewVacanciesCountRetainedAndDeclaredPositions() {

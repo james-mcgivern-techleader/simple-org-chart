@@ -1,8 +1,8 @@
 package com.jm.simpleorgchart.orgimport;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.StrongEtagDigest;
+
 import java.util.UUID;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 public record OrganisationImportPreviewEtag(String value) {
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-	public OrganisationImportPreviewEtag { value = OrganisationImportStrongEtag.parse(value).value(); }
+	public OrganisationImportPreviewEtag { value = StrongEtag.parse(value).value(); }
 	public static OrganisationImportPreviewEtag parse(String value) { return new OrganisationImportPreviewEtag(value); }
 
 	public static String from(OrganisationImportPreviewView view) {
@@ -18,12 +18,8 @@ public record OrganisationImportPreviewEtag(String value) {
 		var representation = new Representation(view.preview().id(), view.preview().snapshot().organisationRevision(),
 				view.currentOrganisationRevision(), view.preview().confirmed(), view.preview().existingEmailStrategy(),
 				view.preview().evaluation().review());
-		try {
-			return "\"organisation-preview:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-					.digest(MAPPER.writeValueAsBytes(representation))) + "\"";
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("Preview ETag digest is unavailable", exception);
-		}
+		byte[] hash = StrongEtagDigest.sha256().digest(MAPPER.writeValueAsBytes(representation));
+		return StrongEtagDigest.quotedHex("organisation-preview:", hash);
 	}
 
 	private record Representation(UUID id, long capturedOrganisationRevision, long currentOrganisationRevision,

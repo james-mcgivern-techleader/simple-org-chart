@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static com.jm.simpleorgchart.orgimport.OrganisationImportRequestBoundary.*;
 import java.io.IOException;
 import java.net.URI;
@@ -24,8 +27,8 @@ public class OrganisationImportPreviewController {
 	public OrganisationImportConfirmationResult confirm(Authentication authentication, @PathVariable String previewId,
 			HttpServletRequest request) throws IOException, ServletException {
 		requireEmpty(request);
-		var tag = OrganisationImportStrongEtag.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "If-Match", true));
-		var key = OrganisationImportIdempotencyKey.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "Idempotency-Key", false));
+		var tag = StrongEtag.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "If-Match", true));
+		var key = ImportIdempotencyKey.parse(OrganisationImportConfirmationBoundaryFilter.singleHeader(request, "Idempotency-Key", false));
 		return confirmation.confirm(actor(authentication), id(previewId), key, tag);
 	}
 

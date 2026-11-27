@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.userimport;
+package com.jm.simpleorgchart.importworkflow;
 
 import java.io.Serializable;
 import java.util.Objects;
@@ -8,7 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 
 @Embeddable
-public class UserImportConfirmationReceiptId implements Serializable {
+public class ConfirmationReceiptId implements Serializable {
 
 	private static final long serialVersionUID = 1L;
 
@@ -18,17 +18,17 @@ public class UserImportConfirmationReceiptId implements Serializable {
 	@Column(name = "idempotency_key", nullable = false, updatable = false)
 	private UUID idempotencyKey;
 
-	protected UserImportConfirmationReceiptId() {
+	protected ConfirmationReceiptId() {
 	}
 
-	public UserImportConfirmationReceiptId(UUID actorId, UUID idempotencyKey) {
+	public ConfirmationReceiptId(UUID actorId, UUID idempotencyKey) {
 		this.actorId = Objects.requireNonNull(actorId, "Actor ID is required");
 		this.idempotencyKey = Objects.requireNonNull(idempotencyKey, "Idempotency key is required");
 	}
 
 	@Override
 	public boolean equals(Object other) {
-		return this == other || other instanceof UserImportConfirmationReceiptId id
+		return this == other || other instanceof ConfirmationReceiptId id
 				&& Objects.equals(actorId, id.actorId) && Objects.equals(idempotencyKey, id.idempotencyKey);
 	}
 

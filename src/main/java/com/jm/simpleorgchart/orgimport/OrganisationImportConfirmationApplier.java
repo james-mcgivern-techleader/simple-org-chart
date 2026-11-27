@@ -1,5 +1,10 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -51,16 +56,16 @@ public class OrganisationImportConfirmationApplier {
 	}
 
 	@Transactional
-	public OrganisationImportConfirmationOutcome confirm(OrganisationImportConfirmationCommand command) {
+	public ImportConfirmationOutcome<OrganisationImportConfirmationResult> confirm(OrganisationImportConfirmationCommand command) {
 		var write = guard.lock();
 		var preview = command.preview();
-		if (!command.fingerprint().equals(OrganisationImportConfirmationFingerprint.from(preview.id(), command.ifMatch()))) {
+		if (!command.fingerprint().equals(ConfirmationFingerprint.from(preview.id(), command.ifMatch()))) {
 			throw new OrganisationImportConfirmationPreconditionException();
 		}
-		var prior = receipts.findById(new OrganisationImportConfirmationReceiptId(command.actorId(), command.idempotencyKey().value()));
+		var prior = receipts.findById(new ConfirmationReceiptId(command.actorId(), command.idempotencyKey().value()));
 		if (prior.isPresent()) {
 			if (!prior.get().matches(command.fingerprint())) throw new OrganisationImportIdempotencyKeyReusedException();
-			return new OrganisationImportConfirmationOutcome(prior.get().result(), false);
+			return new ImportConfirmationOutcome<>(prior.get().result(), false);
 		}
 		if (receipts.findByPreviewId(preview.id()).isPresent() || preview.confirmed()) throw new OrganisationImportAlreadyConfirmedException();
 		if (!command.actorId().equals(preview.actorId()) || preview.snapshot().organisationRevision() != write.currentRevision()
@@ -151,7 +156,7 @@ public class OrganisationImportConfirmationApplier {
 				(int) proposal.expectedState().positions().stream().filter(p -> p.occupant() == null).count(), write.currentRevision());
 		var receipt = receipts.saveAndFlush(OrganisationImportConfirmationReceipt.create(command.actorId(),
 				command.idempotencyKey(), command.fingerprint(), result, Instant.now(clock)));
-		return new OrganisationImportConfirmationOutcome(receipt.result(), true);
+		return new ImportConfirmationOutcome<>(receipt.result(), true);
 	}
 
 	private JobRole role(OrganisationImportReference reference, Map<OrganisationImportReference, UUID> ids) {

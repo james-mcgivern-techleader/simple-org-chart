@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static com.jm.simpleorgchart.user.UserRole.*;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +31,7 @@ abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTe
 	@Autowired JdbcTemplate jdbc;
 	@Autowired OrganisationImportConfirmationReceiptRepository receipts;
 	User admin; User replacement; User omitted; Team team; JobRole role;
-	final OrganisationImportIdempotencyKey key = new OrganisationImportIdempotencyKey(UUID.randomUUID());
+	final ImportIdempotencyKey key = new ImportIdempotencyKey(UUID.randomUUID());
 
 	@BeforeEach void seed() {
 		role = roles.saveAndFlush(JobRole.create("Engineer"));
@@ -64,10 +68,10 @@ abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTe
 	}
 	OrganisationImportConfirmationCommand command(StoredOrganisationImportPreview preview) {
 		var tag = etag(preview);
-		return new OrganisationImportConfirmationCommand(admin.getId(), key, OrganisationImportConfirmationFingerprint.from(preview.id(),tag), tag, preview);
+		return new OrganisationImportConfirmationCommand(admin.getId(), key, ConfirmationFingerprint.from(preview.id(),tag), tag, preview);
 	}
-	static OrganisationImportStrongEtag etag(StoredOrganisationImportPreview preview) {
-		return OrganisationImportStrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(preview, preview.snapshot().organisationRevision())));
+	static StrongEtag etag(StoredOrganisationImportPreview preview) {
+		return StrongEtag.parse(OrganisationImportPreviewEtag.from(new OrganisationImportPreviewView(preview, preview.snapshot().organisationRevision())));
 	}
 	List<String> database() {
 		return List.of("application_setup", "team", "job_role", "org_position", "app_user", "app_user_role", "user_identity", "organisation_import_confirmation_receipt").stream()

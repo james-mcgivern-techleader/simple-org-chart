@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.orgimport;
+package com.jm.simpleorgchart.importworkflow;
 
 import java.util.Objects;
 import java.util.concurrent.locks.Lock;
@@ -15,16 +15,16 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.core.spi.FilterReply;
 
-final class OrganisationImportConfirmationJdbcErrorSuppression {
+public final class ImportConfirmationJdbcErrorSuppression {
 
 	private static final String HIBERNATE_JDBC_ERROR_LOGGER = "org.hibernate.orm.jdbc.error";
-	private static final String SCOPE_KEY = OrganisationImportConfirmationJdbcErrorSuppression.class.getName();
+	private static final String SCOPE_KEY = ImportConfirmationJdbcErrorSuppression.class.getName();
 	private static final String ACTIVE = "true";
 
-	private OrganisationImportConfirmationJdbcErrorSuppression() {
+	private ImportConfirmationJdbcErrorSuppression() {
 	}
 
-	static <T> T withinConfirmationPersistence(Supplier<T> operation) {
+	public static <T> T withinConfirmationPersistence(Supplier<T> operation) {
 		Objects.requireNonNull(operation, "Confirmation persistence operation is required");
 		String previous = MDC.get(SCOPE_KEY);
 		MDC.put(SCOPE_KEY, ACTIVE);
@@ -84,15 +84,9 @@ final class OrganisationImportConfirmationJdbcErrorSuppression {
 	private static final class ConfirmationJdbcErrorFilter extends TurboFilter {
 
 		@Override
-		public FilterReply decide(
-				Marker marker,
-				Logger logger,
-				Level level,
-				String format,
-				Object[] parameters,
+		public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] parameters,
 				Throwable throwable) {
-			if (isStarted()
-					&& HIBERNATE_JDBC_ERROR_LOGGER.equals(logger.getName())
+			if (isStarted() && HIBERNATE_JDBC_ERROR_LOGGER.equals(logger.getName())
 					&& ACTIVE.equals(MDC.get(SCOPE_KEY))) {
 				return FilterReply.DENY;
 			}

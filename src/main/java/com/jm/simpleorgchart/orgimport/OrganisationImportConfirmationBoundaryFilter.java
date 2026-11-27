@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.io.IOException;
 import java.util.Collections;
 
@@ -44,8 +47,8 @@ public final class OrganisationImportConfirmationBoundaryFilter extends OncePerR
 			String path = request.getRequestURI();
 			String prefix = request.getContextPath() + "/api/organisation-import-previews/";
 			OrganisationImportRequestBoundary.id(path.substring(prefix.length(), path.length() - "/confirmation".length()));
-			OrganisationImportStrongEtag.parse(singleHeader(request, "If-Match", true));
-			OrganisationImportIdempotencyKey.parse(singleHeader(request, "Idempotency-Key", false));
+			StrongEtag.parse(singleHeader(request, "If-Match", true));
+			ImportIdempotencyKey.parse(singleHeader(request, "Idempotency-Key", false));
 		} catch (OrganisationImportIfMatchRequiredException exception) {
 			reject(request, response, 428, "IF_MATCH_REQUIRED", "If-Match header is required");
 			return;

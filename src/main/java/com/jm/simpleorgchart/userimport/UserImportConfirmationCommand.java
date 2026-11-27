@@ -1,13 +1,17 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.util.Objects;
 import java.util.UUID;
 
 public record UserImportConfirmationCommand(
 		UUID actorId,
-		UserImportIdempotencyKey idempotencyKey,
-		UserImportConfirmationFingerprint fingerprint,
-		UserImportStrongEtag ifMatch,
+		ImportIdempotencyKey idempotencyKey,
+		ConfirmationFingerprint fingerprint,
+		StrongEtag ifMatch,
 		StoredUserImportPreview preview) {
 
 	public UserImportConfirmationCommand {

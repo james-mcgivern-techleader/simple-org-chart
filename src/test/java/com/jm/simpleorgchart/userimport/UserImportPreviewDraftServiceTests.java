@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -39,7 +41,7 @@ class UserImportPreviewDraftServiceTests {
 			snapshotReader.revision = previewCase.current();
 			String etag = UserImportPreviewEtag.from(new UserImportPreviewView(preview, (long) previewCase.current()));
 
-			UserImportDraftView result = service.resume(ACTOR, preview.id(), UserImportStrongEtag.parse(etag));
+			UserImportDraftView result = service.resume(ACTOR, preview.id(), StrongEtag.parse(etag));
 
 			assertThat(result.draft().id()).isNotEqualTo(preview.id());
 			assertThat(result.draft().actorId()).isEqualTo(ACTOR);
@@ -51,7 +53,7 @@ class UserImportPreviewDraftServiceTests {
 					.containsExactly("Person: Ada");
 			assertThat(result.clearedMappings()).isEmpty();
 			assertThat(session.current(ACTOR)).containsSame(result.draft());
-			assertThatThrownBy(() -> service.resume(ACTOR, preview.id(), UserImportStrongEtag.parse(etag)))
+			assertThatThrownBy(() -> service.resume(ACTOR, preview.id(), StrongEtag.parse(etag)))
 					.isInstanceOf(UserImportPreviewNotFoundException.class);
 		}
 	}
@@ -62,7 +64,7 @@ class UserImportPreviewDraftServiceTests {
 		session.replace(preview);
 
 		assertThatThrownBy(() -> service.resume(
-				ACTOR, preview.id(), UserImportStrongEtag.parse(etag(preview, null))))
+				ACTOR, preview.id(), StrongEtag.parse(etag(preview, null))))
 				.isInstanceOf(UserImportPreviewNotRevalidatableException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
@@ -73,7 +75,7 @@ class UserImportPreviewDraftServiceTests {
 		session.replace(preview);
 
 		assertThatThrownBy(() -> service.resume(
-				ACTOR, preview.id(), UserImportStrongEtag.parse(etag(preview, 7L))))
+				ACTOR, preview.id(), StrongEtag.parse(etag(preview, 7L))))
 				.isInstanceOf(UserImportAlreadyConfirmedException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}
@@ -82,7 +84,7 @@ class UserImportPreviewDraftServiceTests {
 	void actorMismatchAndNonCurrentPreviewIdsAreNotDisclosedOrReplaced() {
 		StoredUserImportPreview preview = preview(Optional.of(proposal()), false, SOURCE, 7L);
 		session.replace(preview);
-		UserImportStrongEtag ifMatch = UserImportStrongEtag.parse(etag(preview, 7L));
+		StrongEtag ifMatch = StrongEtag.parse(etag(preview, 7L));
 
 		assertThatThrownBy(() -> service.resume(OTHER_ACTOR, preview.id(), ifMatch))
 				.isInstanceOf(UserImportPreviewNotFoundException.class);
@@ -98,7 +100,7 @@ class UserImportPreviewDraftServiceTests {
 		snapshotReader.revision = 8;
 
 		assertThatThrownBy(() -> service.resume(
-				ACTOR, preview.id(), UserImportStrongEtag.parse(etag(preview, 7L))))
+				ACTOR, preview.id(), StrongEtag.parse(etag(preview, 7L))))
 				.isInstanceOf(UserImportConfirmationPreconditionException.class);
 		assertThat(session.current(ACTOR)).containsSame(preview);
 	}

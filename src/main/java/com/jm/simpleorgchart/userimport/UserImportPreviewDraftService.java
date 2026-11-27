@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import java.util.Objects;
 import java.util.UUID;
 
@@ -26,7 +28,7 @@ public class UserImportPreviewDraftService {
 	public UserImportDraftView resume(
 			UUID actorId,
 			UUID previewId,
-			UserImportStrongEtag ifMatch) {
+			StrongEtag ifMatch) {
 		Objects.requireNonNull(actorId, "Actor ID is required");
 		Objects.requireNonNull(previewId, "Preview ID is required");
 		Objects.requireNonNull(ifMatch, "Preview ETag is required");

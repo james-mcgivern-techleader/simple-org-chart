@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -20,7 +24,7 @@ import org.hibernate.annotations.Immutable;
 public class OrganisationImportConfirmationReceipt {
 
 	@EmbeddedId
-	private OrganisationImportConfirmationReceiptId id;
+	private ConfirmationReceiptId id;
 
 	@Column(name = "request_fingerprint", nullable = false, updatable = false)
 	private byte[] requestFingerprint;
@@ -59,9 +63,9 @@ public class OrganisationImportConfirmationReceipt {
 	protected OrganisationImportConfirmationReceipt() {
 	}
 
-	private OrganisationImportConfirmationReceipt(UUID actorId, OrganisationImportIdempotencyKey key,
-			OrganisationImportConfirmationFingerprint fingerprint, OrganisationImportConfirmationResult result, Instant createdAt) {
-		this.id = new OrganisationImportConfirmationReceiptId(actorId, Objects.requireNonNull(key, "Idempotency key is required").value());
+	private OrganisationImportConfirmationReceipt(UUID actorId, ImportIdempotencyKey key,
+			ConfirmationFingerprint fingerprint, OrganisationImportConfirmationResult result, Instant createdAt) {
+		this.id = new ConfirmationReceiptId(actorId, Objects.requireNonNull(key, "Idempotency key is required").value());
 		this.requestFingerprint = Objects.requireNonNull(fingerprint, "Fingerprint is required").bytes();
 		this.previewId = Objects.requireNonNull(result, "Confirmation result is required").previewId();
 		this.createdPeople = result.createdPeople();
@@ -76,12 +80,12 @@ public class OrganisationImportConfirmationReceipt {
 		this.createdAt = Objects.requireNonNull(createdAt, "Creation time is required");
 	}
 
-	public static OrganisationImportConfirmationReceipt create(UUID actorId, OrganisationImportIdempotencyKey key,
-			OrganisationImportConfirmationFingerprint fingerprint, OrganisationImportConfirmationResult result, Instant createdAt) {
+	public static OrganisationImportConfirmationReceipt create(UUID actorId, ImportIdempotencyKey key,
+			ConfirmationFingerprint fingerprint, OrganisationImportConfirmationResult result, Instant createdAt) {
 		return new OrganisationImportConfirmationReceipt(actorId, key, fingerprint, result, createdAt);
 	}
 
-	public OrganisationImportConfirmationReceiptId getId() {
+	public ConfirmationReceiptId getId() {
 		return id;
 	}
 
@@ -89,7 +93,7 @@ public class OrganisationImportConfirmationReceipt {
 		return createdAt;
 	}
 
-	public boolean matches(OrganisationImportConfirmationFingerprint fingerprint) {
+	public boolean matches(ConfirmationFingerprint fingerprint) {
 		return Arrays.equals(requestFingerprint, Objects.requireNonNull(fingerprint, "Fingerprint is required").bytes());
 	}
 

@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -179,7 +183,7 @@ class UserImportPreviewConcurrencyTests {
 
 			try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 				Future<UserImportDraftView> transition = executor.submit(() -> service.resume(
-						ACTOR, original.id(), UserImportStrongEtag.parse(etag)));
+						ACTOR, original.id(), StrongEtag.parse(etag)));
 				assertThat(session.transitionReady.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 				StoredUserImportWorkflow winner = replacementIsPreview
 						? preview(new UUID(0, 12))
@@ -210,7 +214,7 @@ class UserImportPreviewConcurrencyTests {
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<UserImportDraftView> transition = executor.submit(() -> service.resume(
-					ACTOR, original.id(), UserImportStrongEtag.parse(etag)));
+					ACTOR, original.id(), StrongEtag.parse(etag)));
 			assertThat(session.transitionReady.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 			assertThat(session.confirmIfCurrent(ACTOR, original.id())).isTrue();
 			session.releaseTransition.countDown();
@@ -234,16 +238,16 @@ class UserImportPreviewConcurrencyTests {
 		UserImportConfirmationResult applied = new UserImportConfirmationResult(
 				original.id(), 1, 0, 1, 0, 8);
 		when(receipts.findById(any())).thenReturn(Optional.empty());
-		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(applied, true));
+		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(applied, true));
 		UserImportConfirmationService confirmation = new UserImportConfirmationService(receipts, session, applier);
 		UserImportPreviewDraftService drafts = new UserImportPreviewDraftService(
 				session, new FixedSnapshotReader(), new UserImportDraftMappingPreviewer());
-		UserImportStrongEtag etag = UserImportStrongEtag.parse(
+		StrongEtag etag = StrongEtag.parse(
 				UserImportPreviewEtag.from(new UserImportPreviewView(original, 7L)));
 
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<UserImportConfirmationResult> confirming = executor.submit(() -> confirmation.confirm(
-					ACTOR, original.id(), new UserImportIdempotencyKey(new UUID(0, 41)), etag));
+					ACTOR, original.id(), new ImportIdempotencyKey(new UUID(0, 41)), etag));
 			assertThat(session.confirmationAboutToMark.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 			Future<UserImportDraftView> returningToMap = executor.submit(() -> {
 				session.transitionThread.set(Thread.currentThread());

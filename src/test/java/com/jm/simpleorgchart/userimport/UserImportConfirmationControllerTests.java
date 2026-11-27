@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.hasSize;
@@ -57,8 +60,8 @@ class UserImportConfirmationControllerTests {
 		when(confirmationService.confirm(
 				ACTOR_ID,
 				PREVIEW_ID,
-				new UserImportIdempotencyKey(UUID.fromString(IDEMPOTENCY_KEY)),
-				UserImportStrongEtag.parse(IF_MATCH)))
+				new ImportIdempotencyKey(UUID.fromString(IDEMPOTENCY_KEY)),
+				StrongEtag.parse(IF_MATCH)))
 				.thenReturn(RESULT);
 
 		MvcResult initial = mockMvc.perform(validConfirmation())
@@ -84,8 +87,8 @@ class UserImportConfirmationControllerTests {
 		verify(confirmationService, org.mockito.Mockito.times(2)).confirm(
 				ACTOR_ID,
 				PREVIEW_ID,
-				new UserImportIdempotencyKey(UUID.fromString(IDEMPOTENCY_KEY)),
-				UserImportStrongEtag.parse(IF_MATCH));
+				new ImportIdempotencyKey(UUID.fromString(IDEMPOTENCY_KEY)),
+				StrongEtag.parse(IF_MATCH));
 	}
 
 	@Test

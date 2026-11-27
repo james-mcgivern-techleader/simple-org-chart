@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,8 +27,8 @@ class UserImportConfirmationValueTests {
 	@ValueSource(strings = { "019b1234-5678-7000-8000-000000000001", "550e8400-e29b-41d4-a716-446655440000",
 			"00000000-0000-0000-0000-000000000000" })
 	void acceptsCanonicalUuidKeys(String value) {
-		assertThat(UserImportIdempotencyKey.parse(value).value()).isEqualTo(UUID.fromString(value));
-		assertThat(UserImportIdempotencyKey.parse(value)).isEqualTo(UserImportIdempotencyKey.parse(value));
+		assertThat(ImportIdempotencyKey.parse(value).value()).isEqualTo(UUID.fromString(value));
+		assertThat(ImportIdempotencyKey.parse(value)).isEqualTo(ImportIdempotencyKey.parse(value));
 	}
 
 	@ParameterizedTest
@@ -34,14 +38,14 @@ class UserImportConfirmationValueTests {
 			"019b1234-5678-7000-8000-000000000001 ", "{019b1234-5678-7000-8000-000000000001}",
 			"not-a-uuid", "019b1234-5678-7000-8000-000000000001\n" })
 	void rejectsNoncanonicalUuidKeys(String value) {
-		assertThatThrownBy(() -> UserImportIdempotencyKey.parse(value)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ImportIdempotencyKey.parse(value)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "\"preview-one\"", "\"\"", "\"a,b\\c!#$%&'()*+-./:;<=>?@[]^_`{|}~\"", "\"é\"" })
 	void acceptsOneStrongEtagWithoutChangingItsExactSpelling(String value) {
-		assertThat(UserImportStrongEtag.parse(value).value()).isEqualTo(value);
-		assertThat(UserImportStrongEtag.parse(value)).isEqualTo(UserImportStrongEtag.parse(value));
+		assertThat(StrongEtag.parse(value).value()).isEqualTo(value);
+		assertThat(StrongEtag.parse(value)).isEqualTo(StrongEtag.parse(value));
 	}
 
 	@ParameterizedTest
@@ -49,13 +53,13 @@ class UserImportConfirmationValueTests {
 	@ValueSource(strings = { " ", "*", "W/\"tag\"", "w/\"tag\"", "tag", "\"tag", "tag\"", "\"a\"b\"",
 			"\"a\",\"b\"", "\"a\", \"b\"", "\"a\",", " \"a\"", "\"a\" ", "\"a b\"", "\"\"\"", "\"\u0100\"" })
 	void rejectsMalformedWeakWildcardAndListEtags(String value) {
-		assertThatThrownBy(() -> UserImportStrongEtag.parse(value)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> StrongEtag.parse(value)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@ParameterizedTest
 	@MethodSource("controlCharacters")
 	void rejectsEveryControlCharacterInsideAnEtag(char control) {
-		assertThatThrownBy(() -> UserImportStrongEtag.parse("\"a" + control + "b\""))
+		assertThatThrownBy(() -> StrongEtag.parse("\"a" + control + "b\""))
 				.isInstanceOf(IllegalArgumentException.class);
 	}
 
@@ -68,8 +72,8 @@ class UserImportConfirmationValueTests {
 			"019b1234-5678-7000-8000-000000000001, preview-one, 903891d2ad48ddeb01db58b8350cf3120574b697c25a7ad026433e08f32041fa",
 			"019b1234-5678-7000-8000-000000000002, preview-two, fdba704e26eac4c9a36c429f44b8aa008306085bdb6d726b5505e4c4996e3870" })
 	void pinsVersionOneLengthFramedSha256Vectors(String previewId, String opaqueTag, String expectedHex) {
-		var fingerprint = UserImportConfirmationFingerprint.from(UUID.fromString(previewId),
-				UserImportStrongEtag.parse('"' + opaqueTag + '"'));
+		var fingerprint = ConfirmationFingerprint.from(UUID.fromString(previewId),
+				StrongEtag.parse('"' + opaqueTag + '"'));
 		assertThat(HexFormat.of().formatHex(fingerprint.bytes())).isEqualTo(expectedHex);
 	}
 
@@ -88,9 +92,9 @@ class UserImportConfirmationValueTests {
 
 	@Test
 	void rejectsMissingFingerprintInputs() {
-		assertThatThrownBy(() -> UserImportConfirmationFingerprint.from(null, UserImportStrongEtag.parse("\"a\"")))
+		assertThatThrownBy(() -> ConfirmationFingerprint.from(null, StrongEtag.parse("\"a\"")))
 				.isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> UserImportConfirmationFingerprint.from(PREVIEW, null))
+		assertThatThrownBy(() -> ConfirmationFingerprint.from(PREVIEW, null))
 				.isInstanceOf(NullPointerException.class);
 	}
 
@@ -111,7 +115,7 @@ class UserImportConfirmationValueTests {
 				Integer.MAX_VALUE, Integer.MAX_VALUE, Long.MAX_VALUE).organisationRevision()).isEqualTo(Long.MAX_VALUE);
 	}
 
-	private static UserImportConfirmationFingerprint fingerprint(UUID previewId, String etag) {
-		return UserImportConfirmationFingerprint.from(previewId, UserImportStrongEtag.parse(etag));
+	private static ConfirmationFingerprint fingerprint(UUID previewId, String etag) {
+		return ConfirmationFingerprint.from(previewId, StrongEtag.parse(etag));
 	}
 }

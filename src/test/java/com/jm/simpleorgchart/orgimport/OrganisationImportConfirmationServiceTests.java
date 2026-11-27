@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -23,8 +26,8 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 		assertThat(service().confirm(admin.getId(),preview.id(),key,etag(preview))).isEqualTo(result);
 		session=new OrganisationImportWorkflowSession();
 		assertThat(service().confirm(admin.getId(),preview.id(),key,etag(preview))).isEqualTo(result);
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),new OrganisationImportIdempotencyKey(UUID.randomUUID()),etag(preview))).isInstanceOf(OrganisationImportAlreadyConfirmedException.class);
-		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,OrganisationImportStrongEtag.parse("\"different\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
+		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),new ImportIdempotencyKey(UUID.randomUUID()),etag(preview))).isInstanceOf(OrganisationImportAlreadyConfirmedException.class);
+		assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"different\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
 		assertThat(database()).isEqualTo(before);
 	}
 
@@ -67,7 +70,7 @@ class OrganisationImportConfirmationServiceTests extends OrganisationConfirmatio
 			var preview=preview(changingDocument()); session.replace(preview);
 			service().confirm(admin.getId(),preview.id(),key,etag(preview));
 			service().confirm(admin.getId(),preview.id(),key,etag(preview));
-			assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,OrganisationImportStrongEtag.parse("\"private@example.com\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
+			assertThatThrownBy(() -> service().confirm(admin.getId(),preview.id(),key,StrongEtag.parse("\"private@example.com\""))).isInstanceOf(OrganisationImportIdempotencyKeyReusedException.class);
 			String logs=appender.list.stream().map(ILoggingEvent::getFormattedMessage).reduce("",(a,b)->a+"\n"+b);
 			assertThat(logs).contains("outcome=applied", "outcome=replayed", "outcome=idempotency_conflict", "createdPeople=2", "recolouredTeams=1")
 				.doesNotContain("@", "#445566", "Admin", "Supplier", preview.id().toString(),key.value().toString(),admin.getId().toString());

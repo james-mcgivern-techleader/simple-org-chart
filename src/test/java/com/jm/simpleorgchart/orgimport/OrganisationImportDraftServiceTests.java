@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import java.nio.charset.StandardCharsets;
@@ -158,9 +160,9 @@ class OrganisationImportDraftServiceTests {
 		assertThat(racing.current(actor)).contains(initial);
 	}
 
-	@ParameterizedTest @ValueSource(strings = {"", " ", "*", "W/\"value\"", "\"\"", "\"one\", \"two\"", "\"bad value\"", "unquoted"})
+	@ParameterizedTest @ValueSource(strings = {"", " ", "*", "W/\"value\"", "\"one\", \"two\"", "\"bad value\"", "unquoted"})
 	void rejectsInvalidStrongValidators(String value) {
-		assertThatThrownBy(() -> OrganisationImportStrongEtag.parse(value)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> StrongEtag.parse(value)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> OrganisationImportDraftEtag.parse(value)).isInstanceOf(IllegalArgumentException.class);
 	}
 

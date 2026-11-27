@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -47,7 +49,7 @@ class UserImportPreviewDraftControllerTests {
 
 	@Test
 	void returnsCreatedDraftLocationEtagAndRetainedSettings() throws Exception {
-		when(service.resume(ACTOR, PREVIEW_ID, UserImportStrongEtag.parse(IF_MATCH))).thenReturn(draft());
+		when(service.resume(ACTOR, PREVIEW_ID, StrongEtag.parse(IF_MATCH))).thenReturn(draft());
 
 		mockMvc.perform(validRequest())
 				.andExpect(status().isCreated())

@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.io.IOException;
 import java.net.URI;
 import java.util.Collection;
@@ -101,8 +104,8 @@ public class UserImportPreviewController {
 		if (ifMatch == null) {
 			throw new UserImportIfMatchRequiredException();
 		}
-		UserImportStrongEtag parsedIfMatch = UserImportStrongEtag.parse(ifMatch);
-		UserImportIdempotencyKey parsedKey = UserImportIdempotencyKey.parse(idempotencyKey);
+		StrongEtag parsedIfMatch = StrongEtag.parse(ifMatch);
+		ImportIdempotencyKey parsedKey = ImportIdempotencyKey.parse(idempotencyKey);
 		UserImportEmptyBodyRequest.requireEmpty(
 				request, "User import confirmation request body must be empty");
 		UserImportConfirmationAudit.markServiceInvoked(request);

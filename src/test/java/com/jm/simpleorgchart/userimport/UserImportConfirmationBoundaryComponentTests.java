@@ -1,5 +1,8 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -273,8 +276,8 @@ class UserImportConfirmationBoundaryComponentTests extends PostgresIntegrationTe
 		JsonNode previewBody = jsonMapper.readTree(preview.getResponse().getContentAsByteArray());
 		String previewId = previewBody.get("id").stringValue();
 		String etag = preview.getResponse().getHeader("ETag");
-		String fingerprint = HexFormat.of().formatHex(UserImportConfirmationFingerprint.from(
-				UUID.fromString(previewId), UserImportStrongEtag.parse(etag)).bytes());
+		String fingerprint = HexFormat.of().formatHex(ConfirmationFingerprint.from(
+				UUID.fromString(previewId), StrongEtag.parse(etag)).bytes());
 		jdbcTemplate.execute("ALTER TABLE user_import_confirmation_receipt ADD CONSTRAINT "
 				+ PRIVATE_RECEIPT_CONSTRAINT + " CHECK (idempotency_key <> '"
 				+ PRIVATE_IDEMPOTENCY_KEY + "') NOT VALID");

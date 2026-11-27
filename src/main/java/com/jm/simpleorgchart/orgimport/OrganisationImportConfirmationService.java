@@ -1,5 +1,12 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationJdbcErrorSuppression;
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -19,9 +26,9 @@ public class OrganisationImportConfirmationService {
 	}
 
 	public OrganisationImportConfirmationResult confirm(UUID actorId, UUID previewId,
-			OrganisationImportIdempotencyKey key, OrganisationImportStrongEtag ifMatch) {
+			ImportIdempotencyKey key, StrongEtag ifMatch) {
 		try {
-			var outcome = OrganisationImportConfirmationJdbcErrorSuppression.withinConfirmationPersistence(
+			var outcome = ImportConfirmationJdbcErrorSuppression.withinConfirmationPersistence(
 					() -> confirmOutcome(actorId, previewId, key, ifMatch));
 			OrganisationImportConfirmationAudit.success(outcome);
 			return outcome.result();
@@ -41,10 +48,10 @@ public class OrganisationImportConfirmationService {
 		}
 	}
 
-	private OrganisationImportConfirmationOutcome confirmOutcome(UUID actorId, UUID previewId,
-			OrganisationImportIdempotencyKey key, OrganisationImportStrongEtag tag) {
-		var fingerprint = OrganisationImportConfirmationFingerprint.from(previewId, tag);
-		var id = new OrganisationImportConfirmationReceiptId(actorId, key.value());
+	private ImportConfirmationOutcome<OrganisationImportConfirmationResult> confirmOutcome(UUID actorId, UUID previewId,
+			ImportIdempotencyKey key, StrongEtag tag) {
+		var fingerprint = ConfirmationFingerprint.from(previewId, tag);
+		var id = new ConfirmationReceiptId(actorId, key.value());
 		var receipt = receipts.findById(id);
 		if (receipt.isPresent()) {
 			return replay(receipt.get(), fingerprint);
@@ -68,11 +75,11 @@ public class OrganisationImportConfirmationService {
 		});
 	}
 
-	private static OrganisationImportConfirmationOutcome replay(OrganisationImportConfirmationReceipt receipt,
-			OrganisationImportConfirmationFingerprint fingerprint) {
+	private static ImportConfirmationOutcome<OrganisationImportConfirmationResult> replay(OrganisationImportConfirmationReceipt receipt,
+			ConfirmationFingerprint fingerprint) {
 		if (!receipt.matches(fingerprint)) {
 			throw new OrganisationImportIdempotencyKeyReusedException();
 		}
-		return new OrganisationImportConfirmationOutcome(receipt.result(), false);
+		return new ImportConfirmationOutcome<>(receipt.result(), false);
 	}
 }

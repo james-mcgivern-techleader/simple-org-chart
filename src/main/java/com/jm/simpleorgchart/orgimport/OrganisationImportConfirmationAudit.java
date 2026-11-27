@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +22,7 @@ final class OrganisationImportConfirmationAudit {
 	private OrganisationImportConfirmationAudit() {
 	}
 
-	static void success(OrganisationImportConfirmationOutcome outcome) {
+	static void success(ImportConfirmationOutcome<OrganisationImportConfirmationResult> outcome) {
 		var result = outcome.result();
 		LOGGER.info("operation=organisation_import_confirmation outcome={} createdPeople={} updatedPeople={} "
 				+ "createdTeams={} recolouredTeams={} createdJobRoles={} createdPositions={} updatedPositions={} vacantPositions={}",

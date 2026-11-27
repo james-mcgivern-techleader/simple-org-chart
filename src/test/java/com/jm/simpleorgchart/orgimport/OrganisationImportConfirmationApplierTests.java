@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -58,8 +62,8 @@ class OrganisationImportConfirmationApplierTests extends OrganisationConfirmatio
 		assertThat(positions.findById(report).orElseThrow().getManagerPositionId()).isEqualTo(manager);
 		var export = new OrganisationExportDocumentFactory().create(snapshots.read().snapshot());
 		var next = preview(export); var tag = etag(next);
-		var noop = applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), new OrganisationImportIdempotencyKey(UUID.randomUUID()),
-			OrganisationImportConfirmationFingerprint.from(next.id(), tag), tag, next)).result();
+		var noop = applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), new ImportIdempotencyKey(UUID.randomUUID()),
+			ConfirmationFingerprint.from(next.id(), tag), tag, next)).result();
 		assertThat(noop.createdPositions()).isZero(); assertThat(noop.updatedPositions()).isZero();
 		assertThat(noop.vacantPositions()).isEqualTo(2); assertThat(noop.organisationRevision()).isEqualTo(1);
 	}
@@ -117,11 +121,11 @@ class OrganisationImportConfirmationApplierTests extends OrganisationConfirmatio
 
 	@Test void staleRevisionWrongEtagAndForgedFingerprintCannotWrite() {
 		var preview = preview(changingDocument()); var before = database(); var command = command(preview);
-		var wrong = OrganisationImportStrongEtag.parse("\"wrong\"");
+		var wrong = StrongEtag.parse("\"wrong\"");
 		assertThatThrownBy(() -> applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), key,
-			OrganisationImportConfirmationFingerprint.from(preview.id(),wrong),wrong,preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+			ConfirmationFingerprint.from(preview.id(),wrong),wrong,preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
 		assertThatThrownBy(() -> applier.confirm(new OrganisationImportConfirmationCommand(admin.getId(), key,
-			OrganisationImportConfirmationFingerprint.from(UUID.randomUUID(),command.ifMatch()),command.ifMatch(),preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
+			ConfirmationFingerprint.from(UUID.randomUUID(),command.ifMatch()),command.ifMatch(),preview))).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);
 		assertThat(database()).isEqualTo(before);
 		jdbc.update("UPDATE application_setup SET organisation_revision=1"); before=database();
 		assertThatThrownBy(() -> applier.confirm(command)).isInstanceOf(OrganisationImportConfirmationPreconditionException.class);

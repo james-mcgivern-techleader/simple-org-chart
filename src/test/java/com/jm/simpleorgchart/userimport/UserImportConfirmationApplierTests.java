@@ -1,5 +1,11 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static com.jm.simpleorgchart.user.UserOnboardingState.COMPLETE;
 import static com.jm.simpleorgchart.user.UserOnboardingState.PROFILE_PENDING;
 import static com.jm.simpleorgchart.user.UserRole.ADMIN;
@@ -51,10 +57,10 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	private static final UUID ACTOR_ID = UUID.fromString("019b2000-0000-7000-8000-000000000001");
 	private static final UUID PREVIEW_ID = UUID.fromString("019b2000-0000-7000-8000-000000000002");
 	private static final UUID OTHER_PREVIEW_ID = UUID.fromString("019b2000-0000-7000-8000-000000000004");
-	private static final UserImportIdempotencyKey IDEMPOTENCY_KEY =
-			UserImportIdempotencyKey.parse("019b2000-0000-7000-8000-000000000003");
-	private static final UserImportIdempotencyKey OTHER_IDEMPOTENCY_KEY =
-			UserImportIdempotencyKey.parse("019b2000-0000-7000-8000-000000000005");
+	private static final ImportIdempotencyKey IDEMPOTENCY_KEY =
+			ImportIdempotencyKey.parse("019b2000-0000-7000-8000-000000000003");
+	private static final ImportIdempotencyKey OTHER_IDEMPOTENCY_KEY =
+			ImportIdempotencyKey.parse("019b2000-0000-7000-8000-000000000005");
 	private static final TeamImportReference.Proposed NEW_TEAM = new TeamImportReference.Proposed("platform");
 	private static final JobRoleImportReference.Proposed NEW_ROLE =
 			new JobRoleImportReference.Proposed("principal engineer");
@@ -92,11 +98,11 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		UserImportProposal proposal = changingProposal(existing);
 		UserImportConfirmationCommand command = command(PREVIEW_ID, IDEMPOTENCY_KEY, proposal, 0);
 
-		UserImportConfirmationOutcome outcome = applier.confirm(command);
+		ImportConfirmationOutcome outcome = applier.confirm(command);
 
 		assertThat(outcome.applied()).isTrue();
 		assertThat(outcome.result()).isEqualTo(new UserImportConfirmationResult(PREVIEW_ID, 3, 1, 1, 1, 1));
-		assertThat(receiptRepository.findById(new UserImportConfirmationReceiptId(ACTOR_ID, IDEMPOTENCY_KEY.value())))
+		assertThat(receiptRepository.findById(new ConfirmationReceiptId(ACTOR_ID, IDEMPOTENCY_KEY.value())))
 				.get().extracting(UserImportConfirmationReceipt::result).isEqualTo(outcome.result());
 
 		Team createdTeam = teamRepository.findAllByOrderByIdAsc().stream()
@@ -141,15 +147,15 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		long rowVersionBefore = rowVersion(existing.replacement().getId());
 		List<java.util.Map<String, Object>> positionsBefore = jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id");
 
-		UserImportConfirmationOutcome outcome = applier.confirm(
+		ImportConfirmationOutcome outcome = applier.confirm(
 				command(PREVIEW_ID, IDEMPOTENCY_KEY, proposal, 0));
 
 		UserImportConfirmationResult expected =
 				new UserImportConfirmationResult(PREVIEW_ID, 0, 0, 0, 0, 0);
-		assertThat(outcome).isEqualTo(new UserImportConfirmationOutcome(expected, true));
+		assertThat(outcome).isEqualTo(new ImportConfirmationOutcome(expected, true));
 		assertThat(jdbcTemplate.queryForList("SELECT * FROM org_position ORDER BY id")).isEqualTo(positionsBefore);
 		assertThat(receiptRepository.count()).isEqualTo(1);
-		assertThat(receiptRepository.findById(new UserImportConfirmationReceiptId(ACTOR_ID, IDEMPOTENCY_KEY.value())))
+		assertThat(receiptRepository.findById(new ConfirmationReceiptId(ACTOR_ID, IDEMPOTENCY_KEY.value())))
 				.get().extracting(UserImportConfirmationReceipt::result).isEqualTo(expected);
 		assertThat(rowVersion(existing.replacement().getId())).isEqualTo(rowVersionBefore);
 		assertThat(committedRevision()).isZero();
@@ -175,11 +181,11 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	void mismatchedEtagFailsBeforeWritesAndLeavesTheExactSnapshotUnchanged() {
 		ExistingOrganisation existing = existingOrganisation();
 		StoredUserImportPreview preview = preview(PREVIEW_ID, changingProposal(existing), 0);
-		UserImportStrongEtag mismatched = UserImportStrongEtag.parse("\"mismatched\"");
+		StrongEtag mismatched = StrongEtag.parse("\"mismatched\"");
 		UserImportConfirmationCommand command = new UserImportConfirmationCommand(
 				ACTOR_ID,
 				IDEMPOTENCY_KEY,
-				UserImportConfirmationFingerprint.from(PREVIEW_ID, mismatched),
+				ConfirmationFingerprint.from(PREVIEW_ID, mismatched),
 				mismatched,
 				preview);
 		DatabaseSnapshot before = snapshot();
@@ -404,12 +410,12 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 		ExistingOrganisation existing = existingOrganisation();
 		UserImportConfirmationCommand command = command(
 				PREVIEW_ID, IDEMPOTENCY_KEY, changingProposal(existing), 0);
-		UserImportConfirmationOutcome initial = applier.confirm(command);
+		ImportConfirmationOutcome initial = applier.confirm(command);
 		DatabaseSnapshot beforeReplay = snapshot();
 
-		UserImportConfirmationOutcome replay = applier.confirm(command);
+		ImportConfirmationOutcome replay = applier.confirm(command);
 
-		assertThat(replay).isEqualTo(new UserImportConfirmationOutcome(initial.result(), false));
+		assertThat(replay).isEqualTo(new ImportConfirmationOutcome(initial.result(), false));
 		assertThat(snapshot()).isEqualTo(beforeReplay);
 	}
 
@@ -517,7 +523,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				List.of(), List.of(), List.of(), List.of(replacement));
 	}
 
-	private UserImportConfirmationCommand command(UUID previewId, UserImportIdempotencyKey key,
+	private UserImportConfirmationCommand command(UUID previewId, ImportIdempotencyKey key,
 			UserImportProposal proposal, long revision) {
 		StoredUserImportPreview preview = preview(previewId, proposal, revision);
 		return command(preview, key, revision);
@@ -541,11 +547,11 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	}
 
 	private UserImportConfirmationCommand command(StoredUserImportPreview preview,
-			UserImportIdempotencyKey key, long currentRevision) {
-		UserImportStrongEtag etag = UserImportStrongEtag.parse(
+			ImportIdempotencyKey key, long currentRevision) {
+		StrongEtag etag = StrongEtag.parse(
 				UserImportPreviewEtag.from(new UserImportPreviewView(preview, currentRevision)));
 		return new UserImportConfirmationCommand(ACTOR_ID, key,
-				UserImportConfirmationFingerprint.from(preview.id(), etag), etag, preview);
+				ConfirmationFingerprint.from(preview.id(), etag), etag, preview);
 	}
 
 	private User requiredUser(String email) {

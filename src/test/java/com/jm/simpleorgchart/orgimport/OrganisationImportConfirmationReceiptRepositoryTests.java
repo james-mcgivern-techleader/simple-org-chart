@@ -1,5 +1,10 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -33,7 +38,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	private static final UUID OTHER_ACTOR = UUID.fromString("019b1234-5678-7000-8000-000000000002");
 	private static final UUID PREVIEW = UUID.fromString("019b1234-5678-7000-8000-000000000003");
 	private static final UUID OTHER_PREVIEW = UUID.fromString("019b1234-5678-7000-8000-000000000004");
-	private static final OrganisationImportIdempotencyKey KEY = OrganisationImportIdempotencyKey.parse("019b1234-5678-7000-8000-000000000005");
+	private static final ImportIdempotencyKey KEY = ImportIdempotencyKey.parse("019b1234-5678-7000-8000-000000000005");
 	private static final Instant CREATED_AT = Instant.parse("2026-10-29T12:34:56.123456Z");
 
 	@Autowired
@@ -53,7 +58,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 		fingerprint.bytes()[0] ^= 1;
 		entityManager.clear();
 
-		var restored = repository.findById(new OrganisationImportConfirmationReceiptId(ACTOR, KEY.value())).orElseThrow();
+		var restored = repository.findById(new ConfirmationReceiptId(ACTOR, KEY.value())).orElseThrow();
 		assertThat(restored.result()).isEqualTo(result);
 		assertThat(restored.getCreatedAt()).isEqualTo(CREATED_AT);
 		assertThat(restored.matches(fingerprint(PREVIEW))).isTrue();
@@ -66,10 +71,10 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	@Test
 	void receiptIdentityIncludesBothActorAndKeyAndWorksWithJpaProxies() {
 		var receipt = repository.saveAndFlush(receipt(ACTOR, PREVIEW));
-		var id = new OrganisationImportConfirmationReceiptId(ACTOR, KEY.value());
+		var id = new ConfirmationReceiptId(ACTOR, KEY.value());
 		assertThat(receipt.getId()).isEqualTo(id).hasSameHashCodeAs(id);
-		assertThat(id).isNotEqualTo(new OrganisationImportConfirmationReceiptId(OTHER_ACTOR, KEY.value()));
-		assertThat(id).isNotEqualTo(new OrganisationImportConfirmationReceiptId(ACTOR, OTHER_PREVIEW));
+		assertThat(id).isNotEqualTo(new ConfirmationReceiptId(OTHER_ACTOR, KEY.value()));
+		assertThat(id).isNotEqualTo(new ConfirmationReceiptId(ACTOR, OTHER_PREVIEW));
 		entityManager.clear();
 
 		var proxy = entityManager.getReference(OrganisationImportConfirmationReceipt.class, id);
@@ -83,9 +88,9 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 		repository.saveAndFlush(receipt(OTHER_ACTOR, OTHER_PREVIEW));
 		entityManager.clear();
 
-		assertThat(repository.findById(new OrganisationImportConfirmationReceiptId(ACTOR, KEY.value())))
+		assertThat(repository.findById(new ConfirmationReceiptId(ACTOR, KEY.value())))
 				.get().extracting(value -> value.result().previewId()).isEqualTo(PREVIEW);
-		assertThat(repository.findById(new OrganisationImportConfirmationReceiptId(OTHER_ACTOR, KEY.value())))
+		assertThat(repository.findById(new ConfirmationReceiptId(OTHER_ACTOR, KEY.value())))
 				.get().extracting(value -> value.result().previewId()).isEqualTo(OTHER_PREVIEW);
 	}
 
@@ -139,8 +144,8 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	void rejectsMissingReceiptInputs() {
 		var result = new OrganisationImportConfirmationResult(PREVIEW, 0, 0, 0, 0, 0,0,0,0, 0);
 		var fingerprint = fingerprint(PREVIEW);
-		assertThatThrownBy(() -> new OrganisationImportConfirmationReceiptId(null, KEY.value())).isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new OrganisationImportConfirmationReceiptId(ACTOR, null)).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ConfirmationReceiptId(null, KEY.value())).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ConfirmationReceiptId(ACTOR, null)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> OrganisationImportConfirmationReceipt.create(null, KEY, fingerprint, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> OrganisationImportConfirmationReceipt.create(ACTOR, null, fingerprint, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> OrganisationImportConfirmationReceipt.create(ACTOR, KEY, null, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
@@ -151,7 +156,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 	@ParameterizedTest
 	@ValueSource(strings = {"", " ", "1-1-1-1-1", "019B1234-5678-7000-8000-000000000005", "019b1234-5678-7000-8000-000000000005 ", "a,b"})
 	void rejectsNoncanonicalKeys(String key) {
-		assertThatThrownBy(() -> OrganisationImportIdempotencyKey.parse(key)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ImportIdempotencyKey.parse(key)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -159,7 +164,7 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 		var first = fingerprint(PREVIEW);
 		assertThat(first).isEqualTo(fingerprint(PREVIEW)).hasSameHashCodeAs(fingerprint(PREVIEW));
 		assertThat(first).isNotEqualTo(fingerprint(OTHER_PREVIEW));
-		assertThat(first).isNotEqualTo(OrganisationImportConfirmationFingerprint.from(PREVIEW, OrganisationImportStrongEtag.parse("\"different\"")));
+		assertThat(first).isNotEqualTo(ConfirmationFingerprint.from(PREVIEW, StrongEtag.parse("\"different\"")));
 		byte[] digest = first.bytes(); digest[0] ^= 1;
 		assertThat(first.bytes()).hasSize(32).isNotEqualTo(digest);
 	}
@@ -169,8 +174,8 @@ class OrganisationImportConfirmationReceiptRepositoryTests extends PostgresInteg
 				new OrganisationImportConfirmationResult(preview, 0, 0, 0, 0, 0,0,0,0, 0), CREATED_AT);
 	}
 
-	private OrganisationImportConfirmationFingerprint fingerprint(UUID preview) {
-		return OrganisationImportConfirmationFingerprint.from(preview, OrganisationImportStrongEtag.parse("\"receipt-tag\""));
+	private ConfirmationFingerprint fingerprint(UUID preview) {
+		return ConfirmationFingerprint.from(preview, StrongEtag.parse("\"receipt-tag\""));
 	}
 
 	private void insertCopy(UUID actor, UUID key, UUID preview) {

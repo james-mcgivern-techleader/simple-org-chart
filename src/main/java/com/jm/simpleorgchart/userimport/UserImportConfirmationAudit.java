@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,7 +30,7 @@ final class UserImportConfirmationAudit {
 		return Boolean.TRUE.equals(request.getAttribute(SERVICE_INVOKED_ATTRIBUTE));
 	}
 
-	static void logSuccess(UserImportConfirmationOutcome outcome, long startedAt) {
+	static void logSuccess(ImportConfirmationOutcome<UserImportConfirmationResult> outcome, long startedAt) {
 		UserImportConfirmationResult result = outcome.result();
 		boolean changed = result.createdUsers() > 0
 				|| result.updatedUsers() > 0

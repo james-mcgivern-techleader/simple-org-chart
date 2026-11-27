@@ -1,5 +1,11 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationConfiguration;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -36,7 +42,7 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 	private static final UUID OTHER_ACTOR = UUID.fromString("019b1234-5678-7000-8000-000000000002");
 	private static final UUID PREVIEW = UUID.fromString("019b1234-5678-7000-8000-000000000003");
 	private static final UUID OTHER_PREVIEW = UUID.fromString("019b1234-5678-7000-8000-000000000004");
-	private static final UserImportIdempotencyKey KEY = UserImportIdempotencyKey.parse("019b1234-5678-7000-8000-000000000005");
+	private static final ImportIdempotencyKey KEY = ImportIdempotencyKey.parse("019b1234-5678-7000-8000-000000000005");
 	private static final Instant CREATED_AT = Instant.parse("2026-10-29T12:34:56.123456Z");
 
 	@Autowired
@@ -56,7 +62,7 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 		fingerprint.bytes()[0] ^= 1;
 		entityManager.clear();
 
-		var restored = repository.findById(new UserImportConfirmationReceiptId(ACTOR, KEY.value())).orElseThrow();
+		var restored = repository.findById(new ConfirmationReceiptId(ACTOR, KEY.value())).orElseThrow();
 		assertThat(restored.result()).isEqualTo(result);
 		assertThat(restored.getCreatedAt()).isEqualTo(CREATED_AT);
 		assertThat(restored.matches(fingerprint(PREVIEW))).isTrue();
@@ -69,10 +75,10 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 	@Test
 	void receiptIdentityIncludesBothActorAndKeyAndWorksWithJpaProxies() {
 		var receipt = repository.saveAndFlush(receipt(ACTOR, PREVIEW));
-		var id = new UserImportConfirmationReceiptId(ACTOR, KEY.value());
+		var id = new ConfirmationReceiptId(ACTOR, KEY.value());
 		assertThat(receipt.getId()).isEqualTo(id).hasSameHashCodeAs(id);
-		assertThat(id).isNotEqualTo(new UserImportConfirmationReceiptId(OTHER_ACTOR, KEY.value()));
-		assertThat(id).isNotEqualTo(new UserImportConfirmationReceiptId(ACTOR, OTHER_PREVIEW));
+		assertThat(id).isNotEqualTo(new ConfirmationReceiptId(OTHER_ACTOR, KEY.value()));
+		assertThat(id).isNotEqualTo(new ConfirmationReceiptId(ACTOR, OTHER_PREVIEW));
 		entityManager.clear();
 
 		var proxy = entityManager.getReference(UserImportConfirmationReceipt.class, id);
@@ -86,9 +92,9 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 		repository.saveAndFlush(receipt(OTHER_ACTOR, OTHER_PREVIEW));
 		entityManager.clear();
 
-		assertThat(repository.findById(new UserImportConfirmationReceiptId(ACTOR, KEY.value())))
+		assertThat(repository.findById(new ConfirmationReceiptId(ACTOR, KEY.value())))
 				.get().extracting(value -> value.result().previewId()).isEqualTo(PREVIEW);
-		assertThat(repository.findById(new UserImportConfirmationReceiptId(OTHER_ACTOR, KEY.value())))
+		assertThat(repository.findById(new ConfirmationReceiptId(OTHER_ACTOR, KEY.value())))
 				.get().extracting(value -> value.result().previewId()).isEqualTo(OTHER_PREVIEW);
 	}
 
@@ -142,8 +148,8 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 	void rejectsMissingReceiptInputs() {
 		var result = new UserImportConfirmationResult(PREVIEW, 0, 0, 0, 0, 0);
 		var fingerprint = fingerprint(PREVIEW);
-		assertThatThrownBy(() -> new UserImportConfirmationReceiptId(null, KEY.value())).isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new UserImportConfirmationReceiptId(ACTOR, null)).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ConfirmationReceiptId(null, KEY.value())).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ConfirmationReceiptId(ACTOR, null)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> UserImportConfirmationReceipt.create(null, KEY, fingerprint, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> UserImportConfirmationReceipt.create(ACTOR, null, fingerprint, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> UserImportConfirmationReceipt.create(ACTOR, KEY, null, result, CREATED_AT)).isInstanceOf(NullPointerException.class);
@@ -153,7 +159,7 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 
 	@Test
 	void suppliesUtcClockWhenNoneIsConfigured() {
-		new ApplicationContextRunner().withUserConfiguration(UserImportConfirmationConfiguration.class).run(context -> {
+		new ApplicationContextRunner().withUserConfiguration(ImportConfirmationConfiguration.class).run(context -> {
 			assertThat(context).hasSingleBean(Clock.class);
 			assertThat(context.getBean(Clock.class).getZone()).isEqualTo(ZoneOffset.UTC);
 		});
@@ -163,7 +169,7 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 	void preservesAnExplicitApplicationClock() {
 		Clock fixed = Clock.fixed(CREATED_AT, ZoneOffset.UTC);
 		new ApplicationContextRunner().withBean(Clock.class, () -> fixed)
-				.withUserConfiguration(UserImportConfirmationConfiguration.class).run(context -> {
+				.withUserConfiguration(ImportConfirmationConfiguration.class).run(context -> {
 					assertThat(context).hasSingleBean(Clock.class);
 					assertThat(context.getBean(Clock.class)).isSameAs(fixed);
 				});
@@ -174,8 +180,8 @@ class UserImportConfirmationReceiptRepositoryTests extends PostgresIntegrationTe
 				new UserImportConfirmationResult(preview, 0, 0, 0, 0, 0), CREATED_AT);
 	}
 
-	private UserImportConfirmationFingerprint fingerprint(UUID preview) {
-		return UserImportConfirmationFingerprint.from(preview, UserImportStrongEtag.parse("\"receipt-tag\""));
+	private ConfirmationFingerprint fingerprint(UUID preview) {
+		return ConfirmationFingerprint.from(preview, StrongEtag.parse("\"receipt-tag\""));
 	}
 
 	private void insertCopy(UUID actor, UUID key, UUID preview) {

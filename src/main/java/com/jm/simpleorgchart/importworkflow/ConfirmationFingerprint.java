@@ -1,31 +1,30 @@
-package com.jm.simpleorgchart.userimport;
+package com.jm.simpleorgchart.importworkflow;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
-public final class UserImportConfirmationFingerprint {
+public final class ConfirmationFingerprint {
 
 	private static final byte INPUT_VERSION = 1;
 
 	private final byte[] digest;
 
-	private UserImportConfirmationFingerprint(byte[] digest) {
+	private ConfirmationFingerprint(byte[] digest) {
 		this.digest = digest.clone();
 	}
 
-	public static UserImportConfirmationFingerprint from(UUID previewId, UserImportStrongEtag etag) {
+	public static ConfirmationFingerprint from(UUID previewId, StrongEtag etag) {
 		Objects.requireNonNull(previewId, "Preview ID is required");
 		Objects.requireNonNull(etag, "ETag is required");
-		MessageDigest digest = sha256();
+		MessageDigest digest = StrongEtagDigest.sha256();
 		digest.update(INPUT_VERSION);
 		updateFramed(digest, previewId.toString());
 		updateFramed(digest, etag.value());
-		return new UserImportConfirmationFingerprint(digest.digest());
+		return new ConfirmationFingerprint(digest.digest());
 	}
 
 	public byte[] bytes() {
@@ -34,7 +33,7 @@ public final class UserImportConfirmationFingerprint {
 
 	@Override
 	public boolean equals(Object other) {
-		return this == other || other instanceof UserImportConfirmationFingerprint fingerprint
+		return this == other || other instanceof ConfirmationFingerprint fingerprint
 				&& Arrays.equals(digest, fingerprint.digest);
 	}
 
@@ -47,13 +46,5 @@ public final class UserImportConfirmationFingerprint {
 		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
 		digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
 		digest.update(bytes);
-	}
-
-	private static MessageDigest sha256() {
-		try {
-			return MessageDigest.getInstance("SHA-256");
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("SHA-256 is unavailable", exception);
-		}
 	}
 }

@@ -1,4 +1,4 @@
-package com.jm.simpleorgchart.userimport;
+package com.jm.simpleorgchart.importworkflow;
 
 import java.time.Clock;
 
@@ -7,16 +7,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-public class UserImportConfirmationConfiguration {
+public class ImportConfirmationConfiguration {
 
 	@Bean
 	@ConditionalOnMissingBean(Clock.class)
-	Clock userImportConfirmationClock() {
+	Clock importConfirmationClock() {
 		return Clock.systemUTC();
 	}
 
 	@Bean(destroyMethod = "close")
-	UserImportConfirmationJdbcErrorSuppression.Registration confirmationJdbcErrorSuppression() {
-		return new UserImportConfirmationJdbcErrorSuppression.Registration();
+	ImportConfirmationJdbcErrorSuppression.Registration importConfirmationJdbcErrorSuppression() {
+		return new ImportConfirmationJdbcErrorSuppression.Registration();
 	}
 }

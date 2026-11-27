@@ -1,5 +1,11 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.StrongEtag;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,12 +46,12 @@ class UserImportConfirmationServiceTests {
 	private static final UUID ACTOR_ID = id(1);
 	private static final UUID PREVIEW_ID = id(11);
 	private static final UUID STORED_PREVIEW_ID = id(12);
-	private static final UserImportIdempotencyKey KEY =
-			new UserImportIdempotencyKey(id(21));
-	private static final UserImportStrongEtag IF_MATCH =
-			UserImportStrongEtag.parse("\"requested-preview-etag\"");
-	private static final UserImportStrongEtag STORED_ETAG =
-			UserImportStrongEtag.parse("\"stored-preview-etag\"");
+	private static final ImportIdempotencyKey KEY =
+			new ImportIdempotencyKey(id(21));
+	private static final StrongEtag IF_MATCH =
+			StrongEtag.parse("\"requested-preview-etag\"");
+	private static final StrongEtag STORED_ETAG =
+			StrongEtag.parse("\"stored-preview-etag\"");
 	private static final Instant STORED_AT = Instant.parse("2026-10-29T12:34:56Z");
 	private static final long CAPTURED_REVISION = 7;
 	private static final UserImportProposal PROPOSAL = new UserImportProposal(
@@ -224,11 +230,11 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void successfulInitialApplyUsesTheExactValidatedCommandThenConfirmsOnlyThatSessionPreview() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult committed =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(committed, true));
+		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(committed, true));
 		when(session.confirmIfCurrent(ACTOR_ID, PREVIEW_ID)).thenReturn(true);
 
 		UserImportConfirmationResult result =
@@ -246,7 +252,7 @@ class UserImportConfirmationServiceTests {
 		assertThat(command.getValue()).isEqualTo(new UserImportConfirmationCommand(
 				ACTOR_ID,
 				KEY,
-				UserImportConfirmationFingerprint.from(PREVIEW_ID, acceptedEtag),
+				ConfirmationFingerprint.from(PREVIEW_ID, acceptedEtag),
 				acceptedEtag,
 				preview));
 		verifyNoMoreInteractions(receiptRepository, session, applier);
@@ -255,7 +261,7 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void authoritativeApplierPreconditionFailureDoesNotMutateTheSession() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationPreconditionException failure =
 				new UserImportConfirmationPreconditionException();
 		givenNoReceiptAndCurrent(preview);
@@ -270,11 +276,11 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void concurrentApplierReplayReturnsItsPersistedResultWithoutConfirmingTheSession() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult persisted =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(persisted, false));
+		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(persisted, false));
 
 		assertThat(service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag)).isEqualTo(persisted);
 		verify(session, never()).confirmIfCurrent(any(), any());
@@ -283,7 +289,7 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void sessionReplacementBeforeConfirmationIsClaimedPreventsTheApply() {
 		StoredUserImportPreview original = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(original, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(original, CAPTURED_REVISION);
 		when(receiptRepository.findById(receiptId())).thenReturn(Optional.empty(), Optional.empty());
 		when(session.current(ACTOR_ID)).thenReturn(Optional.of(original));
 		when(session.withCurrentPreview(eq(ACTOR_ID), eq(PREVIEW_ID), any())).thenReturn(Optional.empty());
@@ -298,11 +304,11 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void logsAppliedOutcomeWithCountsChangeFlagAndElapsedTimeOnly() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		UserImportConfirmationResult committed =
 				new UserImportConfirmationResult(PREVIEW_ID, 3, 2, 1, 1, 8);
 		givenNoReceiptAndCurrent(preview);
-		when(applier.confirm(any())).thenReturn(new UserImportConfirmationOutcome(committed, true));
+		when(applier.confirm(any())).thenReturn(new ImportConfirmationOutcome(committed, true));
 
 		try (ConfirmationLogCapture logs = new ConfirmationLogCapture()) {
 			service().confirm(ACTOR_ID, PREVIEW_ID, KEY, acceptedEtag);
@@ -362,7 +368,7 @@ class UserImportConfirmationServiceTests {
 	@Test
 	void logsUnexpectedFailureWithoutExceptionOrImportData() {
 		StoredUserImportPreview preview = confirmablePreview(PREVIEW_ID);
-		UserImportStrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
+		StrongEtag acceptedEtag = etag(preview, CAPTURED_REVISION);
 		RuntimeException failure = new IllegalStateException(
 				"private-user-name private@example.test private-team private-role persistence-projection-secret");
 		givenNoReceiptAndCurrent(preview);
@@ -382,7 +388,7 @@ class UserImportConfirmationServiceTests {
 	private static void assertSanitized(ILoggingEvent event, String expectedPattern) {
 		String message = event.getFormattedMessage();
 		String fingerprint = HexFormat.of().formatHex(
-				UserImportConfirmationFingerprint.from(PREVIEW_ID, IF_MATCH).bytes());
+				ConfirmationFingerprint.from(PREVIEW_ID, IF_MATCH).bytes());
 		assertThat(message).matches(expectedPattern)
 				.doesNotContain(
 						ACTOR_ID.toString(),
@@ -392,7 +398,7 @@ class UserImportConfirmationServiceTests {
 						IF_MATCH.value(),
 						STORED_ETAG.value(),
 						fingerprint,
-						"UserImportConfirmationFingerprint",
+						"ConfirmationFingerprint",
 						"{0}", "{1}", "{2}",
 						"private-user-name", "private@example.test", "private-team", "private-role",
 						"persistence-projection-secret");
@@ -444,18 +450,18 @@ class UserImportConfirmationServiceTests {
 
 	private static UserImportConfirmationReceipt receipt(
 			UUID fingerprintPreviewId,
-			UserImportStrongEtag fingerprintEtag,
+			StrongEtag fingerprintEtag,
 			UserImportConfirmationResult result) {
 		return UserImportConfirmationReceipt.create(
 				ACTOR_ID,
 				KEY,
-				UserImportConfirmationFingerprint.from(fingerprintPreviewId, fingerprintEtag),
+				ConfirmationFingerprint.from(fingerprintPreviewId, fingerprintEtag),
 				result,
 				STORED_AT);
 	}
 
-	private static UserImportConfirmationReceiptId receiptId() {
-		return new UserImportConfirmationReceiptId(ACTOR_ID, KEY.value());
+	private static ConfirmationReceiptId receiptId() {
+		return new ConfirmationReceiptId(ACTOR_ID, KEY.value());
 	}
 
 	private static StoredUserImportPreview confirmablePreview(UUID previewId) {
@@ -482,8 +488,8 @@ class UserImportConfirmationServiceTests {
 				confirmed);
 	}
 
-	private static UserImportStrongEtag etag(StoredUserImportPreview preview, long currentRevision) {
-		return UserImportStrongEtag.parse(
+	private static StrongEtag etag(StoredUserImportPreview preview, long currentRevision) {
+		return StrongEtag.parse(
 				UserImportPreviewEtag.from(new UserImportPreviewView(preview, currentRevision)));
 	}
 

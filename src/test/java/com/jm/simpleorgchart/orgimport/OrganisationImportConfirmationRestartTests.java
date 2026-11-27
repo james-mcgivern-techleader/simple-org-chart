@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -16,7 +18,7 @@ import com.jm.simpleorgchart.user.*;
 class OrganisationImportConfirmationRestartTests extends PostgresIntegrationTest {
 	@Test void closedApplicationAndFreshSessionReplayOnlyThePersistedResult() {
 		UUID actor; StoredOrganisationImportPreview preview; OrganisationImportConfirmationResult initial;
-		var key=new OrganisationImportIdempotencyKey(UUID.randomUUID()); List<String> persisted;
+		var key=new ImportIdempotencyKey(UUID.randomUUID()); List<String> persisted;
 		try(var context=start()) {
 			var jdbc=context.getBean(JdbcTemplate.class);
 			jdbc.update("UPDATE application_setup SET step='COMPLETE',organisation_revision=0");

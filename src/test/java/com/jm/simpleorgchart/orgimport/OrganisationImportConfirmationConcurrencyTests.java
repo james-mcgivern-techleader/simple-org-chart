@@ -1,5 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
+import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
+import com.jm.simpleorgchart.importworkflow.ImportIdempotencyKey;
+
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,7 +21,7 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 	@Test void twoIdenticalRequestsCommitOnceAndReplayIdentically() throws Exception {
 		var command=command(preview(changingDocument()));var start=new CountDownLatch(1);
 		try(var executor=Executors.newFixedThreadPool(2)) {
-			Callable<OrganisationImportConfirmationOutcome> task=()->{start.await();return applier.confirm(command);};
+			Callable<ImportConfirmationOutcome> task=()->{start.await();return applier.confirm(command);};
 			var a=executor.submit(task);var b=executor.submit(task);start.countDown();
 			var first=a.get(10,TimeUnit.SECONDS);var second=b.get(10,TimeUnit.SECONDS);
 			assertThat(first.result()).isEqualTo(second.result());assertThat(first.applied()).isNotEqualTo(second.applied());
@@ -25,11 +29,11 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 		}
 	}
 	@Test void twoKeysForSamePreviewCannotApplyTwice() throws Exception {
-		var command=command(preview(changingDocument()));var other=new OrganisationImportConfirmationCommand(command.actorId(),new OrganisationImportIdempotencyKey(UUID.randomUUID()),command.fingerprint(),command.ifMatch(),command.preview());
+		var command=command(preview(changingDocument()));var other=new OrganisationImportConfirmationCommand(command.actorId(),new ImportIdempotencyKey(UUID.randomUUID()),command.fingerprint(),command.ifMatch(),command.preview());
 		var start=new CountDownLatch(1);
 		try(var executor=Executors.newFixedThreadPool(2)) {
 			var a=executor.submit(()->{start.await();return catchResult(command);});var b=executor.submit(()->{start.await();return catchResult(other);});start.countDown();
-			assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS))).anyMatch(OrganisationImportConfirmationOutcome.class::isInstance).anyMatch(OrganisationImportAlreadyConfirmedException.class::isInstance);
+			assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS))).anyMatch(ImportConfirmationOutcome.class::isInstance).anyMatch(OrganisationImportAlreadyConfirmedException.class::isInstance);
 			assertThat(receipts.count()).isEqualTo(1);assertThat(revision()).isEqualTo(1);
 		}
 	}
@@ -53,15 +57,15 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 				new OrganisationDocumentV1.PositionEntry(replacement.getPositionId().toString(), role.getName(), team.getName(), admin.getPositionId().toString(), null),
 				new OrganisationDocumentV1.PositionEntry(target.toString(), role.getName(), team.getName(), admin.getPositionId().toString(), replacement.getEmail().value())), List.of());
 			var preview = preview(document); var tag = etag(preview);
-			commands.add(new OrganisationImportConfirmationCommand(admin.getId(), new OrganisationImportIdempotencyKey(UUID.randomUUID()),
-				OrganisationImportConfirmationFingerprint.from(preview.id(), tag), tag, preview));
+			commands.add(new OrganisationImportConfirmationCommand(admin.getId(), new ImportIdempotencyKey(UUID.randomUUID()),
+				ConfirmationFingerprint.from(preview.id(), tag), tag, preview));
 		}
 		var start = new CountDownLatch(1);
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var a = executor.submit(() -> { start.await(); return catchResult(commands.get(0)); });
 			var b = executor.submit(() -> { start.await(); return catchResult(commands.get(1)); }); start.countDown();
 			var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
-			assertThat(results).filteredOn(OrganisationImportConfirmationOutcome.class::isInstance).hasSize(1);
+			assertThat(results).filteredOn(ImportConfirmationOutcome.class::isInstance).hasSize(1);
 			assertThat(results).filteredOn(OrganisationImportConfirmationPreconditionException.class::isInstance).hasSize(1);
 			UUID target = required("replace@example.com").getPositionId(); assertThat(target).isIn(first, second);
 			assertThat(positions.count()).isEqualTo(4); assertThat(users.count()).isEqualTo(3);

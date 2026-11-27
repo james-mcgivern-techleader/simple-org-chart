@@ -1,5 +1,10 @@
 # Shared Import Workflow Protocol Kernel Implementation Plan
 
+> **Status: Implemented.** User and organisation imports now use the shared protocol kernel and canonical
+> `/api/imports/{type}` contract. Domain parsers, evaluators, confirmation appliers, and wizard screens
+> remain separate. Unchecked boxes below preserve the approved execution procedure; they are not
+> outstanding work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the duplicated user and organisation import protocols with one shared backend/frontend kernel and one draft-first `/api/imports/{type}` contract.

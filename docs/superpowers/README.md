@@ -63,6 +63,7 @@ Unchecked task boxes inside an implemented, superseded, or completed plan preser
 | 2026-11-04 | [OIDC v1 Scope Documentation](plans/2026-11-04-oidc-v1-scope-documentation.md) | Completed | Recorded accepted authentication, session, test, and recovery boundaries. |
 | 2026-11-06 | [Organisation JSON Import and Export](plans/2026-11-06-organisation-json-import-export.md) | Implemented | [Design](specs/2026-11-06-organisation-json-import-export-design.md): portable v1 export, reviewed non-destructive merge, explicit colour decisions, and durable confirmation replay. |
 | 2026-11-19 | [Read-only MCP Prototype](plans/2026-11-19-read-only-mcp-prototype.md) | Automated implementation complete; manual acceptance pending | [Design disposition](specs/2026-11-15-read-only-mcp-prototype-design.md#current-disposition): ten read-only tools, official Java-client verification and 10,000-person scale/payload checks delivered. Real macOS ChatGPT/Codex acceptance remains open; see the root [checklist](../../README.md#acceptance-checklist-and-status). |
+| 2026-11-26 | [Shared Import Workflow Protocol Kernel](plans/2026-11-26-shared-import-workflow-protocol-kernel.md) | Implemented | [Design](specs/2026-11-26-shared-import-workflow-protocol-kernel-design.md): one canonical draft-first HTTP contract, shared backend safety primitives and confirmation coordinator, and shared frontend transition/reconciliation runner; domain import engines remain separate. |
 
 ## Current follow-up boundaries
 

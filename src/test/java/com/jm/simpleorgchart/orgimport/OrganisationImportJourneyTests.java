@@ -18,6 +18,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.jm.simpleorgchart.team.TeamService;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,6 +29,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 
 	@Autowired MockMvc mvc;
 	@Autowired JsonMapper mapper;
+	@Autowired TeamService teamService;
 
 	@Test
 	void administratorRoundTripsExportThenMergesReviewedChangesAndReplaysDurableReceipts() throws Exception {
@@ -137,6 +140,15 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		assertThat(body(changes).at("/catalogues/recolouredTeams/0/colour").asText()).isEqualTo("#445566");
 		assertThat(database().subList(0, 7)).isEqualTo(before.subList(0, 7));
 
+		var returned = mvc.perform(post(location(changes) + "/drafts").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(changes)))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("draft"))
+				.andExpect(jsonPath("$.draft.etag").doesNotExist()).andReturn();
+		changes = mvc.perform(post(location(returned) + "/previews").session(session).with(login(admin))
+				.with(plainHeaderCsrf()).header("If-Match", etag(returned)))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("preview"))
+				.andExpect(jsonPath("$.preview.etag").doesNotExist()).andReturn();
+
 		UUID changeKey = UUID.randomUUID();
 		var receipt = confirm(changes, session, changeKey);
 		assertReceipt(receipt, changes, 1, 1, 1, 1, 1, 1);
@@ -181,7 +193,6 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 	@Test
 	void omittedNullablePropertiesRemainInvalidThroughReviewAndRegeneration() throws Exception {
 		var session = new MockHttpSession();
-		var before = database();
 		var draft = upload("""
 {
   "orgVersion": 1,
@@ -209,15 +220,19 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		var invalid = preview(draft, session);
 		assertMissingProperties(body(invalid).get("issues"));
 		assertThat(body(invalid).get("confirmable").asBoolean()).isFalse();
+		teamService.create("Intervening team", "#abcdef");
+		var stale = mvc.perform(get(location(invalid)).session(session).with(login(admin)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.preview.stale").value(true)).andReturn();
+		var beforeConfirmation = database();
 		var regenerated = mvc.perform(post(location(invalid) + "/revalidations").session(session).with(login(admin))
-				.with(plainHeaderCsrf()).header("If-Match", etag(invalid)))
+				.with(plainHeaderCsrf()).header("If-Match", etag(stale)))
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.kind").value("preview")).andReturn();
 		assertMissingProperties(body(regenerated).get("issues"));
 		assertThat(body(regenerated).get("valid").asBoolean()).isFalse();
 		mvc.perform(post(location(regenerated) + "/confirmations").session(session).with(login(admin))
 				.with(plainHeaderCsrf()).header("If-Match", etag(regenerated)).header("Idempotency-Key", UUID.randomUUID()))
 				.andExpect(status().isConflict());
-		assertThat(database()).isEqualTo(before);
+		assertThat(database()).isEqualTo(beforeConfirmation);
 	}
 
 	private void assertMissingProperties(JsonNode issues) throws Exception {
@@ -230,12 +245,16 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		return mvc.perform(multipart("/api/imports/organisation/drafts")
 				.file(new MockMultipartFile("file", "organisation.json", "application/json", json))
 				.file(new MockMultipartFile("settings", "", "application/json", "{\"existingEmailStrategy\":\"REPLACE\"}".getBytes()))
-				.session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated()).andReturn();
+				.session(session).with(login(admin)).with(csrf())).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.kind").value("draft"))
+				.andExpect(jsonPath("$.draft.etag").doesNotExist()).andReturn();
 	}
 
 	private MvcResult preview(MvcResult draft, MockHttpSession session) throws Exception {
 		return mvc.perform(post(location(draft) + "/previews").session(session).with(login(admin))
-				.with(plainHeaderCsrf()).header("If-Match", etag(draft))).andExpect(status().isCreated()).andReturn();
+				.with(plainHeaderCsrf()).header("If-Match", etag(draft))).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.kind").value("preview"))
+				.andExpect(jsonPath("$.preview.etag").doesNotExist()).andReturn();
 	}
 
 	private MvcResult confirm(MvcResult preview, MockHttpSession session, UUID requestKey) throws Exception {

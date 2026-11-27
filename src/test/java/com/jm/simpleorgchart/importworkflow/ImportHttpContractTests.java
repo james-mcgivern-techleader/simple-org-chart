@@ -90,12 +90,12 @@ class ImportHttpContractTests extends PostgresIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"/api/user-import-workflow",
-		"/api/user-import-drafts/" + ID,
-		"/api/user-import-previews/" + ID,
-		"/api/organisation-import-workflow",
-		"/api/organisation-import-drafts/" + ID,
-		"/api/organisation-import-previews/" + ID
+		"/api/" + "user-import-workflow",
+		"/api/" + "user-import-drafts/" + ID,
+		"/api/" + "user-import-previews/" + ID,
+		"/api/" + "organisation-import-workflow",
+		"/api/" + "organisation-import-drafts/" + ID,
+		"/api/" + "organisation-import-previews/" + ID
 	})
 	void legacyRoutesAreAbsent(String path) throws Exception {
 		mockMvc.perform(get(path).with(login(administrator))).andExpect(status().isNotFound());

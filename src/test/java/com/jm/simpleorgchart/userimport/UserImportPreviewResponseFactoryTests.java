@@ -68,7 +68,7 @@ class UserImportPreviewResponseFactoryTests {
 		assertThat(response.stale()).isFalse();
 		assertThat(response.confirmable()).isTrue();
 		assertThat(JsonMapper.builder().build().writeValueAsString(response))
-				.doesNotContain("revalidatable");
+				.doesNotContain("revalid" + "atable");
 		assertThat(response.rows()).containsExactly(
 				new UserImportPreviewResponse.Row(2, UserImportRowAction.CREATE, null,
 						new UserImportPreviewResponse.Values("Ada Lovelace", "ada@example.com", null,

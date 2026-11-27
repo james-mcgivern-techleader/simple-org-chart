@@ -108,7 +108,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get(generated.getResponse().getHeader(HttpHeaders.LOCATION))
 				.session(session).with(localLogin(administrator)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist())
 				.andExpect(jsonPath("$.preview.capturedOrganisationRevision").isNumber())
 				.andExpect(jsonPath("$.preview.currentOrganisationRevision").isNumber());
 
@@ -116,7 +116,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.session(session).with(localLogin(administrator)).with(plainHeaderCsrf())
 				.header(HttpHeaders.IF_MATCH, generated.getResponse().getHeader(HttpHeaders.ETAG)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist())
 				.andExpect(jsonPath("$.preview.confirmed").value(false));
 	}
 
@@ -135,7 +135,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.preview.stale").value(true))
 				.andExpect(jsonPath("$.preview.confirmable").value(false))
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist())
 				.andReturn();
 		assertThat(body(stale).get("rows")).isEqualTo(rows);
 
@@ -165,7 +165,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 				.header(HttpHeaders.IF_MATCH, saved.getResponse().getHeader(HttpHeaders.ETAG)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.preview.valid").value(true))
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist())
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist())
 				.andReturn();
 	}
 

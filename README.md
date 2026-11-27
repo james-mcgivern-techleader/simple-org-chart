@@ -371,142 +371,83 @@ No colour decision is silently defaulted. Unknown, duplicate, or mismatched tupl
 
 The wizard moves through Upload, colour decisions when needed, catalogue review when applicable, people and position review, confirmation, and summary. Review shows exact declared/action counts, effective overwrite fields, relationships, and structured issues with JSON Pointer locations (zero-based indexes). Invalid entries remain reviewable but cannot be confirmed. Corrections require replacement JSON or a return to editable policy/colour decisions. **Change people policy** is available from both review steps, including when there are no colour conflicts. It returns to a draft where the policy and any colour decisions are saved together before **Review import** explicitly generates a new preview. Starting another upload warns before replacing the current JSON workflow; the CSV workflow is independent. A confirmed workflow discovered in another tab shows an explicit confirmed state with navigation and **Import another JSON**. Without that tab’s saved receipt, it does not invent committed counts or a revision.
 
-### Limits and workflow API
+### Shared import workflow protocol
 
-JSON input is limited to **5,000,000 bytes** and **1,000 entries per array**. Use uncompressed UTF-8 JSON; extension and MIME type do not override server validation. The parser accepts an optional UTF-8 byte-order mark, rejects malformed UTF-8 and UTF-16/UTF-32 input (with or without their byte-order marks), rejects invalid structure/types, and enforces Jackson's nesting constraint in addition to the fixed document shape. Spring's multipart transport ceilings are 6 MB per file and 7 MB per request; these do not increase the JSON limit.
-
-Document-level parse/version/property/type/size/count errors return `422 ORGANISATION_IMPORT_DRAFT_INVALID` with stable issue codes and safe locations, preserving any existing workflow. Structurally readable entry-level errors (including missing nullable properties, invalid values, duplicate normalized keys, and unresolved references) create a draft and survive into an invalid review preview. Raw upload bytes are discarded after parsing.
+User CSV and organisation JSON imports use one HTTP protocol. Replace `{type}` with `users` or `organisation`:
 
 | Method | Path | Purpose / success |
 | --- | --- | --- |
-| `GET` | `/api/organisation-export` | Download JSON (`200`) |
-| `GET` | `/api/organisation-import-workflow` | Discover `{kind:"DRAFT",draft:…}` or `{kind:"PREVIEW",preview:…}` (`200`), or no workflow (`204`) |
-| `POST` | `/api/organisation-import-drafts` | Upload exactly one `file` and one JSON `settings` multipart part (`201`) |
-| `GET` | `/api/organisation-import-drafts/{draftId}` | Read draft, conflicts, decisions, issues, and ETag (`200` / `304`) |
-| `PUT` | `/api/organisation-import-drafts/{draftId}/resolutions` | Save policy and complete comparison tuples with `If-Match` (`200`) |
-| `POST` | `/api/organisation-import-drafts/{draftId}/previews` | Evaluate the draft with `If-Match` and empty body (`201`) |
-| `GET` | `/api/organisation-import-previews/{previewId}` | Read immutable review and current staleness (`200` / `304`) |
-| `POST` | `/api/organisation-import-previews/{previewId}/drafts` | Return to editable decisions/policy with `If-Match` and empty body (`201`) |
-| `POST` | `/api/organisation-import-previews/{previewId}/revalidations` | Regenerate against the current organisation with `If-Match` and empty body; return `DRAFT` or `PREVIEW` envelope (`201`) |
-| `POST` | `/api/organisation-import-previews/{previewId}/confirmation` | Atomically confirm with `If-Match`, `Idempotency-Key`, and empty body (`200`) |
+| `GET` | `/api/imports/{type}/workflow` | Discover the current workflow (`200`) |
+| `POST` | `/api/imports/{type}/drafts` | Upload one `file` and one JSON `settings` multipart part (`201`) |
+| `GET` | `/api/imports/{type}/drafts/{draftId}` | Read a draft (`200` / `304`) |
+| `PUT` | `/api/imports/{type}/drafts/{draftId}` | Replace the editable domain settings with `If-Match` (`200`) |
+| `POST` | `/api/imports/{type}/drafts/{draftId}/previews` | Generate a preview with `If-Match` and an empty body (`201`) |
+| `GET` | `/api/imports/{type}/previews/{previewId}` | Read a preview and its current staleness (`200` / `304`) |
+| `POST` | `/api/imports/{type}/previews/{previewId}/drafts` | Return to an editable draft (`201`) |
+| `POST` | `/api/imports/{type}/previews/{previewId}/revalidations` | Re-evaluate against current organisation state (`201`) |
+| `POST` | `/api/imports/{type}/previews/{previewId}/confirmations` | Confirm atomically using `If-Match` and `Idempotency-Key` (`200`) |
 
-Upload `settings` is `{ "existingEmailStrategy": "ERROR" }` with `application/json`. All routes require a known local administrator; mutations require CSRF. All empty-body transition and confirmation routes require the CSRF token in `X-XSRF-TOKEN`, never form data. Upload and resource transitions return `Location` and the new strong ETag. Incomplete colour decisions return `422` with the editable draft when preview generation is requested.
+Organisation export remains `GET /api/organisation-export`. Direct user-preview creation is not supported: user imports always begin with a draft.
 
-There is one actor-bound JSON workflow per HTTP session. Successful transitions allocate a new UUID and supersede the old resource; missing, foreign, and superseded IDs return indistinguishable `404` errors. Drafts/previews disappear on session expiry, logout, or application restart. They are not import history. A page refresh discovers and resumes the current workflow.
-
-Any committed organisation change makes an evaluated preview stale and non-confirmable. Its original review remains visible; **Regenerate comparison** uses retained parsed data and a fresh snapshot. New, changed, or disappeared colour conflicts that invalidate saved decisions return an editable draft; otherwise regeneration creates a replacement preview. If the organisation changes while a draft is still awaiting its first preview, **Replace JSON** uploads it again against a fresh snapshot; retrying or reloading that unchanged draft cannot refresh its captured revision. A preview ETag reflects current revision and confirmed state as well as review data: `If-None-Match` returns `304` only while that representation is unchanged. Mutations require one exact strong `If-Match`; weak, wildcard, repeated, malformed, or blank values are invalid. Missing `If-Match` returns `428 IF_MATCH_REQUIRED`; a changed draft returns `409 ORGANISATION_IMPORT_DRAFT_CHANGED`, while a changed preview returns `412 ORGANISATION_IMPORT_PREVIEW_CHANGED`.
-
-Confirmation returns exactly `previewId`, `createdPeople`, `updatedPeople`, `createdTeams`, `recolouredTeams`, `createdJobRoles`, `createdPositions`, `updatedPositions`, `vacantPositions`, and `organisationRevision`. `vacantPositions` is the resulting organisation vacancy count, not a mutation count. All effective changes and the receipt commit in one database transaction. A changing import advances the revision once; a no-op returns zero creation/update counts, preserves entity versions and revision, and still writes a receipt.
-
-Before confirmation, preserve the preview ID, original accepted ETag, and a client-generated lowercase canonical UUID `Idempotency-Key`. Retry an ambiguous network/`5xx` outcome with that **identical tuple**, even if a subsequent GET reports a new ETag. The browser retains it in `sessionStorage`. The same authenticated actor can replay the identical result after session loss or application restart because the durable receipt is checked before session state. A changed tuple under the same actor/key returns `409 IDEMPOTENCY_KEY_REUSED`. Receipts are minimal request identity, fingerprint, counts, revision, and timestamp; they contain no organisation values and are retained indefinitely in v1, without a history/listing API.
-
-A stale confirmation returns `412 ORGANISATION_IMPORT_PREVIEW_PRECONDITION_FAILED` without mutation. Invalid previews or previews already confirmed under a different key return `409 ORGANISATION_IMPORT_PREVIEW_NOT_CONFIRMABLE`; missing previews return `404 ORGANISATION_IMPORT_PREVIEW_NOT_FOUND`. Malformed UUIDs/headers or nonempty transition bodies return `400 INVALID_REQUEST`. Unexpected confirmation failures return the fixed `500 ORGANISATION_IMPORT_CONFIRMATION_FAILED` envelope and roll back changes and receipt together. A retained confirmed preview reports `confirmed=true` and `confirmable=false`; the committed response or durable replay is authoritative.
-
-## User Import API
-
-CSV remains a **people-only** format with no position UUID column and cannot create or round-trip vacancies. A new person creates one occupied UUIDv7 position atomically. `REPLACE` updates the existing person's position in place, preserving its UUID and reports; replacing a positionless provisioned person creates and assigns a position. `SKIP` leaves both person and position unchanged. Manager email resolves to the manager's position. Team, job role, and reporting values describe that occupied position; final validation includes retained vacant positions. Use JSON for portable structural data and vacancies. `test-data/user-import-100-balanced.csv` remains the unchanged people-only sample.
-
-Administrators can build a CSV import as a resumable draft, review the complete proposed change without mutating the organisation, and confirm a valid preview as one atomic database transaction. The browser wizard normally follows the draft workflow; clients that already have complete mappings and conflict settings may create a preview directly.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/user-import-workflow` | Discover the current session draft or preview, or return `204 No Content` |
-| `POST` | `/api/user-import-drafts` | Upload a CSV and create a mapping draft |
-| `GET` | `/api/user-import-drafts/{draftId}` | Read the current draft representation |
-| `PUT` | `/api/user-import-drafts/{draftId}/settings` | Save draft mappings, first-row mode, and conflict policy |
-| `POST` | `/api/user-import-drafts/{draftId}/previews` | Generate a reviewable preview from a complete draft |
-| `POST` | `/api/user-import-previews` | Create a preview directly from a CSV file and complete settings |
-| `GET` | `/api/user-import-previews/{previewId}` | Read the current preview representation |
-| `POST` | `/api/user-import-previews/{previewId}/drafts` | Return a preview to a draft for mapping changes |
-| `POST` | `/api/user-import-previews/{previewId}/revalidations` | Re-evaluate a parsed preview against the latest organisation |
-| `POST` | `/api/user-import-previews/{previewId}/confirmation` | Apply the current valid preview atomically |
-
-Every endpoint requires a known local administrator. Every `POST` and `PUT` also requires a valid CSRF token. Confirmation accepts the token only in the `X-XSRF-TOKEN` header; do not submit the CSRF token as form data.
-
-One actor-bound import workflow occupies an HTTP session at a time. `GET /api/user-import-workflow` returns that workflow as either `DRAFT` or `PREVIEW`. Creating or transitioning the workflow replaces its previous session resource, whose ID then returns the same `404` as a missing or foreign resource. Draft and preview state disappears when the session expires or is invalidated, including on logout; a durable confirmation receipt can still replay an already committed result.
-
-Draft creation accepts `multipart/form-data` with exactly one `file` part and one JSON `settings` part containing `firstRow` plus optional workflow-inheritance IDs. It returns `201 Created`, a `Location`, an ETag, source-column metadata, samples, saved settings, and mapping diagnostics. `PUT /api/user-import-drafts/{draftId}/settings` requires the current strong ETag in `If-Match`. Generating a preview from a draft and returning a preview to a draft also require the current strong `If-Match` value and an empty request body; successful transitions return `201 Created`, `Location`, and the new resource's ETag. An incomplete or invalid draft remains editable, while preview generation rejects incomplete mappings with `422 Unprocessable Content` and the current draft representation.
-
-Direct preview creation accepts `multipart/form-data` with exactly one `file` part and one complete JSON `settings` part. It returns `201 Created`, a `Location`, an ETag, and the preview representation. Revalidation likewise returns `201 Created` with a replacement preview, location, and ETag. Spring permits a 6 MB file part and a 7 MB request, while the CSV parser rejects CSV data over 5,000,000 bytes.
-
-For example:
-
-```shell
-curl -X POST http://localhost:8080/api/user-import-previews \
-  -H 'X-XSRF-TOKEN: <token>' \
-  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>' \
-  -F 'file=@users.csv;type=text/csv' \
-  -F 'settings={"firstRow":"HEADER","mappings":{"fullNameTemplate":"{First name} {Last name}","emailTemplate":"#{3}","jobRoleNameTemplate":"{Role}","managerEmailTemplate":"{Manager email}","teamNameTemplate":"{Team}","supplierNameTemplate":null,"isAdminColumn":"Admin"},"existingEmailStrategy":"REPLACE"};type=application/json'
-```
-
-The expanded settings shape is:
+Discovery always returns JSON. An empty workflow is exactly `{"kind":"empty"}`. Draft and preview representations use lowercase envelopes:
 
 ```json
-{
-  "firstRow": "HEADER",
-  "mappings": {
-    "fullNameTemplate": "{First name} {Last name}",
-    "emailTemplate": "#{3}",
-    "jobRoleNameTemplate": "{Role}",
-    "managerEmailTemplate": "{Manager email}",
-    "teamNameTemplate": "{Team}",
-    "supplierNameTemplate": null,
-    "isAdminColumn": "Admin"
-  },
-  "existingEmailStrategy": "REPLACE"
-}
+{"kind":"draft","draft":{"id":"…"}}
+{"kind":"preview","preview":{"id":"…"}}
 ```
 
-`firstRow` is either `HEADER` or `DATA`. `HEADER` treats the first record as column names, so data record numbering begins at 2. `DATA` treats the first record as data, so numbering begins at 1 and mappings must use positional references. Template mappings can combine literals, case-insensitive header references such as `{Email}`, and one-based positional references such as `#{3}`. Header references are available only with `HEADER`; `#{n}` works in either mode. Use `{{` and `}}` for literal braces. `isAdminColumn` is a direct column name or a positional `#{n}`, not a template. Full name, email, job role, and administrator mappings are required; manager email, team, and supplier mappings may be `null`. `existingEmailStrategy` is `ERROR`, `REPLACE`, or `SKIP`.
+The strong ETag exists only in the response `ETag` header, never inside the JSON representation. Uploads and resource transitions also return `Location`. Existing-resource mutations require exactly one strong `If-Match`; missing values return `428 IF_MATCH_REQUIRED`, while weak, wildcard, repeated, malformed, or blank values return `400 INVALID_REQUEST`. Empty-body transitions and confirmation require the CSRF token in `X-XSRF-TOKEN`, never form data.
 
-Direct preview creation returns a preview whose rows have `CREATE`, `REPLACE`, `SKIP`, or `INVALID` actions. Replacement rows identify changed fields in `overwriteFields`; invalid rows and the top-level `errors` list carry stable error codes. `summary` reports total, create, replace, skip, invalid, error, overwrite, new-team, and new-job-role counts.
+Errors share `{status, code, message, path}` and may add only documented `issues` or `workflow` fields:
 
-Only one draft or preview exists per HTTP session. A replacement upload, transition, direct preview creation, or successful revalidation replaces the prior workflow resource with a new UUIDv7 ID. Raw CSV bytes are discarded after parsing; only the parsed source, settings, results, and captured organisation revision remain in session memory.
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `400` | `INVALID_REQUEST` | Malformed ID/header/body or an unexpected field/part |
+| `404` | `IMPORT_DRAFT_NOT_FOUND` / `IMPORT_PREVIEW_NOT_FOUND` | Missing, foreign, or superseded resource |
+| `409` | `IMPORT_WORKFLOW_CHANGED` | Upload raced with a different active workflow |
+| `409` | `IMPORT_PREVIEW_NOT_CONFIRMABLE` | Preview is invalid, stale, or already confirmed under another key |
+| `409` | `IDEMPOTENCY_KEY_REUSED` | Actor/key already identifies another confirmation tuple |
+| `412` | `IMPORT_PRECONDITION_FAILED` | `If-Match` no longer identifies the current representation |
+| `422` | `IMPORT_DRAFT_INVALID` | Upload/settings are invalid; `issues` or the authoritative draft `workflow` may be present |
+| `428` | `IF_MATCH_REQUIRED` | Required precondition header is absent |
+| `500` | `IMPORT_CONFIRMATION_FAILED` | Confirmation failed and its transaction rolled back |
 
-`valid` means evaluation produced a complete proposal. `stale` means the current organisation revision differs from the captured revision, and a stale preview is not `confirmable`. `revalidatable` means parsing succeeded and the parsed source is available: mapping and row errors can be revalidated, but structural CSV rejection cannot and returns `409 USER_IMPORT_PREVIEW_NOT_REVALIDATABLE`. Structural rejections have null captured/current revisions. Revalidation uses the latest snapshot and returns a new, session-replacing preview.
+One actor-bound workflow of each type occupies an HTTP session. Successful transitions allocate a new UUID and supersede the prior resource. Drafts and previews are resumable working state, not import history, and disappear on session expiry, logout, or restart.
 
-The ETag represents preview data, confirmed state, and the current organisation revision. `If-None-Match` returns `304 Not Modified` only for the current representation; after an organisation mutation, `GET` returns `200`, a new ETag, `stale=true`, and the original row data.
+The embedded frontend uses one transition/reconciliation runner for both domains. A definitive changed/precondition result is always reported as failure, although rediscovery still adopts current server truth. A network, malformed-success, or `5xx` result is indeterminate: it is credited only when an operation-specific proof predicate confirms the intended replacement ID or exact saved decisions.
 
-Confirmation requires the preview's current strong ETag in `If-Match` and a client-generated `Idempotency-Key` in lowercase, hyphenated canonical UUID form. The preview ID in the path must use the same canonical UUID form. UUIDv4, UUIDv7, and other standards-compliant UUID versions are accepted. For example, an initial confirmation request is:
+Before confirmation, clients preserve the exact `(previewId, accepted ETag, Idempotency-Key)` tuple in `sessionStorage`. Retry an ambiguous result with that identical tuple, even if a later GET exposes a confirmed-state ETag. Durable receipt lookup happens before session access, so the same actor can replay the identical response after session loss or restart. Receipts contain request identity, fingerprint, counts, revision, and timestamp—not imported values—and have no listing API.
 
-```shell
-curl -X POST http://localhost:8080/api/user-import-previews/019a2c5e-7d41-7b83-9c54-2f198e37d6a1/confirmation \
-  -H 'X-XSRF-TOKEN: <token>' \
-  -H 'If-Match: "<opaque-preview-etag>"' \
-  -H 'Idempotency-Key: 4d643c27-5b9e-4c12-845d-6fba7318aa20' \
-  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>'
-```
-
-A successful initial request returns `200 OK` with exactly these fields; a successful replay returns the identical status and body:
+Confirmation responses use a common outer shape with a domain-specific summary:
 
 ```json
 {
   "previewId": "019a2c5e-7d41-7b83-9c54-2f198e37d6a1",
-  "createdUsers": 12,
-  "updatedUsers": 4,
-  "createdJobRoles": 2,
-  "createdTeams": 1,
-  "organisationRevision": 43
+  "organisationRevision": 43,
+  "summary": {
+    "createdUsers": 12,
+    "updatedUsers": 4,
+    "createdJobRoles": 2,
+    "createdTeams": 1
+  }
 }
 ```
 
-`updatedUsers` counts only replacements whose effective persisted fields changed. An identical replacement is not dirtied or counted. `createdUsers`, `createdJobRoles`, and `createdTeams` count rows created by the import, and `organisationRevision` is the committed revision returned by the transaction. A true no-op returns zero counts and leaves the revision unchanged.
+Organisation summaries instead contain `createdPeople`, `updatedPeople`, `createdTeams`, `recolouredTeams`, `createdJobRoles`, `createdPositions`, `updatedPositions`, and `vacantPositions`. The last value is the resulting organisation vacancy count. A changing confirmation advances the organisation revision once; a no-op returns zero mutation counts, preserves entity versions and revision, and still records a replayable receipt.
 
-Before sending confirmation, clients must durably preserve the preview ID, the exact accepted ETag, and the idempotency key. If the network outcome is ambiguous, retry the identical request, including the original ETag even if a later `GET` reports a new confirmed-state ETag:
+### Organisation JSON details
 
-```shell
-curl -X POST http://localhost:8080/api/user-import-previews/019a2c5e-7d41-7b83-9c54-2f198e37d6a1/confirmation \
-  -H 'X-XSRF-TOKEN: <token>' \
-  -H 'If-Match: "<opaque-preview-etag>"' \
-  -H 'Idempotency-Key: 4d643c27-5b9e-4c12-845d-6fba7318aa20' \
-  -b 'XSRF-TOKEN=<token>; JSESSIONID=<session>'
-```
+JSON input is limited to **5,000,000 bytes** and **1,000 entries per array**. Use uncompressed UTF-8 JSON. The parser accepts an optional UTF-8 byte-order mark; rejects malformed UTF-8, UTF-16/32, invalid structure/types, and excess nesting; and discards raw bytes after parsing. Spring's 6 MB file and 7 MB request ceilings do not increase the JSON limit.
 
-The same authenticated actor can replay that request after session loss or application restart because receipt lookup happens before preview-session lookup. Reusing the same actor/key with a different preview ID or ETag returns `409 IDEMPOTENCY_KEY_REUSED` and changes nothing. When no matching receipt exists, an ETag that no longer represents the current preview or an organisation revision that changed after preview evaluation causes confirmation to return `412 USER_IMPORT_PREVIEW_PRECONDITION_FAILED` with no import or receipt committed. Missing `If-Match` returns `428 IF_MATCH_REQUIRED`; malformed, repeated, or noncanonical request values and any nonempty body return `400 INVALID_REQUEST`. Missing or foreign previews return `404 USER_IMPORT_PREVIEW_NOT_FOUND`, and previews without an accepted proposal or already confirmed under another key return `409 USER_IMPORT_PREVIEW_NOT_CONFIRMABLE`. Unexpected confirmation failures return the fixed `500 USER_IMPORT_CONFIRMATION_FAILED` envelope and roll back the import and receipt together.
+Upload `settings` is `{ "existingEmailStrategy": "ERROR" }`. Draft updates send `existingEmailStrategy` plus complete team-colour comparison decisions. Structurally readable entry errors remain reviewable, but invalid previews cannot be confirmed. Revalidation may return a replacement draft when colour decisions need attention or a replacement preview otherwise.
 
-After an initial success, the retained session preview reports `confirmed=true` and `confirmable=false`, and its ETag changes even for a no-op. A changing import also makes that preview stale because the organisation revision advanced. The original confirmation response or an identical durable replay remains authoritative if the transaction committed but the response or session-state update was interrupted.
+### User CSV details
 
-Confirmation receipts are durable, actor-scoped, minimal metadata: actor and request identifiers, a request fingerprint, committed counts, resulting revision, and creation time. They contain no imported names, email addresses, mappings, row values, parsed CSV, or proposal. They are not import history, have no listing or retrieval API, and are retained indefinitely because this version has no receipt-expiry or cleanup process.
+CSV remains a **people-only** format with no position UUID column and cannot round-trip vacancies. A new person creates one occupied UUIDv7 position. `REPLACE` updates the existing person's position in place; `SKIP` leaves person and position unchanged. Use organisation JSON for portable structural data and vacancies. `test-data/user-import-100-balanced.csv` remains the people-only sample.
+
+Draft upload `settings` contains `firstRow` (`HEADER` or `DATA`) plus optional `inheritFromDraftId` or `inheritFromPreviewId`. Draft updates contain mappings and `existingEmailStrategy` (`ERROR`, `REPLACE`, or `SKIP`). Template mappings accept case-insensitive header references such as `{Email}`, one-based positional references such as `#{3}`, and escaped braces `{{` / `}}`. Full name, email, job role, and administrator mappings are required; manager email, team, and supplier mappings may be `null`.
+
+Preview rows use `CREATE`, `REPLACE`, `SKIP`, or `INVALID`. `valid` means evaluation produced a complete proposal; `stale` means the current organisation revision differs from the captured revision; and a stale preview is not `confirmable`. Parsed source is retained for return-to-draft and revalidation. The CSV parser limit is 5,000,000 bytes within Spring's 6 MB file and 7 MB request limits.
 
 ## User API
 

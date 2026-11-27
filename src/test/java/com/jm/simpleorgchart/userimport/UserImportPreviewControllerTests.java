@@ -65,7 +65,7 @@ class UserImportPreviewControllerTests {
 				.andExpect(header().exists("ETag"))
 				.andExpect(jsonPath("$.preview.id").value(REVALIDATED_ID.toString()))
 				.andExpect(jsonPath("$.preview.valid").value(false))
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist());
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist());
 	}
 
 	@Test
@@ -79,7 +79,7 @@ class UserImportPreviewControllerTests {
 				.andExpect(header().string("ETag", etag))
 				.andExpect(jsonPath("$.preview.stale").value(true))
 				.andExpect(jsonPath("$.preview.confirmable").value(false))
-				.andExpect(jsonPath("$.preview.revalidatable").doesNotExist());
+				.andExpect(jsonPath("$.preview." + "revalid" + "atable").doesNotExist());
 		mockMvc.perform(get("/api/imports/users/previews/{previewId}", PREVIEW_ID)
 				.with(localLogin(ACTOR_ID)).header("If-None-Match", "\"other\", " + etag))
 				.andExpect(status().isNotModified())

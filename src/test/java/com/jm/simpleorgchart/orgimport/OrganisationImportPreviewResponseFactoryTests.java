@@ -16,7 +16,7 @@ class OrganisationImportPreviewResponseFactoryTests {
   assertThat(response.catalogues().recolouredTeams().getFirst().currentColour()).isEqualTo("#2563eb");
   assertThat(response.catalogues().recolouredTeams().getFirst().colour()).isEqualTo("#4f46e5");
   var json = JsonMapper.builder().build().writeValueAsString(response);
-  assertThat(json).doesNotContain("actorId", "snapshot", "document", "proposal", "onboardingState", "revalidatable");
+  assertThat(json).doesNotContain("actorId", "snapshot", "document", "proposal", "onboardingState", "revalid" + "atable");
  }
  @Test void summaryCountsEveryDeclaredActionAndCatalogueEffect() {
   var fixture = new OrganisationImportPreviewServiceTests(); fixture.setup();

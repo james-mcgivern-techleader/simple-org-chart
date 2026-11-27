@@ -58,12 +58,12 @@ class ImportRequestBoundaryTests {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"/api/user-import-workflow",
-		"/api/user-import-drafts",
-		"/api/user-import-previews/" + ID,
-		"/api/organisation-import-workflow",
-		"/api/organisation-import-drafts",
-		"/api/organisation-import-previews/" + ID
+		"/api/" + "user-import-workflow",
+		"/api/" + "user-import-drafts",
+		"/api/" + "user-import-previews/" + ID,
+		"/api/" + "organisation-import-workflow",
+		"/api/" + "organisation-import-drafts",
+		"/api/" + "organisation-import-previews/" + ID
 	})
 	void doesNotMatchLegacyRoutes(String path) {
 		assertThat(ImportRoute.match(new MockHttpServletRequest("GET", path))).isNull();

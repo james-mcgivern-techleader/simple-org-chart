@@ -1,5 +1,16 @@
 # Organisation JSON Import and Export Design
 
+## Current disposition
+
+The portable organisation document, non-destructive merge semantics, explicit colour decisions, domain
+evaluation, and atomic confirmation engine remain current. As of 2026-11-27, the HTTP API shape,
+workflow-session implementation, ETag and idempotency primitives, confirmation coordination, error
+projection, and frontend transition orchestration described here have been superseded by the
+[shared import workflow protocol design](2026-11-26-shared-import-workflow-protocol-kernel-design.md) and
+[ADR-0012](../../adr/0012-share-import-workflow-protocol-kernel.md). The root
+[README](../../../README.md#shared-import-workflow-protocol) is the source of truth for current routes and
+wire behavior. The older route table below is retained only as implementation history.
+
 ## Intent
 
 Add an administrator-only organisation JSON import/export capability to Simple Org Chart. The format is

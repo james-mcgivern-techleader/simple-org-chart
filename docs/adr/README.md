@@ -70,6 +70,7 @@ decisions may have a later sequence number than decisions made after them.
 | [ADR-0009](0009-embed-a-permanently-read-only-mcp-server-in-the-spring-application.md) | Embed a permanently read-only MCP server in the Spring application | 2026-11-15 |
 | [ADR-0010](0010-authenticate-mcp-clients-with-installation-issued-opaque-bearer-credentials.md) | Authenticate MCP clients with installation-issued opaque bearer credentials | 2026-11-15 |
 | [ADR-0011](0011-model-organisation-structure-as-positions.md) | Model organisation structure as positions | 2026-11-25 |
+| [ADR-0012](0012-share-import-workflow-protocol-kernel.md) | Share the import workflow protocol kernel | 2026-11-26 |
 
 ## Candidates for later review
 
@@ -78,13 +79,12 @@ is an inventory, not a backlog commitment. James will decide whether the value o
 justifies the extra decision-log surface.
 
 1. Keep import evaluation as a pure staged pipeline.
-2. Keep import drafts and previews session-scoped and immutable at the preview boundary.
-3. Render complete charts through a bounded external Graphviz process.
-4. Use UUID fields plus service validation and database foreign keys for manager and team
+2. Render complete charts through a bounded external Graphviz process.
+3. Use UUID fields plus service validation and database foreign keys for manager and team
    relationships.
-5. Prevent reporting cycles and loss of the final administrator within the organisation-write
+4. Prevent reporting cycles and loss of the final administrator within the organisation-write
    transaction.
-6. Organise frontend code by feature with typed API boundaries and local remote-state hooks.
-7. Support only fresh database installation through the consolidated Flyway baseline.
-8. Model first-run setup as a persisted singleton workflow.
+5. Organise frontend code by feature with typed API boundaries and local remote-state hooks.
+6. Support only fresh database installation through the consolidated Flyway baseline.
+7. Model first-run setup as a persisted singleton workflow.
 

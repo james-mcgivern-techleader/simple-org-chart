@@ -82,6 +82,21 @@ const uploadIssue = {
   sourceHeader: null,
 };
 
+const idempotencyKey = "00000000-0000-4000-8000-000000000021";
+const pendingConfirmation = {
+  previewId: preview.id,
+  etag: preview.etag,
+  idempotencyKey,
+};
+const confirmationResult = {
+  previewId: preview.id,
+  createdUsers: 1,
+  updatedUsers: 0,
+  createdJobRoles: 1,
+  createdTeams: 1,
+  organisationRevision: 2,
+};
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((next) => {
@@ -122,9 +137,12 @@ function services(
   };
 }
 
-function startMachine(machineServices: UserImportMachineServices) {
+function startMachine(
+  machineServices: UserImportMachineServices,
+  pending: typeof pendingConfirmation | null = null,
+) {
   const actor = createActor(provideUserImportMachine(machineServices), {
-    input: { pendingConfirmation: null },
+    input: { pendingConfirmation: pending },
   });
   actor.start();
   return actor;
@@ -176,6 +194,18 @@ function returnToMap(actor: ReturnType<typeof startMachine>, id = 1) {
 function revalidate(actor: ReturnType<typeof startMachine>, id = 1) {
   const next = command<UserImportPreview | null>(id);
   actor.send({ type: "REVALIDATE", command: next.value });
+  return next;
+}
+
+function confirm(actor: ReturnType<typeof startMachine>, id = 1) {
+  const next = command<boolean>(id);
+  actor.send({ type: "CONFIRM", command: next.value });
+  return next;
+}
+
+function replayConfirmation(actor: ReturnType<typeof startMachine>, id = 1) {
+  const next = command<boolean>(id);
+  actor.send({ type: "REPLAY_PENDING_CONFIRMATION", command: next.value });
   return next;
 }
 
@@ -1023,5 +1053,312 @@ describe("userImportMachine preview transitions", () => {
     await generatePreview(reconciled).promise;
     expect(selectReconciliationKey(reconciled.getSnapshot())).toBe(2);
     reconciled.stop();
+  });
+});
+
+describe("userImportMachine confirmation", () => {
+  it("stores one exact tuple before confirming a valid preview", async () => {
+    const savePending = vi.fn();
+    const confirmService = vi.fn((pending: typeof pendingConfirmation) => {
+      expect(savePending).toHaveBeenCalledWith(pending);
+      return Promise.resolve({ status: "success" as const, result: confirmationResult });
+    });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: confirmService,
+          savePendingConfirmation: savePending,
+          createIdempotencyKey: vi.fn().mockReturnValue(idempotencyKey),
+        },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(true);
+    expect(savePending).toHaveBeenCalledTimes(1);
+    expect(savePending).toHaveBeenCalledWith(pendingConfirmation);
+    expect(confirmService).toHaveBeenCalledWith(pendingConfirmation);
+    actor.stop();
+  });
+
+  it("retains and replays the exact tuple after an indeterminate result", async () => {
+    const confirmService = vi
+      .fn<UserImportMachineServices["confirm"]>()
+      .mockResolvedValueOnce({ status: "failure", indeterminate: true })
+      .mockResolvedValueOnce({ status: "success", result: confirmationResult });
+    const createKey = vi.fn().mockReturnValue(idempotencyKey);
+    const savePending = vi.fn();
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: confirmService,
+          createIdempotencyKey: createKey,
+          savePendingConfirmation: savePending,
+        },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(false);
+    await expect(confirm(actor, 2).promise).resolves.toBe(true);
+    expect(confirmService).toHaveBeenNthCalledWith(1, pendingConfirmation);
+    expect(confirmService).toHaveBeenNthCalledWith(2, pendingConfirmation);
+    expect(createKey).toHaveBeenCalledTimes(1);
+    expect(savePending).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("replays a stored tuple from empty without generating a replacement key", async () => {
+    const createKey = vi.fn().mockReturnValue("replacement");
+    const confirmService = vi.fn().mockResolvedValue({
+      status: "success",
+      result: confirmationResult,
+    });
+    const actor = startMachine(
+      services(vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "empty" } }), {
+        confirm: confirmService,
+        createIdempotencyKey: createKey,
+      }),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(replayConfirmation(actor).promise).resolves.toBe(true);
+    expect(confirmService).toHaveBeenCalledWith(pendingConfirmation);
+    expect(createKey).not.toHaveBeenCalled();
+    actor.stop();
+  });
+
+  it("blocks non-confirmation mutations while a pending tuple exists", async () => {
+    const uploadService = vi.fn().mockResolvedValue({ status: "success", draft });
+    const generationService = vi.fn().mockResolvedValue({ status: "success", preview });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { upload: uploadService, generatePreview: generationService },
+      ),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(upload(actor).promise).resolves.toBe(false);
+    await expect(generatePreview(actor, 2).promise).resolves.toBeNull();
+    expect(uploadService).not.toHaveBeenCalled();
+    expect(generationService).not.toHaveBeenCalled();
+    actor.stop();
+  });
+
+  it("rejects concurrent confirmation and settles both commands exactly once", async () => {
+    const result = deferred<Awaited<ReturnType<UserImportMachineServices["confirm"]>>>();
+    const confirmService = vi.fn(() => result.promise);
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { confirm: confirmService },
+      ),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const first = confirm(actor);
+    await waitFor(actor, (snapshot) => snapshot.matches("confirming"));
+    const second = confirm(actor, 2);
+    await expect(second.promise).resolves.toBe(false);
+    result.resolve({ status: "success", result: confirmationResult });
+    await expect(first.promise).resolves.toBe(true);
+    expect(confirmService).toHaveBeenCalledTimes(1);
+    expect(first.complete).toHaveBeenCalledTimes(1);
+    expect(second.complete).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("retains the tuple only for indeterminate confirmation", async () => {
+    const clearPending = vi.fn();
+    const confirmService = vi
+      .fn<UserImportMachineServices["confirm"]>()
+      .mockResolvedValueOnce({ status: "failure", indeterminate: true })
+      .mockResolvedValueOnce({ status: "success", result: confirmationResult });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { confirm: confirmService, clearPendingConfirmation: clearPending },
+      ),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(false);
+    expect(clearPending).not.toHaveBeenCalled();
+    await expect(confirm(actor, 2).promise).resolves.toBe(true);
+    expect(clearPending).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("clears the tuple for stale, not-confirmable, key-reused, and definitive failure", async () => {
+    const outcomes = [
+      { status: "stale" as const },
+      { status: "not-confirmable" as const },
+      { status: "key-reused" as const },
+      { status: "failure" as const, indeterminate: false },
+    ];
+
+    for (const outcome of outcomes) {
+      const clearPending = vi.fn();
+      const actor = startMachine(
+        services(
+          vi
+            .fn()
+            .mockResolvedValueOnce({
+              status: "success",
+              workflow: { kind: "preview", preview },
+            })
+            .mockResolvedValue({ status: "success", workflow: { kind: "empty" } }),
+          {
+            confirm: vi.fn().mockResolvedValue(outcome),
+            clearPendingConfirmation: clearPending,
+          },
+        ),
+        pendingConfirmation,
+      );
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+      await expect(confirm(actor).promise).resolves.toBe(false);
+      expect(clearPending).toHaveBeenCalledTimes(1);
+      actor.stop();
+    }
+  });
+
+  it("rediscovers stale and not-confirmable truth without crediting confirmation", async () => {
+    for (const outcome of [{ status: "stale" as const }, { status: "not-confirmable" as const }]) {
+      const load = vi
+        .fn<UserImportMachineServices["load"]>()
+        .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+        .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } });
+      const actor = startMachine(
+        services(load, { confirm: vi.fn().mockResolvedValue(outcome) }),
+        pendingConfirmation,
+      );
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+      await expect(confirm(actor).promise).resolves.toBe(false);
+      expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+      expect(selectReconciliationKey(actor.getSnapshot())).toBe(2);
+      actor.stop();
+    }
+  });
+
+  it("keeps successful confirmation in memory without an automatic rediscovery", async () => {
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    const actor = startMachine(
+      services(load, {
+        confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+      }),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(true);
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+    expect(load).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("clears confirmation result only after an accepted replacement upload", async () => {
+    const uploadResult = deferred<Awaited<ReturnType<UserImportMachineServices["upload"]>>>();
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+          upload: vi.fn(() => uploadResult.promise),
+        },
+      ),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+    await confirm(actor).promise;
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+
+    const replacement = upload(actor, 2);
+    await waitFor(actor, (snapshot) => snapshot.matches("uploading"));
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+    uploadResult.resolve({ status: "success", draft });
+    await expect(replacement.promise).resolves.toBe(true);
+    expect(selectConfirmationResult(actor.getSnapshot())).toBeNull();
+    actor.stop();
+  });
+
+  it("rejects confirmation recoverably when pending tuple storage throws", async () => {
+    const confirmService = vi.fn().mockResolvedValue({
+      status: "success",
+      result: confirmationResult,
+    });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: confirmService,
+          savePendingConfirmation: vi.fn(() => {
+            throw new Error("storage unavailable");
+          }),
+        },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(false);
+    expect(confirmService).not.toHaveBeenCalled();
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    expect(actor.getSnapshot().status).toBe("active");
+    actor.stop();
+  });
+
+  it("retains and completes server success when pending cleanup throws", async () => {
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+          clearPendingConfirmation: vi.fn(() => {
+            throw new Error("storage unavailable");
+          }),
+        },
+      ),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor).promise).resolves.toBe(true);
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+    expect(actor.getSnapshot().status).toBe("active");
+    actor.stop();
+  });
+
+  it("does not terminate after storage cleanup failure and accepts reload", async () => {
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "empty" } });
+    const actor = startMachine(
+      services(load, {
+        confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+        clearPendingConfirmation: vi.fn(() => {
+          throw new Error("storage unavailable");
+        }),
+      }),
+      pendingConfirmation,
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+    await confirm(actor).promise;
+
+    const reload = command<boolean>(2);
+    actor.send({ type: "RELOAD", command: reload.value });
+    await expect(reload.promise).resolves.toBe(true);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "empty" });
+    expect(actor.getSnapshot().status).toBe("active");
+    actor.stop();
   });
 });

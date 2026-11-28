@@ -137,6 +137,7 @@ type UserImportMachineContext = {
     command: UserImportCommand<UserImportPreview | null>;
     reconciliation: "changed" | "indeterminate" | null;
   } | null;
+  activeConfirmation: UserImportCommand<boolean> | null;
 };
 
 type LoadResult = Awaited<ReturnType<UserImportMachineServices["load"]>>;
@@ -145,6 +146,12 @@ type UploadResult = Awaited<ReturnType<UserImportMachineServices["upload"]>>;
 type GenerateResult = Awaited<ReturnType<UserImportMachineServices["generatePreview"]>>;
 type ReturnResult = Awaited<ReturnType<UserImportMachineServices["returnToMap"]>>;
 type RevalidateResult = Awaited<ReturnType<UserImportMachineServices["revalidate"]>>;
+type ConfirmationResult = Awaited<ReturnType<UserImportMachineServices["confirm"]>>;
+
+type ConfirmationPreparationInput = {
+  previewId: string;
+  etag: string;
+};
 
 type SaveInput = {
   draft: UserImportDraft;
@@ -179,6 +186,21 @@ function returnResultFrom(event: unknown): ReturnResult {
 
 function revalidateResultFrom(event: unknown): RevalidateResult {
   return (event as { output: RevalidateResult }).output;
+}
+
+function confirmationResultFrom(event: unknown): ConfirmationResult {
+  return (event as { output: ConfirmationResult }).output;
+}
+
+function pendingConfirmationFrom(event: unknown): PendingImportConfirmation {
+  return (event as { output: PendingImportConfirmation }).output;
+}
+
+function canConfirmPreview(context: UserImportMachineContext): boolean {
+  const workflow = context.workflow;
+  if (context.confirmationResult !== null || workflow?.kind !== "preview") return false;
+  const candidate = workflow.preview;
+  return candidate.valid && !candidate.stale && !candidate.confirmed && candidate.confirmable;
 }
 
 function saveInputFrom(context: UserImportMachineContext): SaveInput {
@@ -235,6 +257,15 @@ const machineSetup = setup({
     returnToMap: fromPromise<ReturnResult, UserImportPreview>(async () => ({ status: "failure" })),
     revalidatePreview: fromPromise<RevalidateResult, UserImportPreview>(async () => ({
       status: "failure",
+    })),
+    prepareConfirmation: fromPromise<PendingImportConfirmation, ConfirmationPreparationInput>(
+      async () => {
+        throw new Error("Confirmation preparation service is not provided");
+      },
+    ),
+    confirmPreview: fromPromise<ConfirmationResult, PendingImportConfirmation>(async () => ({
+      status: "failure",
+      indeterminate: false,
     })),
   },
   guards: {
@@ -342,6 +373,19 @@ const machineSetup = setup({
         result.workflow.preview.id !== context.activeRevalidation.preview.id
       );
     },
+    canUsePendingConfirmation: ({ context }) =>
+      context.confirmationResult === null && context.pendingConfirmation !== null,
+    canCreateConfirmation: ({ context }) =>
+      context.pendingConfirmation === null && canConfirmPreview(context),
+    confirmationSucceeded: ({ event }) => confirmationResultFrom(event).status === "success",
+    confirmationIndeterminate: ({ event }) => {
+      const result = confirmationResultFrom(event);
+      return result.status === "failure" && result.indeterminate;
+    },
+    confirmationNeedsRediscovery: ({ event }) => {
+      const status = confirmationResultFrom(event).status;
+      return status === "stale" || status === "not-confirmable";
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -354,6 +398,7 @@ const machineSetup = setup({
       context.activeGeneration?.command.complete(null);
       context.activeReturn?.command.complete(false);
       context.activeRevalidation?.command.complete(null);
+      context.activeConfirmation?.complete(false);
       if (context.queuedFollowUp?.kind === "upload") {
         context.queuedFollowUp.command.complete(false);
       } else {
@@ -370,6 +415,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
       error: null,
     }),
     completeReloadSuccessfully: ({ context }) => context.activeReload?.complete(true),
@@ -882,6 +928,58 @@ const machineSetup = setup({
       activeRevalidation: null,
       error: "failure",
     }),
+    captureConfirmation: assign({
+      activeConfirmation: ({ event }) =>
+        event.type === "CONFIRM" || event.type === "REPLAY_PENDING_CONFIRMATION"
+          ? event.command
+          : null,
+      error: null,
+    }),
+    completeConfirmationSuccessfully: ({ context }) => context.activeConfirmation?.complete(true),
+    completeConfirmationUnsuccessfully: ({ context }) =>
+      context.activeConfirmation?.complete(false),
+    adoptPreparedConfirmation: assign({
+      pendingConfirmation: ({ event }) => pendingConfirmationFrom(event),
+    }),
+    recordConfirmationPreparationFailure: assign({
+      activeConfirmation: null,
+      error: "failure",
+    }),
+    adoptConfirmationSuccess: assign({
+      confirmationResult: ({ event }) => {
+        const result = confirmationResultFrom(event);
+        return result.status === "success" ? result.result : null;
+      },
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: null,
+    }),
+    recordIndeterminateConfirmation: assign({
+      activeConfirmation: null,
+      error: "failure",
+    }),
+    recordDefinitiveConfirmationFailure: assign({
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: "failure",
+    }),
+    prepareConfirmationRediscovery: assign({
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: null,
+    }),
+    adoptConfirmationRediscovery: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    recordConfirmationRediscoveryFailure: assign({
+      error: "failure",
+    }),
+    clearPendingConfirmationStorage: () => undefined,
   },
 });
 
@@ -904,6 +1002,7 @@ export const userImportMachine = machineSetup.createMachine({
     activeGeneration: null,
     activeReturn: null,
     activeRevalidation: null,
+    activeConfirmation: null,
   }),
   states: {
     loading: {
@@ -954,6 +1053,23 @@ export const userImportMachine = machineSetup.createMachine({
           guard: "canRevisePreview",
           target: "revalidatingPreview",
           actions: "captureRevalidation",
+        },
+        CONFIRM: [
+          {
+            guard: "canUsePendingConfirmation",
+            target: "confirming",
+            actions: "captureConfirmation",
+          },
+          {
+            guard: "canCreateConfirmation",
+            target: "preparingConfirmation",
+            actions: "captureConfirmation",
+          },
+        ],
+        REPLAY_PENDING_CONFIRMATION: {
+          guard: "canUsePendingConfirmation",
+          target: "confirming",
+          actions: "captureConfirmation",
         },
       },
     },
@@ -1320,6 +1436,96 @@ export const userImportMachine = machineSetup.createMachine({
         },
       },
     },
+    preparingConfirmation: {
+      invoke: {
+        id: "prepareConfirmation",
+        src: "prepareConfirmation",
+        input: ({ context }) => {
+          if (context.workflow?.kind !== "preview") {
+            throw new Error("Confirmation preparation requires a preview");
+          }
+          return { previewId: context.workflow.preview.id, etag: context.workflow.preview.etag };
+        },
+        onDone: {
+          target: "confirming",
+          actions: "adoptPreparedConfirmation",
+        },
+        onError: {
+          target: "idle",
+          actions: ["completeConfirmationUnsuccessfully", "recordConfirmationPreparationFailure"],
+        },
+      },
+    },
+    confirming: {
+      invoke: {
+        id: "confirmPreview",
+        src: "confirmPreview",
+        input: ({ context }) => {
+          if (context.pendingConfirmation === null) {
+            throw new Error("Confirmation requires a pending tuple");
+          }
+          return context.pendingConfirmation;
+        },
+        onDone: [
+          {
+            guard: "confirmationSucceeded",
+            target: "idle",
+            actions: [
+              "completeConfirmationSuccessfully",
+              "clearPendingConfirmationStorage",
+              "adoptConfirmationSuccess",
+            ],
+          },
+          {
+            guard: "confirmationIndeterminate",
+            target: "idle",
+            actions: ["completeConfirmationUnsuccessfully", "recordIndeterminateConfirmation"],
+          },
+          {
+            guard: "confirmationNeedsRediscovery",
+            target: "reconcilingConfirmation",
+            actions: [
+              "completeConfirmationUnsuccessfully",
+              "clearPendingConfirmationStorage",
+              "prepareConfirmationRediscovery",
+            ],
+          },
+          {
+            target: "idle",
+            actions: [
+              "completeConfirmationUnsuccessfully",
+              "clearPendingConfirmationStorage",
+              "recordDefinitiveConfirmationFailure",
+            ],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeConfirmationUnsuccessfully", "recordIndeterminateConfirmation"],
+        },
+      },
+    },
+    reconcilingConfirmation: {
+      invoke: {
+        id: "reconcileConfirmation",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: "adoptConfirmationRediscovery",
+          },
+          {
+            target: "error",
+            actions: "recordConfirmationRediscoveryFailure",
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: "recordConfirmationRediscoveryFailure",
+        },
+      },
+    },
     error: {},
   },
   on: {
@@ -1350,6 +1556,25 @@ export function provideUserImportMachine(services: UserImportMachineServices) {
       generatePreview: fromPromise(({ input }) => services.generatePreview(input)),
       returnToMap: fromPromise(({ input }) => services.returnToMap(input)),
       revalidatePreview: fromPromise(({ input }) => services.revalidate(input)),
+      prepareConfirmation: fromPromise(({ input }) => {
+        const pending = {
+          previewId: input.previewId,
+          etag: input.etag,
+          idempotencyKey: services.createIdempotencyKey(),
+        };
+        services.savePendingConfirmation(pending);
+        return Promise.resolve(pending);
+      }),
+      confirmPreview: fromPromise(({ input }) => services.confirm(input)),
+    },
+    actions: {
+      clearPendingConfirmationStorage: () => {
+        try {
+          services.clearPendingConfirmation();
+        } catch {
+          // Cleanup cannot retract an authoritative server outcome.
+        }
+      },
     },
   });
 }
@@ -1380,6 +1605,13 @@ export function selectMutation(snapshot: UserImportMachineSnapshot): UserImportM
   }
   if (snapshot.matches("revalidatingPreview") || snapshot.matches("reconcilingRevalidation")) {
     return "revalidating";
+  }
+  if (
+    snapshot.matches("preparingConfirmation") ||
+    snapshot.matches("confirming") ||
+    snapshot.matches("reconcilingConfirmation")
+  ) {
+    return "confirming";
   }
   return "idle";
 }

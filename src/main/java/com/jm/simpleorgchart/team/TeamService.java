@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 
@@ -79,21 +80,10 @@ public class TeamService {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException exception) {
-			if (causeContains(exception, "fk_org_position_team")) {
+			if (DatabaseConstraint.name(exception).filter("fk_org_position_team"::equals).isPresent()) {
 				throw new TeamInUseException(id);
 			}
 			throw exception;
 		}
-	}
-
-	private static boolean causeContains(Throwable throwable, String value) {
-		Throwable current = throwable;
-		while (current != null) {
-			if (current.getMessage() != null && current.getMessage().contains(value)) {
-				return true;
-			}
-			current = current.getCause();
-		}
-		return false;
 	}
 }

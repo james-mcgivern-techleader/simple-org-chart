@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.position.PositionNotFoundException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
@@ -76,10 +77,11 @@ class OrgChartControllerTests {
 		verifyNoInteractions(service);
 	}
 
-	@Test void unknownUserAndTeamUseEstablishedNotFoundErrors() throws Exception {
+	@Test void unknownUserTeamAndPositionUseEstablishedNotFoundErrors() throws Exception {
 		UUID id = UUID.randomUUID();
 		when(service.getFocusedOrgChart(id)).thenThrow(new UserNotFoundException(id));
 		when(service.getFocusedTeamOrgChart(id)).thenThrow(new TeamNotFoundException(id));
+		when(service.findReportsByPositionId(id)).thenThrow(new PositionNotFoundException(id));
 		mockMvc.perform(get("/api/org-chart/focused-user/{id}", id).with(oidcLogin().oidcUser(principal(id))))
 			.andExpect(status().isNotFound())
 			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -94,6 +96,13 @@ class OrgChartControllerTests {
 			.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"))
 			.andExpect(jsonPath("$.message").value("Team not found: " + id))
 			.andExpect(jsonPath("$.path").value("/api/org-chart/focused-team/" + id));
+		mockMvc.perform(get("/api/org-chart/positions/{id}/reports", id).with(oidcLogin().oidcUser(principal(id))))
+			.andExpect(status().isNotFound())
+			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.status").value(404))
+			.andExpect(jsonPath("$.code").value("POSITION_NOT_FOUND"))
+			.andExpect(jsonPath("$.message").value("Position not found: " + id))
+			.andExpect(jsonPath("$.path").value("/api/org-chart/positions/" + id + "/reports"));
 	}
 
 	@Test void invalidGraphDoesNotLeakExceptionDetails() throws Exception {

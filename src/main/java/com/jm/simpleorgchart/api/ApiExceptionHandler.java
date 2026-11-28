@@ -28,15 +28,7 @@ public class ApiExceptionHandler {
 			MethodArgumentTypeMismatchException.class
 	})
 	ResponseEntity<ApiError> handleInvalidRequest(Exception exception, HttpServletRequest request) {
-		return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", invalidMessage(exception), request);
-	}
-
-	private static ResponseEntity<ApiError> error(
-			HttpStatus status,
-			String code,
-			String message,
-			HttpServletRequest request) {
-		return ResponseEntity.status(status).body(new ApiError(status.value(), code, message, request.getRequestURI()));
+		return ApiErrors.response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", invalidMessage(exception), request);
 	}
 
 	private static String invalidMessage(Exception exception) {

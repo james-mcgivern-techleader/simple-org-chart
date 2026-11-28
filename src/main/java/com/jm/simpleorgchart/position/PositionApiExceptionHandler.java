@@ -60,6 +60,8 @@ public class PositionApiExceptionHandler {
 			DataIntegrityViolationException exception,
 			HttpServletRequest request) {
 		return switch (DatabaseConstraint.name(exception).orElseThrow(() -> exception)) {
+			case "ux_app_user_position_id" -> ApiErrors.response(
+					HttpStatus.CONFLICT, "POSITION_OCCUPIED", "Position is already occupied", request);
 			case "fk_org_position_manager" -> ApiErrors.response(
 					HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", "Manager position does not exist", request);
 			case "fk_org_position_team" -> ApiErrors.response(

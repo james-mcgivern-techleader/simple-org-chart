@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.position.PositionRepository;
 
@@ -69,21 +70,10 @@ public class JobRoleService {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException exception) {
-			if (causeContains(exception, "fk_org_position_job_role")) {
+			if (DatabaseConstraint.name(exception).filter("fk_org_position_job_role"::equals).isPresent()) {
 				throw new JobRoleInUseException(id);
 			}
 			throw exception;
 		}
-	}
-
-	private static boolean causeContains(Throwable throwable, String value) {
-		Throwable current = throwable;
-		while (current != null) {
-			if (current.getMessage() != null && current.getMessage().contains(value)) {
-				return true;
-			}
-			current = current.getCause();
-		}
-		return false;
 	}
 }

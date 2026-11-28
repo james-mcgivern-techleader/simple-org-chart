@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.jm.simpleorgchart.api.ApiError;
 import com.jm.simpleorgchart.api.ApiErrors;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
+import com.jm.simpleorgchart.position.PositionNotFoundException;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 
@@ -24,6 +25,11 @@ public class OrgChartApiExceptionHandler {
 	@ExceptionHandler(TeamNotFoundException.class)
 	ResponseEntity<ApiError> handleTeamNotFound(TeamNotFoundException exception, HttpServletRequest request) {
 		return ApiErrors.response(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(PositionNotFoundException.class)
+	ResponseEntity<ApiError> handlePositionNotFound(PositionNotFoundException exception, HttpServletRequest request) {
+		return ApiErrors.response(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", exception.getMessage(), request);
 	}
 
 	@ExceptionHandler(InvalidOrgChartException.class)

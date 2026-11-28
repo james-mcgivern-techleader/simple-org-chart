@@ -18,8 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.position.PositionRepository;
@@ -134,8 +134,7 @@ class JobRoleServiceTests {
 	void rejectsDeletingJobRoleReferencedByAPosition() {
 		JobRole role = JobRole.create("Engineer");
 		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
-		org.mockito.Mockito.doThrow(new DataIntegrityViolationException(
-				"constraint fk_org_position_job_role"))
+		org.mockito.Mockito.doThrow(PostgresConstraintTestException.violation("fk_org_position_job_role"))
 				.when(repository).flush();
 
 		assertThatThrownBy(() -> service.delete(role.getId()))

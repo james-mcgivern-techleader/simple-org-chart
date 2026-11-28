@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
@@ -116,10 +117,11 @@ public class PositionService {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException exception) {
-			if (causeContains(exception, "fk_app_user_position")) {
+			String constraint = DatabaseConstraint.name(exception).orElse(null);
+			if ("fk_app_user_position".equals(constraint)) {
 				throw new PositionOccupiedException(id);
 			}
-			if (causeContains(exception, "fk_org_position_manager")) {
+			if ("fk_org_position_manager".equals(constraint)) {
 				throw new PositionInUseException(id);
 			}
 			throw exception;
@@ -143,14 +145,5 @@ public class PositionService {
 				projection.getOccupantId(),
 				projection.getOccupantFullName(),
 				projection.getOccupantEmail().value());
-	}
-
-	private static boolean causeContains(Throwable throwable, String value) {
-		for (Throwable current = throwable; current != null; current = current.getCause()) {
-			if (current.getMessage() != null && current.getMessage().contains(value)) {
-				return true;
-			}
-		}
-		return false;
 	}
 }

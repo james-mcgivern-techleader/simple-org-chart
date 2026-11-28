@@ -173,6 +173,24 @@ class PositionControllerTests {
 	}
 
 	@Test
+	void translatesStructuredOccupancyConstraintForOccupancyCommand() throws Exception {
+		UUID positionId = UUID.randomUUID();
+		UUID userId = UUID.randomUUID();
+		when(userService.assignPosition(userId, positionId))
+				.thenThrow(PostgresConstraintTestException.violation("ux_app_user_position_id"));
+
+		mockMvc.perform(put("/api/positions/{id}/occupant", positionId)
+				.with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"userId":"%s"}
+						""".formatted(userId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("POSITION_OCCUPIED"))
+				.andExpect(jsonPath("$.message").value("Position is already occupied"));
+	}
+
+	@Test
 	void retainsTeamNotFoundProjection() throws Exception {
 		UUID teamId = UUID.randomUUID();
 		when(positionService.create(any())).thenThrow(new TeamNotFoundException(teamId));

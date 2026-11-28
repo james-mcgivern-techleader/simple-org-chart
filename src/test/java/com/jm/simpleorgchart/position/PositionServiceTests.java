@@ -1,7 +1,9 @@
 package com.jm.simpleorgchart.position;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
@@ -127,5 +130,41 @@ class PositionServiceTests {
 		verify(teamService).get(teamId);
 		verify(reportingLineValidator).validate(position.getId(), managerPositionId);
 		verify(organisationWrite).markChanged();
+	}
+
+	@Test
+	void deleteTranslatesOccupantConstraintRace() {
+		Position position = position();
+		when(repository.findById(position.getId())).thenReturn(Optional.of(position));
+		doThrow(PostgresConstraintTestException.violation("fk_app_user_position"))
+				.when(repository).flush();
+
+		assertThatThrownBy(() -> service.delete(position.getId()))
+				.isInstanceOf(PositionOccupiedException.class);
+	}
+
+	@Test
+	void deleteTranslatesManagerConstraintRace() {
+		Position position = position();
+		when(repository.findById(position.getId())).thenReturn(Optional.of(position));
+		doThrow(PostgresConstraintTestException.violation("fk_org_position_manager"))
+				.when(repository).flush();
+
+		assertThatThrownBy(() -> service.delete(position.getId()))
+				.isInstanceOf(PositionInUseException.class);
+	}
+
+	@Test
+	void deleteLeavesUnknownConstraintUnhandled() {
+		Position position = position();
+		when(repository.findById(position.getId())).thenReturn(Optional.of(position));
+		var failure = PostgresConstraintTestException.violation("unexpected_constraint");
+		doThrow(failure).when(repository).flush();
+
+		assertThatThrownBy(() -> service.delete(position.getId())).isSameAs(failure);
+	}
+
+	private static Position position() {
+		return Position.create(null, null, JobRole.create("Engineer"));
 	}
 }

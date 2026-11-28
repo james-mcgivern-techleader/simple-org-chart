@@ -22,9 +22,9 @@ import org.mockito.Mock;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
@@ -145,8 +145,7 @@ class TeamServiceTests {
 	void deleteTranslatesTeamConstraintRace() {
 		Team team = Team.create("Platform", "#123456");
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
-		doThrow(new DataIntegrityViolationException(
-				"write failed", new RuntimeException("constraint fk_org_position_team")))
+		doThrow(PostgresConstraintTestException.violation("fk_org_position_team"))
 				.when(repository).flush();
 
 		assertThatThrownBy(() -> service.delete(team.getId())).isInstanceOf(TeamInUseException.class);

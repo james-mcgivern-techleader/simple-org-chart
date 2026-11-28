@@ -26,6 +26,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
+import com.jm.simpleorgchart.position.PositionNotFoundException;
 import com.jm.simpleorgchart.position.PositionOccupiedException;
 
 @WebMvcTest(UserController.class)
@@ -67,6 +69,54 @@ class UserControllerTests {
 						""".formatted(positionId)))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("POSITION_OCCUPIED"));
+	}
+
+	@Test
+	void translatesStructuredDuplicateEmailConstraint() throws Exception {
+		UUID positionId = UUID.randomUUID();
+		when(service.create(any())).thenThrow(
+				PostgresConstraintTestException.violation("ux_app_user_email_lower"));
+
+		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"fullName":"Person","email":"person@example.com","positionId":"%s","roles":["USER"]}
+						""".formatted(positionId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"))
+				.andExpect(jsonPath("$.message").value("Email address is already in use"))
+				.andExpect(jsonPath("$.path").value("/api/users"));
+	}
+
+	@Test
+	void translatesStructuredPositionOccupancyConstraint() throws Exception {
+		UUID positionId = UUID.randomUUID();
+		when(service.create(any())).thenThrow(
+				PostgresConstraintTestException.violation("ux_app_user_position_id"));
+
+		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"fullName":"Person","email":"person@example.com","positionId":"%s","roles":["USER"]}
+						""".formatted(positionId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("POSITION_OCCUPIED"))
+				.andExpect(jsonPath("$.message").value("Position is already occupied"));
+	}
+
+	@Test
+	void retainsPositionNotFoundProjection() throws Exception {
+		UUID positionId = UUID.randomUUID();
+		when(service.create(any())).thenThrow(new PositionNotFoundException(positionId));
+
+		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"fullName":"Person","email":"person@example.com","positionId":"%s","roles":["USER"]}
+						""".formatted(positionId)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("POSITION_NOT_FOUND"));
 	}
 
 	private static RequestPostProcessor login(UUID userId) {

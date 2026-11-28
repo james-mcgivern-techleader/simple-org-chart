@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.team;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.hasSize;
@@ -24,14 +25,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 
 @WebMvcTest(TeamController.class)
 class TeamControllerTests {
@@ -105,9 +107,8 @@ class TeamControllerTests {
 
 	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
-		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
-				"write failed",
-				new RuntimeException("constraint ux_team_name_lower")));
+		when(service.create(anyString(), anyString())).thenThrow(
+				PostgresConstraintTestException.violation("ux_team_name_lower"));
 
 		mockMvc.perform(post("/api/teams")
 				.with(oidcLogin().oidcUser(principal()))
@@ -137,8 +138,8 @@ class TeamControllerTests {
 
 	@Test
 	void translatesDatabasePositionTeamConstraintRaceWithoutSqlDetails() throws Exception {
-		when(service.create(anyString(), anyString())).thenThrow(new DataIntegrityViolationException(
-				"write failed", new RuntimeException("constraint fk_org_position_team SQL details")));
+		when(service.create(anyString(), anyString())).thenThrow(
+				PostgresConstraintTestException.violation("fk_org_position_team"));
 
 		mockMvc.perform(post("/api/teams").with(oidcLogin().oidcUser(principal())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
@@ -147,6 +148,15 @@ class TeamControllerTests {
 				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"))
 				.andExpect(jsonPath("$.message").value("Team is assigned to one or more positions"))
 				.andExpect(jsonPath("$.message").value(not(org.hamcrest.Matchers.containsString("SQL"))));
+	}
+
+	@Test
+	void rethrowsUnknownStructuredConstraint() {
+		var failure = PostgresConstraintTestException.violation("unexpected_constraint");
+
+		assertThatThrownBy(() -> new TeamApiExceptionHandler()
+				.handleDataIntegrity(failure, new MockHttpServletRequest()))
+				.isSameAs(failure);
 	}
 
 	private static LocalOidcUser principal() {

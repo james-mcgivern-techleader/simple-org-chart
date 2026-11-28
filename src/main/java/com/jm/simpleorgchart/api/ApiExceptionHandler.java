@@ -8,7 +8,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,13 +21,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
-import com.jm.simpleorgchart.user.DuplicateEmailException;
-import com.jm.simpleorgchart.user.AdministratorRequiredException;
-import com.jm.simpleorgchart.user.SelfAdminChangeNotAllowedException;
-import com.jm.simpleorgchart.user.UserNotFoundException;
-import com.jm.simpleorgchart.jobrole.DuplicateJobRoleNameException;
-import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
-import com.jm.simpleorgchart.jobrole.JobRoleInUseException;
 import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
@@ -37,13 +29,6 @@ import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
-import com.jm.simpleorgchart.position.PositionInUseException;
-import com.jm.simpleorgchart.position.PositionNotFoundException;
-import com.jm.simpleorgchart.position.PositionOccupiedException;
-import com.jm.simpleorgchart.position.PositionReportingCycleException;
-import com.jm.simpleorgchart.team.DuplicateTeamNameException;
-import com.jm.simpleorgchart.team.TeamNotFoundException;
-import com.jm.simpleorgchart.team.TeamInUseException;
 import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
 import com.jm.simpleorgchart.setup.SetupStepConflictException;
 import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
@@ -51,14 +36,6 @@ import com.jm.simpleorgchart.userimport.UserImportIssue;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
-
-	private static final String EMAIL_CONSTRAINT = "ux_app_user_email_lower";
-	private static final String JOB_ROLE_NAME_CONSTRAINT = "ux_job_role_name_lower";
-	private static final String JOB_ROLE_POSITION_CONSTRAINT = "fk_org_position_job_role";
-	private static final String POSITION_OCCUPANT_CONSTRAINT = "ux_app_user_position_id";
-	private static final String POSITION_MANAGER_CONSTRAINT = "fk_org_position_manager";
-	private static final String POSITION_TEAM_CONSTRAINT = "fk_org_position_team";
-	private static final String TEAM_NAME_CONSTRAINT = "ux_team_name_lower";
 
 	@ExceptionHandler(ImportProtocolException.class)
 	ResponseEntity<ImportApiError<Void, Void, Void>> handleImportProtocolFailure(
@@ -110,94 +87,6 @@ public class ApiExceptionHandler {
 						exception.incompleteCount()));
 	}
 
-	@ExceptionHandler(UserNotFoundException.class)
-	ResponseEntity<ApiError> handleNotFound(UserNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(TeamNotFoundException.class)
-	ResponseEntity<ApiError> handleTeamNotFound(TeamNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(JobRoleNotFoundException.class)
-	ResponseEntity<ApiError> handleJobRoleNotFound(JobRoleNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "JOB_ROLE_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(PositionNotFoundException.class)
-	ResponseEntity<ApiError> handlePositionNotFound(PositionNotFoundException exception, HttpServletRequest request) {
-		return error(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(DuplicateEmailException.class)
-	ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(PositionReportingCycleException.class)
-	ResponseEntity<ApiError> handlePositionReportingCycle(
-			PositionReportingCycleException exception,
-			HttpServletRequest request) {
-		return error(
-				HttpStatus.CONFLICT,
-				"POSITION_REPORTING_CYCLE",
-				exception.getMessage(),
-				request);
-	}
-
-	@ExceptionHandler(PositionOccupiedException.class)
-	ResponseEntity<ApiError> handlePositionOccupied(
-			PositionOccupiedException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "POSITION_OCCUPIED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(PositionInUseException.class)
-	ResponseEntity<ApiError> handlePositionInUse(
-			PositionInUseException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "POSITION_IN_USE", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(SelfAdminChangeNotAllowedException.class)
-	ResponseEntity<ApiError> handleSelfAdminChangeNotAllowed(
-			SelfAdminChangeNotAllowedException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "SELF_ADMIN_CHANGE_NOT_ALLOWED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(AdministratorRequiredException.class)
-	ResponseEntity<ApiError> handleAdministratorRequired(
-			AdministratorRequiredException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "ADMINISTRATOR_REQUIRED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(DuplicateTeamNameException.class)
-	ResponseEntity<ApiError> handleDuplicateTeamName(
-			DuplicateTeamNameException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "DUPLICATE_TEAM_NAME", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(DuplicateJobRoleNameException.class)
-	ResponseEntity<ApiError> handleDuplicateJobRoleName(
-			DuplicateJobRoleNameException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "DUPLICATE_JOB_ROLE_NAME", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(JobRoleInUseException.class)
-	ResponseEntity<ApiError> handleJobRoleInUse(JobRoleInUseException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "JOB_ROLE_IN_USE", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(TeamInUseException.class)
-	ResponseEntity<ApiError> handleTeamInUse(TeamInUseException exception, HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "TEAM_IN_USE", exception.getMessage(), request);
-	}
-
 	@ExceptionHandler(SetupOwnerRequiredException.class)
 	ResponseEntity<ApiError> handleSetupOwnerRequired(
 			SetupOwnerRequiredException exception,
@@ -245,50 +134,6 @@ public class ApiExceptionHandler {
 		return ResponseEntity.status(status)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(new ApiError(status.value(), code, message, request.getRequestURI()));
-	}
-
-	@ExceptionHandler(DataIntegrityViolationException.class)
-	ResponseEntity<ApiError> handleDataIntegrity(
-			DataIntegrityViolationException exception,
-			HttpServletRequest request) {
-		if (causeContains(exception, EMAIL_CONSTRAINT)) {
-			return error(
-					HttpStatus.CONFLICT,
-					"DUPLICATE_EMAIL",
-					"Email address is already in use",
-					request);
-		}
-		if (causeContains(exception, TEAM_NAME_CONSTRAINT)) {
-			return error(
-					HttpStatus.CONFLICT,
-					"DUPLICATE_TEAM_NAME",
-					"Team name is already in use",
-					request);
-		}
-		if (causeContains(exception, JOB_ROLE_NAME_CONSTRAINT)) {
-			return error(
-					HttpStatus.CONFLICT,
-					"DUPLICATE_JOB_ROLE_NAME",
-					"Job role name is already in use",
-					request);
-		}
-		if (causeContains(exception, JOB_ROLE_POSITION_CONSTRAINT)) {
-			return error(
-					HttpStatus.CONFLICT,
-					"JOB_ROLE_IN_USE",
-					"Job role is assigned to one or more positions",
-					request);
-		}
-		if (causeContains(exception, POSITION_OCCUPANT_CONSTRAINT)) {
-			return error(HttpStatus.CONFLICT, "POSITION_OCCUPIED", "Position is already occupied", request);
-		}
-		if (causeContains(exception, POSITION_MANAGER_CONSTRAINT)) {
-			return error(HttpStatus.NOT_FOUND, "POSITION_NOT_FOUND", "Manager position does not exist", request);
-		}
-		if (causeContains(exception, POSITION_TEAM_CONSTRAINT)) {
-			return error(HttpStatus.CONFLICT, "TEAM_IN_USE", "Team is assigned to one or more positions", request);
-		}
-		throw exception;
 	}
 
 	@ExceptionHandler(OrganisationImportDraftService.InvalidDraftException.class)
@@ -341,14 +186,4 @@ public class ApiExceptionHandler {
 		return "Request is invalid";
 	}
 
-	private static boolean causeContains(Throwable throwable, String value) {
-		Throwable current = throwable;
-		while (current != null) {
-			if (current.getMessage() != null && current.getMessage().contains(value)) {
-				return true;
-			}
-			current = current.getCause();
-		}
-		return false;
-	}
 }

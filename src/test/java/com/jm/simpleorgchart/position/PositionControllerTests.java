@@ -32,10 +32,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.jobrole.JobRoleNotFoundException;
+import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
+import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserService;
 
 @WebMvcTest(PositionController.class)
@@ -139,6 +143,90 @@ class PositionControllerTests {
 		mockMvc.perform(delete("/api/positions/{id}/occupant", UUID.randomUUID())
 				.with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf()))
 				.andExpect(status().isMethodNotAllowed());
+	}
+
+	@Test
+	void translatesStructuredManagerConstraint() throws Exception {
+		assertPositionConstraint(
+				"fk_org_position_manager",
+				404,
+				"POSITION_NOT_FOUND",
+				"Manager position does not exist");
+	}
+
+	@Test
+	void translatesStructuredTeamConstraint() throws Exception {
+		assertPositionConstraint(
+				"fk_org_position_team",
+				409,
+				"TEAM_IN_USE",
+				"Team is assigned to one or more positions");
+	}
+
+	@Test
+	void translatesStructuredJobRoleConstraint() throws Exception {
+		assertPositionConstraint(
+				"fk_org_position_job_role",
+				409,
+				"JOB_ROLE_IN_USE",
+				"Job role is assigned to one or more positions");
+	}
+
+	@Test
+	void retainsTeamNotFoundProjection() throws Exception {
+		UUID teamId = UUID.randomUUID();
+		when(positionService.create(any())).thenThrow(new TeamNotFoundException(teamId));
+
+		assertPositionCreateNotFound("TEAM_NOT_FOUND");
+	}
+
+	@Test
+	void retainsJobRoleNotFoundProjection() throws Exception {
+		UUID jobRoleId = UUID.randomUUID();
+		when(positionService.create(any())).thenThrow(new JobRoleNotFoundException(jobRoleId));
+
+		assertPositionCreateNotFound("JOB_ROLE_NOT_FOUND");
+	}
+
+	@Test
+	void retainsUserNotFoundProjectionForOccupancyCommand() throws Exception {
+		UUID positionId = UUID.randomUUID();
+		UUID userId = UUID.randomUUID();
+		when(userService.assignPosition(userId, positionId)).thenThrow(new UserNotFoundException(userId));
+
+		mockMvc.perform(put("/api/positions/{id}/occupant", positionId)
+				.with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"userId":"%s"}
+						""".formatted(userId)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+	}
+
+	private void assertPositionConstraint(String constraint, int expectedStatus, String code, String message)
+			throws Exception {
+		UUID jobRoleId = UUID.randomUUID();
+		when(positionService.create(any())).thenThrow(PostgresConstraintTestException.violation(constraint));
+
+		mockMvc.perform(post("/api/positions").with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"managerPositionId":null,"teamId":null,"jobRoleId":"%s"}
+						""".formatted(jobRoleId)))
+				.andExpect(status().is(expectedStatus))
+				.andExpect(jsonPath("$.code").value(code))
+				.andExpect(jsonPath("$.message").value(message));
+	}
+
+	private void assertPositionCreateNotFound(String code) throws Exception {
+		mockMvc.perform(post("/api/positions").with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"managerPositionId":null,"teamId":null,"jobRoleId":"%s"}
+						""".formatted(UUID.randomUUID())))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value(code));
 	}
 
 	private static RequestPostProcessor login(UUID userId, UserRole role) {

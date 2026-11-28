@@ -18,7 +18,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
@@ -26,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 
 @WebMvcTest(JobRoleController.class)
 class JobRoleControllerTests {
@@ -38,9 +38,8 @@ class JobRoleControllerTests {
 
 	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
-		when(service.create(anyString())).thenThrow(new DataIntegrityViolationException(
-				"write failed",
-				new RuntimeException("constraint ux_job_role_name_lower")));
+		when(service.create(anyString())).thenThrow(
+				PostgresConstraintTestException.violation("ux_job_role_name_lower"));
 
 		mockMvc.perform(post("/api/job-roles")
 				.with(oidcLogin().oidcUser(principal()))
@@ -52,6 +51,21 @@ class JobRoleControllerTests {
 				.andExpect(jsonPath("$.code").value("DUPLICATE_JOB_ROLE_NAME"))
 				.andExpect(jsonPath("$.message", not(blankOrNullString())))
 				.andExpect(jsonPath("$.path").value("/api/job-roles"));
+	}
+
+	@Test
+	void translatesStructuredPositionReferenceConstraint() throws Exception {
+		when(service.create(anyString())).thenThrow(
+				PostgresConstraintTestException.violation("fk_org_position_job_role"));
+
+		mockMvc.perform(post("/api/job-roles")
+				.with(oidcLogin().oidcUser(principal()))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("JOB_ROLE_IN_USE"))
+				.andExpect(jsonPath("$.message").value("Job role is assigned to one or more positions"));
 	}
 
 	private static LocalOidcUser principal() {

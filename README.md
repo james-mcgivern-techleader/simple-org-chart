@@ -414,7 +414,7 @@ Errors share `{status, code, message, path}` and may add only documented `issues
 
 One actor-bound workflow of each type occupies an HTTP session. Successful transitions allocate a new UUID and supersede the prior resource. Drafts and previews are resumable working state, not import history, and disappear on session expiry, logout, or restart.
 
-The embedded frontend uses one transition/reconciliation runner for both domains. A definitive changed/precondition result is always reported as failure, although rediscovery still adopts current server truth. A network, malformed-success, or `5xx` result is indeterminate: it is credited only when an operation-specific proof predicate confirms the intended replacement ID or exact saved decisions.
+The embedded frontend uses separate concrete XState machines for user CSV and organisation JSON imports over the shared protocol and pending-confirmation primitives. A definitive changed/precondition result is always reported as failure, although rediscovery still adopts current server truth. A network, malformed-success, or `5xx` result is indeterminate: it is credited only when the domain machine's operation-specific proof confirms the intended transition.
 
 Before confirmation, clients preserve the exact `(previewId, accepted ETag, Idempotency-Key)` tuple in `sessionStorage`. Retry an ambiguous result with that identical tuple, even if a later GET exposes a confirmed-state ETag. Durable receipt lookup happens before session access, so the same actor can replay the identical response after session loss or restart. Receipts contain request identity, fingerprint, counts, revision, and timestamp—not imported values—and have no listing API.
 

@@ -12,8 +12,9 @@ Use one import-workflow protocol kernel for both user CSV and organisation JSON 
 `importworkflow` package owns canonical request identity, strong ETags, idempotency keys, confirmation
 fingerprints, actor-bound session state, request-boundary validation, response envelopes, protocol errors,
 and receipt-first confirmation coordination. Shared frontend code owns strict response decoding, ETag
-attachment, pending-confirmation storage, stale-response suppression, mutation locking, and proof-based
-transition reconciliation.
+attachment, the pending-confirmation storage primitive, and shared workflow model types. Each frontend
+domain owns stale-response suppression, mutation locking, and proof-based transition reconciliation in a
+concrete XState machine.
 
 Expose both workflows through the same draft-first resource topology under `/api/imports/users` and
 `/api/imports/organisation`. Workflow responses use the exact lowercase `empty`, `draft`, and `preview`
@@ -47,18 +48,18 @@ routes. The duplicated domain engines are not evidence for a format-neutral impo
 and organisation colour/position decisions express different concepts and should continue to evolve
 independently.
 
-## Amendment: domain-specific organisation orchestration (2026-11-28)
+## Amendment: domain-specific frontend orchestration (2026-11-28)
 
-The shared transport helpers, pending-confirmation tuple format, and proof-based reconciliation rules
-remain authoritative for both import domains. Organisation import now expresses its domain-specific
-workflow through a concrete XState v5 machine and the official React integration. User import continues to
-use the shared hook runner.
+The shared transport helpers, workflow model, and pending-confirmation tuple format remain authoritative
+for both import domains. Organisation import and user import each express their domain-specific workflow
+through a concrete XState v5 machine and the official React integration. The former generic callback
+runner has been removed after its final consumer migrated.
 
-This does not create a second protocol. It makes the organisation workflow's loading, mutation,
-reconciliation, confirmation, and recovery lifecycle explicit while retaining the shared kernel at the
-transport and safety boundaries. If user import later needs a state machine, prefer another concrete
-domain machine and extract only demonstrated common predicates or actors; do not recreate a generic
-callback-driven state-machine abstraction.
+This does not create a second protocol. It makes each domain's loading, mutation, reconciliation,
+confirmation, and recovery lifecycle explicit while retaining the shared kernel at demonstrated protocol
+and storage boundaries. CSV settings batching and organisation colour-resolution decisions remain inside
+their respective machines. Do not recreate a generic callback-driven machine or extract speculative
+proof predicates merely to remove similar-looking code.
 
 ## Options considered
 
@@ -123,3 +124,5 @@ engines. James chose the native shared-kernel cutover without compatibility rout
   * [Shared frontend kernel](../../frontend/app/features/import-workflow)
   * [Organisation XState design](../superpowers/specs/2026-11-27-frontend-import-state-machine-and-formatting-design.md)
   * [Organisation XState implementation plan](../superpowers/plans/2026-11-27-frontend-import-state-machine-and-formatting.md)
+  * [User XState design](../superpowers/specs/2026-11-28-user-import-state-machine-design.md)
+  * [User XState implementation plan](../superpowers/plans/2026-11-28-user-import-state-machine.md)

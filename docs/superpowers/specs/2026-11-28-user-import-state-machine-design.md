@@ -6,6 +6,10 @@ Replace the user-import workflow's callback-driven React orchestration with a co
 machine while preserving its public hook contract, product behaviour, autosave semantics, API contract, and
 recovery guarantees.
 
+**Implementation status:** Completed on 2026-11-28 with the existing XState 5.33.4 and `@xstate/react`
+6.1.0 dependencies. The generic callback runner and its isolated test were removed after the compatibility
+hook and page suites passed.
+
 The user workflow is the only remaining production consumer of `useImportWorkflowRunner`. Its hook still
 coordinates discovery, mutation exclusion, coalesced settings saves, flush barriers, optimistic-concurrency
 recovery, confirmation replay, browser storage, and stale-response suppression through `useState`, `useRef`,

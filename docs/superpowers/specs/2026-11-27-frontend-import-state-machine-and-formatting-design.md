@@ -47,6 +47,10 @@ executable and testable as such.
 - Do not persist XState snapshots; the server workflow and the exact pending-confirmation tuple remain the
   sources used for recovery.
 
+The user-import non-goal records the scope of this historical change, not a permanent architecture
+constraint. User import was migrated separately in the
+[user-import state-machine design](2026-11-28-user-import-state-machine-design.md).
+
 ## Anti-goals
 
 - A machine whose events contain arbitrary transition callbacks is only the current runner hidden behind a
@@ -122,8 +126,9 @@ package size.
   Named response handlers may move to
   `frontend/app/features/organisation-data/organisation-import-api-responses.ts` if formatting alone does not
   bring individual functions under the lint thresholds.
-- `frontend/app/features/import-workflow/use-import-workflow-runner.ts` remains for user import. It is no
-  longer used by organisation import and is not otherwise changed.
+- At completion of this organisation-only change,
+  `frontend/app/features/import-workflow/use-import-workflow-runner.ts` remained for user import. It was
+  removed by the later user-import state-machine migration linked above.
 - `frontend/.prettierrc.json` defines the repository frontend format, including a 100-column print width.
 - `frontend/.prettierignore` excludes dependencies, build output, React Router output, and generated API
   sources.

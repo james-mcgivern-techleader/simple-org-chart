@@ -122,11 +122,29 @@ type UserImportMachineContext = {
         command: UserImportCommand<UserImportPreview | null>;
       }
     | null;
+  activeGeneration: {
+    draft: UserImportDraft;
+    command: UserImportCommand<UserImportPreview | null>;
+    reconciliation: "changed" | "indeterminate" | null;
+  } | null;
+  activeReturn: {
+    preview: UserImportPreview;
+    command: UserImportCommand<boolean>;
+    reconciliation: "changed" | "indeterminate" | null;
+  } | null;
+  activeRevalidation: {
+    preview: UserImportPreview;
+    command: UserImportCommand<UserImportPreview | null>;
+    reconciliation: "changed" | "indeterminate" | null;
+  } | null;
 };
 
 type LoadResult = Awaited<ReturnType<UserImportMachineServices["load"]>>;
 type SaveResult = Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>;
 type UploadResult = Awaited<ReturnType<UserImportMachineServices["upload"]>>;
+type GenerateResult = Awaited<ReturnType<UserImportMachineServices["generatePreview"]>>;
+type ReturnResult = Awaited<ReturnType<UserImportMachineServices["returnToMap"]>>;
+type RevalidateResult = Awaited<ReturnType<UserImportMachineServices["revalidate"]>>;
 
 type SaveInput = {
   draft: UserImportDraft;
@@ -149,6 +167,18 @@ function saveResultFrom(event: unknown): SaveResult {
 
 function uploadResultFrom(event: unknown): UploadResult {
   return (event as { output: UploadResult }).output;
+}
+
+function generateResultFrom(event: unknown): GenerateResult {
+  return (event as { output: GenerateResult }).output;
+}
+
+function returnResultFrom(event: unknown): ReturnResult {
+  return (event as { output: ReturnResult }).output;
+}
+
+function revalidateResultFrom(event: unknown): RevalidateResult {
+  return (event as { output: RevalidateResult }).output;
 }
 
 function saveInputFrom(context: UserImportMachineContext): SaveInput {
@@ -199,6 +229,13 @@ const machineSetup = setup({
     loadWorkflow: fromPromise<LoadResult>(async () => ({ status: "failure" })),
     saveSettings: fromPromise<SaveResult, SaveInput>(async () => ({ status: "failure" })),
     uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
+    generatePreview: fromPromise<GenerateResult, UserImportDraft>(async () => ({
+      status: "failure",
+    })),
+    returnToMap: fromPromise<ReturnResult, UserImportPreview>(async () => ({ status: "failure" })),
+    revalidatePreview: fromPromise<RevalidateResult, UserImportPreview>(async () => ({
+      status: "failure",
+    })),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -209,6 +246,8 @@ const machineSetup = setup({
     saveSucceeded: ({ event }) => saveResultFrom(event).status === "success",
     saveSucceededWithUploadFollowUp: ({ context, event }) =>
       saveResultFrom(event).status === "success" && context.queuedFollowUp?.kind === "upload",
+    saveSucceededWithGenerationFollowUp: ({ context, event }) =>
+      saveResultFrom(event).status === "success" && context.queuedFollowUp?.kind === "generation",
     saveNeedsReconciliation: ({ event }) => {
       const status = saveResultFrom(event).status;
       return status === "changed" || status === "indeterminate";
@@ -233,6 +272,14 @@ const machineSetup = setup({
         provesSettingsSave(context, result.workflow)
       );
     },
+    settingsReconciliationProvenWithGenerationFollowUp: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        result.status === "success" &&
+        context.queuedFollowUp?.kind === "generation" &&
+        provesSettingsSave(context, result.workflow)
+      );
+    },
     hasNoQueuedFollowUp: ({ context }) => context.queuedFollowUp === null,
     canUpload: ({ context }) => context.pendingConfirmation === null && context.workflow !== null,
     uploadSucceeded: ({ event }) => uploadResultFrom(event).status === "success",
@@ -249,6 +296,52 @@ const machineSetup = setup({
         workflowIdentity(result.workflow) !== context.activeUpload.originIdentity
       );
     },
+    canGeneratePreview: ({ context }) =>
+      context.pendingConfirmation === null && context.workflow?.kind === "draft",
+    generationSucceeded: ({ event }) => generateResultFrom(event).status === "success",
+    generationMappingRejected: ({ event }) =>
+      generateResultFrom(event).status === "mapping-rejected",
+    generationNeedsReconciliation: ({ event }) => {
+      const status = generateResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    generationReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        context.activeGeneration?.reconciliation === "indeterminate" &&
+        result.status === "success" &&
+        result.workflow.kind === "preview"
+      );
+    },
+    canRevisePreview: ({ context }) =>
+      context.pendingConfirmation === null && context.workflow?.kind === "preview",
+    returnSucceeded: ({ event }) => returnResultFrom(event).status === "success",
+    returnNeedsReconciliation: ({ event }) => {
+      const status = returnResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    returnReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        context.activeReturn?.reconciliation === "indeterminate" &&
+        result.status === "success" &&
+        result.workflow.kind === "draft"
+      );
+    },
+    revalidationSucceeded: ({ event }) => revalidateResultFrom(event).status === "success",
+    revalidationNeedsReconciliation: ({ event }) => {
+      const status = revalidateResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    revalidationReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        context.activeRevalidation?.reconciliation === "indeterminate" &&
+        result.status === "success" &&
+        result.workflow.kind === "preview" &&
+        result.workflow.preview.id !== context.activeRevalidation.preview.id
+      );
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -258,6 +351,9 @@ const machineSetup = setup({
       context.activeReload?.complete(false);
       for (const command of context.settingsWaiters) command.complete(false);
       context.activeUpload?.command.complete(false);
+      context.activeGeneration?.command.complete(null);
+      context.activeReturn?.command.complete(false);
+      context.activeRevalidation?.command.complete(null);
       if (context.queuedFollowUp?.kind === "upload") {
         context.queuedFollowUp.command.complete(false);
       } else {
@@ -271,6 +367,9 @@ const machineSetup = setup({
       settingsWaiters: () => [],
       activeUpload: null,
       queuedFollowUp: null,
+      activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
       error: null,
     }),
     completeReloadSuccessfully: ({ context }) => context.activeReload?.complete(true),
@@ -433,6 +532,10 @@ const machineSetup = setup({
             }
           : null,
     }),
+    queueGenerationFollowUp: assign({
+      queuedFollowUp: ({ event }) =>
+        event.type === "GENERATE_PREVIEW" ? { kind: "generation", command: event.command } : null,
+    }),
     startQueuedUploadAfterSave: assign({
       workflow: ({ event }) => {
         const result = saveResultFrom(event);
@@ -483,6 +586,45 @@ const machineSetup = setup({
       settingsWaiters: () => [],
       queuedFollowUp: null,
       uploadIssues: () => [],
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    startQueuedGenerationAfterSave: assign({
+      workflow: ({ event }) => {
+        const result = saveResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      activeGeneration: ({ context, event }) => {
+        const result = saveResultFrom(event);
+        const followUp = context.queuedFollowUp;
+        return result.status === "success" && followUp?.kind === "generation"
+          ? { draft: result.draft, command: followUp.command, reconciliation: null }
+          : null;
+      },
+      activeSettings: null,
+      queuedSettings: null,
+      settingsWaiters: () => [],
+      queuedFollowUp: null,
+      error: null,
+    }),
+    startQueuedGenerationAfterReconciliation: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeGeneration: ({ context, event }) => {
+        const result = loadResultFrom(event);
+        const followUp = context.queuedFollowUp;
+        return result.status === "success" &&
+          result.workflow.kind === "draft" &&
+          followUp?.kind === "generation"
+          ? { draft: result.workflow.draft, command: followUp.command, reconciliation: null }
+          : null;
+      },
+      activeSettings: null,
+      queuedSettings: null,
+      settingsWaiters: () => [],
+      queuedFollowUp: null,
       reconciliationKey: ({ context }) => context.reconciliationKey + 1,
       error: null,
     }),
@@ -557,6 +699,189 @@ const machineSetup = setup({
       activeUpload: null,
       error: "failure",
     }),
+    captureGeneration: assign({
+      activeGeneration: ({ context, event }) =>
+        event.type === "GENERATE_PREVIEW" && context.workflow?.kind === "draft"
+          ? { draft: context.workflow.draft, command: event.command, reconciliation: null }
+          : null,
+      error: null,
+    }),
+    completeGenerationSuccessfully: ({ context, event }) => {
+      const result = generateResultFrom(event);
+      if (result.status === "success") context.activeGeneration?.command.complete(result.preview);
+    },
+    completeGenerationUnsuccessfully: ({ context }) =>
+      context.activeGeneration?.command.complete(null),
+    adoptGeneratedPreview: assign({
+      workflow: ({ event }) => {
+        const result = generateResultFrom(event);
+        return result.status === "success" ? { kind: "preview", preview: result.preview } : null;
+      },
+      activeGeneration: null,
+      error: null,
+    }),
+    adoptMappingRejectedDraft: assign({
+      workflow: ({ event }) => {
+        const result = generateResultFrom(event);
+        return result.status === "mapping-rejected" ? { kind: "draft", draft: result.draft } : null;
+      },
+      activeGeneration: null,
+      error: "mapping-rejected",
+    }),
+    recordGenerationFailure: assign({
+      activeGeneration: null,
+      error: "failure",
+    }),
+    recordGenerationReconciliation: assign({
+      activeGeneration: ({ context, event }) => {
+        const status = generateResultFrom(event).status;
+        return context.activeGeneration !== null &&
+          (status === "changed" || status === "indeterminate")
+          ? { ...context.activeGeneration, reconciliation: status }
+          : null;
+      },
+    }),
+    completeRecoveredGeneration: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      if (result.status === "success" && result.workflow.kind === "preview") {
+        context.activeGeneration?.command.complete(result.workflow.preview);
+      }
+    },
+    adoptGenerationRediscovery: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeGeneration: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    adoptUnprovenGenerationWorkflow: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeGeneration: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: "failure",
+    }),
+    recordGenerationReconciliationLoadFailure: assign({
+      activeGeneration: null,
+      error: "failure",
+    }),
+    captureReturn: assign({
+      activeReturn: ({ context, event }) =>
+        event.type === "RETURN_TO_MAP" && context.workflow?.kind === "preview"
+          ? { preview: context.workflow.preview, command: event.command, reconciliation: null }
+          : null,
+      error: null,
+    }),
+    completeReturnSuccessfully: ({ context }) => context.activeReturn?.command.complete(true),
+    completeReturnUnsuccessfully: ({ context }) => context.activeReturn?.command.complete(false),
+    adoptReturnedDraft: assign({
+      workflow: ({ event }) => {
+        const result = returnResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      activeReturn: null,
+      error: null,
+    }),
+    recordReturnFailure: assign({
+      activeReturn: null,
+      error: "failure",
+    }),
+    recordReturnReconciliation: assign({
+      activeReturn: ({ context, event }) => {
+        const status = returnResultFrom(event).status;
+        return context.activeReturn !== null && (status === "changed" || status === "indeterminate")
+          ? { ...context.activeReturn, reconciliation: status }
+          : null;
+      },
+    }),
+    adoptReturnRediscovery: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeReturn: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    adoptUnprovenReturnWorkflow: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeReturn: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: "failure",
+    }),
+    recordReturnReconciliationLoadFailure: assign({
+      activeReturn: null,
+      error: "failure",
+    }),
+    captureRevalidation: assign({
+      activeRevalidation: ({ context, event }) =>
+        event.type === "REVALIDATE" && context.workflow?.kind === "preview"
+          ? { preview: context.workflow.preview, command: event.command, reconciliation: null }
+          : null,
+      error: null,
+    }),
+    completeRevalidationSuccessfully: ({ context, event }) => {
+      const result = revalidateResultFrom(event);
+      if (result.status === "success") context.activeRevalidation?.command.complete(result.preview);
+    },
+    completeRevalidationUnsuccessfully: ({ context }) =>
+      context.activeRevalidation?.command.complete(null),
+    adoptRevalidatedPreview: assign({
+      workflow: ({ event }) => {
+        const result = revalidateResultFrom(event);
+        return result.status === "success" ? { kind: "preview", preview: result.preview } : null;
+      },
+      activeRevalidation: null,
+      error: null,
+    }),
+    recordRevalidationFailure: assign({
+      activeRevalidation: null,
+      error: "failure",
+    }),
+    recordRevalidationReconciliation: assign({
+      activeRevalidation: ({ context, event }) => {
+        const status = revalidateResultFrom(event).status;
+        return context.activeRevalidation !== null &&
+          (status === "changed" || status === "indeterminate")
+          ? { ...context.activeRevalidation, reconciliation: status }
+          : null;
+      },
+    }),
+    completeRecoveredRevalidation: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      if (result.status === "success" && result.workflow.kind === "preview") {
+        context.activeRevalidation?.command.complete(result.workflow.preview);
+      }
+    },
+    adoptRevalidationRediscovery: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeRevalidation: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    adoptUnprovenRevalidationWorkflow: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeRevalidation: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: "failure",
+    }),
+    recordRevalidationReconciliationLoadFailure: assign({
+      activeRevalidation: null,
+      error: "failure",
+    }),
   },
 });
 
@@ -576,6 +901,9 @@ export const userImportMachine = machineSetup.createMachine({
     settingsWaiters: [],
     activeUpload: null,
     queuedFollowUp: null,
+    activeGeneration: null,
+    activeReturn: null,
+    activeRevalidation: null,
   }),
   states: {
     loading: {
@@ -612,6 +940,21 @@ export const userImportMachine = machineSetup.createMachine({
           target: "uploading",
           actions: "captureUpload",
         },
+        GENERATE_PREVIEW: {
+          guard: "canGeneratePreview",
+          target: "generatingPreview",
+          actions: "captureGeneration",
+        },
+        RETURN_TO_MAP: {
+          guard: "canRevisePreview",
+          target: "returningToMap",
+          actions: "captureReturn",
+        },
+        REVALIDATE: {
+          guard: "canRevisePreview",
+          target: "revalidatingPreview",
+          actions: "captureRevalidation",
+        },
       },
     },
     savingSettings: {
@@ -630,6 +973,11 @@ export const userImportMachine = machineSetup.createMachine({
             guard: "saveSucceededWithUploadFollowUp",
             target: "uploading",
             actions: ["completeSettingsBatchSuccessfully", "startQueuedUploadAfterSave"],
+          },
+          {
+            guard: "saveSucceededWithGenerationFollowUp",
+            target: "generatingPreview",
+            actions: ["completeSettingsBatchSuccessfully", "startQueuedGenerationAfterSave"],
           },
           {
             guard: "saveSucceeded",
@@ -666,6 +1014,10 @@ export const userImportMachine = machineSetup.createMachine({
           guard: "hasNoQueuedFollowUp",
           actions: "queueUploadFollowUp",
         },
+        GENERATE_PREVIEW: {
+          guard: "hasNoQueuedFollowUp",
+          actions: "queueGenerationFollowUp",
+        },
       },
     },
     reconcilingSettings: {
@@ -682,6 +1034,14 @@ export const userImportMachine = machineSetup.createMachine({
             guard: "settingsReconciliationProvenWithUploadFollowUp",
             target: "uploading",
             actions: ["completeSettingsBatchSuccessfully", "startQueuedUploadAfterReconciliation"],
+          },
+          {
+            guard: "settingsReconciliationProvenWithGenerationFollowUp",
+            target: "generatingPreview",
+            actions: [
+              "completeSettingsBatchSuccessfully",
+              "startQueuedGenerationAfterReconciliation",
+            ],
           },
           {
             guard: "settingsReconciliationProven",
@@ -774,6 +1134,192 @@ export const userImportMachine = machineSetup.createMachine({
         },
       },
     },
+    generatingPreview: {
+      invoke: {
+        id: "generatePreview",
+        src: "generatePreview",
+        input: ({ context }) => {
+          if (context.activeGeneration === null) throw new Error("Generation requires a draft");
+          return context.activeGeneration.draft;
+        },
+        onDone: [
+          {
+            guard: "generationSucceeded",
+            target: "idle",
+            actions: ["completeGenerationSuccessfully", "adoptGeneratedPreview"],
+          },
+          {
+            guard: "generationMappingRejected",
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "adoptMappingRejectedDraft"],
+          },
+          {
+            guard: "generationNeedsReconciliation",
+            target: "reconcilingGeneration",
+            actions: "recordGenerationReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "recordGenerationFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeGenerationUnsuccessfully", "recordGenerationFailure"],
+        },
+      },
+    },
+    returningToMap: {
+      invoke: {
+        id: "returnToMap",
+        src: "returnToMap",
+        input: ({ context }) => {
+          if (context.activeReturn === null) throw new Error("Return requires a preview");
+          return context.activeReturn.preview;
+        },
+        onDone: [
+          {
+            guard: "returnSucceeded",
+            target: "idle",
+            actions: ["completeReturnSuccessfully", "adoptReturnedDraft"],
+          },
+          {
+            guard: "returnNeedsReconciliation",
+            target: "reconcilingReturn",
+            actions: "recordReturnReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeReturnUnsuccessfully", "recordReturnFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeReturnUnsuccessfully", "recordReturnFailure"],
+        },
+      },
+    },
+    revalidatingPreview: {
+      invoke: {
+        id: "revalidatePreview",
+        src: "revalidatePreview",
+        input: ({ context }) => {
+          if (context.activeRevalidation === null)
+            throw new Error("Revalidation requires a preview");
+          return context.activeRevalidation.preview;
+        },
+        onDone: [
+          {
+            guard: "revalidationSucceeded",
+            target: "idle",
+            actions: ["completeRevalidationSuccessfully", "adoptRevalidatedPreview"],
+          },
+          {
+            guard: "revalidationNeedsReconciliation",
+            target: "reconcilingRevalidation",
+            actions: "recordRevalidationReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeRevalidationUnsuccessfully", "recordRevalidationFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeRevalidationUnsuccessfully", "recordRevalidationFailure"],
+        },
+      },
+    },
+    reconcilingGeneration: {
+      invoke: {
+        id: "reconcileGeneration",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "generationReconciliationProven",
+            target: "idle",
+            actions: ["completeRecoveredGeneration", "adoptGenerationRediscovery"],
+          },
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "adoptUnprovenGenerationWorkflow"],
+          },
+          {
+            target: "error",
+            actions: [
+              "completeGenerationUnsuccessfully",
+              "recordGenerationReconciliationLoadFailure",
+            ],
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: [
+            "completeGenerationUnsuccessfully",
+            "recordGenerationReconciliationLoadFailure",
+          ],
+        },
+      },
+    },
+    reconcilingReturn: {
+      invoke: {
+        id: "reconcileReturn",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "returnReconciliationProven",
+            target: "idle",
+            actions: ["completeReturnSuccessfully", "adoptReturnRediscovery"],
+          },
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: ["completeReturnUnsuccessfully", "adoptUnprovenReturnWorkflow"],
+          },
+          {
+            target: "error",
+            actions: ["completeReturnUnsuccessfully", "recordReturnReconciliationLoadFailure"],
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: ["completeReturnUnsuccessfully", "recordReturnReconciliationLoadFailure"],
+        },
+      },
+    },
+    reconcilingRevalidation: {
+      invoke: {
+        id: "reconcileRevalidation",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "revalidationReconciliationProven",
+            target: "idle",
+            actions: ["completeRecoveredRevalidation", "adoptRevalidationRediscovery"],
+          },
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: ["completeRevalidationUnsuccessfully", "adoptUnprovenRevalidationWorkflow"],
+          },
+          {
+            target: "error",
+            actions: [
+              "completeRevalidationUnsuccessfully",
+              "recordRevalidationReconciliationLoadFailure",
+            ],
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: [
+            "completeRevalidationUnsuccessfully",
+            "recordRevalidationReconciliationLoadFailure",
+          ],
+        },
+      },
+    },
     error: {},
   },
   on: {
@@ -801,6 +1347,9 @@ export function provideUserImportMachine(services: UserImportMachineServices) {
       uploadDraft: fromPromise(({ input }) =>
         services.upload(input.file, input.firstRow, input.inheritFrom),
       ),
+      generatePreview: fromPromise(({ input }) => services.generatePreview(input)),
+      returnToMap: fromPromise(({ input }) => services.returnToMap(input)),
+      revalidatePreview: fromPromise(({ input }) => services.revalidate(input)),
     },
   });
 }
@@ -821,6 +1370,17 @@ export function selectMutation(snapshot: UserImportMachineSnapshot): UserImportM
   if (snapshot.matches("savingSettings") || snapshot.matches("reconcilingSettings"))
     return "saving";
   if (snapshot.matches("uploading") || snapshot.matches("reconcilingUpload")) return "uploading";
+  if (
+    snapshot.matches("generatingPreview") ||
+    snapshot.matches("returningToMap") ||
+    snapshot.matches("reconcilingGeneration") ||
+    snapshot.matches("reconcilingReturn")
+  ) {
+    return "generating";
+  }
+  if (snapshot.matches("revalidatingPreview") || snapshot.matches("reconcilingRevalidation")) {
+    return "revalidating";
+  }
   return "idle";
 }
 

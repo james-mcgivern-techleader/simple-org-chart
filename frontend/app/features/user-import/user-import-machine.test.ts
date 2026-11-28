@@ -167,6 +167,18 @@ function generatePreview(actor: ReturnType<typeof startMachine>, id = 1) {
   return next;
 }
 
+function returnToMap(actor: ReturnType<typeof startMachine>, id = 1) {
+  const next = command<boolean>(id);
+  actor.send({ type: "RETURN_TO_MAP", command: next.value });
+  return next;
+}
+
+function revalidate(actor: ReturnType<typeof startMachine>, id = 1) {
+  const next = command<UserImportPreview | null>(id);
+  actor.send({ type: "REVALIDATE", command: next.value });
+  return next;
+}
+
 describe("userImportMachine discovery", () => {
   it("discovers empty, draft, and preview workflows", async () => {
     const cases = [
@@ -766,5 +778,250 @@ describe("userImportMachine upload", () => {
     expect(queuedUpload.complete).toHaveBeenCalledTimes(1);
     expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "preview", preview });
     actor.stop();
+  });
+});
+
+describe("userImportMachine preview transitions", () => {
+  it("generates and returns an authoritative preview after draining settings", async () => {
+    const saveResult = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
+    const finalDraft = { ...draft, etag: '"draft:1"', settings: settingsWith("SKIP") };
+    const generate = vi.fn().mockResolvedValue({ status: "success", preview });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        {
+          saveSettings: vi.fn(() => saveResult.promise),
+          generatePreview: generate,
+        },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const saved = saveSettings(actor, settingsWith("SKIP"));
+    await waitFor(actor, (snapshot) => snapshot.matches("savingSettings"));
+    const generated = generatePreview(actor, 2);
+    expect(generate).not.toHaveBeenCalled();
+    saveResult.resolve({ status: "success", draft: finalDraft });
+
+    await expect(saved.promise).resolves.toBe(true);
+    await expect(generated.promise).resolves.toEqual(preview);
+    expect(generate).toHaveBeenCalledWith(finalDraft);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "preview", preview });
+    actor.stop();
+  });
+
+  it("adopts a mapping-rejected draft and exposes mapping-rejected", async () => {
+    const mapped = { ...draft, settings: settingsWith("REPLACE") };
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        {
+          generatePreview: vi.fn().mockResolvedValue({ status: "mapping-rejected", draft: mapped }),
+        },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(generatePreview(actor).promise).resolves.toBeNull();
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: mapped });
+    expect(selectError(actor.getSnapshot())).toBe("mapping-rejected");
+    actor.stop();
+  });
+
+  it("returns a preview to an authoritative draft", async () => {
+    const returned = { ...draft, etag: '"draft:returned"' };
+    const service = vi.fn().mockResolvedValue({ status: "success", draft: returned });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { returnToMap: service },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(returnToMap(actor).promise).resolves.toBe(true);
+    expect(service).toHaveBeenCalledWith(preview);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: returned });
+    actor.stop();
+  });
+
+  it("revalidates to an authoritative preview", async () => {
+    const refreshed = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000099" };
+    const service = vi.fn().mockResolvedValue({ status: "success", preview: refreshed });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { revalidate: service },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(revalidate(actor).promise).resolves.toEqual(refreshed);
+    expect(service).toHaveBeenCalledWith(preview);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "preview",
+      preview: refreshed,
+    });
+    actor.stop();
+  });
+
+  it("credits indeterminate generation only when a preview exists", async () => {
+    const recoveredLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const recovered = startMachine(
+      services(recoveredLoad, {
+        generatePreview: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(recovered, (snapshot) => snapshot.matches("idle"));
+    await expect(generatePreview(recovered).promise).resolves.toEqual(preview);
+    recovered.stop();
+
+    const unchangedLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    const unchanged = startMachine(
+      services(unchangedLoad, {
+        generatePreview: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(unchanged, (snapshot) => snapshot.matches("idle"));
+    await expect(generatePreview(unchanged).promise).resolves.toBeNull();
+    unchanged.stop();
+  });
+
+  it("credits indeterminate return only when a draft exists", async () => {
+    const recoveredLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } });
+    const recovered = startMachine(
+      services(recoveredLoad, {
+        returnToMap: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(recovered, (snapshot) => snapshot.matches("idle"));
+    await expect(returnToMap(recovered).promise).resolves.toBe(true);
+    recovered.stop();
+
+    const unchangedLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    const unchanged = startMachine(
+      services(unchangedLoad, {
+        returnToMap: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(unchanged, (snapshot) => snapshot.matches("idle"));
+    await expect(returnToMap(unchanged).promise).resolves.toBe(false);
+    unchanged.stop();
+  });
+
+  it("credits indeterminate revalidation only for a different preview ID", async () => {
+    const refreshed = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000099" };
+    const recoveredLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "preview", preview: refreshed },
+      });
+    const recovered = startMachine(
+      services(recoveredLoad, {
+        revalidate: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(recovered, (snapshot) => snapshot.matches("idle"));
+    await expect(revalidate(recovered).promise).resolves.toEqual(refreshed);
+    recovered.stop();
+
+    const unchangedLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    const unchanged = startMachine(
+      services(unchangedLoad, {
+        revalidate: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(unchanged, (snapshot) => snapshot.matches("idle"));
+    await expect(revalidate(unchanged).promise).resolves.toBeNull();
+    unchanged.stop();
+  });
+
+  it("adopts changed generation, return, and revalidation truth without credit", async () => {
+    const generationLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const generation = startMachine(
+      services(generationLoad, {
+        generatePreview: vi.fn().mockResolvedValue({ status: "changed" }),
+      }),
+    );
+    await waitFor(generation, (snapshot) => snapshot.matches("idle"));
+    await expect(generatePreview(generation).promise).resolves.toBeNull();
+    expect(selectWorkflowState(generation.getSnapshot())).toEqual({ status: "preview", preview });
+    generation.stop();
+
+    const returnLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } });
+    const returned = startMachine(
+      services(returnLoad, { returnToMap: vi.fn().mockResolvedValue({ status: "changed" }) }),
+    );
+    await waitFor(returned, (snapshot) => snapshot.matches("idle"));
+    await expect(returnToMap(returned).promise).resolves.toBe(false);
+    expect(selectWorkflowState(returned.getSnapshot())).toEqual({ status: "draft", draft });
+    returned.stop();
+
+    const refreshed = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000099" };
+    const revalidationLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "preview", preview: refreshed },
+      });
+    const revalidated = startMachine(
+      services(revalidationLoad, { revalidate: vi.fn().mockResolvedValue({ status: "changed" }) }),
+    );
+    await waitFor(revalidated, (snapshot) => snapshot.matches("idle"));
+    await expect(revalidate(revalidated).promise).resolves.toBeNull();
+    expect(selectWorkflowState(revalidated.getSnapshot())).toEqual({
+      status: "preview",
+      preview: refreshed,
+    });
+    revalidated.stop();
+  });
+
+  it("increments reconciliation key for rediscovery but not direct operation success", async () => {
+    const direct = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { generatePreview: vi.fn().mockResolvedValue({ status: "success", preview }) },
+      ),
+    );
+    await waitFor(direct, (snapshot) => snapshot.matches("idle"));
+    expect(selectReconciliationKey(direct.getSnapshot())).toBe(1);
+    await generatePreview(direct).promise;
+    expect(selectReconciliationKey(direct.getSnapshot())).toBe(1);
+    direct.stop();
+
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const reconciled = startMachine(
+      services(load, {
+        generatePreview: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(reconciled, (snapshot) => snapshot.matches("idle"));
+    await generatePreview(reconciled).promise;
+    expect(selectReconciliationKey(reconciled.getSnapshot())).toBe(2);
+    reconciled.stop();
   });
 });

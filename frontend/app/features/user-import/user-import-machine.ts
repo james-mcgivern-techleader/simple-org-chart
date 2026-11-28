@@ -101,14 +101,42 @@ type UserImportMachineContext = {
   } | null;
   queuedSettings: UserImportDraftSettings | null;
   settingsWaiters: UserImportCommand<boolean>[];
+  activeUpload: {
+    file: File;
+    firstRow: FirstRow;
+    inheritFrom?: ImportInheritance;
+    command: UserImportCommand<boolean>;
+    originIdentity: string;
+    reconciliation: "changed" | "indeterminate" | null;
+  } | null;
+  queuedFollowUp:
+    | {
+        kind: "upload";
+        file: File;
+        firstRow: FirstRow;
+        inheritFrom?: ImportInheritance;
+        command: UserImportCommand<boolean>;
+      }
+    | {
+        kind: "generation";
+        command: UserImportCommand<UserImportPreview | null>;
+      }
+    | null;
 };
 
 type LoadResult = Awaited<ReturnType<UserImportMachineServices["load"]>>;
 type SaveResult = Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>;
+type UploadResult = Awaited<ReturnType<UserImportMachineServices["upload"]>>;
 
 type SaveInput = {
   draft: UserImportDraft;
   settings: UserImportDraftSettings;
+};
+
+type UploadInput = {
+  file: File;
+  firstRow: FirstRow;
+  inheritFrom?: ImportInheritance;
 };
 
 function loadResultFrom(event: unknown): LoadResult {
@@ -119,9 +147,25 @@ function saveResultFrom(event: unknown): SaveResult {
   return (event as { output: SaveResult }).output;
 }
 
+function uploadResultFrom(event: unknown): UploadResult {
+  return (event as { output: UploadResult }).output;
+}
+
 function saveInputFrom(context: UserImportMachineContext): SaveInput {
   if (context.activeSettings === null) throw new Error("Settings state requires an active save");
   return { draft: context.activeSettings.draft, settings: context.activeSettings.settings };
+}
+
+function uploadInputFrom(context: UserImportMachineContext): UploadInput {
+  if (context.activeUpload === null) throw new Error("Upload state requires an active command");
+  const { file, firstRow, inheritFrom } = context.activeUpload;
+  return { file, firstRow, inheritFrom };
+}
+
+function workflowIdentity(workflow: UserImportWorkflow): string {
+  if (workflow.kind === "draft") return `draft:${workflow.draft.id}`;
+  if (workflow.kind === "preview") return `preview:${workflow.preview.id}`;
+  return "empty";
 }
 
 function provesSettingsSave(
@@ -154,6 +198,7 @@ const machineSetup = setup({
   actors: {
     loadWorkflow: fromPromise<LoadResult>(async () => ({ status: "failure" })),
     saveSettings: fromPromise<SaveResult, SaveInput>(async () => ({ status: "failure" })),
+    uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -162,6 +207,8 @@ const machineSetup = setup({
     saveSucceededWithQueuedSettings: ({ context, event }) =>
       saveResultFrom(event).status === "success" && context.queuedSettings !== null,
     saveSucceeded: ({ event }) => saveResultFrom(event).status === "success",
+    saveSucceededWithUploadFollowUp: ({ context, event }) =>
+      saveResultFrom(event).status === "success" && context.queuedFollowUp?.kind === "upload",
     saveNeedsReconciliation: ({ event }) => {
       const status = saveResultFrom(event).status;
       return status === "changed" || status === "indeterminate";
@@ -178,6 +225,30 @@ const machineSetup = setup({
       const result = loadResultFrom(event);
       return result.status === "success" && provesSettingsSave(context, result.workflow);
     },
+    settingsReconciliationProvenWithUploadFollowUp: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        result.status === "success" &&
+        context.queuedFollowUp?.kind === "upload" &&
+        provesSettingsSave(context, result.workflow)
+      );
+    },
+    hasNoQueuedFollowUp: ({ context }) => context.queuedFollowUp === null,
+    canUpload: ({ context }) => context.pendingConfirmation === null && context.workflow !== null,
+    uploadSucceeded: ({ event }) => uploadResultFrom(event).status === "success",
+    uploadRejected: ({ event }) => uploadResultFrom(event).status === "upload-rejected",
+    uploadNeedsReconciliation: ({ event }) => {
+      const status = uploadResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    uploadReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        context.activeUpload?.reconciliation === "indeterminate" &&
+        result.status === "success" &&
+        workflowIdentity(result.workflow) !== context.activeUpload.originIdentity
+      );
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -186,12 +257,20 @@ const machineSetup = setup({
     supersedeCommands: ({ context }) => {
       context.activeReload?.complete(false);
       for (const command of context.settingsWaiters) command.complete(false);
+      context.activeUpload?.command.complete(false);
+      if (context.queuedFollowUp?.kind === "upload") {
+        context.queuedFollowUp.command.complete(false);
+      } else {
+        context.queuedFollowUp?.command.complete(null);
+      }
     },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
       activeSettings: null,
       queuedSettings: null,
       settingsWaiters: () => [],
+      activeUpload: null,
+      queuedFollowUp: null,
       error: null,
     }),
     completeReloadSuccessfully: ({ context }) => context.activeReload?.complete(true),
@@ -244,6 +323,13 @@ const machineSetup = setup({
     completeSettingsBatchUnsuccessfully: ({ context }) => {
       for (const command of context.settingsWaiters) command.complete(false);
     },
+    completeQueuedFollowUpUnsuccessfully: ({ context }) => {
+      if (context.queuedFollowUp?.kind === "upload") {
+        context.queuedFollowUp.command.complete(false);
+      } else {
+        context.queuedFollowUp?.command.complete(null);
+      }
+    },
     adoptSavedDraftAndPromoteQueued: assign({
       workflow: ({ event }) => {
         const result = saveResultFrom(event);
@@ -272,6 +358,7 @@ const machineSetup = setup({
       activeSettings: null,
       queuedSettings: null,
       settingsWaiters: () => [],
+      queuedFollowUp: null,
       error: "failure",
     }),
     recordSettingsReconciliation: assign({
@@ -323,6 +410,7 @@ const machineSetup = setup({
       activeSettings: null,
       queuedSettings: null,
       settingsWaiters: () => [],
+      queuedFollowUp: null,
       reconciliationKey: ({ context }) => context.reconciliationKey + 1,
       error: "failure",
     }),
@@ -330,6 +418,143 @@ const machineSetup = setup({
       activeSettings: null,
       queuedSettings: null,
       settingsWaiters: () => [],
+      queuedFollowUp: null,
+      error: "failure",
+    }),
+    queueUploadFollowUp: assign({
+      queuedFollowUp: ({ event }) =>
+        event.type === "UPLOAD"
+          ? {
+              kind: "upload",
+              file: event.file,
+              firstRow: event.firstRow,
+              inheritFrom: event.inheritFrom,
+              command: event.command,
+            }
+          : null,
+    }),
+    startQueuedUploadAfterSave: assign({
+      workflow: ({ event }) => {
+        const result = saveResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      activeUpload: ({ context, event }) => {
+        const result = saveResultFrom(event);
+        const followUp = context.queuedFollowUp;
+        return result.status === "success" && followUp?.kind === "upload"
+          ? {
+              file: followUp.file,
+              firstRow: followUp.firstRow,
+              inheritFrom: followUp.inheritFrom,
+              command: followUp.command,
+              originIdentity: workflowIdentity({ kind: "draft", draft: result.draft }),
+              reconciliation: null,
+            }
+          : null;
+      },
+      activeSettings: null,
+      queuedSettings: null,
+      settingsWaiters: () => [],
+      queuedFollowUp: null,
+      uploadIssues: () => [],
+      error: null,
+    }),
+    startQueuedUploadAfterReconciliation: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeUpload: ({ context, event }) => {
+        const result = loadResultFrom(event);
+        const followUp = context.queuedFollowUp;
+        return result.status === "success" && followUp?.kind === "upload"
+          ? {
+              file: followUp.file,
+              firstRow: followUp.firstRow,
+              inheritFrom: followUp.inheritFrom,
+              command: followUp.command,
+              originIdentity: workflowIdentity(result.workflow),
+              reconciliation: null,
+            }
+          : null;
+      },
+      activeSettings: null,
+      queuedSettings: null,
+      settingsWaiters: () => [],
+      queuedFollowUp: null,
+      uploadIssues: () => [],
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    captureUpload: assign({
+      activeUpload: ({ context, event }) =>
+        event.type === "UPLOAD" && context.workflow !== null
+          ? {
+              file: event.file,
+              firstRow: event.firstRow,
+              inheritFrom: event.inheritFrom,
+              command: event.command,
+              originIdentity: workflowIdentity(context.workflow),
+              reconciliation: null,
+            }
+          : null,
+      uploadIssues: () => [],
+      error: null,
+    }),
+    completeUploadSuccessfully: ({ context }) => context.activeUpload?.command.complete(true),
+    completeUploadUnsuccessfully: ({ context }) => context.activeUpload?.command.complete(false),
+    adoptUploadedDraft: assign({
+      workflow: ({ event }) => {
+        const result = uploadResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      activeUpload: null,
+      uploadIssues: () => [],
+      confirmationResult: null,
+      error: null,
+    }),
+    recordUploadRejection: assign({
+      activeUpload: null,
+      uploadIssues: ({ event }) => {
+        const result = uploadResultFrom(event);
+        return result.status === "upload-rejected" ? result.issues : [];
+      },
+      error: "upload-rejected",
+    }),
+    recordUploadFailure: assign({
+      activeUpload: null,
+      error: "failure",
+    }),
+    recordUploadReconciliation: assign({
+      activeUpload: ({ context, event }) => {
+        const status = uploadResultFrom(event).status;
+        return context.activeUpload !== null && (status === "changed" || status === "indeterminate")
+          ? { ...context.activeUpload, reconciliation: status }
+          : null;
+      },
+    }),
+    adoptRecoveredUpload: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeUpload: null,
+      uploadIssues: () => [],
+      confirmationResult: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: null,
+    }),
+    adoptUnprovenUploadWorkflow: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      activeUpload: null,
+      reconciliationKey: ({ context }) => context.reconciliationKey + 1,
+      error: "failure",
+    }),
+    recordUploadReconciliationLoadFailure: assign({
+      activeUpload: null,
       error: "failure",
     }),
   },
@@ -349,6 +574,8 @@ export const userImportMachine = machineSetup.createMachine({
     activeSettings: null,
     queuedSettings: null,
     settingsWaiters: [],
+    activeUpload: null,
+    queuedFollowUp: null,
   }),
   states: {
     loading: {
@@ -380,6 +607,11 @@ export const userImportMachine = machineSetup.createMachine({
           actions: "captureSettingsSave",
         },
         FLUSH_SETTINGS: { actions: "completeFlushSuccessfully" },
+        UPLOAD: {
+          guard: "canUpload",
+          target: "uploading",
+          actions: "captureUpload",
+        },
       },
     },
     savingSettings: {
@@ -395,6 +627,11 @@ export const userImportMachine = machineSetup.createMachine({
             actions: "adoptSavedDraftAndPromoteQueued",
           },
           {
+            guard: "saveSucceededWithUploadFollowUp",
+            target: "uploading",
+            actions: ["completeSettingsBatchSuccessfully", "startQueuedUploadAfterSave"],
+          },
+          {
             guard: "saveSucceeded",
             target: "idle",
             actions: ["completeSettingsBatchSuccessfully", "adoptSavedDraftAndClearBatch"],
@@ -406,17 +643,29 @@ export const userImportMachine = machineSetup.createMachine({
           },
           {
             target: "idle",
-            actions: ["completeSettingsBatchUnsuccessfully", "recordSettingsFailure"],
+            actions: [
+              "completeSettingsBatchUnsuccessfully",
+              "completeQueuedFollowUpUnsuccessfully",
+              "recordSettingsFailure",
+            ],
           },
         ],
         onError: {
           target: "idle",
-          actions: ["completeSettingsBatchUnsuccessfully", "recordSettingsFailure"],
+          actions: [
+            "completeSettingsBatchUnsuccessfully",
+            "completeQueuedFollowUpUnsuccessfully",
+            "recordSettingsFailure",
+          ],
         },
       },
       on: {
         SAVE_SETTINGS: { actions: "queueLatestSettings" },
         FLUSH_SETTINGS: { actions: "joinSettingsFlush" },
+        UPLOAD: {
+          guard: "hasNoQueuedFollowUp",
+          actions: "queueUploadFollowUp",
+        },
       },
     },
     reconcilingSettings: {
@@ -430,6 +679,11 @@ export const userImportMachine = machineSetup.createMachine({
             actions: "adoptReconciledDraftAndPromoteQueued",
           },
           {
+            guard: "settingsReconciliationProvenWithUploadFollowUp",
+            target: "uploading",
+            actions: ["completeSettingsBatchSuccessfully", "startQueuedUploadAfterReconciliation"],
+          },
+          {
             guard: "settingsReconciliationProven",
             target: "idle",
             actions: ["completeSettingsBatchSuccessfully", "adoptReconciledWorkflowAndClearBatch"],
@@ -437,12 +691,17 @@ export const userImportMachine = machineSetup.createMachine({
           {
             guard: "loadSucceeded",
             target: "idle",
-            actions: ["completeSettingsBatchUnsuccessfully", "adoptUnprovenSettingsWorkflow"],
+            actions: [
+              "completeSettingsBatchUnsuccessfully",
+              "completeQueuedFollowUpUnsuccessfully",
+              "adoptUnprovenSettingsWorkflow",
+            ],
           },
           {
             target: "error",
             actions: [
               "completeSettingsBatchUnsuccessfully",
+              "completeQueuedFollowUpUnsuccessfully",
               "recordSettingsReconciliationLoadFailure",
             ],
           },
@@ -451,8 +710,67 @@ export const userImportMachine = machineSetup.createMachine({
           target: "error",
           actions: [
             "completeSettingsBatchUnsuccessfully",
+            "completeQueuedFollowUpUnsuccessfully",
             "recordSettingsReconciliationLoadFailure",
           ],
+        },
+      },
+    },
+    uploading: {
+      invoke: {
+        id: "uploadDraft",
+        src: "uploadDraft",
+        input: ({ context }) => uploadInputFrom(context),
+        onDone: [
+          {
+            guard: "uploadSucceeded",
+            target: "idle",
+            actions: ["completeUploadSuccessfully", "adoptUploadedDraft"],
+          },
+          {
+            guard: "uploadRejected",
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "recordUploadRejection"],
+          },
+          {
+            guard: "uploadNeedsReconciliation",
+            target: "reconcilingUpload",
+            actions: "recordUploadReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "recordUploadFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeUploadUnsuccessfully", "recordUploadFailure"],
+        },
+      },
+    },
+    reconcilingUpload: {
+      invoke: {
+        id: "reconcileUpload",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "uploadReconciliationProven",
+            target: "idle",
+            actions: ["completeUploadSuccessfully", "adoptRecoveredUpload"],
+          },
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "adoptUnprovenUploadWorkflow"],
+          },
+          {
+            target: "error",
+            actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationLoadFailure"],
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationLoadFailure"],
         },
       },
     },
@@ -480,6 +798,9 @@ export function provideUserImportMachine(services: UserImportMachineServices) {
     actors: {
       loadWorkflow: fromPromise(services.load),
       saveSettings: fromPromise(({ input }) => services.saveSettings(input.draft, input.settings)),
+      uploadDraft: fromPromise(({ input }) =>
+        services.upload(input.file, input.firstRow, input.inheritFrom),
+      ),
     },
   });
 }
@@ -497,7 +818,10 @@ export function selectWorkflowState(snapshot: UserImportMachineSnapshot): UserIm
 }
 
 export function selectMutation(snapshot: UserImportMachineSnapshot): UserImportMutationStatus {
-  return snapshot.matches("savingSettings") ? "saving" : "idle";
+  if (snapshot.matches("savingSettings") || snapshot.matches("reconcilingSettings"))
+    return "saving";
+  if (snapshot.matches("uploading") || snapshot.matches("reconcilingUpload")) return "uploading";
+  return "idle";
 }
 
 export function selectError(snapshot: UserImportMachineSnapshot): UserImportWorkflowError {

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decision, draft, preview } from "./fixtures";
 import {
   provideOrganisationImportMachine,
+  selectConfirmationResult,
   selectError,
   selectMutation,
   selectUploadIssues,
@@ -14,6 +15,25 @@ import {
 import type { OrganisationImportDraft } from "./model";
 
 type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>;
+
+const confirmationKey = "00000000-0000-4000-8000-000000000021";
+const pendingConfirmation = {
+  previewId: preview.id,
+  etag: preview.etag,
+  idempotencyKey: confirmationKey,
+};
+const confirmationResult = {
+  previewId: preview.id,
+  organisationRevision: 2,
+  createdPeople: 1,
+  updatedPeople: 0,
+  createdTeams: 1,
+  recolouredTeams: 0,
+  createdJobRoles: 0,
+  createdPositions: 2,
+  updatedPositions: 3,
+  vacantPositions: 4,
+};
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -112,6 +132,18 @@ function revalidate(actor: ReturnType<typeof startMachine>) {
     | null
   >();
   actor.send({ type: "REVALIDATE", command: next.value });
+  return next.promise;
+}
+
+function confirm(actor: ReturnType<typeof startMachine>) {
+  const next = command<boolean>();
+  actor.send({ type: "CONFIRM", command: next.value });
+  return next.promise;
+}
+
+function replayConfirmation(actor: ReturnType<typeof startMachine>) {
+  const next = command<boolean>();
+  actor.send({ type: "REPLAY_PENDING_CONFIRMATION", command: next.value });
   return next.promise;
 }
 
@@ -679,5 +711,156 @@ describe("organisationImportMachine preview revisions", () => {
       preview: replacement,
     });
     changed.stop();
+  });
+});
+
+describe("organisationImportMachine confirmation", () => {
+  it("creates and saves one tuple before confirming a valid preview", async () => {
+    const savePendingConfirmation = vi.fn();
+    const confirmService = vi.fn().mockResolvedValue({
+      status: "success",
+      result: confirmationResult,
+    });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { confirm: confirmService, savePendingConfirmation },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor)).resolves.toBe(true);
+    expect(savePendingConfirmation).toHaveBeenCalledOnce();
+    expect(savePendingConfirmation).toHaveBeenCalledWith(pendingConfirmation);
+    expect(confirmService).toHaveBeenCalledWith(pendingConfirmation);
+    actor.stop();
+  });
+
+  it("retains and replays the exact tuple after an indeterminate failure", async () => {
+    const clearPendingConfirmation = vi.fn();
+    const confirmService = vi
+      .fn<OrganisationImportMachineServices["confirm"]>()
+      .mockResolvedValueOnce({ status: "failure", indeterminate: true })
+      .mockResolvedValueOnce({ status: "success", result: confirmationResult });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { confirm: confirmService, clearPendingConfirmation },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor)).resolves.toBe(false);
+    expect(clearPendingConfirmation).not.toHaveBeenCalled();
+    await expect(replayConfirmation(actor)).resolves.toBe(true);
+    expect(confirmService.mock.calls.map(([pending]) => pending)).toEqual([
+      pendingConfirmation,
+      pendingConfirmation,
+    ]);
+    actor.stop();
+  });
+
+  it("clears pending state on success and definitive outcomes", async () => {
+    const outcomes = [
+      { status: "success", result: confirmationResult } as const,
+      { status: "stale" } as const,
+      { status: "not-confirmable" } as const,
+      { status: "key-reused" } as const,
+    ];
+
+    for (const outcome of outcomes) {
+      const clearPendingConfirmation = vi.fn();
+      const actor = startMachine(
+        services(
+          vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+          {
+            confirm: vi.fn().mockResolvedValue(outcome),
+            loadPendingConfirmation: vi.fn().mockReturnValue(pendingConfirmation),
+            clearPendingConfirmation,
+          },
+        ),
+      );
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+      await replayConfirmation(actor);
+      expect(clearPendingConfirmation).toHaveBeenCalledOnce();
+      actor.stop();
+    }
+
+    const retainedClear = vi.fn();
+    const retained = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          confirm: vi.fn().mockResolvedValue({ status: "failure", indeterminate: true }),
+          loadPendingConfirmation: vi.fn().mockReturnValue(pendingConfirmation),
+          clearPendingConfirmation: retainedClear,
+        },
+      ),
+    );
+    await waitFor(retained, (snapshot) => snapshot.matches("idle"));
+    await replayConfirmation(retained);
+    expect(retainedClear).not.toHaveBeenCalled();
+    retained.stop();
+  });
+
+  it("stores a success receipt and reconciles without retracting success", async () => {
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "failure" });
+    const saveConfirmationResult = vi.fn();
+    const actor = startMachine(
+      services(load, {
+        confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+        saveConfirmationResult,
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor)).resolves.toBe(true);
+    await waitFor(actor, (snapshot) => snapshot.matches("error"));
+    expect(saveConfirmationResult).toHaveBeenCalledWith(confirmationResult);
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+    actor.stop();
+  });
+
+  it("does not replay during loading and never generates a replacement key", async () => {
+    const pendingLoad = deferred<LoadResult>();
+    const createIdempotencyKey = vi.fn().mockReturnValue(confirmationKey);
+    const actor = startMachine(
+      services(() => pendingLoad.promise, {
+        loadPendingConfirmation: vi.fn().mockReturnValue(pendingConfirmation),
+        createIdempotencyKey,
+      }),
+    );
+
+    await expect(replayConfirmation(actor)).resolves.toBe(false);
+    expect(createIdempotencyKey).not.toHaveBeenCalled();
+    pendingLoad.resolve({ status: "success", workflow: { kind: "preview", preview } });
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+    actor.stop();
+  });
+
+  it("clears an obsolete confirmation result only when adopted workflow supersedes its preview", async () => {
+    const replacement = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000095" };
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "preview", preview: replacement },
+      });
+    const clearConfirmationResult = vi.fn();
+    const actor = startMachine(
+      services(load, {
+        loadConfirmationResult: vi.fn().mockReturnValue(confirmationResult),
+        clearConfirmationResult,
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+    expect(clearConfirmationResult).not.toHaveBeenCalled();
+    await expect(reload(actor)).resolves.toBe(true);
+    expect(clearConfirmationResult).toHaveBeenCalledOnce();
+    actor.stop();
   });
 });

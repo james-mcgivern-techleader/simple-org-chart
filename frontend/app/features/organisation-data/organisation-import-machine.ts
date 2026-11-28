@@ -111,6 +111,7 @@ type SaveResult = Awaited<ReturnType<OrganisationImportMachineServices["saveReso
 type GenerateResult = Awaited<ReturnType<OrganisationImportMachineServices["generatePreview"]>>;
 type ReturnResult = Awaited<ReturnType<OrganisationImportMachineServices["returnToDraft"]>>;
 type RevalidateResult = Awaited<ReturnType<OrganisationImportMachineServices["revalidate"]>>;
+type ConfirmationResult = Awaited<ReturnType<OrganisationImportMachineServices["confirm"]>>;
 
 type UploadInput = {
   file: File;
@@ -157,6 +158,10 @@ type ActiveRevalidation = PreviewInput & {
   reconciliation: "changed" | "indeterminate" | null;
 };
 
+type ActiveConfirmation = {
+  command: OrganisationImportCommand<boolean>;
+};
+
 type OrganisationImportMachineInput = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
 };
@@ -173,6 +178,7 @@ type OrganisationImportMachineContext = {
   activeGeneration: ActiveGeneration | null;
   activeReturn: ActiveReturn | null;
   activeRevalidation: ActiveRevalidation | null;
+  activeConfirmation: ActiveConfirmation | null;
 };
 
 function rejectCommand(event: Exclude<OrganisationImportMachineEvent, { type: "RELOAD" }>) {
@@ -209,6 +215,10 @@ function returnResultFrom(event: unknown): ReturnResult {
 
 function revalidateResultFrom(event: unknown): RevalidateResult {
   return (event as { output: RevalidateResult }).output;
+}
+
+function confirmationResultFrom(event: unknown): ConfirmationResult {
+  return (event as { output: ConfirmationResult }).output;
 }
 
 function uploadInputFrom(context: OrganisationImportMachineContext): UploadInput {
@@ -318,6 +328,33 @@ function provesRevalidation(
   );
 }
 
+function confirmationInputFrom(
+  context: OrganisationImportMachineContext,
+): PendingOrganisationImportConfirmation {
+  if (context.pendingConfirmation === null) {
+    throw new Error("Confirmation state requires a pending tuple");
+  }
+  return context.pendingConfirmation;
+}
+
+function canConfirmPreview(context: OrganisationImportMachineContext): boolean {
+  const workflow = context.workflow;
+  if (context.confirmationResult !== null || workflow?.kind !== "preview") return false;
+  const candidate = workflow.preview;
+  return candidate.valid && !candidate.stale && !candidate.confirmed && candidate.confirmable;
+}
+
+function confirmationIsSuperseded(
+  workflow: OrganisationImportWorkflow | null,
+  result: OrganisationImportConfirmationResult | null,
+): boolean {
+  if (workflow === null || result === null) return false;
+  return (
+    workflow.kind === "draft" ||
+    (workflow.kind === "preview" && workflow.preview.id !== result.previewId)
+  );
+}
+
 const machineSetup = setup({
   types: {} as {
     context: OrganisationImportMachineContext;
@@ -335,6 +372,9 @@ const machineSetup = setup({
     revalidatePreview: fromPromise<RevalidateResult, PreviewInput>(async () => ({
       status: "failure",
     })),
+    confirmPreview: fromPromise<ConfirmationResult, PendingOrganisationImportConfirmation>(
+      async () => ({ status: "failure", indeterminate: false }),
+    ),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -404,6 +444,19 @@ const machineSetup = setup({
         provesRevalidation(context.activeRevalidation, result.workflow)
       );
     },
+    canUsePendingConfirmation: ({ context }) =>
+      context.confirmationResult === null && context.pendingConfirmation !== null,
+    canCreateConfirmation: ({ context }) =>
+      context.pendingConfirmation === null && canConfirmPreview(context),
+    confirmationSucceeded: ({ event }) => confirmationResultFrom(event).status === "success",
+    confirmationIndeterminate: ({ event }) => {
+      const result = confirmationResultFrom(event);
+      return result.status === "failure" && result.indeterminate;
+    },
+    confirmationNeedsRediscovery: ({ event }) => {
+      const status = confirmationResultFrom(event).status;
+      return status === "stale" || status === "not-confirmable";
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -451,12 +504,17 @@ const machineSetup = setup({
     },
     completeRevalidationUnsuccessfully: ({ context }) =>
       context.activeRevalidation?.command.complete(null),
+    completeConfirmationSuccessfully: ({ context }) =>
+      context.activeConfirmation?.command.complete(true),
+    completeConfirmationUnsuccessfully: ({ context }) =>
+      context.activeConfirmation?.command.complete(false),
     completeReconciliationUnsuccessfully: ({ context }) => {
       context.activeUpload?.command.complete(false);
       context.activeSave?.command.complete(false);
       context.activeGeneration?.command.complete(null);
       context.activeReturn?.command.complete(null);
       context.activeRevalidation?.command.complete(null);
+      context.activeConfirmation?.command.complete(false);
     },
     supersedeCommands: ({ context }) => {
       context.activeReload?.complete(false);
@@ -465,6 +523,7 @@ const machineSetup = setup({
       context.activeGeneration?.command.complete(null);
       context.activeReturn?.command.complete(null);
       context.activeRevalidation?.command.complete(null);
+      context.activeConfirmation?.command.complete(false);
     },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
@@ -473,6 +532,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
       error: null,
     }),
     captureUpload: assign({
@@ -535,6 +595,17 @@ const machineSetup = setup({
           : null,
       error: null,
     }),
+    captureConfirmation: assign({
+      activeConfirmation: ({ event }) =>
+        event.type === "CONFIRM" || event.type === "REPLAY_PENDING_CONFIRMATION"
+          ? { command: event.command }
+          : null,
+      error: null,
+    }),
+    createPendingConfirmation: assign({}),
+    persistConfirmationSuccess: () => undefined,
+    clearPendingConfirmationStorage: () => undefined,
+    clearObsoleteStoredConfirmation: () => undefined,
     adoptLoadedWorkflow: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
@@ -684,6 +755,35 @@ const machineSetup = setup({
       error: "failure",
       activeRevalidation: null,
     }),
+    adoptConfirmationSuccess: assign({
+      confirmationResult: ({ event }) => {
+        const result = confirmationResultFrom(event);
+        return result.status === "success" ? result.result : null;
+      },
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: null,
+    }),
+    retainIndeterminateConfirmation: assign({
+      activeConfirmation: null,
+      error: "failure",
+    }),
+    clearFailedConfirmation: assign({
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: "failure",
+    }),
+    clearConfirmationForRediscovery: assign({
+      pendingConfirmation: null,
+      activeConfirmation: null,
+      error: null,
+    }),
+    dropObsoleteConfirmationResult: assign({
+      confirmationResult: ({ context }) =>
+        confirmationIsSuperseded(context.workflow, context.confirmationResult)
+          ? null
+          : context.confirmationResult,
+    }),
     adoptProvenReconciliation: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
@@ -695,6 +795,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
     }),
     adoptUncreditedReconciliation: assign({
       workflow: ({ event }) => {
@@ -707,6 +808,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
     }),
     adoptDraftChangedReconciliation: assign({
       workflow: ({ event }) => {
@@ -719,6 +821,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
     }),
     recordReconciliationFailure: assign({
       error: "failure",
@@ -727,6 +830,7 @@ const machineSetup = setup({
       activeGeneration: null,
       activeReturn: null,
       activeRevalidation: null,
+      activeConfirmation: null,
     }),
   },
 });
@@ -746,6 +850,7 @@ export const organisationImportMachine = machineSetup.createMachine({
     activeGeneration: null,
     activeReturn: null,
     activeRevalidation: null,
+    activeConfirmation: null,
   }),
   states: {
     loading: {
@@ -756,7 +861,12 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "loadSucceeded",
             target: "idle",
-            actions: ["completeReloadSuccessfully", "adoptLoadedWorkflow"],
+            actions: [
+              "completeReloadSuccessfully",
+              "adoptLoadedWorkflow",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             target: "error",
@@ -796,6 +906,23 @@ export const organisationImportMachine = machineSetup.createMachine({
           target: "revalidatingPreview",
           actions: "captureRevalidation",
         },
+        CONFIRM: [
+          {
+            guard: "canUsePendingConfirmation",
+            target: "confirming",
+            actions: "captureConfirmation",
+          },
+          {
+            guard: "canCreateConfirmation",
+            target: "confirming",
+            actions: ["captureConfirmation", "createPendingConfirmation"],
+          },
+        ],
+        REPLAY_PENDING_CONFIRMATION: {
+          guard: "canUsePendingConfirmation",
+          target: "confirming",
+          actions: "captureConfirmation",
+        },
       },
     },
     uploading: {
@@ -807,7 +934,12 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "uploadSucceeded",
             target: "idle",
-            actions: ["completeUploadSuccessfully", "adoptUploadedDraft"],
+            actions: [
+              "completeUploadSuccessfully",
+              "adoptUploadedDraft",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "uploadRejected",
@@ -839,7 +971,12 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "saveSucceeded",
             target: "idle",
-            actions: ["completeSaveSuccessfully", "adoptSavedDraft"],
+            actions: [
+              "completeSaveSuccessfully",
+              "adoptSavedDraft",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "saveNeedsReconciliation",
@@ -866,12 +1003,22 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "generationSucceeded",
             target: "idle",
-            actions: ["completeGenerationSuccessfully", "adoptGeneratedPreview"],
+            actions: [
+              "completeGenerationSuccessfully",
+              "adoptGeneratedPreview",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "generationDraftInvalid",
             target: "idle",
-            actions: ["completeGenerationUnsuccessfully", "adoptInvalidDraft"],
+            actions: [
+              "completeGenerationUnsuccessfully",
+              "adoptInvalidDraft",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "generationNeedsReconciliation",
@@ -898,7 +1045,12 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "returnSucceeded",
             target: "idle",
-            actions: ["completeReturnSuccessfully", "adoptReturnedDraft"],
+            actions: [
+              "completeReturnSuccessfully",
+              "adoptReturnedDraft",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "returnNeedsReconciliation",
@@ -925,7 +1077,12 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "revalidationSucceeded",
             target: "idle",
-            actions: ["completeRevalidationSuccessfully", "adoptRevalidatedWorkflow"],
+            actions: [
+              "completeRevalidationSuccessfully",
+              "adoptRevalidatedWorkflow",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "revalidationNeedsReconciliation",
@@ -943,6 +1100,69 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
+    confirming: {
+      invoke: {
+        id: "confirmPreview",
+        src: "confirmPreview",
+        input: ({ context }) => confirmationInputFrom(context),
+        onDone: [
+          {
+            guard: "confirmationSucceeded",
+            target: "refreshingAfterConfirmation",
+            actions: [
+              "persistConfirmationSuccess",
+              "completeConfirmationSuccessfully",
+              "adoptConfirmationSuccess",
+            ],
+          },
+          {
+            guard: "confirmationIndeterminate",
+            target: "idle",
+            actions: ["completeConfirmationUnsuccessfully", "retainIndeterminateConfirmation"],
+          },
+          {
+            guard: "confirmationNeedsRediscovery",
+            target: "refreshingAfterConfirmation",
+            actions: [
+              "clearPendingConfirmationStorage",
+              "completeConfirmationUnsuccessfully",
+              "clearConfirmationForRediscovery",
+            ],
+          },
+          {
+            target: "idle",
+            actions: [
+              "clearPendingConfirmationStorage",
+              "completeConfirmationUnsuccessfully",
+              "clearFailedConfirmation",
+            ],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeConfirmationUnsuccessfully", "retainIndeterminateConfirmation"],
+        },
+      },
+    },
+    refreshingAfterConfirmation: {
+      invoke: {
+        id: "refreshAfterConfirmation",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: [
+              "adoptLoadedWorkflow",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
+          },
+          { target: "error", actions: "recordLoadFailure" },
+        ],
+        onError: { target: "error", actions: "recordLoadFailure" },
+      },
+    },
     reconciling: {
       invoke: {
         id: "reconcileWorkflow",
@@ -951,37 +1171,72 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "uploadReconciliationProven",
             target: "idle",
-            actions: ["completeUploadSuccessfully", "adoptProvenReconciliation"],
+            actions: [
+              "completeUploadSuccessfully",
+              "adoptProvenReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "saveReconciliationProven",
             target: "idle",
-            actions: ["completeSaveSuccessfully", "adoptProvenReconciliation"],
+            actions: [
+              "completeSaveSuccessfully",
+              "adoptProvenReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "generationReconciliationProven",
             target: "idle",
-            actions: ["completeRecoveredGeneration", "adoptProvenReconciliation"],
+            actions: [
+              "completeRecoveredGeneration",
+              "adoptProvenReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "generationFoundUnchangedOrigin",
             target: "idle",
-            actions: ["completeGenerationUnsuccessfully", "adoptDraftChangedReconciliation"],
+            actions: [
+              "completeGenerationUnsuccessfully",
+              "adoptDraftChangedReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "returnReconciliationProven",
             target: "idle",
-            actions: ["completeRecoveredReturn", "adoptProvenReconciliation"],
+            actions: [
+              "completeRecoveredReturn",
+              "adoptProvenReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "revalidationReconciliationProven",
             target: "idle",
-            actions: ["completeRecoveredRevalidation", "adoptProvenReconciliation"],
+            actions: [
+              "completeRecoveredRevalidation",
+              "adoptProvenReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             guard: "loadSucceeded",
             target: "idle",
-            actions: ["completeReconciliationUnsuccessfully", "adoptUncreditedReconciliation"],
+            actions: [
+              "completeReconciliationUnsuccessfully",
+              "adoptUncreditedReconciliation",
+              "clearObsoleteStoredConfirmation",
+              "dropObsoleteConfirmationResult",
+            ],
           },
           {
             target: "error",
@@ -1023,6 +1278,33 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
       generatePreview: fromPromise(({ input }) => services.generatePreview(input.draft)),
       returnToDraft: fromPromise(({ input }) => services.returnToDraft(input.preview)),
       revalidatePreview: fromPromise(({ input }) => services.revalidate(input.preview)),
+      confirmPreview: fromPromise(({ input }) => services.confirm(input)),
+    },
+    actions: {
+      createPendingConfirmation: assign({
+        pendingConfirmation: ({ context }: { context: OrganisationImportMachineContext }) => {
+          if (context.workflow?.kind !== "preview") return null;
+          const pending = {
+            previewId: context.workflow.preview.id,
+            etag: context.workflow.preview.etag,
+            idempotencyKey: services.createIdempotencyKey(),
+          };
+          services.savePendingConfirmation(pending);
+          return pending;
+        },
+      }),
+      persistConfirmationSuccess: ({ event }) => {
+        const result = confirmationResultFrom(event);
+        if (result.status === "success") services.saveConfirmationResult(result.result);
+        services.clearPendingConfirmation();
+      },
+      clearPendingConfirmationStorage: () => services.clearPendingConfirmation(),
+      clearObsoleteStoredConfirmation: ({ context }) => {
+        const stored = services.loadConfirmationResult();
+        if (confirmationIsSuperseded(context.workflow, stored)) {
+          services.clearConfirmationResult();
+        }
+      },
     },
   });
 }
@@ -1057,6 +1339,9 @@ export function selectMutation(
     return "generating";
   }
   if (snapshot.matches("revalidatingPreview")) return "revalidating";
+  if (snapshot.matches("confirming") || snapshot.matches("refreshingAfterConfirmation")) {
+    return "confirming";
+  }
   return "idle";
 }
 

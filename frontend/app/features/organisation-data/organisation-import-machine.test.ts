@@ -99,6 +99,36 @@ function reload(actor: ReturnType<typeof startMachine>) {
   return next.promise;
 }
 
+function returnToDraft(actor: ReturnType<typeof startMachine>) {
+  const next = command<OrganisationImportDraft | null>();
+  actor.send({ type: "RETURN_TO_DRAFT", command: next.value });
+  return next.promise;
+}
+
+function revalidate(actor: ReturnType<typeof startMachine>) {
+  const next = command<
+    | { kind: "draft"; draft: OrganisationImportDraft }
+    | { kind: "preview"; preview: typeof preview }
+    | null
+  >();
+  actor.send({ type: "REVALIDATE", command: next.value });
+  return next.promise;
+}
+
+function previewRecovery(
+  workflow:
+    | { kind: "empty" }
+    | { kind: "draft"; draft: OrganisationImportDraft }
+    | { kind: "preview"; preview: typeof preview },
+  overrides: Partial<OrganisationImportMachineServices>,
+) {
+  const load = vi
+    .fn<OrganisationImportMachineServices["load"]>()
+    .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+    .mockResolvedValueOnce({ status: "success", workflow });
+  return startMachine(services(load, overrides));
+}
+
 function saveRecovery(
   recoveredDraft: OrganisationImportDraft,
   status: "changed" | "indeterminate" = "indeterminate",
@@ -542,5 +572,112 @@ describe("organisationImportMachine preview generation", () => {
     await Promise.resolve();
     expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: reloaded });
     actor.stop();
+  });
+});
+
+describe("organisationImportMachine preview revisions", () => {
+  it("returns and adopts a draft", async () => {
+    const returnService = vi.fn().mockResolvedValue({ status: "success", draft });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { returnToDraft: returnService },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(returnToDraft(actor)).resolves.toEqual(draft);
+    expect(returnService).toHaveBeenCalledWith(preview);
+    expect(selectMutation(actor.getSnapshot())).toBe("idle");
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+    actor.stop();
+  });
+
+  it("credits indeterminate return only when rediscovery finds a draft", async () => {
+    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000097" };
+    const returned = previewRecovery(
+      { kind: "draft", draft: replacement },
+      { returnToDraft: vi.fn().mockResolvedValue({ status: "indeterminate" }) },
+    );
+    await waitFor(returned, (snapshot) => snapshot.matches("idle"));
+    await expect(returnToDraft(returned)).resolves.toEqual(replacement);
+    returned.stop();
+
+    const unchanged = previewRecovery(
+      { kind: "preview", preview },
+      { returnToDraft: vi.fn().mockResolvedValue({ status: "indeterminate" }) },
+    );
+    await waitFor(unchanged, (snapshot) => snapshot.matches("idle"));
+    await expect(returnToDraft(unchanged)).resolves.toBeNull();
+    expect(selectError(unchanged.getSnapshot())).toBe("failure");
+    unchanged.stop();
+  });
+
+  it("adopts but never credits a changed return", async () => {
+    const actor = previewRecovery(
+      { kind: "draft", draft },
+      { returnToDraft: vi.fn().mockResolvedValue({ status: "changed" }) },
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(returnToDraft(actor)).resolves.toBeNull();
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+
+  it("accepts direct revalidation to either draft or preview", async () => {
+    const replacementPreview = { ...preview, etag: '"organisation-preview:revalidated"' };
+    const workflows = [
+      { kind: "draft", draft } as const,
+      { kind: "preview", preview: replacementPreview } as const,
+    ];
+
+    for (const workflow of workflows) {
+      const revalidateService = vi.fn().mockResolvedValue({ status: "success", workflow });
+      const actor = startMachine(
+        services(
+          vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+          { revalidate: revalidateService },
+        ),
+      );
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+      await expect(revalidate(actor)).resolves.toEqual(workflow);
+      expect(revalidateService).toHaveBeenCalledWith(preview);
+      actor.stop();
+    }
+  });
+
+  it("credits indeterminate revalidation only for a draft or different preview", async () => {
+    const replacement = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000096" };
+    const cases = [
+      { workflow: { kind: "preview", preview } as const, expected: null },
+      {
+        workflow: { kind: "preview", preview: replacement } as const,
+        expected: { kind: "preview", preview: replacement },
+      },
+      { workflow: { kind: "draft", draft } as const, expected: { kind: "draft", draft } },
+    ];
+
+    for (const testCase of cases) {
+      const actor = previewRecovery(testCase.workflow, {
+        revalidate: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+      await expect(revalidate(actor)).resolves.toEqual(testCase.expected);
+      actor.stop();
+    }
+
+    const changed = previewRecovery(
+      { kind: "preview", preview: replacement },
+      { revalidate: vi.fn().mockResolvedValue({ status: "changed" }) },
+    );
+    await waitFor(changed, (snapshot) => snapshot.matches("idle"));
+    await expect(revalidate(changed)).resolves.toBeNull();
+    expect(selectWorkflowState(changed.getSnapshot())).toEqual({
+      status: "preview",
+      preview: replacement,
+    });
+    changed.stop();
   });
 });

@@ -109,6 +109,8 @@ type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>
 type UploadResult = Awaited<ReturnType<OrganisationImportMachineServices["upload"]>>;
 type SaveResult = Awaited<ReturnType<OrganisationImportMachineServices["saveResolutions"]>>;
 type GenerateResult = Awaited<ReturnType<OrganisationImportMachineServices["generatePreview"]>>;
+type ReturnResult = Awaited<ReturnType<OrganisationImportMachineServices["returnToDraft"]>>;
+type RevalidateResult = Awaited<ReturnType<OrganisationImportMachineServices["revalidate"]>>;
 
 type UploadInput = {
   file: File;
@@ -141,6 +143,20 @@ type ActiveGeneration = GenerateInput & {
   reconciliation: "changed" | "indeterminate" | null;
 };
 
+type PreviewInput = {
+  preview: OrganisationImportPreview;
+};
+
+type ActiveReturn = PreviewInput & {
+  command: OrganisationImportCommand<OrganisationImportDraft | null>;
+  reconciliation: "changed" | "indeterminate" | null;
+};
+
+type ActiveRevalidation = PreviewInput & {
+  command: OrganisationImportCommand<Exclude<OrganisationImportWorkflow, { kind: "empty" }> | null>;
+  reconciliation: "changed" | "indeterminate" | null;
+};
+
 type OrganisationImportMachineInput = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
 };
@@ -155,6 +171,8 @@ type OrganisationImportMachineContext = {
   activeUpload: ActiveUpload | null;
   activeSave: ActiveSave | null;
   activeGeneration: ActiveGeneration | null;
+  activeReturn: ActiveReturn | null;
+  activeRevalidation: ActiveRevalidation | null;
 };
 
 function rejectCommand(event: Exclude<OrganisationImportMachineEvent, { type: "RELOAD" }>) {
@@ -183,6 +201,14 @@ function saveResultFrom(event: unknown): SaveResult {
 
 function generateResultFrom(event: unknown): GenerateResult {
   return (event as { output: GenerateResult }).output;
+}
+
+function returnResultFrom(event: unknown): ReturnResult {
+  return (event as { output: ReturnResult }).output;
+}
+
+function revalidateResultFrom(event: unknown): RevalidateResult {
+  return (event as { output: RevalidateResult }).output;
 }
 
 function uploadInputFrom(context: OrganisationImportMachineContext): UploadInput {
@@ -262,6 +288,36 @@ function generationFoundUnchangedOrigin(
   );
 }
 
+function returnInputFrom(context: OrganisationImportMachineContext): PreviewInput {
+  if (context.activeReturn === null) throw new Error("Return state requires an active command");
+  return { preview: context.activeReturn.preview };
+}
+
+function revalidationInputFrom(context: OrganisationImportMachineContext): PreviewInput {
+  if (context.activeRevalidation === null) {
+    throw new Error("Revalidation state requires an active command");
+  }
+  return { preview: context.activeRevalidation.preview };
+}
+
+function provesReturn(
+  operation: ActiveReturn | null,
+  workflow: OrganisationImportWorkflow,
+): boolean {
+  return operation?.reconciliation === "indeterminate" && workflow.kind === "draft";
+}
+
+function provesRevalidation(
+  operation: ActiveRevalidation | null,
+  workflow: OrganisationImportWorkflow,
+): boolean {
+  if (operation?.reconciliation !== "indeterminate") return false;
+  return (
+    workflow.kind === "draft" ||
+    (workflow.kind === "preview" && workflow.preview.id !== operation.preview.id)
+  );
+}
+
 const machineSetup = setup({
   types: {} as {
     context: OrganisationImportMachineContext;
@@ -273,6 +329,10 @@ const machineSetup = setup({
     uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
     saveResolutions: fromPromise<SaveResult, SaveInput>(async () => ({ status: "failure" })),
     generatePreview: fromPromise<GenerateResult, GenerateInput>(async () => ({
+      status: "failure",
+    })),
+    returnToDraft: fromPromise<ReturnResult, PreviewInput>(async () => ({ status: "failure" })),
+    revalidatePreview: fromPromise<RevalidateResult, PreviewInput>(async () => ({
       status: "failure",
     })),
   },
@@ -321,6 +381,29 @@ const machineSetup = setup({
         generationFoundUnchangedOrigin(context.activeGeneration, result.workflow)
       );
     },
+    canRevisePreview: ({ context }) =>
+      context.pendingConfirmation === null && context.workflow?.kind === "preview",
+    returnSucceeded: ({ event }) => returnResultFrom(event).status === "success",
+    returnNeedsReconciliation: ({ event }) => {
+      const status = returnResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    returnReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return result.status === "success" && provesReturn(context.activeReturn, result.workflow);
+    },
+    revalidationSucceeded: ({ event }) => revalidateResultFrom(event).status === "success",
+    revalidationNeedsReconciliation: ({ event }) => {
+      const status = revalidateResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    revalidationReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        result.status === "success" &&
+        provesRevalidation(context.activeRevalidation, result.workflow)
+      );
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -344,22 +427,52 @@ const machineSetup = setup({
     },
     completeGenerationUnsuccessfully: ({ context }) =>
       context.activeGeneration?.command.complete(null),
+    completeReturnSuccessfully: ({ context, event }) => {
+      const result = returnResultFrom(event);
+      if (result.status === "success") context.activeReturn?.command.complete(result.draft);
+    },
+    completeRecoveredReturn: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      if (result.status === "success" && result.workflow.kind === "draft") {
+        context.activeReturn?.command.complete(result.workflow.draft);
+      }
+    },
+    completeReturnUnsuccessfully: ({ context }) => context.activeReturn?.command.complete(null),
+    completeRevalidationSuccessfully: ({ context, event }) => {
+      const result = revalidateResultFrom(event);
+      if (result.status === "success")
+        context.activeRevalidation?.command.complete(result.workflow);
+    },
+    completeRecoveredRevalidation: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      if (result.status === "success" && result.workflow.kind !== "empty") {
+        context.activeRevalidation?.command.complete(result.workflow);
+      }
+    },
+    completeRevalidationUnsuccessfully: ({ context }) =>
+      context.activeRevalidation?.command.complete(null),
     completeReconciliationUnsuccessfully: ({ context }) => {
       context.activeUpload?.command.complete(false);
       context.activeSave?.command.complete(false);
       context.activeGeneration?.command.complete(null);
+      context.activeReturn?.command.complete(null);
+      context.activeRevalidation?.command.complete(null);
     },
     supersedeCommands: ({ context }) => {
       context.activeReload?.complete(false);
       context.activeUpload?.command.complete(false);
       context.activeSave?.command.complete(false);
       context.activeGeneration?.command.complete(null);
+      context.activeReturn?.command.complete(null);
+      context.activeRevalidation?.command.complete(null);
     },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
       activeUpload: null,
       activeSave: null,
       activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
       error: null,
     }),
     captureUpload: assign({
@@ -394,6 +507,28 @@ const machineSetup = setup({
         event.type === "GENERATE_PREVIEW" && context.workflow?.kind === "draft"
           ? {
               draft: context.workflow.draft,
+              command: event.command,
+              reconciliation: null,
+            }
+          : null,
+      error: null,
+    }),
+    captureReturn: assign({
+      activeReturn: ({ context, event }) =>
+        event.type === "RETURN_TO_DRAFT" && context.workflow?.kind === "preview"
+          ? {
+              preview: context.workflow.preview,
+              command: event.command,
+              reconciliation: null,
+            }
+          : null,
+      error: null,
+    }),
+    captureRevalidation: assign({
+      activeRevalidation: ({ context, event }) =>
+        event.type === "REVALIDATE" && context.workflow?.kind === "preview"
+          ? {
+              preview: context.workflow.preview,
               command: event.command,
               reconciliation: null,
             }
@@ -501,6 +636,54 @@ const machineSetup = setup({
       error: "failure",
       activeGeneration: null,
     }),
+    adoptReturnedDraft: assign({
+      workflow: ({ event }) => {
+        const result = returnResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      error: null,
+      activeReturn: null,
+    }),
+    prepareReturnReconciliation: assign({
+      activeReturn: ({ context, event }) => {
+        const result = returnResultFrom(event);
+        if (
+          context.activeReturn === null ||
+          (result.status !== "changed" && result.status !== "indeterminate")
+        ) {
+          return null;
+        }
+        return { ...context.activeReturn, reconciliation: result.status };
+      },
+    }),
+    recordReturnFailure: assign({
+      error: "failure",
+      activeReturn: null,
+    }),
+    adoptRevalidatedWorkflow: assign({
+      workflow: ({ event }) => {
+        const result = revalidateResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      error: null,
+      activeRevalidation: null,
+    }),
+    prepareRevalidationReconciliation: assign({
+      activeRevalidation: ({ context, event }) => {
+        const result = revalidateResultFrom(event);
+        if (
+          context.activeRevalidation === null ||
+          (result.status !== "changed" && result.status !== "indeterminate")
+        ) {
+          return null;
+        }
+        return { ...context.activeRevalidation, reconciliation: result.status };
+      },
+    }),
+    recordRevalidationFailure: assign({
+      error: "failure",
+      activeRevalidation: null,
+    }),
     adoptProvenReconciliation: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
@@ -510,6 +693,8 @@ const machineSetup = setup({
       activeUpload: null,
       activeSave: null,
       activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
     }),
     adoptUncreditedReconciliation: assign({
       workflow: ({ event }) => {
@@ -520,6 +705,8 @@ const machineSetup = setup({
       activeUpload: null,
       activeSave: null,
       activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
     }),
     adoptDraftChangedReconciliation: assign({
       workflow: ({ event }) => {
@@ -530,12 +717,16 @@ const machineSetup = setup({
       activeUpload: null,
       activeSave: null,
       activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
     }),
     recordReconciliationFailure: assign({
       error: "failure",
       activeUpload: null,
       activeSave: null,
       activeGeneration: null,
+      activeReturn: null,
+      activeRevalidation: null,
     }),
   },
 });
@@ -553,6 +744,8 @@ export const organisationImportMachine = machineSetup.createMachine({
     activeUpload: null,
     activeSave: null,
     activeGeneration: null,
+    activeReturn: null,
+    activeRevalidation: null,
   }),
   states: {
     loading: {
@@ -592,6 +785,16 @@ export const organisationImportMachine = machineSetup.createMachine({
           guard: "canGeneratePreview",
           target: "generatingPreview",
           actions: "captureGeneration",
+        },
+        RETURN_TO_DRAFT: {
+          guard: "canRevisePreview",
+          target: "returningToDraft",
+          actions: "captureReturn",
+        },
+        REVALIDATE: {
+          guard: "canRevisePreview",
+          target: "revalidatingPreview",
+          actions: "captureRevalidation",
         },
       },
     },
@@ -686,6 +889,60 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
+    returningToDraft: {
+      invoke: {
+        id: "returnToDraft",
+        src: "returnToDraft",
+        input: ({ context }) => returnInputFrom(context),
+        onDone: [
+          {
+            guard: "returnSucceeded",
+            target: "idle",
+            actions: ["completeReturnSuccessfully", "adoptReturnedDraft"],
+          },
+          {
+            guard: "returnNeedsReconciliation",
+            target: "reconciling",
+            actions: "prepareReturnReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeReturnUnsuccessfully", "recordReturnFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeReturnUnsuccessfully", "recordReturnFailure"],
+        },
+      },
+    },
+    revalidatingPreview: {
+      invoke: {
+        id: "revalidatePreview",
+        src: "revalidatePreview",
+        input: ({ context }) => revalidationInputFrom(context),
+        onDone: [
+          {
+            guard: "revalidationSucceeded",
+            target: "idle",
+            actions: ["completeRevalidationSuccessfully", "adoptRevalidatedWorkflow"],
+          },
+          {
+            guard: "revalidationNeedsReconciliation",
+            target: "reconciling",
+            actions: "prepareRevalidationReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeRevalidationUnsuccessfully", "recordRevalidationFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeRevalidationUnsuccessfully", "recordRevalidationFailure"],
+        },
+      },
+    },
     reconciling: {
       invoke: {
         id: "reconcileWorkflow",
@@ -710,6 +967,16 @@ export const organisationImportMachine = machineSetup.createMachine({
             guard: "generationFoundUnchangedOrigin",
             target: "idle",
             actions: ["completeGenerationUnsuccessfully", "adoptDraftChangedReconciliation"],
+          },
+          {
+            guard: "returnReconciliationProven",
+            target: "idle",
+            actions: ["completeRecoveredReturn", "adoptProvenReconciliation"],
+          },
+          {
+            guard: "revalidationReconciliationProven",
+            target: "idle",
+            actions: ["completeRecoveredRevalidation", "adoptProvenReconciliation"],
           },
           {
             guard: "loadSucceeded",
@@ -754,6 +1021,8 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
         services.saveResolutions(input.draft, input.strategy, input.decisions),
       ),
       generatePreview: fromPromise(({ input }) => services.generatePreview(input.draft)),
+      returnToDraft: fromPromise(({ input }) => services.returnToDraft(input.preview)),
+      revalidatePreview: fromPromise(({ input }) => services.revalidate(input.preview)),
     },
   });
 }
@@ -778,10 +1047,16 @@ export function selectMutation(
   if (snapshot.matches("uploading")) return "uploading";
   if (snapshot.matches("reconciling")) {
     if (snapshot.context.activeSave !== null) return "saving";
-    return snapshot.context.activeGeneration === null ? "uploading" : "generating";
+    if (snapshot.context.activeGeneration !== null || snapshot.context.activeReturn !== null) {
+      return "generating";
+    }
+    return snapshot.context.activeRevalidation === null ? "uploading" : "revalidating";
   }
   if (snapshot.matches("savingResolutions")) return "saving";
-  if (snapshot.matches("generatingPreview")) return "generating";
+  if (snapshot.matches("generatingPreview") || snapshot.matches("returningToDraft")) {
+    return "generating";
+  }
+  if (snapshot.matches("revalidatingPreview")) return "revalidating";
   return "idle";
 }
 

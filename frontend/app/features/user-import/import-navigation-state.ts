@@ -21,25 +21,37 @@ function decode(value: unknown): StoredNavigation | null {
   return { previewId: path.previewId, step: record.step as UserImportReviewStep };
 }
 
-export function loadImportNavigationStep(previewId: string): UserImportReviewStep | null {
-  const serialized = sessionStorage.getItem(storageKey);
-  if (serialized === null) return null;
+function removeStoredNavigation(): void {
   try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    // Navigation cleanup must not hide authoritative workflow state.
+  }
+}
+
+export function loadImportNavigationStep(previewId: string): UserImportReviewStep | null {
+  try {
+    const serialized = sessionStorage.getItem(storageKey);
+    if (serialized === null) return null;
     const stored = decode(JSON.parse(serialized) as unknown);
     if (stored?.previewId === previewId) return stored.step;
   } catch {
-    // Corrupted convenience state is discarded and never influences server state.
+    // Unavailable or corrupted convenience state never influences server state.
   }
-  sessionStorage.removeItem(storageKey);
+  removeStoredNavigation();
   return null;
 }
 
 export function saveImportNavigationStep(previewId: string, step: UserImportReviewStep): void {
   const stored = decode({ previewId, step });
   if (!stored) throw new Error("Invalid user import navigation state");
-  sessionStorage.setItem(storageKey, JSON.stringify(stored));
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify(stored));
+  } catch {
+    // Navigation remains usable when convenience storage is unavailable.
+  }
 }
 
 export function clearImportNavigationState(): void {
-  sessionStorage.removeItem(storageKey);
+  removeStoredNavigation();
 }

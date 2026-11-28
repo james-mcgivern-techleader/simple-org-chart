@@ -465,6 +465,175 @@ describe("userImportMachine settings", () => {
     differentActor.stop();
   });
 
+  it("keeps settings barriers open while a save reconciliation is proven", async () => {
+    const discovery = deferred<LoadResult>();
+    const recovered = { ...draft, etag: '"draft:1"', settings: settingsWith("SKIP") };
+    const latestSaved = {
+      ...recovered,
+      etag: '"draft:2"',
+      settings: settingsWith("REPLACE"),
+    };
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockReturnValueOnce(discovery.promise);
+    const save = vi
+      .fn<UserImportMachineServices["saveSettings"]>()
+      .mockResolvedValueOnce({ status: "indeterminate" })
+      .mockResolvedValueOnce({ status: "success", draft: latestSaved });
+    const generate = vi
+      .fn<UserImportMachineServices["generatePreview"]>()
+      .mockResolvedValue({ status: "success", preview });
+    const uploadService = vi.fn<UserImportMachineServices["upload"]>();
+    const actor = startMachine(
+      services(load, { saveSettings: save, generatePreview: generate, upload: uploadService }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("reconcilingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    const generation = generatePreview(actor, 4);
+    const rejectedUpload = upload(actor, 5);
+
+    expect(queued.complete).not.toHaveBeenCalled();
+    expect(flush.complete).not.toHaveBeenCalled();
+    expect(generation.complete).not.toHaveBeenCalled();
+    await expect(rejectedUpload.promise).resolves.toBe(false);
+    discovery.resolve({ status: "success", workflow: { kind: "draft", draft: recovered } });
+
+    await expect(active.promise).resolves.toBe(true);
+    await expect(queued.promise).resolves.toBe(true);
+    await expect(flush.promise).resolves.toBe(true);
+    await expect(generation.promise).resolves.toEqual(preview);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenNthCalledWith(2, recovered, settingsWith("REPLACE"));
+    expect(generate).toHaveBeenCalledWith(latestSaved);
+    expect(uploadService).not.toHaveBeenCalled();
+    for (const request of [active, queued, flush, generation, rejectedUpload]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    actor.stop();
+  });
+
+  it("fails commands joined during an unproven settings reconciliation", async () => {
+    const discovery = deferred<LoadResult>();
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockReturnValueOnce(discovery.promise);
+    const save = vi
+      .fn<UserImportMachineServices["saveSettings"]>()
+      .mockResolvedValue({ status: "indeterminate" });
+    const uploadService = vi.fn<UserImportMachineServices["upload"]>();
+    const actor = startMachine(services(load, { saveSettings: save, upload: uploadService }));
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("reconcilingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    const queuedUpload = upload(actor, 4);
+    expect(queued.complete).not.toHaveBeenCalled();
+    expect(flush.complete).not.toHaveBeenCalled();
+    expect(queuedUpload.complete).not.toHaveBeenCalled();
+
+    discovery.resolve({ status: "success", workflow: { kind: "draft", draft } });
+    await expect(active.promise).resolves.toBe(false);
+    await expect(queued.promise).resolves.toBe(false);
+    await expect(flush.promise).resolves.toBe(false);
+    await expect(queuedUpload.promise).resolves.toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(uploadService).not.toHaveBeenCalled();
+    for (const request of [active, queued, flush, queuedUpload]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    actor.stop();
+  });
+
+  it("fails commands joined during a changed settings reconciliation", async () => {
+    const discovery = deferred<LoadResult>();
+    const replacement = { ...draft, etag: '"draft:server"', settings: settingsWith("ERROR") };
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockReturnValueOnce(discovery.promise);
+    const save = vi
+      .fn<UserImportMachineServices["saveSettings"]>()
+      .mockResolvedValue({ status: "changed" });
+    const generate = vi.fn<UserImportMachineServices["generatePreview"]>();
+    const actor = startMachine(services(load, { saveSettings: save, generatePreview: generate }));
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("reconcilingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    const generation = generatePreview(actor, 4);
+    expect(queued.complete).not.toHaveBeenCalled();
+    expect(flush.complete).not.toHaveBeenCalled();
+    expect(generation.complete).not.toHaveBeenCalled();
+
+    discovery.resolve({ status: "success", workflow: { kind: "draft", draft: replacement } });
+    await expect(active.promise).resolves.toBe(false);
+    await expect(queued.promise).resolves.toBe(false);
+    await expect(flush.promise).resolves.toBe(false);
+    await expect(generation.promise).resolves.toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(generate).not.toHaveBeenCalled();
+    for (const request of [active, queued, flush, generation]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    actor.stop();
+  });
+
+  it("reload settles commands joined during settings reconciliation and ignores late discovery", async () => {
+    const discovery = deferred<LoadResult>();
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockReturnValueOnce(discovery.promise)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const actor = startMachine(
+      services(load, {
+        saveSettings: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("reconcilingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    const queuedUpload = upload(actor, 4);
+    expect(queued.complete).not.toHaveBeenCalled();
+    expect(flush.complete).not.toHaveBeenCalled();
+    expect(queuedUpload.complete).not.toHaveBeenCalled();
+    const reload = command<boolean>(5);
+    actor.send({ type: "RELOAD", command: reload.value });
+
+    await expect(active.promise).resolves.toBe(false);
+    await expect(queued.promise).resolves.toBe(false);
+    await expect(flush.promise).resolves.toBe(false);
+    await expect(queuedUpload.promise).resolves.toBe(false);
+    await expect(reload.promise).resolves.toBe(true);
+    discovery.resolve({
+      status: "success",
+      workflow: {
+        kind: "draft",
+        draft: { ...draft, etag: '"draft:late"', settings: settingsWith("SKIP") },
+      },
+    });
+    await Promise.resolve();
+
+    for (const request of [active, queued, flush, queuedUpload, reload]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "preview", preview });
+    actor.stop();
+  });
+
   it("adopts definitive changed save truth but fails the batch and discards queued settings", async () => {
     const mutation = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
     const replacement = { ...draft, etag: '"draft:server"', settings: settingsWith("ERROR") };

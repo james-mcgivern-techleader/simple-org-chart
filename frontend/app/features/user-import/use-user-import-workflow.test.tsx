@@ -605,7 +605,7 @@ describe("useUserImportWorkflow", () => {
     await Promise.resolve();
   });
 
-  it("settles active save, flush, and queued upload exactly once on unmount", async () => {
+  it("settles active and queued saves, flush, and queued upload exactly once on unmount", async () => {
     api.loadImportWorkflow.mockResolvedValue({
       status: "success",
       workflow: { kind: "draft", draft },
@@ -616,10 +616,15 @@ describe("useUserImportWorkflow", () => {
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
 
     let savePromise!: Promise<boolean>;
+    let queuedSavePromise!: Promise<boolean>;
     let flushPromise!: Promise<boolean>;
     let uploadPromise!: Promise<boolean>;
     act(() => {
       savePromise = result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" });
+      queuedSavePromise = result.current.saveSettings({
+        ...settings,
+        existingEmailStrategy: "REPLACE",
+      });
       flushPromise = result.current.flushSettings();
       uploadPromise = result.current.upload(new File(["Name\nAda"], "users.csv"), "HEADER");
     });
@@ -627,6 +632,7 @@ describe("useUserImportWorkflow", () => {
     unmount();
 
     await expect(savePromise).resolves.toBe(false);
+    await expect(queuedSavePromise).resolves.toBe(false);
     await expect(flushPromise).resolves.toBe(false);
     await expect(uploadPromise).resolves.toBe(false);
     expect(api.createImportDraft).not.toHaveBeenCalled();

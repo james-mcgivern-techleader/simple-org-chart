@@ -206,6 +206,60 @@ describe("UserImportPage", () => {
     }
   });
 
+  it("renders an empty workflow when pending confirmation storage get throws", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      renderPage(workflow());
+      expect(screen.getByRole("heading", { name: "Upload CSV" })).toBeInTheDocument();
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it("renders a preview when navigation storage get throws", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      renderPage(workflow({ state: { status: "preview", preview } }));
+      expect(screen.getByRole("heading", { name: "Review new teams" })).toBeInTheDocument();
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it("continues review when navigation storage set throws", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      renderPage(workflow({ state: { status: "preview", preview } }));
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(screen.getByRole("heading", { name: "Review new job roles" })).toBeInTheDocument();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("retains a successful confirmation view when navigation cleanup throws", () => {
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      renderPage(
+        workflow({
+          state: { status: "preview", preview },
+          confirmationResult,
+        }),
+      );
+      expect(screen.getByRole("heading", { name: "Import complete" })).toBeInTheDocument();
+    } finally {
+      removeItem.mockRestore();
+    }
+  });
+
   it("resumes a stored valid review step and clamps unavailable or invalid steps", () => {
     sessionStorage.setItem("user-import.navigation", JSON.stringify({ previewId, step: "users" }));
     const page = renderPage(workflow({ state: { status: "preview", preview } }));

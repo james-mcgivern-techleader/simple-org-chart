@@ -1191,6 +1191,18 @@ export const userImportMachine = machineSetup.createMachine({
           ],
         },
       },
+      on: {
+        SAVE_SETTINGS: { actions: "queueLatestSettings" },
+        FLUSH_SETTINGS: { actions: "joinSettingsFlush" },
+        UPLOAD: {
+          guard: "hasNoQueuedFollowUp",
+          actions: "queueUploadFollowUp",
+        },
+        GENERATE_PREVIEW: {
+          guard: "hasNoQueuedFollowUp",
+          actions: "queueGenerationFollowUp",
+        },
+      },
     },
     uploading: {
       invoke: {

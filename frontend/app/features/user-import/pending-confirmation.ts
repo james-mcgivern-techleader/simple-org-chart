@@ -7,6 +7,13 @@ export type { PendingImportConfirmation };
 
 const store = createPendingConfirmationStore("user-import.pending-confirmation");
 
-export const loadPendingImportConfirmation = store.load;
+export function loadPendingImportConfirmation(): PendingImportConfirmation | null {
+  try {
+    return store.load();
+  } catch {
+    return null;
+  }
+}
+
 export const savePendingImportConfirmation = store.save;
 export const clearPendingImportConfirmation = store.clear;

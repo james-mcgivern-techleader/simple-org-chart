@@ -715,6 +715,34 @@ describe("organisationImportMachine preview revisions", () => {
 });
 
 describe("organisationImportMachine confirmation", () => {
+  it("rejects confirmation recoverably when its pending tuple cannot be persisted", async () => {
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    const confirmService = vi.fn();
+    const actor = startMachine(
+      services(load, {
+        confirm: confirmService,
+        savePendingConfirmation: vi.fn(() => {
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }),
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const next = command<boolean>();
+    actor.send({ type: "CONFIRM", command: next.value });
+    await waitFor(actor, (snapshot) => snapshot.matches("idle") || snapshot.status === "error");
+
+    expect(next.complete).toHaveBeenCalledOnce();
+    expect(next.complete).toHaveBeenCalledWith(false);
+    expect(confirmService).not.toHaveBeenCalled();
+    expect(actor.getSnapshot().status).toBe("active");
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    await expect(reload(actor)).resolves.toBe(true);
+    actor.stop();
+  });
+
   it("creates and saves one tuple before confirming a valid preview", async () => {
     const savePendingConfirmation = vi.fn();
     const confirmService = vi.fn().mockResolvedValue({
@@ -820,6 +848,28 @@ describe("organisationImportMachine confirmation", () => {
     await expect(confirm(actor)).resolves.toBe(true);
     await waitFor(actor, (snapshot) => snapshot.matches("error"));
     expect(saveConfirmationResult).toHaveBeenCalledWith(confirmationResult);
+    expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
+    actor.stop();
+  });
+
+  it("retains and completes server success when receipt persistence fails", async () => {
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "failure" });
+    const actor = startMachine(
+      services(load, {
+        confirm: vi.fn().mockResolvedValue({ status: "success", result: confirmationResult }),
+        saveConfirmationResult: vi.fn(() => {
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }),
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(confirm(actor)).resolves.toBe(true);
+    await waitFor(actor, (snapshot) => snapshot.matches("error"));
+    expect(actor.getSnapshot().status).toBe("active");
     expect(selectConfirmationResult(actor.getSnapshot())).toEqual(confirmationResult);
     actor.stop();
   });

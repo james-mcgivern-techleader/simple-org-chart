@@ -485,6 +485,81 @@ describe("useOrganisationImportWorkflow", () => {
     expect(sessionStorage.getItem("organisation-import.pending-confirmation")).toBeNull();
   });
 
+  it("rejects confirmation without calling the API when pending storage is unavailable", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
+    const originalSetItem = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      name,
+      value,
+    ) {
+      if (name === "organisation-import.pending-confirmation") {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return Reflect.apply(originalSetItem, this, [name, value]);
+    });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => {
+      expect(await result.current.confirm()).toBe(false);
+    });
+
+    expect(api.confirmOrganisationImportPreview).not.toHaveBeenCalled();
+    expect(result.current.error).toBe("failure");
+    setItem.mockRestore();
+    await act(async () => {
+      expect(await result.current.reload()).toBe(true);
+    });
+  });
+
+  it("returns and retains server success when receipt storage is unavailable", async () => {
+    const summary = {
+      previewId,
+      createdPeople: 1,
+      updatedPeople: 0,
+      createdTeams: 0,
+      recolouredTeams: 0,
+      createdJobRoles: 0,
+      createdPositions: 2,
+      updatedPositions: 3,
+      vacantPositions: 4,
+      organisationRevision: 2,
+    };
+    vi.mocked(api.loadOrganisationImportWorkflow)
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
+      .mockResolvedValueOnce({ status: "failure" });
+    vi.mocked(api.confirmOrganisationImportPreview).mockResolvedValue({
+      status: "success",
+      result: summary,
+    });
+    const originalSetItem = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      name,
+      value,
+    ) {
+      if (name === "organisation-import.confirmation-result") {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return Reflect.apply(originalSetItem, this, [name, value]);
+    });
+    const { result } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("preview"));
+
+    await act(async () => {
+      expect(await result.current.confirm()).toBe(true);
+    });
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+
+    expect(result.current.confirmationResult).toEqual(summary);
+    expect(result.current.error).toBe("failure");
+    setItem.mockRestore();
+  });
+
   it("reconciles after success and never issues a second confirmation with a new key", async () => {
     const confirmed = { ...preview, confirmed: true, confirmable: false };
     vi.mocked(api.loadOrganisationImportWorkflow)

@@ -162,6 +162,11 @@ type ActiveConfirmation = {
   command: OrganisationImportCommand<boolean>;
 };
 
+type ConfirmationPreparationInput = {
+  previewId: string;
+  etag: string;
+};
+
 type OrganisationImportMachineInput = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
 };
@@ -337,6 +342,19 @@ function confirmationInputFrom(
   return context.pendingConfirmation;
 }
 
+function confirmationPreparationInputFrom(
+  context: OrganisationImportMachineContext,
+): ConfirmationPreparationInput {
+  if (context.workflow?.kind !== "preview") {
+    throw new Error("Confirmation preparation requires a preview");
+  }
+  return { previewId: context.workflow.preview.id, etag: context.workflow.preview.etag };
+}
+
+function pendingConfirmationFrom(event: unknown): PendingOrganisationImportConfirmation {
+  return (event as { output: PendingOrganisationImportConfirmation }).output;
+}
+
 function canConfirmPreview(context: OrganisationImportMachineContext): boolean {
   const workflow = context.workflow;
   if (context.confirmationResult !== null || workflow?.kind !== "preview") return false;
@@ -375,6 +393,12 @@ const machineSetup = setup({
     confirmPreview: fromPromise<ConfirmationResult, PendingOrganisationImportConfirmation>(
       async () => ({ status: "failure", indeterminate: false }),
     ),
+    prepareConfirmation: fromPromise<
+      PendingOrganisationImportConfirmation,
+      ConfirmationPreparationInput
+    >(async () => {
+      throw new Error("Confirmation preparation service is not provided");
+    }),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -602,7 +626,13 @@ const machineSetup = setup({
           : null,
       error: null,
     }),
-    createPendingConfirmation: assign({}),
+    adoptPendingConfirmation: assign({
+      pendingConfirmation: ({ event }) => pendingConfirmationFrom(event),
+    }),
+    recordConfirmationPreparationFailure: assign({
+      activeConfirmation: null,
+      error: "failure",
+    }),
     persistConfirmationSuccess: () => undefined,
     clearPendingConfirmationStorage: () => undefined,
     clearObsoleteStoredConfirmation: () => undefined,
@@ -914,8 +944,8 @@ export const organisationImportMachine = machineSetup.createMachine({
           },
           {
             guard: "canCreateConfirmation",
-            target: "confirming",
-            actions: ["captureConfirmation", "createPendingConfirmation"],
+            target: "preparingConfirmation",
+            actions: "captureConfirmation",
           },
         ],
         REPLAY_PENDING_CONFIRMATION: {
@@ -1100,6 +1130,21 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
+    preparingConfirmation: {
+      invoke: {
+        id: "prepareConfirmation",
+        src: "prepareConfirmation",
+        input: ({ context }) => confirmationPreparationInputFrom(context),
+        onDone: {
+          target: "confirming",
+          actions: "adoptPendingConfirmation",
+        },
+        onError: {
+          target: "idle",
+          actions: ["completeConfirmationUnsuccessfully", "recordConfirmationPreparationFailure"],
+        },
+      },
+    },
     confirming: {
       invoke: {
         id: "confirmPreview",
@@ -1279,30 +1324,47 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
       returnToDraft: fromPromise(({ input }) => services.returnToDraft(input.preview)),
       revalidatePreview: fromPromise(({ input }) => services.revalidate(input.preview)),
       confirmPreview: fromPromise(({ input }) => services.confirm(input)),
+      prepareConfirmation: fromPromise(({ input }) => {
+        const pending = {
+          previewId: input.previewId,
+          etag: input.etag,
+          idempotencyKey: services.createIdempotencyKey(),
+        };
+        services.savePendingConfirmation(pending);
+        return Promise.resolve(pending);
+      }),
     },
     actions: {
-      createPendingConfirmation: assign({
-        pendingConfirmation: ({ context }: { context: OrganisationImportMachineContext }) => {
-          if (context.workflow?.kind !== "preview") return null;
-          const pending = {
-            previewId: context.workflow.preview.id,
-            etag: context.workflow.preview.etag,
-            idempotencyKey: services.createIdempotencyKey(),
-          };
-          services.savePendingConfirmation(pending);
-          return pending;
-        },
-      }),
       persistConfirmationSuccess: ({ event }) => {
         const result = confirmationResultFrom(event);
-        if (result.status === "success") services.saveConfirmationResult(result.result);
-        services.clearPendingConfirmation();
+        if (result.status === "success") {
+          try {
+            services.saveConfirmationResult(result.result);
+          } catch {
+            // The server result remains authoritative and is retained in machine context.
+          }
+        }
+        try {
+          services.clearPendingConfirmation();
+        } catch {
+          // A stale recovery tuple is harmless after an in-memory success result is recorded.
+        }
       },
-      clearPendingConfirmationStorage: () => services.clearPendingConfirmation(),
+      clearPendingConfirmationStorage: () => {
+        try {
+          services.clearPendingConfirmation();
+        } catch {
+          // Storage cleanup must not terminate an otherwise recoverable workflow.
+        }
+      },
       clearObsoleteStoredConfirmation: ({ context }) => {
-        const stored = services.loadConfirmationResult();
-        if (confirmationIsSuperseded(context.workflow, stored)) {
-          services.clearConfirmationResult();
+        try {
+          const stored = services.loadConfirmationResult();
+          if (confirmationIsSuperseded(context.workflow, stored)) {
+            services.clearConfirmationResult();
+          }
+        } catch {
+          // Storage recovery is best-effort and cannot invalidate adopted server truth.
         }
       },
     },
@@ -1339,7 +1401,11 @@ export function selectMutation(
     return "generating";
   }
   if (snapshot.matches("revalidatingPreview")) return "revalidating";
-  if (snapshot.matches("confirming") || snapshot.matches("refreshingAfterConfirmation")) {
+  if (
+    snapshot.matches("preparingConfirmation") ||
+    snapshot.matches("confirming") ||
+    snapshot.matches("refreshingAfterConfirmation")
+  ) {
     return "confirming";
   }
   return "idle";

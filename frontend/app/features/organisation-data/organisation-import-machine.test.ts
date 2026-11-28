@@ -87,6 +87,18 @@ function saveResolutions(
   return next.promise;
 }
 
+function generatePreview(actor: ReturnType<typeof startMachine>) {
+  const next = command<typeof preview | null>();
+  actor.send({ type: "GENERATE_PREVIEW", command: next.value });
+  return next.promise;
+}
+
+function reload(actor: ReturnType<typeof startMachine>) {
+  const next = command<boolean>();
+  actor.send({ type: "RELOAD", command: next.value });
+  return next.promise;
+}
+
 function saveRecovery(
   recoveredDraft: OrganisationImportDraft,
   status: "changed" | "indeterminate" = "indeterminate",
@@ -433,6 +445,102 @@ describe("organisationImportMachine resolution saves", () => {
       draft: replacement,
     });
     expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+});
+
+describe("organisationImportMachine preview generation", () => {
+  it("returns and adopts a generated preview", async () => {
+    const generateService = vi.fn().mockResolvedValue({ status: "success", preview });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { generatePreview: generateService },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(generatePreview(actor)).resolves.toEqual(preview);
+    expect(generateService).toHaveBeenCalledWith(draft);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "preview", preview });
+    actor.stop();
+  });
+
+  it("adopts the authoritative draft and reports draft-invalid", async () => {
+    const invalid = { ...draft, etag: '"organisation-draft:invalid"', resolutionsComplete: false };
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { generatePreview: vi.fn().mockResolvedValue({ status: "draft-invalid", draft: invalid }) },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(generatePreview(actor)).resolves.toBeNull();
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: invalid });
+    expect(selectError(actor.getSnapshot())).toBe("draft-invalid");
+    actor.stop();
+  });
+
+  it("credits indeterminate generation only when rediscovery finds a preview", async () => {
+    const recoveredPreview = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000098" };
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "preview", preview: recoveredPreview },
+      });
+    const actor = startMachine(
+      services(load, { generatePreview: vi.fn().mockResolvedValue({ status: "indeterminate" }) }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(generatePreview(actor)).resolves.toEqual(recoveredPreview);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "preview",
+      preview: recoveredPreview,
+    });
+    actor.stop();
+  });
+
+  it("reports draft-changed when changed generation recovers the same draft origin", async () => {
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    const actor = startMachine(
+      services(load, { generatePreview: vi.fn().mockResolvedValue({ status: "changed" }) }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(generatePreview(actor)).resolves.toBeNull();
+    expect(selectError(actor.getSnapshot())).toBe("draft-changed");
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+    actor.stop();
+  });
+
+  it("suppresses a late generation result after reload", async () => {
+    const pending =
+      deferred<Awaited<ReturnType<OrganisationImportMachineServices["generatePreview"]>>>();
+    const reloaded = { ...draft, etag: '"organisation-draft:reloaded"' };
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: reloaded } });
+    const actor = startMachine(
+      services(load, { generatePreview: vi.fn().mockReturnValue(pending.promise) }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const generationResult = generatePreview(actor);
+    await waitFor(actor, (snapshot) => snapshot.matches("generatingPreview"));
+    const reloadResult = reload(actor);
+    await expect(generationResult).resolves.toBeNull();
+    await expect(reloadResult).resolves.toBe(true);
+
+    pending.resolve({ status: "success", preview });
+    await Promise.resolve();
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: reloaded });
     actor.stop();
   });
 });

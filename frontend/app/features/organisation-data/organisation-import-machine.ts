@@ -108,6 +108,7 @@ export type OrganisationImportMachineEvent =
 type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>;
 type UploadResult = Awaited<ReturnType<OrganisationImportMachineServices["upload"]>>;
 type SaveResult = Awaited<ReturnType<OrganisationImportMachineServices["saveResolutions"]>>;
+type GenerateResult = Awaited<ReturnType<OrganisationImportMachineServices["generatePreview"]>>;
 
 type UploadInput = {
   file: File;
@@ -131,6 +132,15 @@ type ActiveSave = SaveInput & {
   reconciliation: "changed" | "indeterminate" | null;
 };
 
+type GenerateInput = {
+  draft: OrganisationImportDraft;
+};
+
+type ActiveGeneration = GenerateInput & {
+  command: OrganisationImportCommand<OrganisationImportPreview | null>;
+  reconciliation: "changed" | "indeterminate" | null;
+};
+
 type OrganisationImportMachineInput = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
 };
@@ -144,6 +154,7 @@ type OrganisationImportMachineContext = {
   activeReload: OrganisationImportCommand<boolean> | null;
   activeUpload: ActiveUpload | null;
   activeSave: ActiveSave | null;
+  activeGeneration: ActiveGeneration | null;
 };
 
 function rejectCommand(event: Exclude<OrganisationImportMachineEvent, { type: "RELOAD" }>) {
@@ -168,6 +179,10 @@ function uploadResultFrom(event: unknown): UploadResult {
 
 function saveResultFrom(event: unknown): SaveResult {
   return (event as { output: SaveResult }).output;
+}
+
+function generateResultFrom(event: unknown): GenerateResult {
+  return (event as { output: GenerateResult }).output;
 }
 
 function uploadInputFrom(context: OrganisationImportMachineContext): UploadInput {
@@ -221,6 +236,32 @@ function provesSave(operation: ActiveSave | null, workflow: OrganisationImportWo
   );
 }
 
+function generationInputFrom(context: OrganisationImportMachineContext): GenerateInput {
+  if (context.activeGeneration === null) {
+    throw new Error("Preview generation state requires an active command");
+  }
+  return { draft: context.activeGeneration.draft };
+}
+
+function provesGeneration(
+  operation: ActiveGeneration | null,
+  workflow: OrganisationImportWorkflow,
+): boolean {
+  return operation?.reconciliation === "indeterminate" && workflow.kind === "preview";
+}
+
+function generationFoundUnchangedOrigin(
+  operation: ActiveGeneration | null,
+  workflow: OrganisationImportWorkflow,
+): boolean {
+  return (
+    operation?.reconciliation === "changed" &&
+    workflow.kind === "draft" &&
+    workflow.draft.id === operation.draft.id &&
+    workflow.draft.etag === operation.draft.etag
+  );
+}
+
 const machineSetup = setup({
   types: {} as {
     context: OrganisationImportMachineContext;
@@ -231,6 +272,9 @@ const machineSetup = setup({
     loadWorkflow: fromPromise<LoadResult>(async () => ({ status: "failure" })),
     uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
     saveResolutions: fromPromise<SaveResult, SaveInput>(async () => ({ status: "failure" })),
+    generatePreview: fromPromise<GenerateResult, GenerateInput>(async () => ({
+      status: "failure",
+    })),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -256,6 +300,27 @@ const machineSetup = setup({
       const result = loadResultFrom(event);
       return result.status === "success" && provesSave(context.activeSave, result.workflow);
     },
+    canGeneratePreview: ({ context }) =>
+      context.pendingConfirmation === null && context.workflow?.kind === "draft",
+    generationSucceeded: ({ event }) => generateResultFrom(event).status === "success",
+    generationDraftInvalid: ({ event }) => generateResultFrom(event).status === "draft-invalid",
+    generationNeedsReconciliation: ({ event }) => {
+      const status = generateResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    generationReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        result.status === "success" && provesGeneration(context.activeGeneration, result.workflow)
+      );
+    },
+    generationFoundUnchangedOrigin: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return (
+        result.status === "success" &&
+        generationFoundUnchangedOrigin(context.activeGeneration, result.workflow)
+      );
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -267,19 +332,34 @@ const machineSetup = setup({
     completeUploadUnsuccessfully: ({ context }) => context.activeUpload?.command.complete(false),
     completeSaveSuccessfully: ({ context }) => context.activeSave?.command.complete(true),
     completeSaveUnsuccessfully: ({ context }) => context.activeSave?.command.complete(false),
+    completeGenerationSuccessfully: ({ context, event }) => {
+      const result = generateResultFrom(event);
+      if (result.status === "success") context.activeGeneration?.command.complete(result.preview);
+    },
+    completeRecoveredGeneration: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      if (result.status === "success" && result.workflow.kind === "preview") {
+        context.activeGeneration?.command.complete(result.workflow.preview);
+      }
+    },
+    completeGenerationUnsuccessfully: ({ context }) =>
+      context.activeGeneration?.command.complete(null),
     completeReconciliationUnsuccessfully: ({ context }) => {
       context.activeUpload?.command.complete(false);
       context.activeSave?.command.complete(false);
+      context.activeGeneration?.command.complete(null);
     },
     supersedeCommands: ({ context }) => {
       context.activeReload?.complete(false);
       context.activeUpload?.command.complete(false);
       context.activeSave?.command.complete(false);
+      context.activeGeneration?.command.complete(null);
     },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
       activeUpload: null,
       activeSave: null,
+      activeGeneration: null,
       error: null,
     }),
     captureUpload: assign({
@@ -303,6 +383,17 @@ const machineSetup = setup({
               draft: context.workflow.draft,
               strategy: event.strategy,
               decisions: event.decisions,
+              command: event.command,
+              reconciliation: null,
+            }
+          : null,
+      error: null,
+    }),
+    captureGeneration: assign({
+      activeGeneration: ({ context, event }) =>
+        event.type === "GENERATE_PREVIEW" && context.workflow?.kind === "draft"
+          ? {
+              draft: context.workflow.draft,
               command: event.command,
               reconciliation: null,
             }
@@ -378,6 +469,38 @@ const machineSetup = setup({
       error: "failure",
       activeSave: null,
     }),
+    adoptGeneratedPreview: assign({
+      workflow: ({ event }) => {
+        const result = generateResultFrom(event);
+        return result.status === "success" ? { kind: "preview", preview: result.preview } : null;
+      },
+      error: null,
+      activeGeneration: null,
+    }),
+    adoptInvalidDraft: assign({
+      workflow: ({ event }) => {
+        const result = generateResultFrom(event);
+        return result.status === "draft-invalid" ? { kind: "draft", draft: result.draft } : null;
+      },
+      error: "draft-invalid",
+      activeGeneration: null,
+    }),
+    prepareGenerationReconciliation: assign({
+      activeGeneration: ({ context, event }) => {
+        const result = generateResultFrom(event);
+        if (
+          context.activeGeneration === null ||
+          (result.status !== "changed" && result.status !== "indeterminate")
+        ) {
+          return null;
+        }
+        return { ...context.activeGeneration, reconciliation: result.status };
+      },
+    }),
+    recordGenerationFailure: assign({
+      error: "failure",
+      activeGeneration: null,
+    }),
     adoptProvenReconciliation: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
@@ -386,6 +509,7 @@ const machineSetup = setup({
       error: null,
       activeUpload: null,
       activeSave: null,
+      activeGeneration: null,
     }),
     adoptUncreditedReconciliation: assign({
       workflow: ({ event }) => {
@@ -395,11 +519,23 @@ const machineSetup = setup({
       error: "failure",
       activeUpload: null,
       activeSave: null,
+      activeGeneration: null,
+    }),
+    adoptDraftChangedReconciliation: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      error: "draft-changed",
+      activeUpload: null,
+      activeSave: null,
+      activeGeneration: null,
     }),
     recordReconciliationFailure: assign({
       error: "failure",
       activeUpload: null,
       activeSave: null,
+      activeGeneration: null,
     }),
   },
 });
@@ -416,6 +552,7 @@ export const organisationImportMachine = machineSetup.createMachine({
     activeReload: null,
     activeUpload: null,
     activeSave: null,
+    activeGeneration: null,
   }),
   states: {
     loading: {
@@ -450,6 +587,11 @@ export const organisationImportMachine = machineSetup.createMachine({
           guard: "canSaveResolutions",
           target: "savingResolutions",
           actions: "captureSave",
+        },
+        GENERATE_PREVIEW: {
+          guard: "canGeneratePreview",
+          target: "generatingPreview",
+          actions: "captureGeneration",
         },
       },
     },
@@ -512,6 +654,38 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
+    generatingPreview: {
+      invoke: {
+        id: "generatePreview",
+        src: "generatePreview",
+        input: ({ context }) => generationInputFrom(context),
+        onDone: [
+          {
+            guard: "generationSucceeded",
+            target: "idle",
+            actions: ["completeGenerationSuccessfully", "adoptGeneratedPreview"],
+          },
+          {
+            guard: "generationDraftInvalid",
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "adoptInvalidDraft"],
+          },
+          {
+            guard: "generationNeedsReconciliation",
+            target: "reconciling",
+            actions: "prepareGenerationReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "recordGenerationFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeGenerationUnsuccessfully", "recordGenerationFailure"],
+        },
+      },
+    },
     reconciling: {
       invoke: {
         id: "reconcileWorkflow",
@@ -526,6 +700,16 @@ export const organisationImportMachine = machineSetup.createMachine({
             guard: "saveReconciliationProven",
             target: "idle",
             actions: ["completeSaveSuccessfully", "adoptProvenReconciliation"],
+          },
+          {
+            guard: "generationReconciliationProven",
+            target: "idle",
+            actions: ["completeRecoveredGeneration", "adoptProvenReconciliation"],
+          },
+          {
+            guard: "generationFoundUnchangedOrigin",
+            target: "idle",
+            actions: ["completeGenerationUnsuccessfully", "adoptDraftChangedReconciliation"],
           },
           {
             guard: "loadSucceeded",
@@ -569,6 +753,7 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
       saveResolutions: fromPromise(({ input }) =>
         services.saveResolutions(input.draft, input.strategy, input.decisions),
       ),
+      generatePreview: fromPromise(({ input }) => services.generatePreview(input.draft)),
     },
   });
 }
@@ -592,9 +777,11 @@ export function selectMutation(
 ): OrganisationImportMutationStatus {
   if (snapshot.matches("uploading")) return "uploading";
   if (snapshot.matches("reconciling")) {
-    return snapshot.context.activeSave === null ? "uploading" : "saving";
+    if (snapshot.context.activeSave !== null) return "saving";
+    return snapshot.context.activeGeneration === null ? "uploading" : "generating";
   }
   if (snapshot.matches("savingResolutions")) return "saving";
+  if (snapshot.matches("generatingPreview")) return "generating";
   return "idle";
 }
 

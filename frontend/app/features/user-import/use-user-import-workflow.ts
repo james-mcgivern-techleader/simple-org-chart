@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useActorRef, useSelector } from "@xstate/react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
-import { useImportWorkflowRunner } from "../import-workflow/use-import-workflow-runner";
 import {
-  createImportDraft,
   confirmImportPreview,
+  createImportDraft,
   generateImportPreview,
   loadImportWorkflow,
   revalidateImportPreview,
@@ -14,7 +15,6 @@ import {
 } from "./api";
 import type {
   FirstRow,
-  UserImportDraft,
   UserImportConfirmationResult,
   UserImportDraftSettings,
   UserImportIssue,
@@ -27,21 +27,27 @@ import {
   savePendingImportConfirmation,
   type PendingImportConfirmation,
 } from "./pending-confirmation";
+import {
+  provideUserImportMachine,
+  selectConfirmationResult,
+  selectError,
+  selectMutation,
+  selectReconciliationKey,
+  selectUploadIssues,
+  selectWorkflowState,
+  type UserImportCommand,
+  type UserImportMachineEvent,
+  type UserImportMachineServices,
+  type UserImportMutationStatus,
+  type UserImportWorkflowError,
+  type UserImportWorkflowState,
+} from "./user-import-machine";
 
-export type UserImportWorkflowState =
-  | { status: "loading" }
-  | { status: "empty" }
-  | { status: "draft"; draft: UserImportDraft }
-  | { status: "preview"; preview: UserImportPreview }
-  | { status: "error"; workflow: UserImportWorkflow | null };
-
-export type UserImportMutationStatus =
-  "idle" | "saving" | "generating" | "uploading" | "revalidating" | "confirming";
-export type UserImportWorkflowError = "failure" | "mapping-rejected" | "upload-rejected" | null;
-
-type SaveWaiter = (saved: boolean) => void;
-type ActiveMutation = Exclude<UserImportMutationStatus, "idle">;
-type WorkflowError = Exclude<UserImportWorkflowError, null>;
+export type {
+  UserImportMutationStatus,
+  UserImportWorkflowError,
+  UserImportWorkflowState,
+} from "./user-import-machine";
 
 export type UseUserImportWorkflowResult = {
   state: UserImportWorkflowState;
@@ -61,301 +67,116 @@ export type UseUserImportWorkflowResult = {
   reload: () => Promise<boolean>;
 };
 
-function stateFromWorkflow(
-  workflow: UserImportWorkflow,
-): Exclude<UserImportWorkflowState, { status: "loading" | "error" }> {
-  switch (workflow.kind) {
-    case "empty":
-      return { status: "empty" };
-    case "draft":
-      return { status: "draft", draft: workflow.draft };
-    case "preview":
-      return { status: "preview", preview: workflow.preview };
+function createServices(request: ApiRequest): UserImportMachineServices {
+  return {
+    load: () => loadImportWorkflow(request),
+    upload: (file, firstRow, inheritFrom) =>
+      createImportDraft(request, file, firstRow, inheritFrom),
+    saveSettings: (draft, settings) =>
+      updateImportDraftSettings(request, draft.id, draft.etag, settings),
+    generatePreview: (draft) => generateImportPreview(request, draft.id, draft.etag),
+    returnToMap: (preview) => returnPreviewToDraft(request, preview.id, preview.etag),
+    revalidate: (preview) => revalidateImportPreview(request, preview.id, preview.etag),
+    confirm: (pending) =>
+      confirmImportPreview(request, pending.previewId, pending.etag, pending.idempotencyKey),
+    savePendingConfirmation: savePendingImportConfirmation,
+    clearPendingConfirmation: clearPendingImportConfirmation,
+    createIdempotencyKey: () => crypto.randomUUID(),
+  };
+}
+
+function safeLoadPendingConfirmation(): PendingImportConfirmation | null {
+  try {
+    return loadPendingImportConfirmation();
+  } catch {
+    return null;
   }
 }
 
-function workflowFromState(state: UserImportWorkflowState): UserImportWorkflow | null {
-  switch (state.status) {
-    case "empty":
-      return { kind: "empty" };
-    case "draft":
-      return { kind: "draft", draft: state.draft };
-    case "preview":
-      return { kind: "preview", preview: state.preview };
-    case "error":
-      return state.workflow;
-    default:
-      return null;
-  }
-}
+type PendingCommand = { settleFallback: () => void };
 
-function identity(workflow: UserImportWorkflow | null): string {
-  return workflow?.kind === "draft"
-    ? `draft:${workflow.draft.id}`
-    : workflow?.kind === "preview"
-      ? `preview:${workflow.preview.id}`
-      : "empty";
-}
-
-// eslint-disable-next-line max-lines-per-function -- legacy complexity debt
 export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   const { request } = useSession();
-  const [uploadIssues, setUploadIssues] = useState<UserImportIssue[]>([]);
-  const [reconciliationKey, setReconciliationKey] = useState(0);
-  const [confirmationResult, setConfirmationResult] = useState<UserImportConfirmationResult | null>(
-    null,
+  const services = useMemo(() => createServices(request), [request]);
+  const machine = useMemo(() => provideUserImportMachine(services), [services]);
+  const input = useMemo(() => ({ pendingConfirmation: safeLoadPendingConfirmation() }), []);
+  const actor = useActorRef(machine, { input });
+  const state = useSelector(actor, selectWorkflowState);
+  const mutation = useSelector(actor, selectMutation);
+  const error = useSelector(actor, selectError);
+  const uploadIssues = useSelector(actor, selectUploadIssues);
+  const reconciliationKey = useSelector(actor, selectReconciliationKey);
+  const confirmationResult = useSelector(actor, selectConfirmationResult);
+  const nextCommandId = useRef(0);
+  const pendingCommands = useRef(new Map<number, PendingCommand>());
+
+  const sendCommand = useCallback(
+    <T>(
+      createEvent: (command: UserImportCommand<T>) => UserImportMachineEvent,
+      fallback: T,
+    ): Promise<T> =>
+      new Promise<T>((resolve) => {
+        const id = ++nextCommandId.current;
+        const complete = (value: T) => {
+          if (!pendingCommands.current.delete(id)) return;
+          resolve(value);
+        };
+        pendingCommands.current.set(id, { settleFallback: () => complete(fallback) });
+        actor.send(createEvent({ id, complete }));
+      }),
+    [actor],
   );
-  const latestSettings = useRef<UserImportDraftSettings | null>(null);
-  const saveWaiters = useRef<SaveWaiter[]>([]);
-  const saveRunning = useRef(false);
 
-  const load = useCallback(() => loadImportWorkflow(request), [request]);
-  const onAdopt = useCallback((_workflow: UserImportWorkflow, source: "apply" | "load") => {
-    if (source === "load") setReconciliationKey((current) => current + 1);
-  }, []);
-  const runner = useImportWorkflowRunner<
-    UserImportDraft,
-    UserImportPreview,
-    ActiveMutation,
-    WorkflowError
-  >({
-    load,
-    hasPendingConfirmation: () => loadPendingImportConfirmation() !== null,
-    toState: stateFromWorkflow,
-    onAdopt,
-  });
-  const { state, mutation, error, current, apply, setError, reload, run, reconcile } = runner;
+  useEffect(
+    () => () => {
+      for (const pending of [...pendingCommands.current.values()]) pending.settleFallback();
+    },
+    [],
+  );
 
-  const settleSaves = useCallback((saved: boolean) => {
-    const waiters = saveWaiters.current.splice(0);
-    for (const waiter of waiters) waiter(saved);
-  }, []);
-
-  useEffect(() => () => settleSaves(false), [settleSaves]);
-
+  const reload = useCallback(
+    () => sendCommand((command) => ({ type: "RELOAD", command }), false),
+    [sendCommand],
+  );
   const upload = useCallback(
-    async (file: File, firstRow: FirstRow, inheritFrom?: ImportInheritance): Promise<boolean> => {
-      if (state.status === "error") return false;
-      if (saveRunning.current || latestSettings.current !== null) {
-        const saved = await new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
-        if (!saved) return false;
-      }
-      const origin = current();
-      return run(
-        "uploading",
-        () => {
-          setUploadIssues([]);
-          return createImportDraft(request, file, firstRow, inheritFrom);
-        },
-        async (result, operation) => {
-          if (result.status === "success") {
-            setConfirmationResult(null);
-            apply({ kind: "draft", draft: result.draft });
-            return true;
-          }
-          if (result.status === "upload-rejected") {
-            setUploadIssues(result.issues);
-            setError("upload-rejected");
-            return false;
-          }
-          const recovered = await reconcile(
-            result,
-            operation,
-            (next) => identity(next) !== identity(origin),
-          );
-          if (recovered) setConfirmationResult(null);
-          return recovered;
-        },
-      );
-    },
-    [apply, current, reconcile, request, run, setError, state.status],
+    (file: File, firstRow: FirstRow, inheritFrom?: ImportInheritance) =>
+      sendCommand((command) => ({ type: "UPLOAD", file, firstRow, inheritFrom, command }), false),
+    [sendCommand],
   );
-
-  const drainSaves = useCallback(async () => {
-    if (saveRunning.current) return;
-    saveRunning.current = true;
-    let saved = true;
-    while (latestSettings.current !== null) {
-      const nextSettings = latestSettings.current;
-      latestSettings.current = null;
-      const active = current();
-      if (active?.kind !== "draft") {
-        saved = false;
-        break;
-      }
-      const originId = active.draft.id;
-      const accepted = await run(
-        "saving",
-        () => updateImportDraftSettings(request, active.draft.id, active.draft.etag, nextSettings),
-        async (result, operation) => {
-          if (result.status === "success") {
-            apply({ kind: "draft", draft: result.draft });
-            return true;
-          }
-          return reconcile(
-            result,
-            operation,
-            (next) =>
-              next.kind === "draft" &&
-              next.draft.id === originId &&
-              next.draft.etag !== active.draft.etag,
-          );
-        },
-      );
-      if (!accepted) {
-        saved = false;
-        latestSettings.current = null;
-        break;
-      }
-    }
-    saveRunning.current = false;
-    settleSaves(saved);
-  }, [apply, current, reconcile, request, run, settleSaves]);
-
   const saveSettings = useCallback(
-    (settings: UserImportDraftSettings): Promise<boolean> => {
-      if (
-        state.status === "error" ||
-        (mutation !== "idle" && !saveRunning.current) ||
-        loadPendingImportConfirmation() !== null ||
-        current()?.kind !== "draft"
-      ) {
-        return Promise.resolve(false);
-      }
-      latestSettings.current = settings;
-      const result = new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
-      void drainSaves();
-      return result;
-    },
-    [current, drainSaves, mutation, state.status],
+    (settings: UserImportDraftSettings) =>
+      sendCommand((command) => ({ type: "SAVE_SETTINGS", settings, command }), false),
+    [sendCommand],
   );
-
-  const flushSettings = useCallback((): Promise<boolean> => {
-    if (!saveRunning.current && latestSettings.current === null) return Promise.resolve(true);
-    return new Promise<boolean>((resolve) => saveWaiters.current.push(resolve));
-  }, []);
-
-  const generatePreviewAction = useCallback(async (): Promise<UserImportPreview | null> => {
-    if (!(await flushSettings())) return null;
-    const active = current();
-    if (active?.kind !== "draft") return null;
-    let generated: UserImportPreview | null = null;
-    await run(
-      "generating",
-      () => generateImportPreview(request, active.draft.id, active.draft.etag),
-      async (result, operation) => {
-        if (result.status === "success") {
-          generated = result.preview;
-          apply({ kind: "preview", preview: result.preview });
-          return true;
-        }
-        if (result.status === "mapping-rejected") {
-          apply({ kind: "draft", draft: result.draft });
-          setError("mapping-rejected");
-          return false;
-        }
-        const recovered = await reconcile(result, operation, (next) => next.kind === "preview");
-        const adopted = current();
-        if (recovered && adopted?.kind === "preview") generated = adopted.preview;
-        return recovered;
-      },
-    );
-    return generated;
-  }, [apply, current, flushSettings, reconcile, request, run, setError]);
-
-  const returnToMap = useCallback(async (): Promise<boolean> => {
-    const active = current();
-    if (active?.kind !== "preview") return false;
-    return run(
-      "generating",
-      () => returnPreviewToDraft(request, active.preview.id, active.preview.etag),
-      async (result, operation) =>
-        result.status === "success"
-          ? (apply({ kind: "draft", draft: result.draft }), true)
-          : reconcile(result, operation, (next) => next.kind === "draft"),
-    );
-  }, [apply, current, reconcile, request, run]);
-
-  const revalidate = useCallback(async (): Promise<UserImportPreview | null> => {
-    const active = current();
-    if (active?.kind !== "preview") return null;
-    const originId = active.preview.id;
-    let revalidated: UserImportPreview | null = null;
-    await run(
-      "revalidating",
-      () => revalidateImportPreview(request, active.preview.id, active.preview.etag),
-      async (result, operation) => {
-        if (result.status === "success") {
-          revalidated = result.preview;
-          apply({ kind: "preview", preview: result.preview });
-          return true;
-        }
-        const recovered = await reconcile(
-          result,
-          operation,
-          (next) => next.kind === "preview" && next.preview.id !== originId,
-        );
-        const adopted = current();
-        if (recovered && adopted?.kind === "preview") revalidated = adopted.preview;
-        return recovered;
-      },
-    );
-    return revalidated;
-  }, [apply, current, reconcile, request, run]);
-
-  const runConfirmation = useCallback(
-    (pending: PendingImportConfirmation): Promise<boolean> =>
-      run(
-        "confirming",
-        () =>
-          confirmImportPreview(request, pending.previewId, pending.etag, pending.idempotencyKey),
-        async (result, operation) => {
-          if (result.status === "success") {
-            clearPendingImportConfirmation();
-            setConfirmationResult(result.result);
-            return true;
-          }
-          if (result.status === "failure" && result.indeterminate) {
-            setError("failure");
-            return false;
-          }
-          clearPendingImportConfirmation();
-          if (result.status === "stale" || result.status === "not-confirmable") {
-            await reconcile({ status: "indeterminate" }, operation, () => true);
-          } else {
-            setError("failure");
-          }
-          return false;
-        },
+  const flushSettings = useCallback(
+    () => sendCommand((command) => ({ type: "FLUSH_SETTINGS", command }), false),
+    [sendCommand],
+  );
+  const generatePreviewAction = useCallback(
+    () =>
+      sendCommand<UserImportPreview | null>(
+        (command) => ({ type: "GENERATE_PREVIEW", command }),
+        null,
       ),
-    [reconcile, request, run, setError],
+    [sendCommand],
   );
-
-  const confirm = useCallback(async (): Promise<boolean> => {
-    const stored = loadPendingImportConfirmation();
-    if (stored) return runConfirmation(stored);
-    const active = current();
-    if (
-      active?.kind !== "preview" ||
-      !active.preview.valid ||
-      active.preview.stale ||
-      active.preview.confirmed ||
-      !active.preview.confirmable
-    )
-      return false;
-    const pending = {
-      previewId: active.preview.id,
-      etag: active.preview.etag,
-      idempotencyKey: crypto.randomUUID(),
-    };
-    savePendingImportConfirmation(pending);
-    return runConfirmation(pending);
-  }, [current, runConfirmation]);
-
-  const replayPendingConfirmation = useCallback(async (): Promise<boolean> => {
-    const pending = loadPendingImportConfirmation();
-    return pending ? runConfirmation(pending) : false;
-  }, [runConfirmation]);
+  const returnToMap = useCallback(
+    () => sendCommand((command) => ({ type: "RETURN_TO_MAP", command }), false),
+    [sendCommand],
+  );
+  const revalidate = useCallback(
+    () =>
+      sendCommand<UserImportPreview | null>((command) => ({ type: "REVALIDATE", command }), null),
+    [sendCommand],
+  );
+  const confirm = useCallback(
+    () => sendCommand((command) => ({ type: "CONFIRM", command }), false),
+    [sendCommand],
+  );
+  const replayPendingConfirmation = useCallback(
+    () => sendCommand((command) => ({ type: "REPLAY_PENDING_CONFIRMATION", command }), false),
+    [sendCommand],
+  );
 
   return {
     state,
@@ -376,4 +197,17 @@ export function useUserImportWorkflow(): UseUserImportWorkflowResult {
   };
 }
 
-export { workflowFromState };
+export function workflowFromState(state: UserImportWorkflowState): UserImportWorkflow | null {
+  switch (state.status) {
+    case "empty":
+      return { kind: "empty" };
+    case "draft":
+      return { kind: "draft", draft: state.draft };
+    case "preview":
+      return { kind: "preview", preview: state.preview };
+    case "error":
+      return state.workflow;
+    default:
+      return null;
+  }
+}

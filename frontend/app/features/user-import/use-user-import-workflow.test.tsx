@@ -604,4 +604,117 @@ describe("useUserImportWorkflow", () => {
     loading.resolve({ status: "success", workflow: { kind: "draft", draft } });
     await Promise.resolve();
   });
+
+  it("settles active save, flush, and queued upload exactly once on unmount", async () => {
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
+    const saving = deferred<{ status: "success"; draft: UserImportDraft }>();
+    api.updateImportDraftSettings.mockReturnValue(saving.promise);
+    const { result, unmount } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+
+    let savePromise!: Promise<boolean>;
+    let flushPromise!: Promise<boolean>;
+    let uploadPromise!: Promise<boolean>;
+    act(() => {
+      savePromise = result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" });
+      flushPromise = result.current.flushSettings();
+      uploadPromise = result.current.upload(new File(["Name\nAda"], "users.csv"), "HEADER");
+    });
+    await waitFor(() => expect(result.current.mutation).toBe("saving"));
+    unmount();
+
+    await expect(savePromise).resolves.toBe(false);
+    await expect(flushPromise).resolves.toBe(false);
+    await expect(uploadPromise).resolves.toBe(false);
+    expect(api.createImportDraft).not.toHaveBeenCalled();
+    saving.resolve({ status: "success", draft });
+    await Promise.resolve();
+  });
+
+  it("settles an active preview command null on unmount and ignores its late result", async () => {
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
+    const generation = deferred<{ status: "success"; preview: UserImportPreview }>();
+    api.generateImportPreview.mockReturnValue(generation.promise);
+    const { result, unmount } = renderHook(() => useUserImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+
+    let generated!: Promise<UserImportPreview | null>;
+    act(() => {
+      generated = result.current.generatePreview();
+    });
+    await waitFor(() => expect(result.current.mutation).toBe("generating"));
+    unmount();
+    await expect(generated).resolves.toBeNull();
+
+    generation.resolve({ status: "success", preview });
+    await Promise.resolve();
+  });
+
+  it("renders and reloads when pending confirmation storage get throws", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      const { result } = renderHook(() => useUserImportWorkflow());
+      await waitFor(() => expect(result.current.state.status).toBe("empty"));
+      await act(async () => {
+        await expect(result.current.replayPendingConfirmation()).resolves.toBe(false);
+        await expect(result.current.reload()).resolves.toBe(true);
+      });
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it("returns false without calling confirmation API when pending storage set throws", async () => {
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      const { result } = renderHook(() => useUserImportWorkflow());
+      await waitFor(() => expect(result.current.state.status).toBe("preview"));
+      await act(async () => {
+        await expect(result.current.confirm()).resolves.toBe(false);
+      });
+      expect(api.confirmImportPreview).not.toHaveBeenCalled();
+      expect(result.current.error).toBe("failure");
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("retains successful confirmation when pending storage remove throws", async () => {
+    sessionStorage.setItem(
+      "user-import.pending-confirmation",
+      JSON.stringify({ previewId: preview.id, etag: preview.etag, idempotencyKey }),
+    );
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
+    api.confirmImportPreview.mockResolvedValue({ status: "success", result: confirmationResult });
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    try {
+      const { result } = renderHook(() => useUserImportWorkflow());
+      await waitFor(() => expect(result.current.state.status).toBe("preview"));
+      await act(async () => {
+        await expect(result.current.confirm()).resolves.toBe(true);
+      });
+      expect(result.current.confirmationResult).toEqual(confirmationResult);
+    } finally {
+      removeItem.mockRestore();
+    }
+  });
 });

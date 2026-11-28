@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -85,6 +87,25 @@ class OrganisationExportControllerTests {
 				.andExpect(jsonPath("$.message").value("Organisation export requires complete profiles"))
 				.andExpect(jsonPath("$.path").value("/api/organisation-export"))
 				.andExpect(jsonPath("$.incompleteProfiles").value(2));
+	}
+
+	@Test
+	void mapsPortableLimitToTheCountOnlyConflictBody() throws Exception {
+		OrganisationDataSnapshot empty = new OrganisationDataSnapshot(List.of(), List.of(), List.of(), List.of());
+		when(service.export()).thenThrow(new OrganisationExportLimitExceededException(empty));
+
+		mockMvc.perform(get("/api/organisation-export").with(oidcLogin().oidcUser(principal())))
+				.andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(8)))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("ORGANISATION_EXPORT_LIMIT_EXCEEDED"))
+				.andExpect(jsonPath("$.message").value("Organisation export exceeds the portable JSON limits"))
+				.andExpect(jsonPath("$.path").value("/api/organisation-export"))
+				.andExpect(jsonPath("$.people").value(0))
+				.andExpect(jsonPath("$.teams").value(0))
+				.andExpect(jsonPath("$.jobRoles").value(0))
+				.andExpect(jsonPath("$.positions").value(0));
 	}
 
 	private static LocalOidcUser principal() {

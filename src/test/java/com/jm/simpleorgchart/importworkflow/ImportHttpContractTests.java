@@ -80,7 +80,13 @@ class ImportHttpContractTests extends PostgresIntegrationTest {
 		String path = "/api/imports/" + type + "/previews/" + ID + "/revalidations";
 		mockMvc.perform(post(path).with(login(administrator)).with(plainHeaderCsrf()))
 				.andExpect(status().isPreconditionRequired())
-				.andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
+				.andExpect(content().contentType("application/json"))
+				.andExpect(jsonPath("$.*").value(org.hamcrest.Matchers.hasSize(4)))
+				.andExpect(jsonPath("$.status").value(428))
+				.andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"))
+				.andExpect(jsonPath("$.message").value("If-Match is required"))
+				.andExpect(jsonPath("$.path").value(
+						"/api/imports/" + type + "/previews/{previewId}/revalidations"));
 
 		mockMvc.perform(post(path).with(login(administrator)).with(plainHeaderCsrf())
 				.header("If-Match", "\"one\"", "\"two\""))

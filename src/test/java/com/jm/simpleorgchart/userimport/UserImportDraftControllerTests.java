@@ -54,6 +54,21 @@ class UserImportDraftControllerTests {
 	@Autowired JsonMapper jsonMapper;
 
 	@Test
+	void structuralFailureUsesTheUserImportIssueEnvelope() throws Exception {
+		mockMvc.perform(upload(new MockHttpSession(), "", "{\"firstRow\":\"HEADER\"}"))
+				.andExpect(status().isUnprocessableEntity())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(422))
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_INVALID"))
+				.andExpect(jsonPath("$.message").value("User import draft is invalid"))
+				.andExpect(jsonPath("$.path").value("/api/imports/users/drafts"))
+				.andExpect(jsonPath("$.issues[0].code").value("EMPTY_FILE"))
+				.andExpect(jsonPath("$.issues[0].phase").value("FILE"))
+				.andExpect(jsonPath("$.issues[0].sourceColumn").isEmpty())
+				.andExpect(jsonPath("$.issues[0].message").value("CSV file must contain at least one record"));
+	}
+
+	@Test
 	void headerUploadReturnsLocationStrongEtagBlankSettingsAndAuthoritativeSamples() throws Exception {
 		MvcResult result = mockMvc.perform(upload(new MockHttpSession(), CSV, "{\"firstRow\":\"HEADER\"}"))
 				.andExpect(status().isCreated())

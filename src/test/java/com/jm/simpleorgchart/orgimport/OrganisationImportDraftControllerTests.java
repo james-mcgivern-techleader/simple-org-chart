@@ -104,7 +104,14 @@ class OrganisationImportDraftControllerTests {
 	@Test void fatalUploadPreservesUsableDraftAndSemanticInvalidityReplacesIt() throws Exception {
 		var session = new MockHttpSession(); var created = create(session); var location = created.getResponse().getHeader("Location");
 		mvc.perform(upload(session, "{" , SETTINGS)).andExpect(status().isUnprocessableContent())
-				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_INVALID"));
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(422))
+				.andExpect(jsonPath("$.code").value("IMPORT_DRAFT_INVALID"))
+				.andExpect(jsonPath("$.message").value("Organisation import draft is invalid"))
+				.andExpect(jsonPath("$.path").value("/api/imports/organisation/drafts"))
+				.andExpect(jsonPath("$.issues[0].code").value("MALFORMED_JSON"))
+				.andExpect(jsonPath("$.issues[0].location").isEmpty())
+				.andExpect(jsonPath("$.issues[0].message").value("Organisation JSON is malformed"));
 		mvc.perform(get(location).session(session).with(login(ACTOR))).andExpect(status().isOk());
 		mvc.perform(upload(session, JSON.replace("Engineering", ""), SETTINGS)).andExpect(status().isCreated())
 				.andExpect(jsonPath("$.draft.issues[0].code").value("BLANK_VALUE"));

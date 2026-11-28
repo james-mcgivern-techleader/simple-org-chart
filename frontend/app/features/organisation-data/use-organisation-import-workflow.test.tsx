@@ -107,6 +107,45 @@ describe("useOrganisationImportWorkflow", () => {
     }
   });
 
+  it("settles an active command once when the hook unmounts", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValueOnce({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
+    const late = deferred<Awaited<ReturnType<typeof api.generateOrganisationImportPreview>>>();
+    vi.mocked(api.generateOrganisationImportPreview).mockReturnValue(late.promise);
+    const { result, unmount } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+
+    let completion!: Promise<typeof preview | null>;
+    act(() => {
+      completion = result.current.generatePreview();
+    });
+    unmount();
+    await expect(completion).resolves.toBeNull();
+    late.resolve({ status: "success", preview });
+    await expect(completion).resolves.toBeNull();
+  });
+
+  it("keeps the existing hook result shape while a machine actor is mutating", async () => {
+    vi.mocked(api.loadOrganisationImportWorkflow).mockResolvedValueOnce({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
+    const late = deferred<Awaited<ReturnType<typeof api.generateOrganisationImportPreview>>>();
+    vi.mocked(api.generateOrganisationImportPreview).mockReturnValue(late.promise);
+    const { result, unmount } = renderHook(() => useOrganisationImportWorkflow());
+    await waitFor(() => expect(result.current.state.status).toBe("draft"));
+
+    act(() => {
+      void result.current.generatePreview();
+    });
+    expect(result.current.state).toEqual({ status: "draft", draft });
+    expect(result.current.mutation).toBe("generating");
+    unmount();
+    late.resolve({ status: "success", preview });
+  });
+
   it("applies uploads and mutations from server truth", async () => {
     vi.mocked(api.createOrganisationImportDraft).mockResolvedValue({ status: "success", draft });
     vi.mocked(api.updateOrganisationImportResolutions).mockResolvedValue({

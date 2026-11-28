@@ -47,6 +47,19 @@ routes. The duplicated domain engines are not evidence for a format-neutral impo
 and organisation colour/position decisions express different concepts and should continue to evolve
 independently.
 
+## Amendment: domain-specific organisation orchestration (2026-11-28)
+
+The shared transport helpers, pending-confirmation tuple format, and proof-based reconciliation rules
+remain authoritative for both import domains. Organisation import now expresses its domain-specific
+workflow through a concrete XState v5 machine and the official React integration. User import continues to
+use the shared hook runner.
+
+This does not create a second protocol. It makes the organisation workflow's loading, mutation,
+reconciliation, confirmation, and recovery lifecycle explicit while retaining the shared kernel at the
+transport and safety boundaries. If user import later needs a state machine, prefer another concrete
+domain machine and extract only demonstrated common predicates or actors; do not recreate a generic
+callback-driven state-machine abstraction.
+
 ## Options considered
 
 ### Option 1 (SELECTED): Share the protocol kernel and cut over both APIs atomically
@@ -108,3 +121,5 @@ engines. James chose the native shared-kernel cutover without compatibility rout
   * [Atomic import confirmation decision](0004-make-import-confirmation-atomic-and-retry-safe.md)
   * [Shared backend kernel](../../src/main/java/com/jm/simpleorgchart/importworkflow)
   * [Shared frontend kernel](../../frontend/app/features/import-workflow)
+  * [Organisation XState design](../superpowers/specs/2026-11-27-frontend-import-state-machine-and-formatting-design.md)
+  * [Organisation XState implementation plan](../superpowers/plans/2026-11-27-frontend-import-state-machine-and-formatting.md)

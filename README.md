@@ -659,12 +659,19 @@ Node 24 is optional for frontend-only work; Maven installs the pinned toolchain 
 ```shell
 npm run generate:api
 npm run check:api-boundaries
+npm run format
+npm run format:check
 npm run lint
 npm run typecheck
 npm test
 npm run verify
 npm run build
 ```
+
+`npm run verify` enforces Prettier formatting and the production TypeScript/TSX complexity ratchet:
+cyclomatic complexity 15, nesting depth 4, and 150 non-blank/non-comment lines per function. Generated
+API sources, dependency trees, and build output are excluded. Narrow line-local suppressions identify
+pre-existing legacy debt; they are not precedent for new production code.
 
 ## Browser API contracts
 

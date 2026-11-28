@@ -93,7 +93,10 @@ function command<T>(id = 1) {
   };
 }
 
-function services(load: UserImportMachineServices["load"]): UserImportMachineServices {
+function services(
+  load: UserImportMachineServices["load"],
+  overrides: Partial<UserImportMachineServices> = {},
+): UserImportMachineServices {
   return {
     load,
     upload: vi.fn().mockResolvedValue({ status: "failure" }),
@@ -105,6 +108,7 @@ function services(load: UserImportMachineServices["load"]): UserImportMachineSer
     savePendingConfirmation: vi.fn(),
     clearPendingConfirmation: vi.fn(),
     createIdempotencyKey: vi.fn().mockReturnValue("00000000-0000-4000-8000-000000000021"),
+    ...overrides,
   };
 }
 
@@ -114,6 +118,26 @@ function startMachine(machineServices: UserImportMachineServices) {
   });
   actor.start();
   return actor;
+}
+
+function settingsWith(existingEmailStrategy: "ERROR" | "SKIP" | "REPLACE") {
+  return { ...settings, existingEmailStrategy };
+}
+
+function saveSettings(
+  actor: ReturnType<typeof startMachine>,
+  value: UserImportDraftSettings,
+  id = 1,
+) {
+  const next = command<boolean>(id);
+  actor.send({ type: "SAVE_SETTINGS", settings: value, command: next.value });
+  return next;
+}
+
+function flushSettings(actor: ReturnType<typeof startMachine>, id = 1) {
+  const next = command<boolean>(id);
+  actor.send({ type: "FLUSH_SETTINGS", command: next.value });
+  return next;
 }
 
 describe("userImportMachine discovery", () => {
@@ -211,6 +235,247 @@ describe("userImportMachine discovery", () => {
     await waitFor(actor, (snapshot) => snapshot.matches("error"));
     expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "error", workflow: null });
     expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+});
+
+describe("userImportMachine settings", () => {
+  it("saves settings against the current draft and adopts the returned ETag", async () => {
+    const nextSettings = settingsWith("SKIP");
+    const saved = { ...draft, etag: '"draft:1"', settings: nextSettings };
+    const save = vi.fn().mockResolvedValue({ status: "success", draft: saved });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { saveSettings: save },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const request = saveSettings(actor, nextSettings);
+    await expect(request.promise).resolves.toBe(true);
+    expect(save).toHaveBeenCalledWith(draft, nextSettings);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: saved });
+    expect(request.complete).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("coalesces in-flight edits to the latest settings and settles every batch waiter true", async () => {
+    const firstResult = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
+    const firstSettings = settingsWith("SKIP");
+    const latestSettings = settingsWith("REPLACE");
+    const firstSaved = { ...draft, etag: '"draft:1"', settings: firstSettings };
+    const latestSaved = { ...draft, etag: '"draft:2"', settings: latestSettings };
+    const save = vi
+      .fn<UserImportMachineServices["saveSettings"]>()
+      .mockReturnValueOnce(firstResult.promise)
+      .mockResolvedValueOnce({ status: "success", draft: latestSaved });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { saveSettings: save },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const first = saveSettings(actor, firstSettings, 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("savingSettings"));
+    const intermediate = saveSettings(actor, settingsWith("ERROR"), 2);
+    const latest = saveSettings(actor, latestSettings, 3);
+    const flush = flushSettings(actor, 4);
+
+    firstResult.resolve({ status: "success", draft: firstSaved });
+    await expect(first.promise).resolves.toBe(true);
+    await expect(intermediate.promise).resolves.toBe(true);
+    await expect(latest.promise).resolves.toBe(true);
+    await expect(flush.promise).resolves.toBe(true);
+
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenNthCalledWith(1, draft, firstSettings);
+    expect(save).toHaveBeenNthCalledWith(2, firstSaved, latestSettings);
+    for (const request of [first, intermediate, latest, flush]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "draft",
+      draft: latestSaved,
+    });
+    actor.stop();
+  });
+
+  it("flush joins an active batch and resolves immediately when no batch exists", async () => {
+    const pending = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
+    const save = vi.fn(() => pending.promise);
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { saveSettings: save },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const immediate = flushSettings(actor);
+    await expect(immediate.promise).resolves.toBe(true);
+    const saved = saveSettings(actor, settingsWith("SKIP"), 2);
+    await waitFor(actor, (snapshot) => snapshot.matches("savingSettings"));
+    const joined = flushSettings(actor, 3);
+    expect(joined.complete).not.toHaveBeenCalled();
+
+    pending.resolve({
+      status: "success",
+      draft: { ...draft, etag: '"draft:1"', settings: settingsWith("SKIP") },
+    });
+    await expect(saved.promise).resolves.toBe(true);
+    await expect(joined.promise).resolves.toBe(true);
+    expect(immediate.complete).toHaveBeenCalledTimes(1);
+    expect(joined.complete).toHaveBeenCalledTimes(1);
+    actor.stop();
+  });
+
+  it("rejects settings outside an idle or saving draft without calling the API", async () => {
+    const save = vi.fn().mockResolvedValue({ status: "success", draft });
+    const empty = startMachine(
+      services(vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "empty" } }), {
+        saveSettings: save,
+      }),
+    );
+    await waitFor(empty, (snapshot) => snapshot.matches("idle"));
+    await expect(saveSettings(empty, settings).promise).resolves.toBe(false);
+    empty.stop();
+
+    const previewActor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        { saveSettings: save },
+      ),
+    );
+    await waitFor(previewActor, (snapshot) => snapshot.matches("idle"));
+    await expect(saveSettings(previewActor, settings).promise).resolves.toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    previewActor.stop();
+  });
+
+  it("credits indeterminate save only for the same draft with a different ETag", async () => {
+    const recovered = { ...draft, etag: '"draft:1"', settings: settingsWith("SKIP") };
+    const recoveredLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "draft", draft: recovered },
+      });
+    const recoveredActor = startMachine(
+      services(recoveredLoad, {
+        saveSettings: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(recoveredActor, (snapshot) => snapshot.matches("idle"));
+    await expect(saveSettings(recoveredActor, settingsWith("SKIP")).promise).resolves.toBe(true);
+    expect(selectWorkflowState(recoveredActor.getSnapshot())).toEqual({
+      status: "draft",
+      draft: recovered,
+    });
+    expect(selectReconciliationKey(recoveredActor.getSnapshot())).toBe(2);
+    recoveredActor.stop();
+
+    const different = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000099", etag: '"draft:1"' };
+    const differentLoad = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "draft", draft: different },
+      });
+    const differentActor = startMachine(
+      services(differentLoad, {
+        saveSettings: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(differentActor, (snapshot) => snapshot.matches("idle"));
+    await expect(saveSettings(differentActor, settingsWith("SKIP")).promise).resolves.toBe(false);
+    differentActor.stop();
+  });
+
+  it("adopts definitive changed save truth but fails the batch and discards queued settings", async () => {
+    const mutation = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
+    const replacement = { ...draft, etag: '"draft:server"', settings: settingsWith("ERROR") };
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "draft", draft: replacement },
+      });
+    const save = vi.fn(() => mutation.promise);
+    const actor = startMachine(services(load, { saveSettings: save }));
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("savingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    mutation.resolve({ status: "changed" });
+
+    await expect(active.promise).resolves.toBe(false);
+    await expect(queued.promise).resolves.toBe(false);
+    await expect(flush.promise).resolves.toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "draft",
+      draft: replacement,
+    });
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+
+  it("fails the batch when rediscovery cannot prove the attempted save", async () => {
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } });
+    const actor = startMachine(
+      services(load, {
+        saveSettings: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(saveSettings(actor, settingsWith("SKIP")).promise).resolves.toBe(false);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+
+  it("reload settles active, queued, and flush ports once and suppresses late save results", async () => {
+    const mutation = deferred<Awaited<ReturnType<UserImportMachineServices["saveSettings"]>>>();
+    const load = vi
+      .fn<UserImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } });
+    const actor = startMachine(services(load, { saveSettings: vi.fn(() => mutation.promise) }));
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    const active = saveSettings(actor, settingsWith("SKIP"), 1);
+    await waitFor(actor, (snapshot) => snapshot.matches("savingSettings"));
+    const queued = saveSettings(actor, settingsWith("REPLACE"), 2);
+    const flush = flushSettings(actor, 3);
+    const reload = command<boolean>(4);
+    actor.send({ type: "RELOAD", command: reload.value });
+
+    await expect(active.promise).resolves.toBe(false);
+    await expect(queued.promise).resolves.toBe(false);
+    await expect(flush.promise).resolves.toBe(false);
+    await expect(reload.promise).resolves.toBe(true);
+    mutation.resolve({
+      status: "success",
+      draft: { ...draft, etag: '"draft:late"', settings: settingsWith("SKIP") },
+    });
+    await Promise.resolve();
+
+    for (const request of [active, queued, flush, reload]) {
+      expect(request.complete).toHaveBeenCalledTimes(1);
+    }
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "preview", preview });
     actor.stop();
   });
 });

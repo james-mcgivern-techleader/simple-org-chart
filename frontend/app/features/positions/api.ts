@@ -1,7 +1,10 @@
 import type { PositionRequest, PositionOccupantRequest } from "../../api/generated/types.gen";
 import {
-  zListPositionsResponse, zGetPositionResponse, zCreatePositionResponse,
-  zReplacePositionResponse, zAssignPositionOccupantResponse,
+  zListPositionsResponse,
+  zGetPositionResponse,
+  zCreatePositionResponse,
+  zReplacePositionResponse,
+  zAssignPositionOccupantResponse,
 } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { parseApiError } from "../../conflict-response";
@@ -9,12 +12,10 @@ import type { ApiRequest } from "../../auth/session";
 import { type Position, type PositionInput } from "./model";
 
 export type PositionListResult =
-  | { status: "success"; positions: Position[] }
-  | { status: "failure" };
+  { status: "success"; positions: Position[] } | { status: "failure" };
 
 export type PositionMutationResult =
-  | { status: "success"; position: Position }
-  | { status: "failure" };
+  { status: "success"; position: Position } | { status: "failure" };
 
 const jsonHeaders = { Accept: "application/json", "Content-Type": "application/json" };
 
@@ -29,7 +30,10 @@ export async function listPositions(request: ApiRequest): Promise<PositionListRe
   }
 }
 
-export async function getPosition(request: ApiRequest, id: string): Promise<PositionMutationResult> {
+export async function getPosition(
+  request: ApiRequest,
+  id: string,
+): Promise<PositionMutationResult> {
   try {
     const result = await request(`/api/positions/${encodeURIComponent(id)}`, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
@@ -54,14 +58,20 @@ async function savePosition(
       body: JSON.stringify({ managerPositionId, teamId, jobRoleId } satisfies PositionRequest),
     });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const position = parseApiResponse(method === "POST" ? zCreatePositionResponse : zReplacePositionResponse, await result.response.json());
+    const position = parseApiResponse(
+      method === "POST" ? zCreatePositionResponse : zReplacePositionResponse,
+      await result.response.json(),
+    );
     return position === null ? { status: "failure" } : { status: "success", position };
   } catch {
     return { status: "failure" };
   }
 }
 
-export function createPosition(request: ApiRequest, input: PositionInput): Promise<PositionMutationResult> {
+export function createPosition(
+  request: ApiRequest,
+  input: PositionInput,
+): Promise<PositionMutationResult> {
   return savePosition(request, "/api/positions", "POST", input);
 }
 
@@ -85,7 +95,10 @@ export async function assignPositionOccupant(
       body: JSON.stringify({ userId } satisfies PositionOccupantRequest),
     });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const position = parseApiResponse(zAssignPositionOccupantResponse, await result.response.json());
+    const position = parseApiResponse(
+      zAssignPositionOccupantResponse,
+      await result.response.json(),
+    );
     return position === null ? { status: "failure" } : { status: "success", position };
   } catch {
     return { status: "failure" };
@@ -94,7 +107,10 @@ export async function assignPositionOccupant(
 
 export type DeletePositionResult = "deleted" | "occupied" | "has-reports" | "failure";
 
-export async function deletePosition(request: ApiRequest, id: string): Promise<DeletePositionResult> {
+export async function deletePosition(
+  request: ApiRequest,
+  id: string,
+): Promise<DeletePositionResult> {
   try {
     const result = await request(`/api/positions/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (result.kind !== "success") return "failure";

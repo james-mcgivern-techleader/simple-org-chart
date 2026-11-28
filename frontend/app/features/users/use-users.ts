@@ -51,9 +51,9 @@ export function useUsers(query: UserPageQuery): UseUsersResult {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setState((current) => current.status === "loaded"
-        ? { ...current, refreshing: true, error: false }
-        : current);
+      setState((current) =>
+        current.status === "loaded" ? { ...current, refreshing: true, error: false } : current,
+      );
     });
     const abortableRequest: ApiRequest = (input, init = {}) =>
       request(input, {
@@ -73,9 +73,10 @@ export function useUsers(query: UserPageQuery): UseUsersResult {
       setState(
         result.status === "success"
           ? { status: "loaded", page: result.page, refreshing: false, error: false }
-          : (current) => current.status === "loaded"
-            ? { ...current, refreshing: false, error: true }
-            : { status: "error" },
+          : (current) =>
+              current.status === "loaded"
+                ? { ...current, refreshing: false, error: true }
+                : { status: "error" },
       );
     });
     return () => {
@@ -112,10 +113,7 @@ export function useUsers(query: UserPageQuery): UseUsersResult {
       const generation = (updateGenerations.current.get(id) ?? 0) + 1;
       updateGenerations.current.set(id, generation);
       const result = await updateUser(request, id, input);
-      if (
-        result.status === "success" &&
-        updateGenerations.current.get(id) === generation
-      ) {
+      if (result.status === "success" && updateGenerations.current.get(id) === generation) {
         reload();
       }
       return result.status;

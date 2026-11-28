@@ -122,7 +122,9 @@ function TeamDialogContent({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button disabled={saving} onClick={close}>Cancel</Button>
+          <Button disabled={saving} onClick={close}>
+            Cancel
+          </Button>
           <Button disabled={saving || !isDraftColourValid} type="submit" variant="contained">
             {saving ? "Saving…" : mode === "create" ? "Create" : "Save changes"}
           </Button>
@@ -148,11 +150,7 @@ type TeamDeleteDialogProps = {
 
 type DeleteError = "in-use" | "generic" | null;
 
-function TeamDeleteDialogContent({
-  team,
-  onClose,
-  onDelete,
-}: TeamDeleteDialogProps): ReactElement {
+function TeamDeleteDialogContent({ team, onClose, onDelete }: TeamDeleteDialogProps): ReactElement {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<DeleteError>(null);
 
@@ -187,9 +185,7 @@ function TeamDeleteDialogContent({
       <DialogTitle id="delete-team-title">Delete team</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          <DialogContentText>
-            Delete {team?.name}? This action cannot be undone.
-          </DialogContentText>
+          <DialogContentText>Delete {team?.name}? This action cannot be undone.</DialogContentText>
           {deleteError === "in-use" && (
             <Alert severity="error">Reassign users from this team before deleting it.</Alert>
           )}
@@ -199,7 +195,9 @@ function TeamDeleteDialogContent({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button disabled={deleting} onClick={close}>Cancel</Button>
+        <Button disabled={deleting} onClick={close}>
+          Cancel
+        </Button>
         <Button
           color="error"
           disabled={deleting}

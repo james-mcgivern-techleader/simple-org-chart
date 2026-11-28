@@ -48,20 +48,24 @@ function requestPath(input: RequestInfo | URL): string {
 }
 
 function renderTeams(teamResponse: Response | Promise<Response>): void {
-  renderTeamsWithFetch(vi.fn((input: RequestInfo | URL) => {
-    const path = requestPath(input);
-    if (path === "/api/session") {
-      return Promise.resolve(jsonResponse(authenticatedSession));
-    }
-    if (path === "/api/csrf") {
-      return Promise.resolve(jsonResponse({
-        parameterName: "_csrf",
-        headerName: "X-XSRF-TOKEN",
-        token: "csrf-value",
-      }));
-    }
-    return Promise.resolve(teamResponse);
-  }));
+  renderTeamsWithFetch(
+    vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") {
+        return Promise.resolve(jsonResponse(authenticatedSession));
+      }
+      if (path === "/api/csrf") {
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
+      }
+      return Promise.resolve(teamResponse);
+    }),
+  );
 }
 
 function renderTeamsWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
@@ -87,17 +91,27 @@ describe("TeamsPage", () => {
   it("lists teams sorted by name with an edit action", async () => {
     renderTeams(jsonResponse(teams));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Manage teams" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Manage teams" }),
+    ).toBeInTheDocument();
     await screen.findByText("Platform");
     const rows = screen.getAllByRole("row").slice(1);
-    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent))
-      .toEqual(["Analytics", "Platform"]);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual([
+      "Analytics",
+      "Platform",
+    ]);
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: /delete/i })).toHaveLength(2);
     for (const row of rows) {
-      expect(within(row).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
-        .toEqual([`Edit ${within(row).getAllByRole("cell")[0].textContent}`, `Delete ${within(row).getAllByRole("cell")[0].textContent}`]);
+      expect(
+        within(row)
+          .getAllByRole("button")
+          .map((button) => button.getAttribute("aria-label")),
+      ).toEqual([
+        `Edit ${within(row).getAllByRole("cell")[0].textContent}`,
+        `Delete ${within(row).getAllByRole("cell")[0].textContent}`,
+      ]);
     }
     expect(screen.getByRole("button", { name: "Delete Analytics" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Delete Platform" })).toBeEnabled();
@@ -130,22 +144,24 @@ describe("TeamsPage", () => {
 
     const platformDelete = await screen.findByRole("button", { name: "Delete Platform" });
     fireEvent.mouseOver(platformDelete.parentElement!);
-    expect(await screen.findByText(
-      "This team has 1 member. Reassign them before deleting the team.",
-    )).toBeInTheDocument();
+    expect(
+      await screen.findByText("This team has 1 member. Reassign them before deleting the team."),
+    ).toBeInTheDocument();
   });
 
   it("opens confirmation for an unused team and cancellation issues no delete", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
-      const method = input instanceof Request ? input.method : init?.method ?? "GET";
+      const method = input instanceof Request ? input.method : (init?.method ?? "GET");
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
       if (method === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
       return Promise.resolve(jsonResponse(teams));
@@ -159,10 +175,12 @@ describe("TeamsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog", { name: "Delete team" })).toBeNull();
-    expect(fetchMock.mock.calls.some(([input, init]) => {
-      const method = input instanceof Request ? input.method : init?.method;
-      return method === "DELETE";
-    })).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([input, init]) => {
+        const method = input instanceof Request ? input.method : init?.method;
+        return method === "DELETE";
+      }),
+    ).toBe(false);
   });
 
   it("removes an unused team after confirmed deletion", async () => {
@@ -170,11 +188,13 @@ describe("TeamsPage", () => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
       const request = input instanceof Request ? input : new Request(input, init);
       if (request.method === "DELETE") {
@@ -195,33 +215,42 @@ describe("TeamsPage", () => {
   });
 
   it.each([
-    [409, { code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" }, "Reassign users from this team before deleting it."],
+    [
+      409,
+      { code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" },
+      "Reassign users from this team before deleting it.",
+    ],
     [500, { message: "Database detail" }, "We couldn’t delete this team. Please try again."],
-  ])("retains the team and confirmation after a %s delete failure", async (status, body, message) => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const path = requestPath(input);
-      if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
-      if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
-      }
-      const method = input instanceof Request ? input.method : init?.method;
-      if (method === "DELETE") return Promise.resolve(jsonResponse(body, status));
-      return Promise.resolve(jsonResponse(teams));
-    });
-    renderTeamsWithFetch(fetchMock);
+  ])(
+    "retains the team and confirmation after a %s delete failure",
+    async (status, body, message) => {
+      const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = requestPath(input);
+        if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            jsonResponse({
+              parameterName: "_csrf",
+              headerName: "X-XSRF-TOKEN",
+              token: "csrf-value",
+            }),
+          );
+        }
+        const method = input instanceof Request ? input.method : init?.method;
+        if (method === "DELETE") return Promise.resolve(jsonResponse(body, status));
+        return Promise.resolve(jsonResponse(teams));
+      });
+      renderTeamsWithFetch(fetchMock);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Delete Platform" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Delete Platform" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("dialog", { name: "Delete team" })).toBeInTheDocument();
-    expect(screen.getByText("Platform")).toBeInTheDocument();
-    expect(screen.queryByText("Database detail")).toBeNull();
-  });
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("dialog", { name: "Delete team" })).toBeInTheDocument();
+      expect(screen.getByText("Platform")).toBeInTheDocument();
+      expect(screen.queryByText("Database detail")).toBeNull();
+    },
+  );
 
   it("shows the loading state while the team request is pending", async () => {
     renderTeams(new Promise<Response>(() => undefined));
@@ -234,18 +263,22 @@ describe("TeamsPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const path = requestPath(input);
       if (path === "/api/session") {
-        return Promise.resolve(jsonResponse({
-          authenticated: true,
-          profileComplete: true,
-          user: { ...authenticatedSession.user, roles: ["USER"] },
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            authenticated: true,
+            profileComplete: true,
+            user: { ...authenticatedSession.user, roles: ["USER"] },
+          }),
+        );
       }
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
       return Promise.resolve(jsonResponse(teams));
     });
@@ -303,13 +336,18 @@ describe("TeamsPage", () => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
-      if (path === "/api/teams" && (input instanceof Request ? input.method : init?.method) === "POST") {
+      if (
+        path === "/api/teams" &&
+        (input instanceof Request ? input.method : init?.method) === "POST"
+      ) {
         const request = input instanceof Request ? input : new Request(input, init);
         expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
         return request.json().then((body) => {
@@ -337,8 +375,11 @@ describe("TeamsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     const rows = await screen.findAllByRole("row");
-    expect(rows.slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent))
-      .toEqual(["Analytics", "Customer Success", "Platform"]);
+    expect(rows.slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual([
+      "Analytics",
+      "Customer Success",
+      "Platform",
+    ]);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create team" })).toBeNull());
   });
 
@@ -347,11 +388,13 @@ describe("TeamsPage", () => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
       if (path === `/api/teams/${teams[0].id}`) {
         const request = input instanceof Request ? input : new Request(input, init);
@@ -411,11 +454,13 @@ describe("TeamsPage", () => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(authenticatedSession));
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf",
-          headerName: "X-XSRF-TOKEN",
-          token: "csrf-value",
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
       }
       if (path.startsWith("/api/teams/")) {
         return Promise.resolve(jsonResponse({ message: "Database detail" }, 500));

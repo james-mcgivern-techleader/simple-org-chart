@@ -20,7 +20,8 @@ export type {
   TeamColourDecision,
 } from "../../api/generated/types.gen";
 
-export type OrganisationExistingEmailStrategy = OrganisationImportDraftResponse["existingEmailStrategy"];
+export type OrganisationExistingEmailStrategy =
+  OrganisationImportDraftResponse["existingEmailStrategy"];
 export type TeamColourResolution = ColourDecision["resolution"];
 export type OrganisationImportIssueCode = ImportIssue["code"];
 export type CatalogueAction = OrganisationImportCatalogueRow["action"];
@@ -31,10 +32,22 @@ export type OrganisationImportDraftPayload = OrganisationImportDraftResponse;
 export type OrganisationImportPreviewPayload = OrganisationImportPreviewResponse;
 export type OrganisationImportDraft = Etagged<OrganisationImportDraftPayload>;
 export type OrganisationImportPreview = Etagged<OrganisationImportPreviewPayload>;
-export type OrganisationImportWorkflow = ImportWorkflow<OrganisationImportDraftPayload, OrganisationImportPreviewPayload>;
-export type OrganisationImportConfirmationResult = Pick<OrganisationImportConfirmationResponse, "previewId" | "organisationRevision">
-  & OrganisationImportConfirmationResponse["summary"];
+export type OrganisationImportWorkflow = ImportWorkflow<
+  OrganisationImportDraftPayload,
+  OrganisationImportPreviewPayload
+>;
+export type OrganisationImportConfirmationResult = Pick<
+  OrganisationImportConfirmationResponse,
+  "previewId" | "organisationRevision"
+> &
+  OrganisationImportConfirmationResponse["summary"];
 
-export function toOrganisationImportConfirmationResult(receipt: OrganisationImportConfirmationResponse): OrganisationImportConfirmationResult {
-  return { previewId: receipt.previewId, organisationRevision: receipt.organisationRevision, ...receipt.summary };
+export function toOrganisationImportConfirmationResult(
+  receipt: OrganisationImportConfirmationResponse,
+): OrganisationImportConfirmationResult {
+  return {
+    previewId: receipt.previewId,
+    organisationRevision: receipt.organisationRevision,
+    ...receipt.summary,
+  };
 }

@@ -24,7 +24,11 @@ const adminSession = {
 };
 
 function renderRoute(): void {
-  renderWithTheme(<MemoryRouter><OrganisationDataRoute /></MemoryRouter>);
+  renderWithTheme(
+    <MemoryRouter>
+      <OrganisationDataRoute />
+    </MemoryRouter>,
+  );
 }
 
 describe("OrganisationDataHomePage", () => {
@@ -41,10 +45,12 @@ describe("OrganisationDataHomePage", () => {
 
     expect(csv).toHaveAttribute("href", "/organisation-data/csv");
     expect(json).toHaveAttribute("href", "/organisation-data/json");
-    expect(within(csv).getByRole("heading", { level: 2, name: "Import people from CSV" }))
-      .toBeInTheDocument();
-    expect(within(json).getByRole("heading", { level: 2, name: "Import or export JSON" }))
-      .toBeInTheDocument();
+    expect(
+      within(csv).getByRole("heading", { level: 2, name: "Import people from CSV" }),
+    ).toBeInTheDocument();
+    expect(
+      within(json).getByRole("heading", { level: 2, name: "Import or export JSON" }),
+    ).toBeInTheDocument();
     expect(csv).toHaveStyle("display: flex; min-height: 224px");
     expect(json).toHaveStyle("display: flex; min-height: 224px");
   });

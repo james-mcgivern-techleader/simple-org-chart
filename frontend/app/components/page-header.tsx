@@ -10,8 +10,13 @@ type PageHeaderProps = {
   backTo?: string;
 };
 
-export function PageHeader({ title, description, primaryAction, backLabel = "Back to home",
-  backTo = "/" }: PageHeaderProps): ReactElement {
+export function PageHeader({
+  title,
+  description,
+  primaryAction,
+  backLabel = "Back to home",
+  backTo = "/",
+}: PageHeaderProps): ReactElement {
   return (
     <Stack spacing={1.5}>
       <MuiLink

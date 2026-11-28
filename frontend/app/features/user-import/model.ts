@@ -21,9 +21,18 @@ export type UserImportPreviewPayload = UserImportPreviewResponse;
 export type UserImportDraft = Etagged<UserImportDraftPayload>;
 export type UserImportPreview = Etagged<UserImportPreviewPayload>;
 export type UserImportWorkflow = ImportWorkflow<UserImportDraftPayload, UserImportPreviewPayload>;
-export type UserImportConfirmationResult = Pick<UserImportConfirmationResponse, "previewId" | "organisationRevision">
-  & UserImportConfirmationResponse["summary"];
+export type UserImportConfirmationResult = Pick<
+  UserImportConfirmationResponse,
+  "previewId" | "organisationRevision"
+> &
+  UserImportConfirmationResponse["summary"];
 
-export function toUserImportConfirmationResult(receipt: UserImportConfirmationResponse): UserImportConfirmationResult {
-  return { previewId: receipt.previewId, organisationRevision: receipt.organisationRevision, ...receipt.summary };
+export function toUserImportConfirmationResult(
+  receipt: UserImportConfirmationResponse,
+): UserImportConfirmationResult {
+  return {
+    previewId: receipt.previewId,
+    organisationRevision: receipt.organisationRevision,
+    ...receipt.summary,
+  };
 }

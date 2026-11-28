@@ -17,12 +17,7 @@ type Props = {
   onDelete: (id: string) => Promise<DeletePositionResult>;
   onClose: () => void;
 };
-export function PositionDeleteDialog({
-  position,
-  hasReports,
-  onDelete,
-  onClose,
-}: Props) {
+export function PositionDeleteDialog({ position, hasReports, onDelete, onClose }: Props) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<DeletePositionResult | null>(null);
   const mounted = useRef(true);
@@ -33,18 +28,12 @@ export function PositionDeleteDialog({
       mounted.current = false;
     };
   }, []);
-  const reason =
-    position.occupant !== null
-      ? "occupied"
-      : hasReports
-        ? "has-reports"
-        : error;
+  const reason = position.occupant !== null ? "occupied" : hasReports ? "has-reports" : error;
   function close() {
     if (!pending.current) onClose();
   }
   async function remove() {
-    if (pending.current || reason === "occupied" || reason === "has-reports")
-      return;
+    if (pending.current || reason === "occupied" || reason === "has-reports") return;
     pending.current = true;
     setDeleting(true);
     setError(null);
@@ -86,9 +75,7 @@ export function PositionDeleteDialog({
         <Button
           color="error"
           variant="contained"
-          disabled={
-            deleting || reason === "occupied" || reason === "has-reports"
-          }
+          disabled={deleting || reason === "occupied" || reason === "has-reports"}
           onClick={() => void remove()}
         >
           {deleting ? "Deleting…" : "Delete"}

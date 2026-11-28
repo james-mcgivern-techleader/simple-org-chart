@@ -18,8 +18,7 @@ import { UserSearchAutocomplete } from "../users/user-search-autocomplete";
 export type OrgChartSearchMode = "user" | "team";
 
 export type OrgChartSearchSelection =
-  | { kind: "user"; option: UserSearchOption }
-  | { kind: "team"; option: TeamSearchOption };
+  { kind: "user"; option: UserSearchOption } | { kind: "team"; option: TeamSearchOption };
 
 type OrgChartSearchProps = {
   disabled: boolean;
@@ -68,10 +67,7 @@ export function OrgChartSearch({
         </RadioGroup>
       </FormControl>
 
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-      >
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
         <Box sx={{ flex: 1 }}>
           {mode === "user" ? (
             <UserSearchAutocomplete

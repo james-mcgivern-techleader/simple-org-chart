@@ -87,7 +87,9 @@ export function UserSearchAutocomplete({
         renderOption={(properties, option) => (
           <Box component="li" {...properties} key={option.id}>
             <Stack>
-              <Typography component="span" sx={{ fontWeight: 700 }}>{option.fullName}</Typography>
+              <Typography component="span" sx={{ fontWeight: 700 }}>
+                {option.fullName}
+              </Typography>
               <Typography component="span" color="text.secondary" variant="body2">
                 {option.email}
               </Typography>
@@ -99,7 +101,11 @@ export function UserSearchAutocomplete({
 
       {controller.searchState === "error" && (
         <Alert
-          action={<Button color="inherit" onClick={controller.retry} size="small">Retry user search</Button>}
+          action={
+            <Button color="inherit" onClick={controller.retry} size="small">
+              Retry user search
+            </Button>
+          }
           severity="error"
         >
           We couldn’t search for users. Please try again.

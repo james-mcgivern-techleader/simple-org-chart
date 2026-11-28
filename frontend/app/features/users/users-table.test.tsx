@@ -17,27 +17,44 @@ const user: User = {
 const managerId = "018f09e0-7c21-7a12-9c4e-1f41d80e147d";
 const positions: PositionOption[] = [
   {
-    id: user.positionId!, managerPositionId: managerId,
+    id: user.positionId!,
+    managerPositionId: managerId,
     teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e147e",
     jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
-    jobRoleName: "Engineer", teamName: "Platform",
+    jobRoleName: "Engineer",
+    teamName: "Platform",
     occupant: { id: user.id, fullName: user.fullName, email: user.email },
   },
   {
-    id: managerId, managerPositionId: null, teamId: null,
+    id: managerId,
+    managerPositionId: null,
+    teamId: null,
     jobRoleId: "028f09e0-7c21-7a12-9c4e-1f41d80e147f",
-    jobRoleName: "Director", teamName: null,
+    jobRoleName: "Director",
+    teamName: null,
     occupant: { id: managerId, fullName: "Grace Hopper", email: "grace@example.com" },
   },
 ];
 
 function renderTable(overrides: Partial<React.ComponentProps<typeof UsersTable>> = {}) {
   const props: React.ComponentProps<typeof UsersTable> = {
-    users: [user], positions, sortField: "fullName", sortDirection: "asc",
-    searchField: "fullName", searchQuery: "", currentUserId: "another-user",
-    page: 0, rowsPerPage: 25, totalElements: 1,
-    onSortChange: vi.fn(), onSearchFieldChange: vi.fn(), onSearchQueryChange: vi.fn(),
-    onPageChange: vi.fn(), onRowsPerPageChange: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(),
+    users: [user],
+    positions,
+    sortField: "fullName",
+    sortDirection: "asc",
+    searchField: "fullName",
+    searchQuery: "",
+    currentUserId: "another-user",
+    page: 0,
+    rowsPerPage: 25,
+    totalElements: 1,
+    onSortChange: vi.fn(),
+    onSearchFieldChange: vi.fn(),
+    onSearchQueryChange: vi.fn(),
+    onPageChange: vi.fn(),
+    onRowsPerPageChange: vi.fn(),
+    onEdit: vi.fn(),
+    onDelete: vi.fn(),
     ...overrides,
   };
   renderWithTheme(<UsersTable {...props} />);
@@ -47,7 +64,10 @@ function renderTable(overrides: Partial<React.ComponentProps<typeof UsersTable>>
 describe("UsersTable", () => {
   it("exposes sortable full-name and email headings", () => {
     const props = renderTable();
-    expect(screen.getByRole("columnheader", { name: "Full name" })).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("columnheader", { name: "Full name" })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
     fireEvent.click(screen.getByRole("button", { name: /Full name/ }));
     fireEvent.click(screen.getByRole("button", { name: /Email/ }));
     expect(props.onSortChange).toHaveBeenNthCalledWith(1, "fullName");
@@ -56,15 +76,24 @@ describe("UsersTable", () => {
 
   it("announces the active email sort direction", () => {
     renderTable({ sortField: "email", sortDirection: "desc" });
-    expect(screen.getByRole("columnheader", { name: "Email" })).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByRole("columnheader", { name: "Email" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
   });
 
   it("resolves position-owned job role, team, and manager", () => {
     renderTable();
     const cells = within(screen.getByRole("row", { name: /Ada Lovelace/ })).getAllByRole("cell");
     expect(cells.map((cell) => cell.textContent)).toEqual([
-      "Ada Lovelace", "ada@example.com", user.positionId, "Grace Hopper — Director",
-      "Platform", "Engineer", "—", "",
+      "Ada Lovelace",
+      "ada@example.com",
+      user.positionId,
+      "Grace Hopper — Director",
+      "Platform",
+      "Engineer",
+      "—",
+      "",
     ]);
   });
 

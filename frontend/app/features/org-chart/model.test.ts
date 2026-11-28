@@ -20,7 +20,8 @@ import {
 } from "./model";
 
 function employee(
-  overrides: Partial<PositionTreeNode> & Partial<PositionOccupant> & { id: string; fullName: string },
+  overrides: Partial<PositionTreeNode> &
+    Partial<PositionOccupant> & { id: string; fullName: string },
 ): PositionTreeNode {
   return {
     id: overrides.id,
@@ -193,9 +194,9 @@ describe("flattenOrgChart", () => {
 
     const graph = flattenOrgChart([root], null, "all");
 
-    expect(Object.fromEntries(graph.nodes.map((node) => [
-      node.id, node.style?.collapsed ?? false,
-    ]))).toEqual({
+    expect(
+      Object.fromEntries(graph.nodes.map((node) => [node.id, node.style?.collapsed ?? false])),
+    ).toEqual({
       [ORG_CHART_SYNTHETIC_ROOT_ID]: false,
       root: false,
       manager: false,
@@ -213,15 +214,16 @@ describe("flattenOrgChart", () => {
 
   it("expandsAncestorsAndFocusedUserWhileCollapsingReportingBranchesBelowFocus", () => {
     const chain = ["root", "ancestor", "focus", "direct-manager", "deeper-manager", "leaf"];
-    const roots = chain.reduceRight<PositionTreeNode[]>((reports, id) => [
-      employee({ id, fullName: id, reports }),
-    ], []);
+    const roots = chain.reduceRight<PositionTreeNode[]>(
+      (reports, id) => [employee({ id, fullName: id, reports })],
+      [],
+    );
 
     const graph = flattenOrgChart(roots, "focus");
 
-    expect(Object.fromEntries(graph.nodes.map((node) => [
-      node.id, node.style?.collapsed ?? false,
-    ]))).toEqual({
+    expect(
+      Object.fromEntries(graph.nodes.map((node) => [node.id, node.style?.collapsed ?? false])),
+    ).toEqual({
       [ORG_CHART_SYNTHETIC_ROOT_ID]: false,
       root: false,
       ancestor: false,
@@ -282,22 +284,30 @@ describe("flattenOrgChart", () => {
 });
 
 describe("mergeDirectReports", () => {
-  const shallowModel = () => flattenOrgChart([
-    employee({
-      id: "root",
-      fullName: "Root",
-      reportCount: 1,
-      reports: [employee({
-        id: "manager",
-        fullName: "Manager",
-        managerPositionId: "root",
-        reportCount: 2,
-      })],
-    }),
-  ]);
+  const shallowModel = () =>
+    flattenOrgChart([
+      employee({
+        id: "root",
+        fullName: "Root",
+        reportCount: 1,
+        reports: [
+          employee({
+            id: "manager",
+            fullName: "Manager",
+            managerPositionId: "root",
+            reportCount: 2,
+          }),
+        ],
+      }),
+    ]);
 
   const directReports = [
-    employee({ id: "report-1", fullName: "Report One", managerPositionId: "manager", reportCount: 1 }),
+    employee({
+      id: "report-1",
+      fullName: "Report One",
+      managerPositionId: "manager",
+      reportCount: 1,
+    }),
     employee({ id: "report-2", fullName: "Report Two", managerPositionId: "manager" }),
   ];
 
@@ -345,21 +355,23 @@ describe("mergeDirectReports", () => {
   it("rejects invalid or repeated merges without changing the input", () => {
     const original = shallowModel();
     expect(() => mergeDirectReports(original, "missing", directReports)).toThrow("missing");
-    expect(() => mergeDirectReports(original, "manager", [
-      { ...directReports[0]!, managerPositionId: "elsewhere" },
-    ])).toThrow("managerPositionId");
-    expect(() => mergeDirectReports(original, "manager", [directReports[0]!, directReports[0]!]))
-      .toThrow("duplicate");
-    expect(() => mergeDirectReports(original, "manager", [
-      { ...directReports[0]!, id: "root" },
-    ])).toThrow("duplicate");
+    expect(() =>
+      mergeDirectReports(original, "manager", [
+        { ...directReports[0]!, managerPositionId: "elsewhere" },
+      ]),
+    ).toThrow("managerPositionId");
+    expect(() =>
+      mergeDirectReports(original, "manager", [directReports[0]!, directReports[0]!]),
+    ).toThrow("duplicate");
+    expect(() =>
+      mergeDirectReports(original, "manager", [{ ...directReports[0]!, id: "root" }]),
+    ).toThrow("duplicate");
 
     const merged = mergeDirectReports(original, "manager", directReports);
     expect(() => mergeDirectReports(merged, "manager", directReports)).toThrow("already loaded");
     expect(original.nodes.map((node) => node.id)).not.toContain("report-1");
   });
 });
-
 
 const rootId = "10000000-0000-7000-8000-000000000001";
 const reportId = "10000000-0000-7000-8000-000000000002";
@@ -370,7 +382,9 @@ const report: OrgChartResponse = {
   occupancy: "OCCUPIED",
   occupant: {
     id: "20000000-0000-7000-8000-000000000002",
-    fullName: "Margaret Hamilton", email: "margaret@example.com", supplierName: null,
+    fullName: "Margaret Hamilton",
+    email: "margaret@example.com",
+    supplierName: null,
     roles: ["USER", "ADMIN"],
   },
   team: null,
@@ -390,23 +404,61 @@ const root: OrgChartResponse = {
 describe("projectPositionForest", () => {
   it("projects parsed reporting trees with local role types and unloaded descendants", () => {
     const payload = [{ ...root, reports: [{ ...report, reportCount: 2 }] }];
-    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toEqual(payload);
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toEqual(
+      payload,
+    );
     expect(projectPositionForest(zGetDefaultOrgChartResponse.parse([]), null)).toEqual([]);
     expectTypeOf<PositionOccupant["roles"]>().toEqualTypeOf<LocalRole[]>();
   });
 
   it.each([
     ["duplicate root position IDs", [root, { ...root, occupant: null, occupancy: "VACANT" }]],
-    ["duplicate position IDs across branches", [{ ...root, reportCount: 2, reports: [report, report] }]],
-    ["duplicate occupants across roots", [root, { ...report, id: externalManagerId, managerPositionId: null, occupant: root.occupant }]],
-    ["duplicate occupants in descendants", [{ ...root, reports: [{ ...report, occupant: root.occupant }] }]],
+    [
+      "duplicate position IDs across branches",
+      [{ ...root, reportCount: 2, reports: [report, report] }],
+    ],
+    [
+      "duplicate occupants across roots",
+      [
+        root,
+        { ...report, id: externalManagerId, managerPositionId: null, occupant: root.occupant },
+      ],
+    ],
+    [
+      "duplicate occupants in descendants",
+      [{ ...root, reports: [{ ...report, occupant: root.occupant }] }],
+    ],
     ["occupied position without an occupant", [{ ...root, occupant: null }]],
     ["vacant position with an occupant", [{ ...root, occupancy: "VACANT" }]],
     ["root with a manager", [{ ...root, managerPositionId: externalManagerId }]],
-    ["manager-parent mismatch", [{ ...root, reports: [{ ...report, managerPositionId: externalManagerId }] }]],
-    ["cycle returning to an ancestor position ID", [{ ...root, reports: [{ ...report, reportCount: 1,
-      reports: [{ ...root, managerPositionId: reportId, occupancy: "VACANT", occupant: null, reportCount: 0, reports: [] }],
-    }] }]],
+    [
+      "manager-parent mismatch",
+      [{ ...root, reports: [{ ...report, managerPositionId: externalManagerId }] }],
+    ],
+    [
+      "cycle returning to an ancestor position ID",
+      [
+        {
+          ...root,
+          reports: [
+            {
+              ...report,
+              reportCount: 1,
+              reports: [
+                {
+                  ...root,
+                  managerPositionId: reportId,
+                  occupancy: "VACANT",
+                  occupant: null,
+                  reportCount: 0,
+                  reports: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    ],
     ["report count below loaded descendants", [{ ...root, reportCount: 0 }]],
   ])("rejects %s after successful transport parsing", (_label, payload) => {
     const parsed = zGetDefaultOrgChartResponse.safeParse(payload);
@@ -416,13 +468,19 @@ describe("projectPositionForest", () => {
 
   it("allows a focused team root to retain its external manager", () => {
     const payload = [{ ...root, managerPositionId: externalManagerId }];
-    expect(projectPositionForest(zGetFocusedTeamOrgChartResponse.parse(payload), undefined)).toEqual(payload);
+    expect(
+      projectPositionForest(zGetFocusedTeamOrgChartResponse.parse(payload), undefined),
+    ).toEqual(payload);
   });
 
   it("still rejects broken descendants within a focused team forest", () => {
-    const payload = [{ ...root, managerPositionId: externalManagerId,
-      reports: [{ ...report, managerPositionId: externalManagerId }],
-    }];
+    const payload = [
+      {
+        ...root,
+        managerPositionId: externalManagerId,
+        reports: [{ ...report, managerPositionId: externalManagerId }],
+      },
+    ];
     const parsed = zGetFocusedTeamOrgChartResponse.safeParse(payload);
     expect(parsed.success).toBe(true);
     expect(projectPositionForest(parsed.data!, undefined)).toBeNull();
@@ -436,7 +494,10 @@ describe("projectFocusedPosition", () => {
 
   it.each([
     ["wrong focused parent", { ...root, managerPositionId: externalManagerId }],
-    ["broken nested parent", { ...root, reports: [{ ...report, managerPositionId: externalManagerId }] }],
+    [
+      "broken nested parent",
+      { ...root, reports: [{ ...report, managerPositionId: externalManagerId }] },
+    ],
   ])("rejects %s after successful transport parsing", (_label, payload) => {
     const parsed = zGetFocusedPositionOrgChartResponse.safeParse(payload);
     expect(parsed.success).toBe(true);
@@ -447,7 +508,9 @@ describe("projectFocusedPosition", () => {
 describe("projectDirectReports", () => {
   it("projects shallow reports with unloaded descendants", () => {
     const payload = [{ ...report, reportCount: 2 }];
-    expect(projectDirectReports(zListOrgChartReportsResponse.parse(payload), rootId)).toEqual(payload);
+    expect(projectDirectReports(zListOrgChartReportsResponse.parse(payload), rootId)).toEqual(
+      payload,
+    );
     expect(projectDirectReports(zListOrgChartReportsResponse.parse([]), rootId)).toEqual([]);
   });
 
@@ -455,9 +518,24 @@ describe("projectDirectReports", () => {
     ["wrong manager", [{ ...report, managerPositionId: externalManagerId }]],
     ["duplicate positions", [report, report]],
     ["duplicate occupants", [report, { ...report, id: externalManagerId }]],
-    ["embedded descendants", [{ ...report, reportCount: 1, reports: [{
-      ...root, id: externalManagerId, managerPositionId: reportId, reportCount: 0, reports: [],
-    }] }]],
+    [
+      "embedded descendants",
+      [
+        {
+          ...report,
+          reportCount: 1,
+          reports: [
+            {
+              ...root,
+              id: externalManagerId,
+              managerPositionId: reportId,
+              reportCount: 0,
+              reports: [],
+            },
+          ],
+        },
+      ],
+    ],
   ])("rejects %s after successful transport parsing", (_label, payload) => {
     const parsed = zListOrgChartReportsResponse.safeParse(payload);
     expect(parsed.success).toBe(true);

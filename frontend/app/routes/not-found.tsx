@@ -7,7 +7,12 @@ export function NotFoundRoute(): ReactElement {
     <Stack spacing={2.5} sx={{ maxWidth: 640, py: { xs: 2, md: 5 } }}>
       <Typography
         color="primary.main"
-        sx={{ fontSize: "0.78rem", fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase" }}
+        sx={{
+          fontSize: "0.78rem",
+          fontWeight: 800,
+          letterSpacing: "0.14em",
+          textTransform: "uppercase",
+        }}
       >
         Unknown destination
       </Typography>

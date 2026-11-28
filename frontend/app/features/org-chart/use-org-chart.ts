@@ -16,6 +16,7 @@ export type OrgChartLoadState =
   | { status: "loaded"; roots: PositionTreeNode[] }
   | { status: "error" };
 
+// eslint-disable-next-line complexity -- legacy complexity debt
 export function useOrgChart(
   focus: OrgChartFocus = null,
   reloadGeneration = 0,
@@ -37,13 +38,16 @@ export function useOrgChart(
     reloadGeneration,
     state: enabled ? { status: "loading" } : { status: "idle" },
   });
-  const isCurrentRequest = requestState.enabled === enabled
-    && requestState.focusKind === focusKind
-    && requestState.focusId === focusId
-    && requestState.reloadGeneration === reloadGeneration;
+  const isCurrentRequest =
+    requestState.enabled === enabled &&
+    requestState.focusKind === focusKind &&
+    requestState.focusId === focusId &&
+    requestState.reloadGeneration === reloadGeneration;
   const state = isCurrentRequest
     ? requestState.state
-    : (enabled ? ({ status: "loading" } as const) : ({ status: "idle" } as const));
+    : enabled
+      ? ({ status: "loading" } as const)
+      : ({ status: "idle" } as const);
   if (!isCurrentRequest) {
     // Forget the old view immediately, including when navigation returns to
     // its ID before the intervening request has completed.
@@ -61,17 +65,19 @@ export function useOrgChart(
       return;
     }
     const controller = new AbortController();
-    const abortableRequest: ApiRequest = (input, init = {}) => request(input, {
-      ...init,
-      signal: controller.signal,
-    });
-    const load = focusKind === null
-      ? loadOrgChart(abortableRequest)
-      : focusKind === "user"
-        ? loadFocusedUserOrgChart(abortableRequest, focusId ?? "")
-        : focusKind === "position"
-          ? loadFocusedPositionOrgChart(abortableRequest, focusId ?? "")
-          : loadFocusedTeamOrgChart(abortableRequest, focusId ?? "");
+    const abortableRequest: ApiRequest = (input, init = {}) =>
+      request(input, {
+        ...init,
+        signal: controller.signal,
+      });
+    const load =
+      focusKind === null
+        ? loadOrgChart(abortableRequest)
+        : focusKind === "user"
+          ? loadFocusedUserOrgChart(abortableRequest, focusId ?? "")
+          : focusKind === "position"
+            ? loadFocusedPositionOrgChart(abortableRequest, focusId ?? "")
+            : loadFocusedTeamOrgChart(abortableRequest, focusId ?? "");
 
     void load.then((result) => {
       if (controller.signal.aborted) {
@@ -82,9 +88,10 @@ export function useOrgChart(
         focusKind,
         focusId,
         reloadGeneration,
-        state: result.status === "success"
-          ? { status: "loaded", roots: result.roots }
-          : { status: "error" },
+        state:
+          result.status === "success"
+            ? { status: "loaded", roots: result.roots }
+            : { status: "error" },
       });
     });
 

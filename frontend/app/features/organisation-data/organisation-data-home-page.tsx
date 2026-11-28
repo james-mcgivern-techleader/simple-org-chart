@@ -32,39 +32,65 @@ export function OrganisationDataHomePage(): ReactElement {
         title="Data"
         description="Import people from a spreadsheet, or move complete organisation data using JSON."
       />
-      <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" } }}>
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2.5,
+          gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" },
+        }}
+      >
         <Paper component={RouterLink} elevation={0} sx={choiceStyles} to="/organisation-data/csv">
           <Stack spacing={1.5} sx={{ justifyContent: "space-between" }}>
             <Box>
-              <Typography color="primary.main" sx={{ fontSize: "0.78rem", fontWeight: 800,
-                letterSpacing: "0.12em", textTransform: "uppercase" }}>
+              <Typography
+                color="primary.main"
+                sx={{
+                  fontSize: "0.78rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                }}
+              >
                 CSV
               </Typography>
               <Typography component="h2" sx={{ fontSize: "1.65rem", fontWeight: 800, mt: 1 }}>
                 Import people from CSV
               </Typography>
               <Typography color="text.secondary" sx={{ mt: 1.25 }}>
-                Upload a spreadsheet of people, review field mappings, and safely add or update users.
+                Upload a spreadsheet of people, review field mappings, and safely add or update
+                users.
               </Typography>
             </Box>
-            <Typography color="primary.main" sx={{ fontWeight: 800 }}>Open CSV import →</Typography>
+            <Typography color="primary.main" sx={{ fontWeight: 800 }}>
+              Open CSV import →
+            </Typography>
           </Stack>
         </Paper>
         <Paper component={RouterLink} elevation={0} sx={choiceStyles} to="/organisation-data/json">
           <Stack spacing={1.5} sx={{ justifyContent: "space-between" }}>
             <Box>
-              <Typography color="primary.main" sx={{ fontSize: "0.78rem", fontWeight: 800,
-                letterSpacing: "0.12em", textTransform: "uppercase" }}>
+              <Typography
+                color="primary.main"
+                sx={{
+                  fontSize: "0.78rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                }}
+              >
                 JSON
               </Typography>
               <Typography component="h2" sx={{ fontSize: "1.65rem", fontWeight: 800, mt: 1 }}>
                 Import or export JSON
               </Typography>
               <Typography color="text.secondary" sx={{ mt: 1.25 }}>
-                Download or merge portable teams, job roles, and people as one organisation document.
+                Download or merge portable teams, job roles, and people as one organisation
+                document.
               </Typography>
             </Box>
-            <Typography color="primary.main" sx={{ fontWeight: 800 }}>Open JSON tools →</Typography>
+            <Typography color="primary.main" sx={{ fontWeight: 800 }}>
+              Open JSON tools →
+            </Typography>
           </Stack>
         </Paper>
       </Box>

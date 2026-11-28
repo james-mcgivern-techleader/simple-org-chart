@@ -15,8 +15,9 @@ const g6 = vi.hoisted(() => {
 
     constructor(attributes: Record<string, unknown>) {
       this.parsedAttributes = attributes;
-      (this as unknown as { render: (attrs: Record<string, unknown>, container: object) => void })
-        .render(attributes, {});
+      (
+        this as unknown as { render: (attrs: Record<string, unknown>, container: object) => void }
+      ).render(attributes, {});
     }
 
     render(): void {}
@@ -40,10 +41,19 @@ const g6 = vi.hoisted(() => {
         addEventListener(_type: string, listener: unknown) {
           if (typeof listener === "function") {
             listeners.set(key, listener as (event: { stopPropagation: () => void }) => void);
-          } else if (typeof listener === "object" && listener !== null && "handleEvent" in listener) {
-            listeners.set(key, (listener as {
-              handleEvent: (event: { stopPropagation: () => void }) => void;
-            }).handleEvent);
+          } else if (
+            typeof listener === "object" &&
+            listener !== null &&
+            "handleEvent" in listener
+          ) {
+            listeners.set(
+              key,
+              (
+                listener as {
+                  handleEvent: (event: { stopPropagation: () => void }) => void;
+                }
+              ).handleEvent,
+            );
           } else {
             throw new TypeError("listener must be a function or event-listener object");
           }
@@ -91,16 +101,32 @@ describe("OrgChartEmployeeNode", () => {
   beforeEach(() => g6.reset());
 
   it("renders explicit vacancy and role in compact cards without personal details or person edit", () => {
-    const attributes = { employeeId: "position", vacant: true, fullName: "Vacant", email: "", supplierName: "",
-      contractor: false, jobRoleName: "Engineering Lead", textColour: "#ffffff", reportCount: 2,
-      collapsed: true, detailed: false, selected: true, onToggleReports: vi.fn() };
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    const attributes = {
+      employeeId: "position",
+      vacant: true,
+      fullName: "Vacant",
+      email: "",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineering Lead",
+      textColour: "#ffffff",
+      reportCount: 2,
+      collapsed: true,
+      detailed: false,
+      selected: true,
+      onToggleReports: vi.fn(),
+    };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
     expect(g6.shapes.name?.text).toBe("Vacant");
     expect(g6.shapes.role?.text).toBe("Engineering Lead");
     expect(g6.shapes.email).toBeUndefined();
     expect(g6.shapes.supplier).toBeUndefined();
     expect(g6.shapes["edit-hit-area"]).toBeUndefined();
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({ ...attributes, detailed: true });
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      { ...attributes, detailed: true },
+    );
     expect(g6.shapes.email).toBeUndefined();
     expect(g6.shapes.supplier).toBeUndefined();
     expect(g6.shapes["edit-hit-area"]).toBeUndefined();
@@ -124,9 +150,10 @@ describe("OrgChartEmployeeNode", () => {
       selected: false,
       onToggleReports,
     };
-    const createNode = (): unknown => new (
-      OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
-    )(attributes);
+    const createNode = (): unknown =>
+      new (
+        OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
+      )(attributes);
 
     expect(createNode).not.toThrow();
     const event = { stopPropagation: vi.fn() };
@@ -150,7 +177,9 @@ describe("OrgChartEmployeeNode", () => {
       onEditPosition: vi.fn(),
     };
     const renderNode = (overrides: Partial<typeof attributes> = {}): void => {
-      new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
+      new (
+        OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
+      )({
         ...attributes,
         ...overrides,
       });
@@ -225,7 +254,9 @@ describe("OrgChartEmployeeNode", () => {
       onEditPosition: vi.fn(),
     };
 
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
     expect(g6.shapes.name).toMatchObject({
       text: "Christopher Montgomery Jr",
       wordWrap: true,
@@ -234,10 +265,12 @@ describe("OrgChartEmployeeNode", () => {
       textOverflow: "ellipsis",
     });
 
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
-      ...attributes,
-      contractor: true,
-    });
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      {
+        ...attributes,
+        contractor: true,
+      },
+    );
     expect(g6.shapes.name).toMatchObject({
       text: "◆ Christopher Montgomery Jr ◆",
       wordWrapWidth: 188,
@@ -259,7 +292,9 @@ describe("OrgChartEmployeeNode", () => {
       selected: true,
       onEditPosition: vi.fn(),
     };
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
 
     expect(g6.hasListener("edit-hit-area")).toBe(true);
     g6.destroy("edit-hit-area");
@@ -280,14 +315,18 @@ describe("OrgChartEmployeeNode", () => {
       detailed: false,
       selected: false,
     };
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
     expect(g6.shapes.name?.text).toBe("◆ External Contractor ◆");
     expect(g6.shapes.supplier).toBeUndefined();
 
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
-      ...attributes,
-      detailed: true,
-    });
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      {
+        ...attributes,
+        detailed: true,
+      },
+    );
     expect(g6.shapes.name?.text).toBe("◆ External Contractor ◆");
     expect(g6.shapes.supplier).toMatchObject({ text: "External Partners Ltd", textAlign: "right" });
     expect(g6.shapes.supplier?.y).not.toBe(g6.shapes["report-affordance"]?.y);
@@ -307,14 +346,18 @@ describe("OrgChartEmployeeNode", () => {
       detailed: false,
       selected: false,
     };
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(attributes);
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
     expect(g6.shapes.name?.text).toMatch(/^◆ .+… ◆$/);
 
-    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)({
-      ...attributes,
-      contractor: false,
-      supplierName: "",
-    });
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      {
+        ...attributes,
+        contractor: false,
+        supplierName: "",
+      },
+    );
     expect(g6.shapes.name?.text).not.toContain("◆");
   });
 });

@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   apiRequest,
@@ -30,7 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const requestCsrf = useRef<CsrfState | null>(null);
 
   const refresh = useCallback(async () => {
-    setStatus((current) => current === "ready" ? current : "loading");
+    setStatus((current) => (current === "ready" ? current : "loading"));
     try {
       const [nextSession, nextCsrf] = await Promise.all([loadSession(), loadCsrf()]);
       setSession(nextSession);
@@ -40,7 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCsrf(nextCsrf);
       setStatus("ready");
     } catch {
-      setSession((current) => current.authenticated ? current : anonymousSession);
+      setSession((current) => (current.authenticated ? current : anonymousSession));
       setStatus("error");
     }
   }, []);
@@ -53,21 +62,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus("ready");
   }, []);
 
-  const request = useCallback(
-    async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const result = await apiRequest(input, init, requestCsrf.current ?? undefined);
-      if (result.kind === "anonymous") {
-        setSession(anonymousSession);
-        requestCsrf.current = null;
-        setCsrf(null);
-        setStatus("ready");
-      } else if (result.kind === "access-denied") {
-        setStatus("access-denied");
-      }
-      return result;
-    },
-    [],
-  );
+  const request = useCallback(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const result = await apiRequest(input, init, requestCsrf.current ?? undefined);
+    if (result.kind === "anonymous") {
+      setSession(anonymousSession);
+      requestCsrf.current = null;
+      setCsrf(null);
+      setStatus("ready");
+    } else if (result.kind === "access-denied") {
+      setStatus("access-denied");
+    }
+    return result;
+  }, []);
 
   const value = useMemo(
     () => ({ status, session, csrf, refresh, dismissAccessDenied, request }),

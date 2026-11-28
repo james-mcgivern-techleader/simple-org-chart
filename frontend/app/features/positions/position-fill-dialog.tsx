@@ -19,12 +19,7 @@ type Props = {
   onCreatePerson: () => void;
   onClose: () => void;
 };
-export function PositionFillDialog({
-  position,
-  onAssign,
-  onCreatePerson,
-  onClose,
-}: Props) {
+export function PositionFillDialog({ position, onAssign, onCreatePerson, onClose }: Props) {
   const { request } = useSession();
   const [person, setPerson] = useState<UserSearchOption | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -61,22 +56,13 @@ export function PositionFillDialog({
   }
   return (
     <>
-      <Dialog
-        open
-        onClose={close}
-        fullWidth
-        maxWidth="sm"
-        aria-labelledby="fill-position-title"
-      >
-        <DialogTitle id="fill-position-title">
-          Fill {position.jobRoleName}
-        </DialogTitle>
+      <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="fill-position-title">
+        <DialogTitle id="fill-position-title">Fill {position.jobRoleName}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error && (
               <Alert severity="error">
-                We couldn’t assign this person. The position may have been
-                filled. Please try again.
+                We couldn’t assign this person. The position may have been filled. Please try again.
               </Alert>
             )}
             <UserSearchAutocomplete
@@ -111,13 +97,11 @@ export function PositionFillDialog({
         onClose={() => setConfirming(false)}
         aria-labelledby="move-person-title"
       >
-        <DialogTitle id="move-person-title">
-          Move person to vacant position?
-        </DialogTitle>
+        <DialogTitle id="move-person-title">Move person to vacant position?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            The person’s current position will become vacant. Its reporting
-            relationships will stay in place.
+            The person’s current position will become vacant. Its reporting relationships will stay
+            in place.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

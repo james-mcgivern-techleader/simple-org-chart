@@ -1,10 +1,4 @@
-import {
-  Alert,
-  Autocomplete,
-  Button,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { Alert, Autocomplete, Button, Stack, TextField } from "@mui/material";
 import type { ReactElement } from "react";
 
 import type { TeamOption } from "./model";
@@ -12,9 +6,7 @@ import type { TeamOption } from "./model";
 export type { TeamOption } from "./model";
 
 export type TeamOptionsState =
-  | { status: "loading" }
-  | { status: "loaded"; teams: TeamOption[] }
-  | { status: "error" };
+  { status: "loading" } | { status: "loaded"; teams: TeamOption[] } | { status: "error" };
 
 type TeamPickerProps = {
   disabled: boolean;
@@ -31,7 +23,8 @@ export function TeamPicker({
 }: TeamPickerProps): ReactElement {
   const teams = teamsState.status === "loaded" ? teamsState.teams : [];
   const selectedTeam = teams.find((team) => team.id === teamId) ?? null;
-  const unresolvedTeam = teamId !== null && teamsState.status !== "loading" && selectedTeam === null;
+  const unresolvedTeam =
+    teamId !== null && teamsState.status !== "loading" && selectedTeam === null;
 
   return (
     <Stack spacing={1}>
@@ -62,11 +55,16 @@ export function TeamPicker({
 
       {unresolvedTeam && (
         <Alert
-          action={(
-            <Button color="inherit" disabled={disabled} onClick={() => onTeamIdChange(null)} size="small">
+          action={
+            <Button
+              color="inherit"
+              disabled={disabled}
+              onClick={() => onTeamIdChange(null)}
+              size="small"
+            >
               Clear team
             </Button>
-          )}
+          }
           severity="error"
         >
           We couldn’t resolve this team. The existing team will be kept unless you clear it.

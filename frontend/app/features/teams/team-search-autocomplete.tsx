@@ -86,10 +86,20 @@ export function TeamSearchAutocomplete({
               <Box
                 aria-label={`${option.name} colour ${option.colour}`}
                 role="img"
-                sx={{ backgroundColor: option.colour, border: 1, borderColor: "divider", height: 16, width: 16 }}
+                sx={{
+                  backgroundColor: option.colour,
+                  border: 1,
+                  borderColor: "divider",
+                  height: 16,
+                  width: 16,
+                }}
               />
-              <Typography component="span" sx={{ fontWeight: 700 }}>{option.name}</Typography>
-              <Typography component="span" color="text.secondary" variant="body2">{option.colour}</Typography>
+              <Typography component="span" sx={{ fontWeight: 700 }}>
+                {option.name}
+              </Typography>
+              <Typography component="span" color="text.secondary" variant="body2">
+                {option.colour}
+              </Typography>
             </Stack>
           </Box>
         )}
@@ -98,7 +108,11 @@ export function TeamSearchAutocomplete({
 
       {controller.searchState === "error" && (
         <Alert
-          action={<Button color="inherit" onClick={controller.retry} size="small">Retry team search</Button>}
+          action={
+            <Button color="inherit" onClick={controller.retry} size="small">
+              Retry team search
+            </Button>
+          }
           severity="error"
         >
           We couldn’t search for teams. Please try again.

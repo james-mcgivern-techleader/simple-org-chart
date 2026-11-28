@@ -40,7 +40,10 @@ async function mutate(
       if (recognizedConflict === "reporting-cycle" && error?.code === "REPORTING_CYCLE") {
         return { status: "reporting-cycle" };
       }
-      if (recognizedConflict === "duplicate-job-role" && error?.code === "DUPLICATE_JOB_ROLE_NAME") {
+      if (
+        recognizedConflict === "duplicate-job-role" &&
+        error?.code === "DUPLICATE_JOB_ROLE_NAME"
+      ) {
         return { status: "duplicate-job-role" };
       }
     }
@@ -54,36 +57,62 @@ async function mutate(
 }
 
 export function createSetupJobRole(request: ApiRequest, input: JobRoleInput) {
-  return mutate(request, "/api/setup/job-role", {
-    method: "POST", headers: jsonHeaders, body: JSON.stringify(input),
-  }, zCreateSetupJobRoleResponse, "duplicate-job-role");
+  return mutate(
+    request,
+    "/api/setup/job-role",
+    {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(input),
+    },
+    zCreateSetupJobRoleResponse,
+    "duplicate-job-role",
+  );
 }
 
 export function createSetupTeam(request: ApiRequest, input: TeamInput) {
-  return mutate(request, "/api/setup/team", {
-    method: "POST", headers: jsonHeaders, body: JSON.stringify(input),
-  }, zCreateSetupTeamResponse);
+  return mutate(
+    request,
+    "/api/setup/team",
+    {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(input),
+    },
+    zCreateSetupTeamResponse,
+  );
 }
 
 export function skipSetupTeam(request: ApiRequest) {
-  return mutate(request, "/api/setup/team/skip", { method: "POST", headers: { Accept: "application/json" } }, zSkipSetupTeamResponse);
+  return mutate(
+    request,
+    "/api/setup/team/skip",
+    { method: "POST", headers: { Accept: "application/json" } },
+    zSkipSetupTeamResponse,
+  );
 }
 
 export function completeSetupProfile(request: ApiRequest, input: ProfileInput) {
   try {
     const { fullName, managerPositionId, teamId, jobRoleId, supplierName } = input;
     if (jobRoleId === null) return Promise.resolve({ status: "failure" } as const);
-    return mutate(request, "/api/setup/profile", {
-      method: "PUT",
-      headers: jsonHeaders,
-      body: JSON.stringify({
-        fullName,
-        managerPositionId,
-        teamId,
-        jobRoleId,
-        supplierName: normalizeSupplierName(supplierName),
-      } satisfies UserProfileRequest),
-    }, zCompleteSetupProfileResponse, "reporting-cycle");
+    return mutate(
+      request,
+      "/api/setup/profile",
+      {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          fullName,
+          managerPositionId,
+          teamId,
+          jobRoleId,
+          supplierName: normalizeSupplierName(supplierName),
+        } satisfies UserProfileRequest),
+      },
+      zCompleteSetupProfileResponse,
+      "reporting-cycle",
+    );
   } catch {
     return Promise.resolve({ status: "failure" } as const);
   }

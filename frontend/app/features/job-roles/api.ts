@@ -8,13 +8,9 @@ import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
 import type { JobRole, JobRoleInput } from "./model";
 
-export type JobRoleListResult =
-  | { status: "success"; jobRoles: JobRole[] }
-  | { status: "failure" };
+export type JobRoleListResult = { status: "success"; jobRoles: JobRole[] } | { status: "failure" };
 
-export type JobRoleMutationResult =
-  | { status: "success"; jobRole: JobRole }
-  | { status: "failure" };
+export type JobRoleMutationResult = { status: "success"; jobRole: JobRole } | { status: "failure" };
 
 export type DeleteJobRoleResult = "deleted" | "in-use" | "failure";
 
@@ -51,14 +47,20 @@ async function saveJobRole(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const jobRole = parseApiResponse(method === "POST" ? zCreateJobRoleResponse : zReplaceJobRoleResponse, await result.response.json());
+    const jobRole = parseApiResponse(
+      method === "POST" ? zCreateJobRoleResponse : zReplaceJobRoleResponse,
+      await result.response.json(),
+    );
     return jobRole ? { status: "success", jobRole } : { status: "failure" };
   } catch {
     return { status: "failure" };
   }
 }
 
-export function createJobRole(request: ApiRequest, input: JobRoleInput): Promise<JobRoleMutationResult> {
+export function createJobRole(
+  request: ApiRequest,
+  input: JobRoleInput,
+): Promise<JobRoleMutationResult> {
   return saveJobRole(request, "/api/job-roles", "POST", input);
 }
 

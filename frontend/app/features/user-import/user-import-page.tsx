@@ -8,7 +8,12 @@ import {
   loadImportNavigationStep,
   saveImportNavigationStep,
 } from "./import-navigation-state";
-import { clampReviewStep, firstReviewStep, reviewSteps, type UserImportReviewStep } from "./import-review-steps";
+import {
+  clampReviewStep,
+  firstReviewStep,
+  reviewSteps,
+  type UserImportReviewStep,
+} from "./import-review-steps";
 import { ImportStaleAlert } from "./import-stale-alert";
 import { ImportStepper } from "./import-stepper";
 import { ImportSummaryStep } from "./import-summary-step";
@@ -27,10 +32,12 @@ function resultFromConfirmedPreview(preview: UserImportPreview): UserImportConfi
     updatedUsers: preview.summary.overwriteRows,
     createdJobRoles: preview.summary.newJobRoles,
     createdTeams: preview.summary.newTeams,
-    organisationRevision: preview.currentOrganisationRevision ?? preview.capturedOrganisationRevision ?? 0,
+    organisationRevision:
+      preview.currentOrganisationRevision ?? preview.capturedOrganisationRevision ?? 0,
   };
 }
 
+// eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
 export function UserImportPage(): ReactElement {
   const workflow = useUserImportWorkflow();
   const [replacementMode, setReplacementMode] = useState(false);
@@ -41,19 +48,32 @@ export function UserImportPage(): ReactElement {
   const recoveryAttempted = useRef(false);
   const content = useRef<HTMLDivElement>(null);
   const preview = workflow.state.status === "preview" ? workflow.state.preview : undefined;
-  const pendingConfirmation = workflow.state.status === "empty" ? loadPendingImportConfirmation() : null;
-  const pendingConfirmationKey = pendingConfirmation === null ? null
-    : `${pendingConfirmation.previewId}:${pendingConfirmation.etag}:${pendingConfirmation.idempotencyKey}`;
+  const pendingConfirmation =
+    workflow.state.status === "empty" ? loadPendingImportConfirmation() : null;
+  const pendingConfirmationKey =
+    pendingConfirmation === null
+      ? null
+      : `${pendingConfirmation.previewId}:${pendingConfirmation.etag}:${pendingConfirmation.idempotencyKey}`;
   const replayPendingConfirmation = workflow.replayPendingConfirmation;
   const workflowStatus = workflow.state.status;
   const requestedStep = preview
-    ? (navigation?.previewId === preview.id ? navigation.step : loadImportNavigationStep(preview.id))
+    ? navigation?.previewId === preview.id
+      ? navigation.step
+      : loadImportNavigationStep(preview.id)
     : null;
-  const currentStep = preview && !preview.confirmed && workflow.confirmationResult === null
-    ? clampReviewStep(preview, requestedStep) : null;
-  const focusIdentity = replacementMode ? "replacement" : workflow.confirmationResult ? "summary-result"
-    : preview?.confirmed ? `summary:${preview.id}`
-      : preview ? `${preview.id}:${currentStep}` : workflow.state.status;
+  const currentStep =
+    preview && !preview.confirmed && workflow.confirmationResult === null
+      ? clampReviewStep(preview, requestedStep)
+      : null;
+  const focusIdentity = replacementMode
+    ? "replacement"
+    : workflow.confirmationResult
+      ? "summary-result"
+      : preview?.confirmed
+        ? `summary:${preview.id}`
+        : preview
+          ? `${preview.id}:${currentStep}`
+          : workflow.state.status;
 
   useEffect(() => {
     const heading = content.current?.querySelector<HTMLElement>("h2");
@@ -68,7 +88,8 @@ export function UserImportPage(): ReactElement {
   }, [preview?.confirmed, workflow.confirmationResult]);
 
   useEffect(() => {
-    if (workflowStatus !== "empty" || pendingConfirmationKey === null || recoveryAttempted.current) return;
+    if (workflowStatus !== "empty" || pendingConfirmationKey === null || recoveryAttempted.current)
+      return;
     recoveryAttempted.current = true;
     let cancelled = false;
     void Promise.resolve().then(async () => {
@@ -85,7 +106,9 @@ export function UserImportPage(): ReactElement {
         if (!cancelled) setRecovering(false);
       }
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [pendingConfirmationKey, replayPendingConfirmation, workflowStatus]);
 
   function remember(previewId: string, step: UserImportReviewStep): void {
@@ -138,70 +161,149 @@ export function UserImportPage(): ReactElement {
 
   let stepContent: ReactElement;
   if (replacementMode) {
-    stepContent = <>
-      <ImportStepper confirmAvailable currentStep="upload" includeJobRoles={false} includeTeams={false} />
-      <UserImportSetup onCancelReplacement={() => setReplacementMode(false)} onPreview={acceptPreview}
-        onRequestReplace={replaceCsv} replacementMode workflow={workflow} />
-    </>;
+    stepContent = (
+      <>
+        <ImportStepper
+          confirmAvailable
+          currentStep="upload"
+          includeJobRoles={false}
+          includeTeams={false}
+        />
+        <UserImportSetup
+          onCancelReplacement={() => setReplacementMode(false)}
+          onPreview={acceptPreview}
+          onRequestReplace={replaceCsv}
+          replacementMode
+          workflow={workflow}
+        />
+      </>
+    );
   } else if (workflow.confirmationResult) {
-    stepContent = <>
-      <ImportStepper confirmAvailable currentStep="summary" includeJobRoles={Boolean(preview?.newJobRoles.length)}
-        includeTeams={Boolean(preview?.newTeams.length)} />
-      <ImportSummaryStep onImportAnother={replaceCsv} preview={preview} result={workflow.confirmationResult} />
-    </>;
+    stepContent = (
+      <>
+        <ImportStepper
+          confirmAvailable
+          currentStep="summary"
+          includeJobRoles={Boolean(preview?.newJobRoles.length)}
+          includeTeams={Boolean(preview?.newTeams.length)}
+        />
+        <ImportSummaryStep
+          onImportAnother={replaceCsv}
+          preview={preview}
+          result={workflow.confirmationResult}
+        />
+      </>
+    );
   } else if (preview?.confirmed) {
-    stepContent = <>
-      <ImportStepper confirmAvailable currentStep="summary" includeJobRoles={preview.newJobRoles.length > 0}
-        includeTeams={preview.newTeams.length > 0} />
-      <ImportSummaryStep onImportAnother={replaceCsv} preview={preview}
-        result={resultFromConfirmedPreview(preview)} />
-    </>;
+    stepContent = (
+      <>
+        <ImportStepper
+          confirmAvailable
+          currentStep="summary"
+          includeJobRoles={preview.newJobRoles.length > 0}
+          includeTeams={preview.newTeams.length > 0}
+        />
+        <ImportSummaryStep
+          onImportAnother={replaceCsv}
+          preview={preview}
+          result={resultFromConfirmedPreview(preview)}
+        />
+      </>
+    );
   } else if (workflow.state.status === "empty" && pendingConfirmation !== null) {
-    stepContent = recovering || !recoveryStarted
-      ? <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-          <CircularProgress size={24} /><Typography>Recovering import confirmation…</Typography>
+    stepContent =
+      recovering || !recoveryStarted ? (
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+          <CircularProgress size={24} />
+          <Typography>Recovering import confirmation…</Typography>
         </Stack>
-      : <Alert severity="error" action={<Button disabled={recovering} onClick={() => void retryRecovery()}>
-          Retry confirmation
-        </Button>}>
+      ) : (
+        <Alert
+          severity="error"
+          action={
+            <Button disabled={recovering} onClick={() => void retryRecovery()}>
+              Retry confirmation
+            </Button>
+          }
+        >
           {recoveryFailed
             ? "We couldn’t determine whether the import completed. Retry safely with the same confirmation key."
             : "Recovering the import confirmation."}
-        </Alert>;
+        </Alert>
+      );
   } else if (preview && currentStep === "confirm") {
     const confirmAvailable = reviewSteps(preview).includes("confirm");
-    stepContent = <>
-      <ImportStepper confirmAvailable={confirmAvailable} currentStep="confirm"
-        includeJobRoles={preview.newJobRoles.length > 0} includeTeams={preview.newTeams.length > 0} />
-      {workflow.error === "failure" && <Alert severity="error">
-        The confirmation result is uncertain. Retry to use the same confirmation key safely.
-      </Alert>}
-      {preview.stale
-        ? <ImportStaleAlert busy={workflow.mutation !== "idle"} onRegenerate={regenerate} />
-        : <ImportConfirmStep busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "users")}
-            onConfirm={() => void workflow.confirm()} preview={preview} />}
-    </>;
+    stepContent = (
+      <>
+        <ImportStepper
+          confirmAvailable={confirmAvailable}
+          currentStep="confirm"
+          includeJobRoles={preview.newJobRoles.length > 0}
+          includeTeams={preview.newTeams.length > 0}
+        />
+        {workflow.error === "failure" && (
+          <Alert severity="error">
+            The confirmation result is uncertain. Retry to use the same confirmation key safely.
+          </Alert>
+        )}
+        {preview.stale ? (
+          <ImportStaleAlert busy={workflow.mutation !== "idle"} onRegenerate={regenerate} />
+        ) : (
+          <ImportConfirmStep
+            busy={workflow.mutation !== "idle"}
+            onBack={() => remember(preview.id, "users")}
+            onConfirm={() => void workflow.confirm()}
+            preview={preview}
+          />
+        )}
+      </>
+    );
   } else if (preview && currentStep !== null) {
-    stepContent = <UserImportReview busy={workflow.mutation !== "idle"}
-      initialStep={currentStep === "confirm" ? null : currentStep} onBackToMap={backToMap}
-      onReachConfirm={() => remember(preview.id, "confirm")} onReplaceCsv={replaceCsv}
-      onStepChange={(step) => remember(preview.id, step)} preview={preview} />;
+    stepContent = (
+      <UserImportReview
+        busy={workflow.mutation !== "idle"}
+        initialStep={currentStep === "confirm" ? null : currentStep}
+        onBackToMap={backToMap}
+        onReachConfirm={() => remember(preview.id, "confirm")}
+        onReplaceCsv={replaceCsv}
+        onStepChange={(step) => remember(preview.id, step)}
+        preview={preview}
+      />
+    );
   } else {
     const setupStep = workflow.state.status === "draft" && !replacementMode ? "map" : "upload";
-    stepContent = <>
-      {workflow.state.status !== "loading" && workflow.state.status !== "error" &&
-        <ImportStepper confirmAvailable currentStep={setupStep} includeJobRoles={false} includeTeams={false} />}
-      <UserImportSetup onCancelReplacement={() => setReplacementMode(false)} onPreview={acceptPreview}
-        onRequestReplace={replaceCsv} replacementMode={replacementMode} workflow={workflow} />
-    </>;
+    stepContent = (
+      <>
+        {workflow.state.status !== "loading" && workflow.state.status !== "error" && (
+          <ImportStepper
+            confirmAvailable
+            currentStep={setupStep}
+            includeJobRoles={false}
+            includeTeams={false}
+          />
+        )}
+        <UserImportSetup
+          onCancelReplacement={() => setReplacementMode(false)}
+          onPreview={acceptPreview}
+          onRequestReplace={replaceCsv}
+          replacementMode={replacementMode}
+          workflow={workflow}
+        />
+      </>
+    );
   }
 
-  return <Stack spacing={3.5}>
-    <PageHeader backLabel="Back to Data" backTo="/organisation-data"
-      description="Upload, review, and atomically import users and any missing catalogues."
-      title="Import users from CSV" />
-    <Box aria-label="Current import step" aria-live="polite" ref={content} role="region">
-      <Stack spacing={3}>{stepContent}</Stack>
-    </Box>
-  </Stack>;
+  return (
+    <Stack spacing={3.5}>
+      <PageHeader
+        backLabel="Back to Data"
+        backTo="/organisation-data"
+        description="Upload, review, and atomically import users and any missing catalogues."
+        title="Import users from CSV"
+      />
+      <Box aria-label="Current import step" aria-live="polite" ref={content} role="region">
+        <Stack spacing={3}>{stepContent}</Stack>
+      </Box>
+    </Stack>
+  );
 }

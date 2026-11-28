@@ -39,12 +39,21 @@ describe("session request boundary", () => {
   });
 
   it("strips additive properties from the session, user, and setup", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      ...authenticatedPayload, added: true,
-      user: { ...authenticatedPayload.user, added: true },
-      setup: { access: "WAITING", added: true },
-    })));
-    await expect(loadSession()).resolves.toEqual({ ...authenticatedPayload, setup: { access: "WAITING" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ...authenticatedPayload,
+          added: true,
+          user: { ...authenticatedPayload.user, added: true },
+          setup: { access: "WAITING", added: true },
+        }),
+      ),
+    );
+    await expect(loadSession()).resolves.toEqual({
+      ...authenticatedPayload,
+      setup: { access: "WAITING" },
+    });
   });
 
   it.each([
@@ -103,7 +112,8 @@ describe("session request boundary", () => {
     "rejects invalid profile completion value %s",
     async (profileComplete) => {
       const payload = { ...authenticatedPayload, profileComplete };
-      if (profileComplete === undefined) delete (payload as { profileComplete?: unknown }).profileComplete;
+      if (profileComplete === undefined)
+        delete (payload as { profileComplete?: unknown }).profileComplete;
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(payload)));
 
       await expect(loadSession()).rejects.toThrow("Invalid session response");
@@ -111,26 +121,43 @@ describe("session request boundary", () => {
   );
 
   it("decodes an incomplete authenticated profile", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      ...authenticatedPayload,
-      profileComplete: false,
-    })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ...authenticatedPayload,
+          profileComplete: false,
+        }),
+      ),
+    );
 
     await expect(loadSession()).resolves.toMatchObject({ profileComplete: false });
   });
 
   it("decodes owner and waiting setup state and fails closed for leaks", async () => {
     const role = "0199aabb-1234-7abc-8def-0123456789ab";
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      ...authenticatedPayload,
-      setup: { access: "OWNER", step: "TEAM", jobRoleId: role },
-    })));
-    await expect(loadSession()).resolves.toMatchObject({ setup: { access: "OWNER", step: "TEAM" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ...authenticatedPayload,
+          setup: { access: "OWNER", step: "TEAM", jobRoleId: role },
+        }),
+      ),
+    );
+    await expect(loadSession()).resolves.toMatchObject({
+      setup: { access: "OWNER", step: "TEAM" },
+    });
 
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      ...authenticatedPayload,
-      setup: { access: "WAITING", step: "TEAM" },
-    })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          ...authenticatedPayload,
+          setup: { access: "WAITING", step: "TEAM" },
+        }),
+      ),
+    );
     await expect(loadSession()).rejects.toThrow("Invalid session response");
   });
 
@@ -170,19 +197,24 @@ describe("session request boundary", () => {
     });
   });
 
-  it.each([{ headerName: "X", token: "value" }, { parameterName: "_csrf", headerName: "X", token: 1 }])(
-    "rejects malformed CSRF response %#", async (value) => {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(value)));
-      await expect(loadCsrf()).rejects.toThrow("Invalid CSRF response");
-    },
-  );
+  it.each([
+    { headerName: "X", token: "value" },
+    { parameterName: "_csrf", headerName: "X", token: 1 },
+  ])("rejects malformed CSRF response %#", async (value) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(value)));
+    await expect(loadCsrf()).rejects.toThrow("Invalid CSRF response");
+  });
 
   it("sends CSRF only for unsafe requests and converts 401 to signed-out", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      apiRequest("/api/users", { method: "POST" }, { headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+      apiRequest(
+        "/api/users",
+        { method: "POST" },
+        { headerName: "X-XSRF-TOKEN", token: "csrf-value" },
+      ),
     ).resolves.toEqual({ kind: "anonymous" });
     const sentRequest = fetchMock.mock.calls[0][0] as Request;
     expect(sentRequest.url).toBe(new URL("/api/users", window.location.href).href);
@@ -221,7 +253,9 @@ describe("session request boundary", () => {
 
     const sentRequest = fetchMock.mock.calls[0][0] as Request;
     expect(sentRequest.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
-    expect([...sentRequest.headers.keys()].filter((header) => header === "x-xsrf-token")).toHaveLength(1);
+    expect(
+      [...sentRequest.headers.keys()].filter((header) => header === "x-xsrf-token"),
+    ).toHaveLength(1);
   });
 
   it("does not send CSRF to a cross-origin unsafe request", async () => {
@@ -248,7 +282,11 @@ describe("session request boundary", () => {
     };
 
     await expect(apiRequest("/api/users")).resolves.toEqual({ kind: "access-denied" });
-    expect(session).toEqual({ authenticated: true, profileComplete: true, user: authenticatedPayload.user });
+    expect(session).toEqual({
+      authenticated: true,
+      profileComplete: true,
+      user: authenticatedPayload.user,
+    });
   });
 
   it("does not read or persist browser tokens", async () => {

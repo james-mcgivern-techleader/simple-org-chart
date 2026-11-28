@@ -21,24 +21,57 @@ vi.mock("../../auth/session-context", () => ({ useSession: () => ({ request }) }
 
 const draftId = "018f1f4e-7b2a-7c00-8000-000000000001";
 const settings: UserImportDraftSettings = {
-  mappings: { fullNameTemplate: null, emailTemplate: null, jobRoleNameTemplate: null,
-    managerEmailTemplate: null, teamNameTemplate: null, supplierNameTemplate: null,
-    isAdminColumn: null, fixedIsAdmin: null },
+  mappings: {
+    fullNameTemplate: null,
+    emailTemplate: null,
+    jobRoleNameTemplate: null,
+    managerEmailTemplate: null,
+    teamNameTemplate: null,
+    supplierNameTemplate: null,
+    isAdminColumn: null,
+    fixedIsAdmin: null,
+  },
   existingEmailStrategy: "ERROR",
 };
 const draft: UserImportDraft = {
-  id: draftId, etag: `"draft:${draftId}:0"`, firstRow: "HEADER", parsedRowCount: 1,
+  id: draftId,
+  etag: `"draft:${draftId}:0"`,
+  firstRow: "HEADER",
+  parsedRowCount: 1,
   columns: [{ position: 1, header: "Name", token: "{Name}", samples: ["Ada"] }],
-  settings, mappingSamples: {}, mappingErrors: [], clearedMappings: [],
+  settings,
+  mappingSamples: {},
+  mappingErrors: [],
+  clearedMappings: [],
 };
 const preview: UserImportPreview = {
-  id: "018f1f4e-7b2a-7c00-8000-000000000002", etag: '"preview-etag"', firstRow: "HEADER",
-  existingEmailStrategy: "ERROR", mappings: { ...settings.mappings, fixedIsAdmin: false },
-  capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true,
-  rows: [], errors: [], newTeams: [], newJobRoles: [],
-  summary: { totalRows: 0, createRows: 0, replaceRows: 0, skipRows: 0, invalidRows: 0,
-    errorCount: 0, overwriteRows: 0, newTeams: 0, newJobRoles: 0, proposedAdministratorCount: 1 },
+  id: "018f1f4e-7b2a-7c00-8000-000000000002",
+  etag: '"preview-etag"',
+  firstRow: "HEADER",
+  existingEmailStrategy: "ERROR",
+  mappings: { ...settings.mappings, fixedIsAdmin: false },
+  capturedOrganisationRevision: 1,
+  currentOrganisationRevision: 1,
+  valid: true,
+  stale: false,
+  confirmed: false,
+  confirmable: true,
+  rows: [],
+  errors: [],
+  newTeams: [],
+  newJobRoles: [],
+  summary: {
+    totalRows: 0,
+    createRows: 0,
+    replaceRows: 0,
+    skipRows: 0,
+    invalidRows: 0,
+    errorCount: 0,
+    overwriteRows: 0,
+    newTeams: 0,
+    newJobRoles: 0,
+    proposedAdministratorCount: 1,
+  },
 };
 const idempotencyKey = "00000000-0000-4000-8000-000000000021";
 const confirmationResult = {
@@ -52,7 +85,9 @@ const confirmationResult = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((next) => { resolve = next; });
+  const promise = new Promise<T>((next) => {
+    resolve = next;
+  });
   return { promise, resolve };
 }
 
@@ -65,7 +100,10 @@ describe("useUserImportWorkflow", () => {
   });
 
   it("stores one key before confirmation, blocks concurrent submits, and clears it on success", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     const confirmation = deferred<{ status: "success"; result: typeof confirmationResult }>();
     api.confirmImportPreview.mockImplementation(() => {
       expect(sessionStorage.getItem("user-import.pending-confirmation")).not.toBeNull();
@@ -75,13 +113,22 @@ describe("useUserImportWorkflow", () => {
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
 
     let first!: Promise<boolean>;
-    act(() => { first = result.current.confirm(); });
+    act(() => {
+      first = result.current.confirm();
+    });
     await waitFor(() => expect(result.current.mutation).toBe("confirming"));
     await expect(result.current.confirm()).resolves.toBe(false);
     expect(api.confirmImportPreview).toHaveBeenCalledTimes(1);
-    expect(api.confirmImportPreview).toHaveBeenCalledWith(request, preview.id, preview.etag, idempotencyKey);
+    expect(api.confirmImportPreview).toHaveBeenCalledWith(
+      request,
+      preview.id,
+      preview.etag,
+      idempotencyKey,
+    );
     confirmation.resolve({ status: "success", result: confirmationResult });
-    await act(async () => { await first; });
+    await act(async () => {
+      await first;
+    });
 
     expect(result.current.confirmationResult).toEqual(confirmationResult);
     expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
@@ -89,33 +136,51 @@ describe("useUserImportWorkflow", () => {
   });
 
   it("retains and reuses the same key after an indeterminate failure", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     api.confirmImportPreview
       .mockResolvedValueOnce({ status: "failure", indeterminate: true })
       .mockResolvedValueOnce({ status: "success", result: confirmationResult });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
 
-    await act(async () => { expect(await result.current.confirm()).toBe(false); });
+    await act(async () => {
+      expect(await result.current.confirm()).toBe(false);
+    });
     expect(sessionStorage.getItem("user-import.pending-confirmation")).not.toBeNull();
-    await act(async () => { expect(await result.current.confirm()).toBe(true); });
+    await act(async () => {
+      expect(await result.current.confirm()).toBe(true);
+    });
 
-    expect(api.confirmImportPreview.mock.calls.map((call: unknown[]) => call[3]))
-      .toEqual([idempotencyKey, idempotencyKey]);
+    expect(api.confirmImportPreview.mock.calls.map((call: unknown[]) => call[3])).toEqual([
+      idempotencyKey,
+      idempotencyKey,
+    ]);
     expect(crypto.randomUUID).toHaveBeenCalledTimes(1);
   });
 
   it("blocks workflow replacement until an indeterminate confirmation is resolved", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     api.confirmImportPreview.mockResolvedValue({ status: "failure", indeterminate: true });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
-    await act(async () => { await result.current.confirm(); });
+    await act(async () => {
+      await result.current.confirm();
+    });
 
     await act(async () => {
       expect(await result.current.returnToMap()).toBe(false);
-      expect(await result.current.upload(new File(["new"], "new.csv"), "HEADER",
-        { kind: "preview", id: preview.id })).toBe(false);
+      expect(
+        await result.current.upload(new File(["new"], "new.csv"), "HEADER", {
+          kind: "preview",
+          id: preview.id,
+        }),
+      ).toBe(false);
       expect(await result.current.revalidate()).toBeNull();
     });
     expect(api.returnPreviewToDraft).not.toHaveBeenCalled();
@@ -124,18 +189,30 @@ describe("useUserImportWorkflow", () => {
   });
 
   it("clears an earlier confirmation result only after a new draft is accepted", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     api.confirmImportPreview.mockResolvedValue({ status: "success", result: confirmationResult });
-    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009",
-      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"' };
+    const replacement = {
+      ...draft,
+      id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"',
+    };
     api.createImportDraft.mockResolvedValue({ status: "success", draft: replacement });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
-    await act(async () => { await result.current.confirm(); });
+    await act(async () => {
+      await result.current.confirm();
+    });
     expect(result.current.confirmationResult).toEqual(confirmationResult);
 
-    await act(async () => { await result.current.upload(new File(["new"], "new.csv"), "HEADER",
-      { kind: "preview", id: preview.id }); });
+    await act(async () => {
+      await result.current.upload(new File(["new"], "new.csv"), "HEADER", {
+        kind: "preview",
+        id: preview.id,
+      });
+    });
     expect(result.current.confirmationResult).toBeNull();
     expect(result.current.state).toEqual({ status: "draft", draft: replacement });
   });
@@ -143,43 +220,71 @@ describe("useUserImportWorkflow", () => {
   it.each(["stale", "not-confirmable", "key-reused"])(
     "clears pending confirmation on definitive %s rejection",
     async (status) => {
-      api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+      api.loadImportWorkflow.mockResolvedValue({
+        status: "success",
+        workflow: { kind: "preview", preview },
+      });
       api.confirmImportPreview.mockResolvedValue({ status });
       const { result } = renderHook(() => useUserImportWorkflow());
       await waitFor(() => expect(result.current.state.status).toBe("preview"));
-      await act(async () => { await result.current.confirm(); });
+      await act(async () => {
+        await result.current.confirm();
+      });
       expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
     },
   );
 
   it("clears a pending tuple after a definitive failure", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     api.confirmImportPreview.mockResolvedValue({ status: "failure", indeterminate: false });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
-    await act(async () => { await result.current.confirm(); });
+    await act(async () => {
+      await result.current.confirm();
+    });
     expect(sessionStorage.getItem("user-import.pending-confirmation")).toBeNull();
   });
 
   it("replays a stored receipt even when workflow discovery has no preview", async () => {
-    sessionStorage.setItem("user-import.pending-confirmation", JSON.stringify({
-      previewId: preview.id, etag: preview.etag, idempotencyKey,
-    }));
+    sessionStorage.setItem(
+      "user-import.pending-confirmation",
+      JSON.stringify({
+        previewId: preview.id,
+        etag: preview.etag,
+        idempotencyKey,
+      }),
+    );
     api.confirmImportPreview.mockResolvedValue({ status: "success", result: confirmationResult });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("empty"));
 
-    await act(async () => { expect(await result.current.replayPendingConfirmation()).toBe(true); });
+    await act(async () => {
+      expect(await result.current.replayPendingConfirmation()).toBe(true);
+    });
 
-    expect(api.confirmImportPreview).toHaveBeenCalledWith(request, preview.id, preview.etag, idempotencyKey);
+    expect(api.confirmImportPreview).toHaveBeenCalledWith(
+      request,
+      preview.id,
+      preview.etag,
+      idempotencyKey,
+    );
     expect(result.current.confirmationResult).toEqual(confirmationResult);
     expect(crypto.randomUUID).not.toHaveBeenCalled();
   });
 
   it.each([
     [{ kind: "empty" }, { status: "empty" }],
-    [{ kind: "draft", draft }, { status: "draft", draft }],
-    [{ kind: "preview", preview }, { status: "preview", preview }],
+    [
+      { kind: "draft", draft },
+      { status: "draft", draft },
+    ],
+    [
+      { kind: "preview", preview },
+      { status: "preview", preview },
+    ],
   ])("discovers and exposes server workflow %j", async (workflow, expected) => {
     api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow });
     const { result } = renderHook(() => useUserImportWorkflow());
@@ -193,48 +298,87 @@ describe("useUserImportWorkflow", () => {
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("empty"));
     const file = new File(["Name\nAda"], "people.csv");
-    await act(async () => { await result.current.upload(file, "HEADER"); });
+    await act(async () => {
+      await result.current.upload(file, "HEADER");
+    });
     expect(api.createImportDraft).toHaveBeenCalledWith(request, file, "HEADER", undefined);
     expect(result.current.state).toEqual({ status: "draft", draft });
   });
 
   it("retains mapping rejection as the current editable draft", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
-    const rejected = { ...draft, mappingErrors: [{ code: "MISSING_MAPPING", phase: "MAPPING", recordNumber: null,
-      field: "EMAIL", sourceHeader: null, sourceColumn: null, message: "Required import mapping is missing" }] };
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
+    const rejected = {
+      ...draft,
+      mappingErrors: [
+        {
+          code: "MISSING_MAPPING",
+          phase: "MAPPING",
+          recordNumber: null,
+          field: "EMAIL",
+          sourceHeader: null,
+          sourceColumn: null,
+          message: "Required import mapping is missing",
+        },
+      ],
+    };
     api.generateImportPreview.mockResolvedValue({ status: "mapping-rejected", draft: rejected });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
-    await act(async () => { await result.current.generatePreview(); });
+    await act(async () => {
+      await result.current.generatePreview();
+    });
     expect(result.current.state).toEqual({ status: "draft", draft: rejected });
     expect(result.current.error).toBe("mapping-rejected");
   });
 
   it("generates, returns to Map, and revalidates authoritative states", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     api.generateImportPreview.mockResolvedValue({ status: "success", preview });
-    const resumed = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000003",
-      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000003:0"' };
+    const resumed = {
+      ...draft,
+      id: "018f1f4e-7b2a-7c00-8000-000000000003",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000003:0"',
+    };
     api.returnPreviewToDraft.mockResolvedValue({ status: "success", draft: resumed });
-    api.revalidateImportPreview.mockResolvedValue({ status: "success", preview: { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000004" } });
+    api.revalidateImportPreview.mockResolvedValue({
+      status: "success",
+      preview: { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000004" },
+    });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
-    await act(async () => { await result.current.generatePreview(); });
+    await act(async () => {
+      await result.current.generatePreview();
+    });
     expect(result.current.state).toEqual({ status: "preview", preview });
-    await act(async () => { await result.current.revalidate(); });
+    await act(async () => {
+      await result.current.revalidate();
+    });
     expect(result.current.state.status).toBe("preview");
-    await act(async () => { await result.current.returnToMap(); });
+    await act(async () => {
+      await result.current.returnToMap();
+    });
     expect(result.current.state).toEqual({ status: "draft", draft: resumed });
   });
 
   it("coalesces edits made during one in-flight save and uses the accepted ETag", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     const first = deferred<{ status: "success"; draft: UserImportDraft }>();
     const settingsOne = { ...settings, existingEmailStrategy: "SKIP" as const };
     const settingsTwo = { ...settings, existingEmailStrategy: "REPLACE" as const };
     const versionOne = { ...draft, etag: `"draft:${draftId}:1"`, settings: settingsOne };
     const versionTwo = { ...draft, etag: `"draft:${draftId}:2"`, settings: settingsTwo };
-    api.updateImportDraftSettings.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ status: "success", draft: versionTwo });
+    api.updateImportDraftSettings
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ status: "success", draft: versionTwo });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
     let firstSave!: Promise<boolean>;
@@ -245,47 +389,79 @@ describe("useUserImportWorkflow", () => {
     });
     expect(api.updateImportDraftSettings).toHaveBeenCalledTimes(1);
     first.resolve({ status: "success", draft: versionOne });
-    await act(async () => { await Promise.all([firstSave, secondSave, result.current.flushSettings()]); });
-    expect(api.updateImportDraftSettings).toHaveBeenNthCalledWith(2, request, draftId, versionOne.etag, settingsTwo);
+    await act(async () => {
+      await Promise.all([firstSave, secondSave, result.current.flushSettings()]);
+    });
+    expect(api.updateImportDraftSettings).toHaveBeenNthCalledWith(
+      2,
+      request,
+      draftId,
+      versionOne.etag,
+      settingsTwo,
+    );
     expect(result.current.state).toEqual({ status: "draft", draft: versionTwo });
   });
 
   it("waits for an in-flight settings save before a replacement upload", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     const oldSave = deferred<{ status: "success"; draft: UserImportDraft }>();
     api.updateImportDraftSettings.mockReturnValue(oldSave.promise);
-    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009",
-      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"' };
+    const replacement = {
+      ...draft,
+      id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"',
+    };
     api.createImportDraft.mockResolvedValue({ status: "success", draft: replacement });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
-    act(() => { void result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" }); });
+    act(() => {
+      void result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" });
+    });
     let uploadPromise!: Promise<boolean>;
-    act(() => { uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA"); });
+    act(() => {
+      uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA");
+    });
     expect(api.createImportDraft).not.toHaveBeenCalled();
     oldSave.resolve({ status: "success", draft: { ...draft, etag: `"draft:${draftId}:1"` } });
-    await act(async () => { await uploadPromise; });
+    await act(async () => {
+      await uploadPromise;
+    });
     expect(result.current.state).toEqual({ status: "draft", draft: replacement });
   });
 
   it("rejects a settings save while an upload transition is in flight", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     const upload = deferred<{ status: "success"; draft: UserImportDraft }>();
     api.createImportDraft.mockReturnValue(upload.promise);
     const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009" };
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
     let uploadPromise!: Promise<boolean>;
-    act(() => { uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA"); });
-    await expect(result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" })).resolves.toBe(false);
+    act(() => {
+      uploadPromise = result.current.upload(new File(["new"], "new.csv"), "DATA");
+    });
+    await expect(
+      result.current.saveSettings({ ...settings, existingEmailStrategy: "SKIP" }),
+    ).resolves.toBe(false);
     expect(api.updateImportDraftSettings).not.toHaveBeenCalled();
     upload.resolve({ status: "success", draft: replacement });
-    await act(async () => { await uploadPromise; });
+    await act(async () => {
+      await uploadPromise;
+    });
     expect(result.current.state).toEqual({ status: "draft", draft: replacement });
   });
 
   it("keeps the save status until it can safely start a pending upload", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     const oldSave = deferred<{ status: "success"; draft: UserImportDraft }>();
     const upload = deferred<{ status: "success"; draft: UserImportDraft }>();
     api.updateImportDraftSettings.mockReturnValue(oldSave.promise);
@@ -310,25 +486,35 @@ describe("useUserImportWorkflow", () => {
     api.generateImportPreview.mockResolvedValue({ status: "indeterminate" });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
-    await act(async () => { await result.current.generatePreview(); });
+    await act(async () => {
+      await result.current.generatePreview();
+    });
     expect(api.loadImportWorkflow).toHaveBeenCalledTimes(2);
     expect(result.current.state).toEqual({ status: "preview", preview });
   });
 
   it("does not report failed regeneration as successful when rediscovery finds the same preview", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "preview", preview },
+    });
     api.revalidateImportPreview.mockResolvedValue({ status: "indeterminate" });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
     let regenerated!: UserImportPreview | null;
-    await act(async () => { regenerated = await result.current.revalidate(); });
+    await act(async () => {
+      regenerated = await result.current.revalidate();
+    });
     expect(regenerated).toBeNull();
     expect(result.current.error).toBe("failure");
   });
 
   it("adopts a recovered draft without crediting a changed return-to-map request", async () => {
-    const recovered = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000009",
-      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"' };
+    const recovered = {
+      ...draft,
+      id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"draft:018f1f4e-7b2a-7c00-8000-000000000009:0"',
+    };
     api.loadImportWorkflow
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft: recovered } });
@@ -336,36 +522,52 @@ describe("useUserImportWorkflow", () => {
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
 
-    await act(async () => { expect(await result.current.returnToMap()).toBe(false); });
+    await act(async () => {
+      expect(await result.current.returnToMap()).toBe(false);
+    });
 
     expect(result.current.state).toEqual({ status: "draft", draft: recovered });
     expect(result.current.error).toBe("failure");
   });
 
   it("adopts a recovered preview without crediting a changed revalidation request", async () => {
-    const recovered = { ...preview, id: "018f1f4e-7b2a-7c00-8000-000000000009",
-      etag: '"preview:018f1f4e-7b2a-7c00-8000-000000000009"' };
+    const recovered = {
+      ...preview,
+      id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      etag: '"preview:018f1f4e-7b2a-7c00-8000-000000000009"',
+    };
     api.loadImportWorkflow
       .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview } })
-      .mockResolvedValueOnce({ status: "success", workflow: { kind: "preview", preview: recovered } });
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "preview", preview: recovered },
+      });
     api.revalidateImportPreview.mockResolvedValue({ status: "changed" });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("preview"));
 
-    await act(async () => { expect(await result.current.revalidate()).toBeNull(); });
+    await act(async () => {
+      expect(await result.current.revalidate()).toBeNull();
+    });
 
     expect(result.current.state).toEqual({ status: "preview", preview: recovered });
     expect(result.current.error).toBe("failure");
   });
 
   it("does not report an indeterminate replacement as successful when discovery finds its origin", async () => {
-    api.loadImportWorkflow.mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    api.loadImportWorkflow.mockResolvedValue({
+      status: "success",
+      workflow: { kind: "draft", draft },
+    });
     api.createImportDraft.mockResolvedValue({ status: "indeterminate" });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
     let uploaded!: boolean;
     await act(async () => {
-      uploaded = await result.current.upload(new File(["new"], "new.csv"), "DATA", { kind: "draft", id: draft.id });
+      uploaded = await result.current.upload(new File(["new"], "new.csv"), "DATA", {
+        kind: "draft",
+        id: draft.id,
+      });
     });
     expect(uploaded).toBe(false);
     expect(result.current.error).toBe("failure");
@@ -379,15 +581,22 @@ describe("useUserImportWorkflow", () => {
     api.generateImportPreview.mockResolvedValue({ status: "indeterminate" });
     const { result } = renderHook(() => useUserImportWorkflow());
     await waitFor(() => expect(result.current.state.status).toBe("draft"));
-    await act(async () => { await result.current.generatePreview(); });
+    await act(async () => {
+      await result.current.generatePreview();
+    });
     expect(result.current.state).toEqual({ status: "error", workflow: { kind: "draft", draft } });
     expect(result.current.mutation).toBe("idle");
-    await act(async () => { await result.current.generatePreview(); });
+    await act(async () => {
+      await result.current.generatePreview();
+    });
     expect(api.generateImportPreview).toHaveBeenCalledTimes(1);
   });
 
   it("does not update state after unmount", async () => {
-    const loading = deferred<{ status: "success"; workflow: { kind: "draft"; draft: UserImportDraft } }>();
+    const loading = deferred<{
+      status: "success";
+      workflow: { kind: "draft"; draft: UserImportDraft };
+    }>();
     api.loadImportWorkflow.mockReturnValue(loading.promise);
     const { result, unmount } = renderHook(() => useUserImportWorkflow());
     expect(result.current.state.status).toBe("loading");
@@ -396,4 +605,3 @@ describe("useUserImportWorkflow", () => {
     await Promise.resolve();
   });
 });
-

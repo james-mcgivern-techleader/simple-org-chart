@@ -1,4 +1,7 @@
-import type { PositionOccupant as ApiPositionOccupant, PositionResponse } from "../../api/generated/types.gen";
+import type {
+  PositionOccupant as ApiPositionOccupant,
+  PositionResponse,
+} from "../../api/generated/types.gen";
 
 export type PositionOccupant = ApiPositionOccupant;
 export type Position = PositionResponse;

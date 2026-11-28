@@ -23,9 +23,7 @@ import { JobRoleDeleteDialog, JobRoleDialog } from "./job-role-dialog";
 import type { JobRole, JobRoleInput } from "./model";
 import { useJobRoles } from "./use-job-roles";
 
-type JobRoleDialogState =
-  | { mode: "create" }
-  | { mode: "edit"; jobRole: JobRole };
+type JobRoleDialogState = { mode: "create" } | { mode: "edit"; jobRole: JobRole };
 
 const emptyJobRole: JobRoleInput = { name: "" };
 
@@ -33,9 +31,8 @@ function AdminJobRolesContent(): ReactElement {
   const jobRoles = useJobRoles();
   const [jobRoleDialog, setJobRoleDialog] = useState<JobRoleDialogState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobRole | null>(null);
-  const initialValue = jobRoleDialog?.mode === "edit"
-    ? { name: jobRoleDialog.jobRole.name }
-    : emptyJobRole;
+  const initialValue =
+    jobRoleDialog?.mode === "edit" ? { name: jobRoleDialog.jobRole.name } : emptyJobRole;
 
   async function saveJobRole(input: JobRoleInput): Promise<boolean> {
     if (!jobRoleDialog) {
@@ -51,7 +48,7 @@ function AdminJobRolesContent(): ReactElement {
       <PageHeader
         title="Manage job roles"
         description="View and update the job roles in the organisation."
-        primaryAction={(
+        primaryAction={
           <Button
             disabled={jobRoles.state.status !== "loaded"}
             onClick={() => setJobRoleDialog({ mode: "create" })}
@@ -59,7 +56,7 @@ function AdminJobRolesContent(): ReactElement {
           >
             Create job role
           </Button>
-        )}
+        }
       />
 
       {jobRoles.state.status === "loading" && (
@@ -79,12 +76,18 @@ function AdminJobRolesContent(): ReactElement {
       )}
 
       {jobRoles.state.status === "loaded" && jobRoles.state.jobRoles.length > 0 && (
-        <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
+        <TableContainer
+          component={Paper}
+          elevation={0}
+          sx={{ border: "1px solid", borderColor: "divider" }}
+        >
           <Table aria-label="Job roles">
             <TableHead>
               <TableRow>
                 <TableCell sx={{ fontWeight: 750 }}>Name</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 750 }}>
+                  Actions
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>

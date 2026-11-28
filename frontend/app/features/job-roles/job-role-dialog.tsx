@@ -64,7 +64,13 @@ function JobRoleDialogContent({
   }
 
   return (
-    <Dialog aria-labelledby="job-role-dialog-title" fullWidth maxWidth="sm" onClose={close} open={open}>
+    <Dialog
+      aria-labelledby="job-role-dialog-title"
+      fullWidth
+      maxWidth="sm"
+      onClose={close}
+      open={open}
+    >
       <DialogTitle id="job-role-dialog-title">
         {mode === "create" ? "Create job role" : "Edit job role"}
       </DialogTitle>
@@ -86,7 +92,9 @@ function JobRoleDialogContent({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button disabled={saving} onClick={close}>Cancel</Button>
+          <Button disabled={saving} onClick={close}>
+            Cancel
+          </Button>
           <Button disabled={saving || !canSave} type="submit" variant="contained">
             {saving ? "Saving…" : mode === "create" ? "Create" : "Save changes"}
           </Button>
@@ -160,8 +168,15 @@ function JobRoleDeleteDialogContent({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button disabled={deleting} onClick={close}>Cancel</Button>
-        <Button color="error" disabled={deleting} onClick={() => void confirmDelete()} variant="contained">
+        <Button disabled={deleting} onClick={close}>
+          Cancel
+        </Button>
+        <Button
+          color="error"
+          disabled={deleting}
+          onClick={() => void confirmDelete()}
+          variant="contained"
+        >
           {deleting ? "Deleting…" : "Delete"}
         </Button>
       </DialogActions>

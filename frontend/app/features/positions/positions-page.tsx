@@ -1,10 +1,4 @@
-import {
-  Alert,
-  Button,
-  CircularProgress,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useSearchParams } from "react-router";
 
@@ -19,15 +13,11 @@ import { PositionsTable } from "./positions-table";
 import { usePositions } from "./use-positions";
 
 type Action =
-  | { mode: "create" }
-  | { mode: "fill" | "create-person" | "delete"; position: PositionOption };
+  { mode: "create" } | { mode: "fill" | "create-person" | "delete"; position: PositionOption };
 
 // Keep a draft mounted while a different, previously submitted edit refreshes the catalogue.
 // The parent keys this component by the requested position UUID.
-function PositionEditor({
-  position,
-  ...props
-}: ComponentProps<typeof PositionDialog>) {
+function PositionEditor({ position, ...props }: ComponentProps<typeof PositionDialog>) {
   const [initialPosition, setInitialPosition] = useState(position);
   useEffect(() => {
     if (initialPosition || !position) return;
@@ -39,11 +29,10 @@ function PositionEditor({
       active = false;
     };
   }, [initialPosition, position]);
-  return initialPosition ? (
-    <PositionDialog {...props} position={initialPosition} />
-  ) : null;
+  return initialPosition ? <PositionDialog {...props} position={initialPosition} /> : null;
 }
 
+// eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
 function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
   const positions = usePositions();
   const [params, setParams] = useSearchParams();
@@ -71,8 +60,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
   }, [editId]);
   const invalidLink =
     editIds.length > 0 &&
-    (editId === null ||
-      (positions.state.status === "loaded" && !editedPosition));
+    (editId === null || (positions.state.status === "loaded" && !editedPosition));
 
   function closeEdit() {
     setParams(
@@ -117,9 +105,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
           </Button>
         }
       />
-      {positions.state.status === "loading" && (
-        <CircularProgress aria-label="Loading positions" />
-      )}
+      {positions.state.status === "loading" && <CircularProgress aria-label="Loading positions" />}
       {positions.state.status === "error" && (
         <Alert
           severity="error"
@@ -178,8 +164,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
           onSubmit={async (input) => {
             const submittedGeneration = editGeneration.current;
             const success = await positions.update(editId, input);
-            if (success && editGeneration.current === submittedGeneration)
-              closeEdit();
+            if (success && editGeneration.current === submittedGeneration) closeEdit();
             return success;
           }}
           onClose={closeEdit}
@@ -212,9 +197,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
             if (success) setAction(null);
             return success;
           }}
-          onCreatePerson={() =>
-            setAction({ mode: "create-person", position: action.position })
-          }
+          onCreatePerson={() => setAction({ mode: "create-person", position: action.position })}
           onClose={() => setAction(null)}
         />
       )}
@@ -240,10 +223,7 @@ export function PositionsPage() {
   const [attempt, setAttempt] = useState(0);
   return (
     <AdminOnly resourceName="positions">
-      <AdminPositionsContent
-        key={attempt}
-        onRetry={() => setAttempt((current) => current + 1)}
-      />
+      <AdminPositionsContent key={attempt} onRetry={() => setAttempt((current) => current + 1)} />
     </AdminOnly>
   );
 }

@@ -14,8 +14,16 @@ export type MappingExpressionFieldProps = {
   onChange: (value: string | null) => void;
 };
 
-export function MappingExpressionField({ destination, required, value, columns, samples, errors,
-  disabled = false, onChange }: MappingExpressionFieldProps): ReactElement {
+export function MappingExpressionField({
+  destination,
+  required,
+  value,
+  columns,
+  samples,
+  errors,
+  disabled = false,
+  onChange,
+}: MappingExpressionFieldProps): ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
   const descriptionId = useId();
   const notMapped = !required && value === null;
@@ -31,28 +39,56 @@ export function MappingExpressionField({ destination, required, value, columns, 
   return (
     <Stack spacing={1.25}>
       {!required && (
-        <FormControlLabel control={<Checkbox checked={notMapped} disabled={disabled}
-          onChange={(event) => onChange(event.target.checked ? null : "")} />}
-          label={`${destination} is not mapped`} />
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={notMapped}
+              disabled={disabled}
+              onChange={(event) => onChange(event.target.checked ? null : "")}
+            />
+          }
+          label={`${destination} is not mapped`}
+        />
       )}
-      <TextField disabled={disabled || notMapped} error={errors.length > 0}
-        fullWidth inputRef={inputRef} label={label} onChange={(event) => onChange(event.target.value)}
-        required={required} slotProps={{ htmlInput: { "aria-describedby": descriptionId } }} value={value ?? ""} />
+      <TextField
+        disabled={disabled || notMapped}
+        error={errors.length > 0}
+        fullWidth
+        inputRef={inputRef}
+        label={label}
+        onChange={(event) => onChange(event.target.value)}
+        required={required}
+        slotProps={{ htmlInput: { "aria-describedby": descriptionId } }}
+        value={value ?? ""}
+      />
       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
         {columns.map((column) => (
-          <Button aria-label={`Insert ${column.token} into ${destination}`} disabled={disabled || notMapped}
-            key={`${column.position}-${column.token}`} onClick={() => insert(column.token)} size="small" type="button" variant="outlined">
+          <Button
+            aria-label={`Insert ${column.token} into ${destination}`}
+            disabled={disabled || notMapped}
+            key={`${column.position}-${column.token}`}
+            onClick={() => insert(column.token)}
+            size="small"
+            type="button"
+            variant="outlined"
+          >
             {column.token}
           </Button>
         ))}
       </Stack>
       <Stack id={descriptionId} spacing={0.5}>
         {samples.length > 0 && (
-          <Typography variant="body2"><span>Samples: </span><span>{samples.join(" · ")}</span></Typography>
+          <Typography variant="body2">
+            <span>Samples: </span>
+            <span>{samples.join(" · ")}</span>
+          </Typography>
         )}
-        {errors.map((message) => <Typography color="error" key={message} variant="body2">{message}</Typography>)}
+        {errors.map((message) => (
+          <Typography color="error" key={message} variant="body2">
+            {message}
+          </Typography>
+        ))}
       </Stack>
     </Stack>
   );
 }
-

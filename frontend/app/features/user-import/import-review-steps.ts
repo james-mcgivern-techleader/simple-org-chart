@@ -24,7 +24,5 @@ export function clampReviewStep(
   requested: UserImportReviewStep | null,
 ): UserImportReviewStep {
   const permitted = reviewSteps(preview);
-  return requested !== null && permitted.includes(requested)
-    ? requested
-    : firstReviewStep(preview);
+  return requested !== null && permitted.includes(requested) ? requested : firstReviewStep(preview);
 }

@@ -7,12 +7,7 @@ it("shows explicit vacancies, manager labels, team and occupant identity with ta
   const edit = vi.fn();
   const fill = vi.fn();
   renderWithTheme(
-    <PositionsTable
-      positions={options}
-      onEdit={edit}
-      onFill={fill}
-      onDelete={vi.fn()}
-    />,
+    <PositionsTable positions={options} onEdit={edit} onFill={fill} onDelete={vi.fn()} />,
   );
   const rows = within(screen.getByRole("table", { name: "Positions" }))
     .getAllByRole("row")

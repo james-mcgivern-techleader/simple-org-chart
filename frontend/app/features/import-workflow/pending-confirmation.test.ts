@@ -45,8 +45,11 @@ describe("shared pending confirmation storage", () => {
 
   it("round-trips backend-valid UUIDs with nonstandard version and variant bits", () => {
     const store = createPendingConfirmationStore(userKey);
-    const stored = { ...pending, previewId: "80000000-0000-0000-0000-000000000001",
-      idempotencyKey: "80000000-0000-0000-0000-000000000002" };
+    const stored = {
+      ...pending,
+      previewId: "80000000-0000-0000-0000-000000000001",
+      idempotencyKey: "80000000-0000-0000-0000-000000000002",
+    };
     store.save(stored);
     expect(store.load()).toEqual(stored);
   });
@@ -56,7 +59,8 @@ describe("shared pending confirmation storage", () => {
     const organisation = createPendingConfirmationStore(organisationKey);
     users.save(pending);
     expect(organisation.load()).toBeNull();
-    expect(() => organisation.save({ ...pending, etag: `W/${pending.etag}` }))
-      .toThrow("Invalid pending import confirmation");
+    expect(() => organisation.save({ ...pending, etag: `W/${pending.etag}` })).toThrow(
+      "Invalid pending import confirmation",
+    );
   });
 });

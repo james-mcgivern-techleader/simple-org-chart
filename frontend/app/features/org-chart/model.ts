@@ -18,10 +18,8 @@ type PositionTreeBase = {
   reports: PositionTreeNode[];
 };
 
-export type PositionTreeNode = PositionTreeBase & (
-  | { occupancy: "OCCUPIED"; occupant: PositionOccupant }
-  | { occupancy: "VACANT"; occupant: null }
-);
+export type PositionTreeNode = PositionTreeBase &
+  ({ occupancy: "OCCUPIED"; occupant: PositionOccupant } | { occupancy: "VACANT"; occupant: null });
 
 // These projections consume parsed transport values and protect the graph's identities and hierarchy.
 export function projectPositionForest(
@@ -35,13 +33,19 @@ export function projectPositionForest(
     position: GeneratedOrgChartResponse,
     expectedManagerId: string | null | undefined,
   ): PositionTreeNode | null {
-    if (positionIds.has(position.id)
-      || (expectedManagerId !== undefined && position.managerPositionId !== expectedManagerId)
-      || position.reportCount < position.reports.length) return null;
+    if (
+      positionIds.has(position.id) ||
+      (expectedManagerId !== undefined && position.managerPositionId !== expectedManagerId) ||
+      position.reportCount < position.reports.length
+    )
+      return null;
 
     const occupant = position.occupant;
-    if ((position.occupancy === "OCCUPIED") !== (occupant !== null)
-      || (occupant !== null && occupantIds.has(occupant.id))) return null;
+    if (
+      (position.occupancy === "OCCUPIED") !== (occupant !== null) ||
+      (occupant !== null && occupantIds.has(occupant.id))
+    )
+      return null;
 
     positionIds.add(position.id);
     if (occupant !== null) occupantIds.add(occupant.id);
@@ -111,9 +115,11 @@ type OrgChartPositionData = {
   reportCount: number;
   depth: number;
 };
-export type OrgChartEmployeeNodeData = OrgChartPositionData & PositionOccupant & { kind: "employee" };
+export type OrgChartEmployeeNodeData = OrgChartPositionData &
+  PositionOccupant & { kind: "employee" };
 export type OrgChartVacantNodeData = OrgChartPositionData & { kind: "vacant" };
-export type OrgChartNodeData = OrgChartSyntheticNodeData | OrgChartEmployeeNodeData | OrgChartVacantNodeData;
+export type OrgChartNodeData =
+  OrgChartSyntheticNodeData | OrgChartEmployeeNodeData | OrgChartVacantNodeData;
 
 export type OrgChartGraphNode = {
   id: string;
@@ -166,9 +172,9 @@ export function readableCardTextColour(backgroundColour: string): string {
   const channels = [1, 3, 5].map(
     (offset) => Number.parseInt(backgroundColour.slice(offset, offset + 2), 16) / 255,
   );
-  const [red, green, blue] = channels.map((channel) => (
-    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-  ));
+  const [red, green, blue] = channels.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   return luminance > 0.179 ? DARK_CARD_TEXT : LIGHT_CARD_TEXT;
 }
@@ -178,12 +184,14 @@ export function flattenOrgChart(
   focusedPositionId?: string | null,
   initialExpansion: OrgChartInitialExpansion = "progressive",
 ): OrgChartGraphModel {
-  const nodes: OrgChartGraphNode[] = [{
-    id: ORG_CHART_SYNTHETIC_ROOT_ID,
-    children: roots.map((root) => root.id),
-    data: { kind: "synthetic" },
-    style: { opacity: 0, size: [1, 1] },
-  }];
+  const nodes: OrgChartGraphNode[] = [
+    {
+      id: ORG_CHART_SYNTHETIC_ROOT_ID,
+      children: roots.map((root) => root.id),
+      data: { kind: "synthetic" },
+      style: { opacity: 0, size: [1, 1] },
+    },
+  ];
   const edges: OrgChartGraphEdge[] = [];
   const employeeIds = new Set<string>();
 
@@ -196,11 +204,13 @@ export function flattenOrgChart(
     }
     employeeIds.add(user.id);
 
-    nodes.push(employeeGraphNode(
-      user,
-      depth,
-      initialExpansion === "progressive" && depth >= 1 && user.reportCount > 0,
-    ));
+    nodes.push(
+      employeeGraphNode(
+        user,
+        depth,
+        initialExpansion === "progressive" && depth >= 1 && user.reportCount > 0,
+      ),
+    );
 
     if (parentId === null) {
       edges.push({
@@ -261,8 +271,9 @@ export function mergeDirectReports(
   }
 
   const existingIds = new Set(model.nodes.map((node) => node.id));
-  const occupantIds = new Set(model.nodes.flatMap((node) =>
-    node.data.kind === "employee" ? [node.data.id] : []));
+  const occupantIds = new Set(
+    model.nodes.flatMap((node) => (node.data.kind === "employee" ? [node.data.id] : [])),
+  );
   const reportIds = new Set<string>();
   for (const report of reports) {
     if (report.managerPositionId !== managerId) {
@@ -284,14 +295,16 @@ export function mergeDirectReports(
   }
 
   const childIds = reports.map((report) => report.id);
-  const nodes = model.nodes.map((node) => node.id === managerId
-    ? {
-        ...node,
-        children: childIds,
-        data: { ...manager.data, reportCount: reports.length },
-        style: { ...node.style, collapsed: reports.length > 0 && node.style?.collapsed === true },
-      }
-    : node);
+  const nodes = model.nodes.map((node) =>
+    node.id === managerId
+      ? {
+          ...node,
+          children: childIds,
+          data: { ...manager.data, reportCount: reports.length },
+          style: { ...node.style, collapsed: reports.length > 0 && node.style?.collapsed === true },
+        }
+      : node,
+  );
   const depth = manager.data.depth + 1;
   nodes.push(...reports.map((report) => employeeGraphNode(report, depth, report.reportCount > 0)));
 

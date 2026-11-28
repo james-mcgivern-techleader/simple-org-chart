@@ -24,14 +24,10 @@ type DeleteError = Exclude<DeleteUserResult, "deleted"> | null;
 const deleteErrorMessages: Record<Exclude<DeleteError, null>, string> = {
   "administrator-required": "Assign another administrator before deleting this user.",
   "self-delete": "You cannot delete your own account.",
-  "failure": "We couldn’t delete this user. Please try again.",
+  failure: "We couldn’t delete this user. Please try again.",
 };
 
-function UserDeleteDialogContent({
-  user,
-  onClose,
-  onDelete,
-}: UserDeleteDialogProps): ReactElement {
+function UserDeleteDialogContent({ user, onClose, onDelete }: UserDeleteDialogProps): ReactElement {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<DeleteError>(null);
 
@@ -68,7 +64,9 @@ function UserDeleteDialogContent({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button disabled={deleting} onClick={close}>Cancel</Button>
+        <Button disabled={deleting} onClick={close}>
+          Cancel
+        </Button>
         <Button
           color="error"
           disabled={deleting}

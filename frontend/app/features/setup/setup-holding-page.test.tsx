@@ -13,7 +13,9 @@ vi.mock("../../auth/session-context", () => ({
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
-  const promise = new Promise<void>((next) => { resolve = next; });
+  const promise = new Promise<void>((next) => {
+    resolve = next;
+  });
   return { promise, resolve };
 }
 
@@ -26,8 +28,9 @@ describe("SetupHoldingPage", () => {
   it("shows only the safe holding message", () => {
     renderWithTheme(<SetupHoldingPage />);
 
-    expect(screen.getByText("This application is being configured. Please speak to your administrator."))
-      .toBeInTheDocument();
+    expect(
+      screen.getByText("This application is being configured. Please speak to your administrator."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/job role|team|profile|owner/i)).toBeNull();
   });
 

@@ -4,11 +4,11 @@ import type { ReactElement } from "react";
 export function AccessDenied({ onDismiss }: { onDismiss: () => void }): ReactElement {
   return (
     <Alert
-      action={(
+      action={
         <Button color="inherit" onClick={onDismiss} size="small">
           Dismiss
         </Button>
-      )}
+      }
       severity="warning"
       sx={{ mb: 3 }}
     >

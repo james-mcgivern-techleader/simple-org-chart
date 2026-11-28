@@ -21,9 +21,7 @@ export type SessionState = AnonymousSession | AuthenticatedSession;
 export type CsrfState = CsrfResponse;
 
 export type ApiRequestResult =
-  | { kind: "success"; response: Response }
-  | { kind: "anonymous" }
-  | { kind: "access-denied" };
+  { kind: "success"; response: Response } | { kind: "anonymous" } | { kind: "access-denied" };
 
 export type ApiRequest = (
   input: RequestInfo | URL,
@@ -34,8 +32,11 @@ const anonymousSession: AnonymousSession = { authenticated: false };
 
 export function toSessionState(value: SessionResponse): SessionState | null {
   if (!value.authenticated) {
-    return value.user === undefined && value.profileComplete === undefined && value.setup === undefined
-      ? anonymousSession : null;
+    return value.user === undefined &&
+      value.profileComplete === undefined &&
+      value.setup === undefined
+      ? anonymousSession
+      : null;
   }
   if (value.user === undefined || value.profileComplete === undefined) return null;
   const setup = value.setup === undefined ? undefined : toSetupState(value.setup);
@@ -104,7 +105,11 @@ export async function apiRequest(
     credentials: "same-origin",
   });
   const headers = new Headers(request.headers);
-  if (csrf && isSameOrigin(request) && !["GET", "HEAD", "OPTIONS", "TRACE"].includes(request.method)) {
+  if (
+    csrf &&
+    isSameOrigin(request) &&
+    !["GET", "HEAD", "OPTIONS", "TRACE"].includes(request.method)
+  ) {
     headers.set(csrf.headerName, csrf.token);
   }
   const response = await fetch(new Request(request, { credentials: "same-origin", headers }));

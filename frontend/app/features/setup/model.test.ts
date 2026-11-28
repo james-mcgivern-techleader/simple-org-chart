@@ -37,10 +37,14 @@ describe("setup presentation state", () => {
     expect(parsed && toSetupState(parsed)).toBeNull();
   });
 
-  it.each([null, {}, { access: "OTHER" }, { access: "OWNER", step: null },
-    { access: "OWNER", jobRoleId: null }, { access: "OWNER", teamId: "bad" }])(
-    "rejects malformed fields at generated parsing %#", (value) => {
-      expect(parseApiResponse(zSetupResponse, value)).toBeNull();
-    },
-  );
+  it.each([
+    null,
+    {},
+    { access: "OTHER" },
+    { access: "OWNER", step: null },
+    { access: "OWNER", jobRoleId: null },
+    { access: "OWNER", teamId: "bad" },
+  ])("rejects malformed fields at generated parsing %#", (value) => {
+    expect(parseApiResponse(zSetupResponse, value)).toBeNull();
+  });
 });

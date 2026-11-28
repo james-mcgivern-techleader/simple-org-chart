@@ -12,11 +12,13 @@ export type SetupOwnerState = {
 export type SetupWaitingState = { access: "WAITING" };
 export type SetupState = SetupOwnerState | SetupWaitingState;
 
+// eslint-disable-next-line complexity -- legacy complexity debt
 export function toSetupState(value: SetupResponse): SetupState | null {
   const { access, step, jobRoleId, teamId } = value;
   if (access === "WAITING") {
     return step === undefined && jobRoleId === undefined && teamId === undefined
-      ? { access: "WAITING" } : null;
+      ? { access: "WAITING" }
+      : null;
   }
   if (step === undefined || step === "UNCLAIMED") return null;
   if (step !== "JOB_ROLE" && jobRoleId === undefined) return null;

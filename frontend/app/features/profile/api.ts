@@ -6,16 +6,14 @@ import { isReportingCycleResponse } from "../../conflict-response";
 import { normalizeSupplierName } from "../users/model";
 import { type Profile, type ProfileInput } from "./model";
 
-export type ProfileLoadResult =
-  | { status: "success"; profile: Profile }
-  | { status: "failure" };
+export type ProfileLoadResult = { status: "success"; profile: Profile } | { status: "failure" };
 
 export type ProfileSaveResult =
-  | { status: "success"; profile: Profile }
-  | { status: "reporting-cycle" }
-  | { status: "failure" };
+  { status: "success"; profile: Profile } | { status: "reporting-cycle" } | { status: "failure" };
 
-async function profileResult(response: Awaited<ReturnType<ApiRequest>>): Promise<ProfileLoadResult> {
+async function profileResult(
+  response: Awaited<ReturnType<ApiRequest>>,
+): Promise<ProfileLoadResult> {
   if (response.kind !== "success" || !response.response.ok) {
     return { status: "failure" };
   }
@@ -51,7 +49,7 @@ export async function saveProfile(
     });
     if (result.kind !== "success") return { status: "failure" };
     if (!result.response.ok) {
-      return await isReportingCycleResponse(result.response)
+      return (await isReportingCycleResponse(result.response))
         ? { status: "reporting-cycle" }
         : { status: "failure" };
     }

@@ -13,7 +13,11 @@ vi.mock("../../auth/session-context", () => ({
 function health(totalPeople: number) {
   return {
     overview: {
-      totalPeople, totalPositions: totalPeople, occupiedPositions: totalPeople, vacantPositions: 0, vacancyRate: 0,
+      totalPeople,
+      totalPositions: totalPeople,
+      occupiedPositions: totalPeople,
+      vacantPositions: 0,
+      vacancyRate: 0,
       contractorCount: 0,
       totalTeams: 0,
       teamSizes: [],
@@ -37,7 +41,9 @@ function jsonResult(payload: unknown, status = 200): ApiRequestResult {
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => { resolve = nextResolve; });
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
   return { promise, resolve };
 }
 
@@ -54,7 +60,9 @@ describe("useOrganisationHealth", () => {
     expect(result.current.state).toEqual({ status: "loading" });
 
     pending.resolve(jsonResult(health(4)));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "loaded", health: health(4) }));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "loaded", health: health(4) }),
+    );
   });
 
   it("transitions to a safe error state", async () => {
@@ -67,9 +75,7 @@ describe("useOrganisationHealth", () => {
 
   it("clears loaded data immediately and starts a fresh request on retry", async () => {
     const retry = deferred<ApiRequestResult>();
-    request
-      .mockResolvedValueOnce(jsonResult(health(2)))
-      .mockReturnValueOnce(retry.promise);
+    request.mockResolvedValueOnce(jsonResult(health(2))).mockReturnValueOnce(retry.promise);
     const { result } = renderHook(() => useOrganisationHealth());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
@@ -78,13 +84,20 @@ describe("useOrganisationHealth", () => {
     expect(result.current.state).toEqual({ status: "loading" });
     expect(request).toHaveBeenCalledTimes(2);
     retry.resolve(jsonResult(health(3)));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "loaded", health: health(3) }));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "loaded", health: health(3) }),
+    );
   });
 
   it("aborts the active request on unmount", () => {
-    request.mockImplementation((_input, init) => new Promise<ApiRequestResult>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
-    }));
+    request.mockImplementation(
+      (_input, init) =>
+        new Promise<ApiRequestResult>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
 
     const { unmount } = renderHook(() => useOrganisationHealth());
     const signal = request.mock.calls[0]?.[1]?.signal;
@@ -103,10 +116,14 @@ describe("useOrganisationHealth", () => {
 
     act(() => result.current.retry());
     newer.resolve(jsonResult(health(9)));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "loaded", health: health(9) }));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "loaded", health: health(9) }),
+    );
 
     older.resolve(jsonResult(health(1)));
-    await act(async () => { await older.promise; });
+    await act(async () => {
+      await older.promise;
+    });
     expect(result.current.state).toEqual({ status: "loaded", health: health(9) });
   });
 });

@@ -4,10 +4,11 @@ import type { ApiRequest } from "../../auth/session";
 import type { OrganisationHealth } from "./model";
 
 export type OrganisationHealthResult =
-  | { status: "success"; health: OrganisationHealth }
-  | { status: "failure" };
+  { status: "success"; health: OrganisationHealth } | { status: "failure" };
 
-export async function loadOrganisationHealth(request: ApiRequest): Promise<OrganisationHealthResult> {
+export async function loadOrganisationHealth(
+  request: ApiRequest,
+): Promise<OrganisationHealthResult> {
   try {
     const result = await request("/api/organisation-health");
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };

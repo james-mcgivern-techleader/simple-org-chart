@@ -20,7 +20,11 @@ afterEach(() => {
 
 describe("Layout", () => {
   it("loads runtime branding after fallback metadata and before application scripts", () => {
-    const markup = renderToStaticMarkup(<Layout><main>Page content</main></Layout>);
+    const markup = renderToStaticMarkup(
+      <Layout>
+        <main>Page content</main>
+      </Layout>,
+    );
 
     const titlePosition = markup.indexOf("<title>Simple Org Chart</title>");
     const faviconPosition = markup.indexOf('href="/favicon.svg"');
@@ -44,7 +48,11 @@ describe("Layout", () => {
 
     expect(meta({} as never)).toContainEqual({ title: "Acme People" });
 
-    const markup = renderToStaticMarkup(<Layout><main>Page content</main></Layout>);
+    const markup = renderToStaticMarkup(
+      <Layout>
+        <main>Page content</main>
+      </Layout>,
+    );
     expect(markup).toContain('href="/branding/acme-favicon.svg"');
     expect(markup).not.toContain('href="/favicon.svg"');
     expect(markup.match(/rel="icon"/g)).toHaveLength(1);

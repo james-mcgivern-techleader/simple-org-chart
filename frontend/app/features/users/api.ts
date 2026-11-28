@@ -1,6 +1,10 @@
 import type { UserRequest } from "../../api/generated/types.gen";
 import {
-  zListUsersResponse, zGetUserResponse, zCreateUserResponse, zReplaceUserResponse, zSearchUsersResponse,
+  zListUsersResponse,
+  zGetUserResponse,
+  zCreateUserResponse,
+  zReplaceUserResponse,
+  zSearchUsersResponse,
 } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { parseApiError } from "../../conflict-response";
@@ -24,25 +28,37 @@ export type SaveUserResult =
   | { status: "failure" };
 export type DeleteUserResult = "deleted" | "administrator-required" | "self-delete" | "failure";
 
-async function classifySaveFailure(response: Response): Promise<Exclude<SaveUserResult, { status: "success" }>> {
+async function classifySaveFailure(
+  response: Response,
+): Promise<Exclude<SaveUserResult, { status: "success" }>> {
   try {
     if (response.status !== 409) return { status: "failure" };
     const payload = await parseApiError(response);
     switch (payload?.code) {
-      case "POSITION_OCCUPIED": return { status: "position-occupied" };
-      case "ADMINISTRATOR_REQUIRED": return { status: "administrator-required" };
-      case "SELF_ADMIN_CHANGE_NOT_ALLOWED": return { status: "self-admin-change-not-allowed" };
-      default: return { status: "failure" };
+      case "POSITION_OCCUPIED":
+        return { status: "position-occupied" };
+      case "ADMINISTRATOR_REQUIRED":
+        return { status: "administrator-required" };
+      case "SELF_ADMIN_CHANGE_NOT_ALLOWED":
+        return { status: "self-admin-change-not-allowed" };
+      default:
+        return { status: "failure" };
     }
   } catch {
     return { status: "failure" };
   }
 }
 
-export async function listUsers(request: ApiRequest, query: UserPageQuery): Promise<ListUsersResult> {
+export async function listUsers(
+  request: ApiRequest,
+  query: UserPageQuery,
+): Promise<ListUsersResult> {
   try {
     const parameters = new URLSearchParams({
-      page: String(query.page), size: String(query.size), sort: query.sortField, direction: query.sortDirection,
+      page: String(query.page),
+      size: String(query.size),
+      sort: query.sortField,
+      direction: query.sortDirection,
     });
     if (query.searchQuery.length > 0) {
       parameters.set("searchField", query.searchField);
@@ -78,7 +94,10 @@ async function saveUser(
     });
     if (result.kind !== "success") return { status: "failure" };
     if (!result.response.ok) return classifySaveFailure(result.response);
-    const user = parseApiResponse(method === "POST" ? zCreateUserResponse : zReplaceUserResponse, await result.response.json());
+    const user = parseApiResponse(
+      method === "POST" ? zCreateUserResponse : zReplaceUserResponse,
+      await result.response.json(),
+    );
     return user === null ? { status: "failure" } : { status: "success", user };
   } catch {
     return { status: "failure" };
@@ -89,7 +108,11 @@ export function createUser(request: ApiRequest, input: UserInput): Promise<SaveU
   return saveUser(request, "/api/users", "POST", input);
 }
 
-export function updateUser(request: ApiRequest, id: string, input: UserInput): Promise<SaveUserResult> {
+export function updateUser(
+  request: ApiRequest,
+  id: string,
+  input: UserInput,
+): Promise<SaveUserResult> {
   return saveUser(request, `/api/users/${encodeURIComponent(id)}`, "PUT", input);
 }
 
@@ -109,13 +132,15 @@ export async function deleteUser(request: ApiRequest, id: string): Promise<Delet
 }
 
 export type GetUserResult = { status: "success"; user: ManagerOption } | { status: "failure" };
-export type UserSearchResult = { status: "success"; users: UserSearchOption[] } | { status: "failure" };
+export type UserSearchResult =
+  { status: "success"; users: UserSearchOption[] } | { status: "failure" };
 export type GetUserDetailsResult =
-  | { status: "success"; user: User }
-  | { status: "not-found" }
-  | { status: "failure" };
+  { status: "success"; user: User } | { status: "not-found" } | { status: "failure" };
 
-export async function getUserDetails(request: ApiRequest, id: string): Promise<GetUserDetailsResult> {
+export async function getUserDetails(
+  request: ApiRequest,
+  id: string,
+): Promise<GetUserDetailsResult> {
   try {
     const result = await request(`/api/users/${encodeURIComponent(id)}`, { method: "GET" });
     if (result.kind !== "success") return { status: "failure" };
@@ -131,12 +156,15 @@ export async function getUserDetails(request: ApiRequest, id: string): Promise<G
 export async function getUser(request: ApiRequest, id: string): Promise<GetUserResult> {
   const result = await getUserDetails(request, id);
   return result.status === "success"
-    ? { status: "success", user: {
-      id: result.user.id,
-      fullName: result.user.fullName,
-      email: result.user.email,
-      positionId: result.user.positionId,
-    } }
+    ? {
+        status: "success",
+        user: {
+          id: result.user.id,
+          fullName: result.user.fullName,
+          email: result.user.email,
+          positionId: result.user.positionId,
+        },
+      }
     : { status: "failure" };
 }
 

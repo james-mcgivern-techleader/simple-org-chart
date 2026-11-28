@@ -9,9 +9,14 @@ const basePreview: UserImportPreview = {
   firstRow: "HEADER",
   existingEmailStrategy: "ERROR",
   mappings: {
-    fullNameTemplate: "{Name}", emailTemplate: "{Email}", jobRoleNameTemplate: "{Role}",
-    managerEmailTemplate: null, teamNameTemplate: null, supplierNameTemplate: null,
-    isAdminColumn: null, fixedIsAdmin: false,
+    fullNameTemplate: "{Name}",
+    emailTemplate: "{Email}",
+    jobRoleNameTemplate: "{Role}",
+    managerEmailTemplate: null,
+    teamNameTemplate: null,
+    supplierNameTemplate: null,
+    isAdminColumn: null,
+    fixedIsAdmin: false,
   },
   capturedOrganisationRevision: 1,
   currentOrganisationRevision: 1,
@@ -24,8 +29,15 @@ const basePreview: UserImportPreview = {
   newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 2 }],
   newJobRoles: [{ name: "Engineer", referencedRowCount: 2 }],
   summary: {
-    totalRows: 2, createRows: 2, replaceRows: 0, skipRows: 0, invalidRows: 0,
-    errorCount: 0, overwriteRows: 0, newTeams: 1, newJobRoles: 1,
+    totalRows: 2,
+    createRows: 2,
+    replaceRows: 0,
+    skipRows: 0,
+    invalidRows: 0,
+    errorCount: 0,
+    overwriteRows: 0,
+    newTeams: 1,
+    newJobRoles: 1,
     proposedAdministratorCount: 1,
   },
 };
@@ -46,20 +58,33 @@ describe("user import review steps", () => {
   });
 
   it("stops invalid previews at Users", () => {
-    expect(reviewSteps(preview({ valid: false, confirmable: false })))
-      .toEqual(["teams", "jobRoles", "users"]);
+    expect(reviewSteps(preview({ valid: false, confirmable: false }))).toEqual([
+      "teams",
+      "jobRoles",
+      "users",
+    ]);
   });
 
   it("retains Confirm for an unconfirmed stale valid preview", () => {
-    expect(reviewSteps(preview({ stale: true, confirmable: false })))
-      .toEqual(["teams", "jobRoles", "users", "confirm"]);
+    expect(reviewSteps(preview({ stale: true, confirmable: false }))).toEqual([
+      "teams",
+      "jobRoles",
+      "users",
+      "confirm",
+    ]);
   });
 
   it("excludes Confirm from confirmed and stale invalid previews", () => {
-    expect(reviewSteps(preview({ confirmed: true, confirmable: false })))
-      .toEqual(["teams", "jobRoles", "users"]);
-    expect(reviewSteps(preview({ valid: false, stale: true, confirmable: false })))
-      .toEqual(["teams", "jobRoles", "users"]);
+    expect(reviewSteps(preview({ confirmed: true, confirmable: false }))).toEqual([
+      "teams",
+      "jobRoles",
+      "users",
+    ]);
+    expect(reviewSteps(preview({ valid: false, stale: true, confirmable: false }))).toEqual([
+      "teams",
+      "jobRoles",
+      "users",
+    ]);
   });
 
   it("returns the first applicable review step", () => {

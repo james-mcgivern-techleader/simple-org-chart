@@ -8,7 +8,10 @@ import { OrganisationOverview } from "./organisation-overview";
 
 const overview: OrganisationHealthOverview = {
   totalPeople: 18,
-  totalPositions: 21, occupiedPositions: 18, vacantPositions: 3, vacancyRate: 14.3,
+  totalPositions: 21,
+  occupiedPositions: 18,
+  vacantPositions: 3,
+  vacancyRate: 14.3,
   contractorCount: 4,
   totalTeams: 3,
   teamSizes: [
@@ -51,7 +54,9 @@ function renderOverview(value = overview) {
 describe("OrganisationOverview", () => {
   it("displays vacancy and exact server averages without client rounding", () => {
     const { container } = renderOverview();
-    expect(screen.getByText("Vacant positions").parentElement).toHaveTextContent("3Vacant positions");
+    expect(screen.getByText("Vacant positions").parentElement).toHaveTextContent(
+      "3Vacant positions",
+    );
     expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("14.3%Vacancy rate");
     expect(container).toHaveTextContent("Average position manager span2.666");
   });
@@ -73,7 +78,14 @@ describe("OrganisationOverview", () => {
   });
 
   it("keeps an all-vacant organisation distinct from an empty organisation", () => {
-    renderOverview({ ...overview, totalPeople: 0, occupiedPositions: 0, totalPositions: 3, vacantPositions: 3, vacancyRate: 100 });
+    renderOverview({
+      ...overview,
+      totalPeople: 0,
+      occupiedPositions: 0,
+      totalPositions: 3,
+      vacantPositions: 3,
+      vacancyRate: 100,
+    });
     expect(screen.queryByText("Your organisation is ready to grow")).toBeNull();
     expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("100%");
   });
@@ -110,7 +122,11 @@ describe("OrganisationOverview", () => {
 
   it("shows a calm finite getting-started state for an empty organisation", () => {
     const empty: OrganisationHealthOverview = {
-      totalPeople: 0, totalPositions: 0, occupiedPositions: 0, vacantPositions: 0, vacancyRate: 0,
+      totalPeople: 0,
+      totalPositions: 0,
+      occupiedPositions: 0,
+      vacantPositions: 0,
+      vacancyRate: 0,
       contractorCount: 0,
       totalTeams: 0,
       teamSizes: [],
@@ -125,7 +141,9 @@ describe("OrganisationOverview", () => {
 
     const { container } = renderOverview(empty);
 
-    expect(screen.getByText("Organisation data will appear here as people and positions are added.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Organisation data will appear here as people and positions are added."),
+    ).toBeInTheDocument();
     expect(container).not.toHaveTextContent("NaN");
     expect(container).not.toHaveTextContent("Infinity");
     expect(container).not.toHaveTextContent(/warning/i);
@@ -135,12 +153,18 @@ describe("OrganisationOverview", () => {
     const { container } = renderOverview();
     const teamRegion = screen.getByRole("region", { name: "Team sizes" });
 
-    expect(container.querySelector("[data-overview-grid]")?.getAttribute("style") ?? "")
-      .not.toMatch(/width:\s*\d+px/);
+    expect(
+      container.querySelector("[data-overview-grid]")?.getAttribute("style") ?? "",
+    ).not.toMatch(/width:\s*\d+px/);
     expect(within(teamRegion).getAllByTestId("team-size-bar")).toHaveLength(3);
-    expect(within(teamRegion).getAllByTestId("team-size-bar").map((bar) => bar.textContent))
-      .toEqual(["", "", ""]);
-    expect(within(teamRegion).getByText("9 people").parentElement)
-      .not.toHaveAttribute("data-testid", "team-size-bar");
+    expect(
+      within(teamRegion)
+        .getAllByTestId("team-size-bar")
+        .map((bar) => bar.textContent),
+    ).toEqual(["", "", ""]);
+    expect(within(teamRegion).getByText("9 people").parentElement).not.toHaveAttribute(
+      "data-testid",
+      "team-size-bar",
+    );
   });
 });

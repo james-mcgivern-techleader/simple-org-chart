@@ -13,9 +13,16 @@ import {
 } from "./org-chart-search";
 
 const option: UserSearchOption = {
-  id: "10000000-0000-7000-8000-000000000001", positionId: "20000000-0000-7000-8000-000000000001", fullName: "Margaret Hamilton", email: "margaret@example.com",
+  id: "10000000-0000-7000-8000-000000000001",
+  positionId: "20000000-0000-7000-8000-000000000001",
+  fullName: "Margaret Hamilton",
+  email: "margaret@example.com",
 };
-const teamOption: TeamSearchOption = { id: "0199aabb-5678-7abc-8def-0123456789ab", name: "Marketing", colour: "#123456" };
+const teamOption: TeamSearchOption = {
+  id: "0199aabb-5678-7abc-8def-0123456789ab",
+  name: "Marketing",
+  colour: "#123456",
+};
 
 function renderSearch(
   disabled = false,
@@ -26,7 +33,9 @@ function renderSearch(
   const onModeChange = vi.fn();
   const request = vi.fn<ApiRequest>().mockImplementation(async (input) => ({
     kind: "success",
-    response: new Response(JSON.stringify(String(input).startsWith("/api/teams/search") ? [teamOption] : [option])),
+    response: new Response(
+      JSON.stringify(String(input).startsWith("/api/teams/search") ? [teamOption] : [option]),
+    ),
   }));
   function ControlledSearch() {
     const [value, setValue] = useState(initialValue);
@@ -118,7 +127,9 @@ describe("OrgChartSearch", () => {
 
     expect(onModeChange).toHaveBeenCalledExactlyOnceWith("team");
     expect(screen.getByRole("combobox", { name: "Team name" })).toHaveValue("Mar");
-    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/teams/search?query=Mar", expect.anything()));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("/api/teams/search?query=Mar", expect.anything()),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("option", { name: /Marketing.*#123456/i })).toBeInTheDocument();
     expect(onSearch).not.toHaveBeenCalled();

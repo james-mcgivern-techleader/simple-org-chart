@@ -4,10 +4,21 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import { useSession } from "../../auth/session-context";
 import { PageHeader } from "../../components/page-header";
 import { exportOrganisation } from "./api";
-import { clearConfirmationSummary, clearNavigation, loadConfirmationSummary, loadNavigation,
-  saveConfirmationSummary, saveNavigation, type Navigation, type ReviewStep } from "./browser-storage";
-import { clearOrganisationImportConfirmationResult, loadOrganisationImportConfirmationResult,
-  saveOrganisationImportConfirmationResult } from "./confirmation-result";
+import {
+  clearConfirmationSummary,
+  clearNavigation,
+  loadConfirmationSummary,
+  loadNavigation,
+  saveConfirmationSummary,
+  saveNavigation,
+  type Navigation,
+  type ReviewStep,
+} from "./browser-storage";
+import {
+  clearOrganisationImportConfirmationResult,
+  loadOrganisationImportConfirmationResult,
+  saveOrganisationImportConfirmationResult,
+} from "./confirmation-result";
 import type { OrganisationExistingEmailStrategy, OrganisationImportPreview } from "./model";
 import { OrganisationCatalogueReview } from "./organisation-catalogue-review";
 import { OrganisationImportConfirm } from "./organisation-import-confirm";
@@ -29,43 +40,103 @@ function reviewSteps(preview: OrganisationImportPreview): ReviewStep[] {
   const steps: ReviewStep[] = [];
   if (hasCatalogueReview(preview)) steps.push("catalogues");
   steps.push("people", "positions");
-  if (!preview.confirmed && (preview.confirmable || (preview.valid && preview.stale))) steps.push("confirm");
+  if (!preview.confirmed && (preview.confirmable || (preview.valid && preview.stale)))
+    steps.push("confirm");
   return steps;
 }
 
-function clampReviewStep(preview: OrganisationImportPreview, requested: ReviewStep | null): ReviewStep {
+function clampReviewStep(
+  preview: OrganisationImportPreview,
+  requested: ReviewStep | null,
+): ReviewStep {
   const permitted = reviewSteps(preview);
   return requested !== null && permitted.includes(requested) ? requested : permitted[0];
 }
 
-function EntrySections({ exporting, exportError, importBusy, onExport, onChooseFile }: { exporting: boolean;
-  exportError: boolean; importBusy: boolean; onExport: () => void; onChooseFile: () => void }): ReactElement {
-  return <Stack spacing={2.5}>
-    <Paper component="section" elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}>
-      <Stack spacing={1.5}>
-        <Typography component="h2" variant="h5">Download organisation JSON</Typography>
-        <Typography color="text.secondary">Download teams, job roles, and people as a portable JSON document. Login identities are excluded, so people may need relinking after import.</Typography>
-        <Box><Button disabled={exporting} onClick={onExport} variant="outlined">{exporting ? "Exporting…" : "Export JSON"}</Button></Box>
-        {exportError && <Alert severity="error">We couldn’t export organisation data. Try again.</Alert>}
-      </Stack>
-    </Paper>
-    <Paper component="section" elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}>
-      <Stack spacing={1.5}>
-        <Typography component="h2" variant="h5">Import organisation JSON</Typography>
-        <Typography color="text.secondary">Import merges organisation data without deleting omitted records.</Typography>
-        <Box><Button disabled={importBusy} onClick={onChooseFile} variant="contained">Choose JSON file</Button></Box>
-      </Stack>
-    </Paper>
-  </Stack>;
+function EntrySections({
+  exporting,
+  exportError,
+  importBusy,
+  onExport,
+  onChooseFile,
+}: {
+  exporting: boolean;
+  exportError: boolean;
+  importBusy: boolean;
+  onExport: () => void;
+  onChooseFile: () => void;
+}): ReactElement {
+  return (
+    <Stack spacing={2.5}>
+      <Paper
+        component="section"
+        elevation={0}
+        sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}
+      >
+        <Stack spacing={1.5}>
+          <Typography component="h2" variant="h5">
+            Download organisation JSON
+          </Typography>
+          <Typography color="text.secondary">
+            Download teams, job roles, and people as a portable JSON document. Login identities are
+            excluded, so people may need relinking after import.
+          </Typography>
+          <Box>
+            <Button disabled={exporting} onClick={onExport} variant="outlined">
+              {exporting ? "Exporting…" : "Export JSON"}
+            </Button>
+          </Box>
+          {exportError && (
+            <Alert severity="error">We couldn’t export organisation data. Try again.</Alert>
+          )}
+        </Stack>
+      </Paper>
+      <Paper
+        component="section"
+        elevation={0}
+        sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}
+      >
+        <Stack spacing={1.5}>
+          <Typography component="h2" variant="h5">
+            Import organisation JSON
+          </Typography>
+          <Typography color="text.secondary">
+            Import merges organisation data without deleting omitted records.
+          </Typography>
+          <Box>
+            <Button disabled={importBusy} onClick={onChooseFile} variant="contained">
+              Choose JSON file
+            </Button>
+          </Box>
+        </Stack>
+      </Paper>
+    </Stack>
+  );
 }
 
-function GenerationFailure({ onReload, onRetry }: { onReload: () => void; onRetry: () => void }): ReactElement {
-  return <Alert severity="error" action={<Stack direction="row" spacing={1}><Button onClick={onRetry}>Retry review</Button>
-    <Button onClick={onReload}>Reload draft</Button></Stack>}>
-    We couldn’t prepare the import review. Retry with the current draft or reload it.
-  </Alert>;
+function GenerationFailure({
+  onReload,
+  onRetry,
+}: {
+  onReload: () => void;
+  onRetry: () => void;
+}): ReactElement {
+  return (
+    <Alert
+      severity="error"
+      action={
+        <Stack direction="row" spacing={1}>
+          <Button onClick={onRetry}>Retry review</Button>
+          <Button onClick={onReload}>Reload draft</Button>
+        </Stack>
+      }
+    >
+      We couldn’t prepare the import review. Retry with the current draft or reload it.
+    </Alert>
+  );
 }
 
+// eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
 export function OrganisationDataPage(): ReactElement {
   const { request } = useSession();
   const workflow = useOrganisationImportWorkflow();
@@ -73,8 +144,9 @@ export function OrganisationDataPage(): ReactElement {
   const [exportError, setExportError] = useState(false);
   const [replacementMode, setReplacementMode] = useState(false);
   const [navigation, setNavigation] = useState<Navigation | null>(null);
-  const [draftEdit, setDraftEdit] = useState<{ kind: "returning"; previewId: string }
-    | { kind: "editing"; draftId: string } | null>(null);
+  const [draftEdit, setDraftEdit] = useState<
+    { kind: "returning"; previewId: string } | { kind: "editing"; draftId: string } | null
+  >(null);
   const [recovering, setRecovering] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState(false);
@@ -83,55 +155,95 @@ export function OrganisationDataPage(): ReactElement {
   const recoveryAttempted = useRef<string | null>(null);
   const [recoveryPendingKey] = useState(() => {
     const pending = loadPendingOrganisationImportConfirmation();
-    return pending === null ? null
+    return pending === null
+      ? null
       : `${pending.previewId}:${pending.etag}:${pending.idempotencyKey}`;
   });
   const content = useRef<HTMLDivElement>(null);
-  const [generation, setGeneration] = useState<{ draftId: string; status: "generating" | "failed" } | null>(null);
+  const [generation, setGeneration] = useState<{
+    draftId: string;
+    status: "generating" | "failed";
+  } | null>(null);
   const draft = workflow.state.status === "draft" ? workflow.state.draft : null;
   const preview = workflow.state.status === "preview" ? workflow.state.preview : undefined;
-  const hasExistingWorkflow = workflow.state.status === "draft" || workflow.state.status === "preview";
+  const hasExistingWorkflow =
+    workflow.state.status === "draft" || workflow.state.status === "preview";
   const pendingConfirmation = loadPendingOrganisationImportConfirmation();
-  const pendingConfirmationKey = pendingConfirmation === null ? null
-    : `${pendingConfirmation.previewId}:${pendingConfirmation.etag}:${pendingConfirmation.idempotencyKey}`;
-  const recoveryRequired = workflow.confirmationResult === null && pendingConfirmationKey !== null
-    && pendingConfirmationKey === recoveryPendingKey;
+  const pendingConfirmationKey =
+    pendingConfirmation === null
+      ? null
+      : `${pendingConfirmation.previewId}:${pendingConfirmation.etag}:${pendingConfirmation.idempotencyKey}`;
+  const recoveryRequired =
+    workflow.confirmationResult === null &&
+    pendingConfirmationKey !== null &&
+    pendingConfirmationKey === recoveryPendingKey;
   const replayPendingConfirmation = workflow.replayPendingConfirmation;
   const workflowStatus = workflow.state.status;
-  const workflowIdentity = workflow.state.status === "draft" ? `draft:${workflow.state.draft.id}:${workflow.state.draft.etag}`
-    : workflow.state.status === "preview" ? `preview:${workflow.state.preview.id}:${workflow.state.preview.etag}`
-      : workflow.state.status;
+  const workflowIdentity =
+    workflow.state.status === "draft"
+      ? `draft:${workflow.state.draft.id}:${workflow.state.draft.etag}`
+      : workflow.state.status === "preview"
+        ? `preview:${workflow.state.preview.id}:${workflow.state.preview.etag}`
+        : workflow.state.status;
   const requestedStep = preview
-    ? (navigation?.previewId === preview.id ? navigation.step : loadNavigation(preview.id)) : null;
-  const currentStep = preview && !preview.confirmed && workflow.confirmationResult === null
-    ? clampReviewStep(preview, requestedStep) : null;
+    ? navigation?.previewId === preview.id
+      ? navigation.step
+      : loadNavigation(preview.id)
+    : null;
+  const currentStep =
+    preview && !preview.confirmed && workflow.confirmationResult === null
+      ? clampReviewStep(preview, requestedStep)
+      : null;
   const storedResult = loadOrganisationImportConfirmationResult();
-  const recoveredResult = workflow.state.status === "empty" ? storedResult
-    : preview?.confirmed && storedResult?.previewId === preview.id ? storedResult : null;
+  const recoveredResult =
+    workflow.state.status === "empty"
+      ? storedResult
+      : preview?.confirmed && storedResult?.previewId === preview.id
+        ? storedResult
+        : null;
   const summaryResult = workflow.confirmationResult ?? recoveredResult;
-  const storedSummary = summaryResult === null ? null : loadConfirmationSummary(summaryResult.previewId);
-  const matchingPreview = summaryResult !== null && preview?.id === summaryResult.previewId ? preview : undefined;
-  const summaryCounts = { noChangePeople: storedSummary?.noChangePeople
-      ?? matchingPreview?.summary.noChangePeople ?? 0,
-    skippedPeople: storedSummary?.skippedPeople ?? matchingPreview?.summary.skippedPeople ?? 0 };
-  const focusIdentity = replacementMode ? "replacement" : summaryResult ? `summary:${summaryResult.previewId}`
-    : preview ? `${preview.id}:${currentStep}` : workflowIdentity;
+  const storedSummary =
+    summaryResult === null ? null : loadConfirmationSummary(summaryResult.previewId);
+  const matchingPreview =
+    summaryResult !== null && preview?.id === summaryResult.previewId ? preview : undefined;
+  const summaryCounts = {
+    noChangePeople: storedSummary?.noChangePeople ?? matchingPreview?.summary.noChangePeople ?? 0,
+    skippedPeople: storedSummary?.skippedPeople ?? matchingPreview?.summary.skippedPeople ?? 0,
+  };
+  const focusIdentity = replacementMode
+    ? "replacement"
+    : summaryResult
+      ? `summary:${summaryResult.previewId}`
+      : preview
+        ? `${preview.id}:${currentStep}`
+        : workflowIdentity;
 
-  const generatePreview = useCallback(async (draftId: string): Promise<void> => {
-    generationAttempted.current = draftId;
-    setGeneration({ draftId, status: "generating" });
-    if (await workflow.generatePreview() === null) setGeneration({ draftId, status: "failed" });
-  }, [workflow]);
+  const generatePreview = useCallback(
+    async (draftId: string): Promise<void> => {
+      generationAttempted.current = draftId;
+      setGeneration({ draftId, status: "generating" });
+      if ((await workflow.generatePreview()) === null) setGeneration({ draftId, status: "failed" });
+    },
+    [workflow],
+  );
 
   useEffect(() => {
-    if (draft === null || !draft.resolutionsComplete || draftEdit !== null
-      || generationAttempted.current === draft.id) return;
+    if (
+      draft === null ||
+      !draft.resolutionsComplete ||
+      draftEdit !== null ||
+      generationAttempted.current === draft.id
+    )
+      return;
     void generatePreview(draft.id);
   }, [draftEdit, draft, generatePreview]);
 
   useEffect(() => {
     const heading = content.current?.querySelector<HTMLElement>("h2");
-    if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus(); }
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus();
+    }
   }, [focusIdentity]);
 
   useEffect(() => {
@@ -160,8 +272,14 @@ export function OrganisationDataPage(): ReactElement {
   }, [workflowIdentity, workflow.state]);
 
   useEffect(() => {
-    if (!recoveryRequired || (workflowStatus === "loading" || workflowStatus === "error") || pendingConfirmationKey === null
-      || recoveryAttempted.current === pendingConfirmationKey) return;
+    if (
+      !recoveryRequired ||
+      workflowStatus === "loading" ||
+      workflowStatus === "error" ||
+      pendingConfirmationKey === null ||
+      recoveryAttempted.current === pendingConfirmationKey
+    )
+      return;
     recoveryAttempted.current = pendingConfirmationKey;
     let cancelled = false;
     void Promise.resolve().then(async () => {
@@ -187,7 +305,9 @@ export function OrganisationDataPage(): ReactElement {
         if (!cancelled) setRecovering(false);
       }
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [pendingConfirmationKey, recoveryRequired, replayPendingConfirmation, workflowStatus]);
 
   function remember(previewId: string, step: ReviewStep): void {
@@ -205,7 +325,10 @@ export function OrganisationDataPage(): ReactElement {
     if (preview === undefined) return;
     setDraftEdit({ kind: "returning", previewId: preview.id });
     const returned = await workflow.returnToDraft();
-    if (returned === null) { setDraftEdit(null); return; }
+    if (returned === null) {
+      setDraftEdit(null);
+      return;
+    }
     clearNavigation();
     setNavigation(null);
     setDraftEdit({ kind: "editing", draftId: returned.id });
@@ -236,8 +359,9 @@ export function OrganisationDataPage(): ReactElement {
       const pendingRemains = loadPendingOrganisationImportConfirmation() !== null;
       setRecoveryFailed(pendingRemains);
       setRecoveryNotice(!pendingRemains);
+    } finally {
+      setRecovering(false);
     }
-    finally { setRecovering(false); }
   }
 
   async function reloadAfterRecoveryFailure(): Promise<void> {
@@ -249,7 +373,11 @@ export function OrganisationDataPage(): ReactElement {
     setExporting(true);
     setExportError(false);
     const result = await exportOrganisation(request);
-    if (result.status !== "success") { setExportError(true); setExporting(false); return; }
+    if (result.status !== "success") {
+      setExportError(true);
+      setExporting(false);
+      return;
+    }
     const url = URL.createObjectURL(result.blob);
     const link = document.createElement("a");
     link.href = url;
@@ -271,7 +399,10 @@ export function OrganisationDataPage(): ReactElement {
     }
   }
 
-  async function continueWithColours(decisions: Parameters<typeof workflow.saveResolutions>[1], strategy: OrganisationExistingEmailStrategy): Promise<void> {
+  async function continueWithColours(
+    decisions: Parameters<typeof workflow.saveResolutions>[1],
+    strategy: OrganisationExistingEmailStrategy,
+  ): Promise<void> {
     if (await workflow.saveResolutions(strategy, decisions)) {
       setDraftEdit(null);
       await generatePreview(draft?.id ?? "");
@@ -286,114 +417,306 @@ export function OrganisationDataPage(): ReactElement {
 
   let importContent: ReactElement;
   if (recoveryRequired) {
-    importContent = workflowStatus === "error"
-      ? <Alert severity="error" action={<Button onClick={() => void workflow.reload()}>Retry loading workflow</Button>}>
-          We couldn’t load the organisation import workflow. Your saved confirmation is retained; retry loading to recover it safely.
+    importContent =
+      workflowStatus === "error" ? (
+        <Alert
+          severity="error"
+          action={<Button onClick={() => void workflow.reload()}>Retry loading workflow</Button>}
+        >
+          We couldn’t load the organisation import workflow. Your saved confirmation is retained;
+          retry loading to recover it safely.
         </Alert>
-      : recovering || !recoveryStarted
-      ? <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
-          <Typography>Recovering organisation import confirmation…</Typography></Stack>
-      : <Alert severity="error" action={<Button disabled={recovering} onClick={() => void retryRecovery()}>
-          Retry confirmation
-        </Button>}>
-          {recoveryFailed ? "We couldn’t determine whether the import completed. Retry safely with the same confirmation key."
+      ) : recovering || !recoveryStarted ? (
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+          <CircularProgress size={24} />
+          <Typography>Recovering organisation import confirmation…</Typography>
+        </Stack>
+      ) : (
+        <Alert
+          severity="error"
+          action={
+            <Button disabled={recovering} onClick={() => void retryRecovery()}>
+              Retry confirmation
+            </Button>
+          }
+        >
+          {recoveryFailed
+            ? "We couldn’t determine whether the import completed. Retry safely with the same confirmation key."
             : "Recovering the organisation import confirmation."}
-        </Alert>;
+        </Alert>
+      );
   } else if (workflow.state.status === "loading") {
-    importContent = <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
-      <Typography>Loading organisation import workflow…</Typography></Stack>;
+    importContent = (
+      <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+        <CircularProgress size={24} />
+        <Typography>Loading organisation import workflow…</Typography>
+      </Stack>
+    );
   } else if (workflow.state.status === "error") {
-    importContent = <Alert severity="error" action={<Button onClick={() => void workflow.reload()}>Try again</Button>}>
-      We couldn’t load the organisation import workflow. Your last safe view has not been changed.
-    </Alert>;
+    importContent = (
+      <Alert
+        severity="error"
+        action={<Button onClick={() => void workflow.reload()}>Try again</Button>}
+      >
+        We couldn’t load the organisation import workflow. Your last safe view has not been changed.
+      </Alert>
+    );
   } else if (replacementMode) {
-    importContent = <><OrganisationImportStepper currentStep="upload" />
-      <OrganisationImportUpload busy={workflow.mutation !== "idle"} issues={workflow.uploadIssues}
-        onCancelReplacement={() => setReplacementMode(false)} onUpload={upload} key={workflowIdentity} replacement /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper currentStep="upload" />
+        <OrganisationImportUpload
+          busy={workflow.mutation !== "idle"}
+          issues={workflow.uploadIssues}
+          onCancelReplacement={() => setReplacementMode(false)}
+          onUpload={upload}
+          key={workflowIdentity}
+          replacement
+        />
+      </>
+    );
   } else if (summaryResult !== null) {
-    importContent = <><OrganisationImportStepper currentStep="summary" />
-      <OrganisationImportSummary noChangePeople={summaryCounts.noChangePeople} onImportAnother={replaceJson}
-        result={summaryResult} skippedPeople={summaryCounts.skippedPeople} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper currentStep="summary" />
+        <OrganisationImportSummary
+          noChangePeople={summaryCounts.noChangePeople}
+          onImportAnother={replaceJson}
+          result={summaryResult}
+          skippedPeople={summaryCounts.skippedPeople}
+        />
+      </>
+    );
   } else if (preview?.confirmed) {
-    importContent = <><OrganisationImportStepper currentStep="summary" />
-      <OrganisationImportSummary result={null} noChangePeople={0} skippedPeople={0} onImportAnother={replaceJson} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper currentStep="summary" />
+        <OrganisationImportSummary
+          result={null}
+          noChangePeople={0}
+          skippedPeople={0}
+          onImportAnother={replaceJson}
+        />
+      </>
+    );
   } else if (workflow.state.status === "empty") {
-    importContent = <><OrganisationImportStepper currentStep="upload" />
-      <OrganisationImportUpload busy={workflow.mutation !== "idle"} issues={workflow.uploadIssues}
-        onUpload={upload} key={workflowIdentity} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper currentStep="upload" />
+        <OrganisationImportUpload
+          busy={workflow.mutation !== "idle"}
+          issues={workflow.uploadIssues}
+          onUpload={upload}
+          key={workflowIdentity}
+        />
+      </>
+    );
   } else if (draft !== null && workflow.error === "draft-changed") {
-    importContent = <Alert severity="warning" action={<Button onClick={replaceJson}>Replace JSON</Button>}>
-      The organisation changed after this draft was uploaded. Replace the JSON to prepare a fresh comparison.
-    </Alert>;
-  } else if (draft !== null && (!draft.resolutionsComplete
-      || (draftEdit?.kind === "editing" && draftEdit.draftId === draft.id))) {
-    importContent = <><OrganisationImportStepper currentStep="colours" />
-      {workflow.error === "failure" && <Alert severity="error" action={<Button onClick={() => void workflow.reload()}>
-        Reload draft
-      </Button>}>The colour choices could not be saved because this draft may have changed. Reload the draft and choose again.</Alert>}
-      {generation?.draftId === draft.id && generation.status === "failed" && <GenerationFailure
-        onReload={() => void workflow.reload()} onRetry={() => void generatePreview(draft.id)} />}
-      <TeamColourResolutionStep busy={workflow.mutation !== "idle"} draft={draft} key={`${draft.id}:${draft.etag}`}
-        onContinue={continueWithColours} /></>;
+    importContent = (
+      <Alert severity="warning" action={<Button onClick={replaceJson}>Replace JSON</Button>}>
+        The organisation changed after this draft was uploaded. Replace the JSON to prepare a fresh
+        comparison.
+      </Alert>
+    );
+  } else if (
+    draft !== null &&
+    (!draft.resolutionsComplete ||
+      (draftEdit?.kind === "editing" && draftEdit.draftId === draft.id))
+  ) {
+    importContent = (
+      <>
+        <OrganisationImportStepper currentStep="colours" />
+        {workflow.error === "failure" && (
+          <Alert
+            severity="error"
+            action={<Button onClick={() => void workflow.reload()}>Reload draft</Button>}
+          >
+            The colour choices could not be saved because this draft may have changed. Reload the
+            draft and choose again.
+          </Alert>
+        )}
+        {generation?.draftId === draft.id && generation.status === "failed" && (
+          <GenerationFailure
+            onReload={() => void workflow.reload()}
+            onRetry={() => void generatePreview(draft.id)}
+          />
+        )}
+        <TeamColourResolutionStep
+          busy={workflow.mutation !== "idle"}
+          draft={draft}
+          key={`${draft.id}:${draft.etag}`}
+          onContinue={continueWithColours}
+        />
+      </>
+    );
   } else if (draft !== null) {
-    importContent = generation?.draftId === draft.id && generation.status === "failed"
-      ? <GenerationFailure onReload={() => void workflow.reload()} onRetry={() => void generatePreview(draft.id)} />
-      : <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><CircularProgress size={24} />
-        <Typography>Preparing import review…</Typography></Stack>;
+    importContent =
+      generation?.draftId === draft.id && generation.status === "failed" ? (
+        <GenerationFailure
+          onReload={() => void workflow.reload()}
+          onRetry={() => void generatePreview(draft.id)}
+        />
+      ) : (
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+          <CircularProgress size={24} />
+          <Typography>Preparing import review…</Typography>
+        </Stack>
+      );
   } else if (preview !== undefined && currentStep === "catalogues") {
-    importContent = <><OrganisationImportStepper currentStep="catalogues"
-      includeConfirm={reviewSteps(preview).includes("confirm")} />
-      {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
-        onRegenerate={regenerate} />}
-      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
-      <OrganisationCatalogueReview busy={workflow.mutation !== "idle"}
-        onChangeColourDecisions={() => void changeImportSettings()} onNext={() => remember(preview.id, "people")}
-        onReplaceJson={replaceJson} preview={preview} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper
+          currentStep="catalogues"
+          includeConfirm={reviewSteps(preview).includes("confirm")}
+        />
+        {preview.stale && !preview.confirmed && (
+          <OrganisationImportStaleAlert
+            busy={workflow.mutation !== "idle"}
+            onRegenerate={regenerate}
+          />
+        )}
+        <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>
+          Change people policy
+        </Button>
+        <OrganisationCatalogueReview
+          busy={workflow.mutation !== "idle"}
+          onChangeColourDecisions={() => void changeImportSettings()}
+          onNext={() => remember(preview.id, "people")}
+          onReplaceJson={replaceJson}
+          preview={preview}
+        />
+      </>
+    );
   } else if (preview !== undefined && currentStep === "people") {
-    importContent = <><OrganisationImportStepper currentStep="people" includeCatalogues={hasCatalogueReview(preview)}
-      includeConfirm={reviewSteps(preview).includes("confirm")} />
-      {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
-        onRegenerate={regenerate} />}
-      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
-      <OrganisationPeopleReview busy={workflow.mutation !== "idle"}
-        onBack={hasCatalogueReview(preview) ? () => remember(preview.id, "catalogues") : undefined}
-        onNext={() => remember(preview.id, "positions")} onReplaceJson={replaceJson} preview={preview} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper
+          currentStep="people"
+          includeCatalogues={hasCatalogueReview(preview)}
+          includeConfirm={reviewSteps(preview).includes("confirm")}
+        />
+        {preview.stale && !preview.confirmed && (
+          <OrganisationImportStaleAlert
+            busy={workflow.mutation !== "idle"}
+            onRegenerate={regenerate}
+          />
+        )}
+        <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>
+          Change people policy
+        </Button>
+        <OrganisationPeopleReview
+          busy={workflow.mutation !== "idle"}
+          onBack={
+            hasCatalogueReview(preview) ? () => remember(preview.id, "catalogues") : undefined
+          }
+          onNext={() => remember(preview.id, "positions")}
+          onReplaceJson={replaceJson}
+          preview={preview}
+        />
+      </>
+    );
   } else if (preview !== undefined && currentStep === "positions") {
-    importContent = <><OrganisationImportStepper currentStep="positions" includeCatalogues={hasCatalogueReview(preview)}
-      includeConfirm={reviewSteps(preview).includes("confirm")} />
-      {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
-        onRegenerate={regenerate} />}
-      <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>Change people policy</Button>
-      <OrganisationPositionsReview busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "people")}
-        onNext={() => remember(preview.id, "confirm")} onReplaceJson={replaceJson} preview={preview} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper
+          currentStep="positions"
+          includeCatalogues={hasCatalogueReview(preview)}
+          includeConfirm={reviewSteps(preview).includes("confirm")}
+        />
+        {preview.stale && !preview.confirmed && (
+          <OrganisationImportStaleAlert
+            busy={workflow.mutation !== "idle"}
+            onRegenerate={regenerate}
+          />
+        )}
+        <Button disabled={workflow.mutation !== "idle"} onClick={() => void changeImportSettings()}>
+          Change people policy
+        </Button>
+        <OrganisationPositionsReview
+          busy={workflow.mutation !== "idle"}
+          onBack={() => remember(preview.id, "people")}
+          onNext={() => remember(preview.id, "confirm")}
+          onReplaceJson={replaceJson}
+          preview={preview}
+        />
+      </>
+    );
   } else if (preview !== undefined && currentStep === "confirm") {
-    importContent = <><OrganisationImportStepper currentStep="confirm" includeCatalogues={hasCatalogueReview(preview)} />
-      {workflow.error === "failure" && <Alert severity="error">
-        {pendingConfirmation !== null
-          ? "The confirmation result is uncertain. Retry to use the same confirmation key safely."
-          : "The confirmation was rejected. Retry to submit a new attempt with a new confirmation key."}
-      </Alert>}
-      {preview.stale && !preview.confirmed && <OrganisationImportStaleAlert busy={workflow.mutation !== "idle"}
-        onRegenerate={regenerate} />}
-      <OrganisationImportConfirm busy={workflow.mutation !== "idle"} onBack={() => remember(preview.id, "positions")}
-        onConfirm={confirmImport} preview={preview} /></>;
+    importContent = (
+      <>
+        <OrganisationImportStepper
+          currentStep="confirm"
+          includeCatalogues={hasCatalogueReview(preview)}
+        />
+        {workflow.error === "failure" && (
+          <Alert severity="error">
+            {pendingConfirmation !== null
+              ? "The confirmation result is uncertain. Retry to use the same confirmation key safely."
+              : "The confirmation was rejected. Retry to submit a new attempt with a new confirmation key."}
+          </Alert>
+        )}
+        {preview.stale && !preview.confirmed && (
+          <OrganisationImportStaleAlert
+            busy={workflow.mutation !== "idle"}
+            onRegenerate={regenerate}
+          />
+        )}
+        <OrganisationImportConfirm
+          busy={workflow.mutation !== "idle"}
+          onBack={() => remember(preview.id, "positions")}
+          onConfirm={confirmImport}
+          preview={preview}
+        />
+      </>
+    );
   } else {
-    importContent = <Alert severity="error">The server workflow cannot be shown at this step. Reload it to continue.</Alert>;
+    importContent = (
+      <Alert severity="error">
+        The server workflow cannot be shown at this step. Reload it to continue.
+      </Alert>
+    );
   }
 
   if (recoveryNotice) {
-    importContent = <><Alert action={<Button onClick={() => void reloadAfterRecoveryFailure()}>Reload workflow</Button>}
-      severity="error">
-      The saved confirmation could not be recovered. The current server workflow is shown below.
-    </Alert>{importContent}</>;
+    importContent = (
+      <>
+        <Alert
+          action={
+            <Button onClick={() => void reloadAfterRecoveryFailure()}>Reload workflow</Button>
+          }
+          severity="error"
+        >
+          The saved confirmation could not be recovered. The current server workflow is shown below.
+        </Alert>
+        {importContent}
+      </>
+    );
   }
 
-  return <Stack spacing={3.5}>
-    <PageHeader backLabel="Back to Data" backTo="/organisation-data" description="Export portable organisation data or safely prepare a non-destructive JSON merge." title="Organisation data" />
-    <EntrySections exporting={exporting} exportError={exportError} importBusy={workflow.mutation !== "idle"}
-      onChooseFile={() => setReplacementMode(hasExistingWorkflow)} onExport={() => void download()} />
-    <Box aria-label="Current organisation import step" aria-live="polite" component="section" ref={content} role="region">
-      <Stack spacing={3}>{importContent}</Stack>
-    </Box>
-  </Stack>;
+  return (
+    <Stack spacing={3.5}>
+      <PageHeader
+        backLabel="Back to Data"
+        backTo="/organisation-data"
+        description="Export portable organisation data or safely prepare a non-destructive JSON merge."
+        title="Organisation data"
+      />
+      <EntrySections
+        exporting={exporting}
+        exportError={exportError}
+        importBusy={workflow.mutation !== "idle"}
+        onChooseFile={() => setReplacementMode(hasExistingWorkflow)}
+        onExport={() => void download()}
+      />
+      <Box
+        aria-label="Current organisation import step"
+        aria-live="polite"
+        component="section"
+        ref={content}
+        role="region"
+      >
+        <Stack spacing={3}>{importContent}</Stack>
+      </Box>
+    </Stack>
+  );
 }

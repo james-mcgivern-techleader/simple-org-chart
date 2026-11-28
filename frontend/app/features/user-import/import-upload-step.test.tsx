@@ -31,20 +31,38 @@ describe("ImportUploadStep", () => {
 
   it("warns during replacement and supports cancellation", () => {
     const onCancel = vi.fn();
-    renderWithTheme(<ImportUploadStep busy={false} replacement={{ kind: "preview", id: "preview-1" }}
-      onCancel={onCancel} onUpload={vi.fn()} />);
+    renderWithTheme(
+      <ImportUploadStep
+        busy={false}
+        replacement={{ kind: "preview", id: "preview-1" }}
+        onCancel={onCancel}
+        onUpload={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("current import remains available");
     fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it("focuses and announces structured upload errors", () => {
-    renderWithTheme(<ImportUploadStep busy={false} onUpload={vi.fn()} issues={[{
-      code: "MALFORMED_CSV", phase: "FILE", recordNumber: null, field: null,
-      sourceHeader: null, sourceColumn: null, message: "CSV file is malformed",
-    }]} />);
+    renderWithTheme(
+      <ImportUploadStep
+        busy={false}
+        onUpload={vi.fn()}
+        issues={[
+          {
+            code: "MALFORMED_CSV",
+            phase: "FILE",
+            recordNumber: null,
+            field: null,
+            sourceHeader: null,
+            sourceColumn: null,
+            message: "CSV file is malformed",
+          },
+        ]}
+      />,
+    );
     expect(screen.getByRole("alert")).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent("CSV file is malformed");
   });
 });
-

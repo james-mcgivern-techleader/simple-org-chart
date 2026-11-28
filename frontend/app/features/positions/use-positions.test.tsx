@@ -13,14 +13,10 @@ describe("usePositions", () => {
     "keeps existing state for invalid update response %j",
     async (payload) => {
       mockFetch((path, init) =>
-        path.endsWith(ids.vacant) && init?.method === "PUT"
-          ? json(payload)
-          : undefined,
+        path.endsWith(ids.vacant) && init?.method === "PUT" ? json(payload) : undefined,
       );
       const hook = renderHook(() => usePositions(), { wrapper });
-      await waitFor(() =>
-        expect(hook.result.current.state.status).toBe("loaded"),
-      );
+      await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
       let result;
       await act(async () => {
         result = await hook.result.current.update(ids.vacant, positions[0]);
@@ -38,16 +34,13 @@ describe("usePositions", () => {
         return json([...positions, { ...positions[0], id: ids.user }]);
     });
     const hook = renderHook(() => usePositions(), { wrapper });
-    await waitFor(() =>
-      expect(hook.result.current.state.status).toBe("loaded"),
-    );
+    await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
     let operation!: Promise<boolean>;
     act(() => {
       operation = hook.result.current.create(positions[0]);
     });
     expect(
-      hook.result.current.state.status === "loaded" &&
-        hook.result.current.state.positions,
+      hook.result.current.state.status === "loaded" && hook.result.current.state.positions,
     ).toHaveLength(2);
     saved = true;
     await act(async () => {
@@ -56,54 +49,45 @@ describe("usePositions", () => {
     });
     await waitFor(() =>
       expect(
-        hook.result.current.state.status === "loaded" &&
-          hook.result.current.state.positions,
+        hook.result.current.state.status === "loaded" && hook.result.current.state.positions,
       ).toHaveLength(3),
     );
-    expect(
-      fetch.mock.calls.filter(([path]) => path === "/api/positions"),
-    ).toHaveLength(3);
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/positions")).toHaveLength(3);
   });
   it("does not delete an occupied position or a position with reports locally", async () => {
     const fetch = mockFetch();
     const hook = renderHook(() => usePositions(), { wrapper });
-    await waitFor(() =>
-      expect(hook.result.current.state.status).toBe("loaded"),
-    );
-    await expect(hook.result.current.remove(ids.occupied)).resolves.toBe(
-      "occupied",
-    );
-    await expect(hook.result.current.remove(ids.vacant)).resolves.toBe(
-      "has-reports",
-    );
-    expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(
-      false,
-    );
+    await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
+    await expect(hook.result.current.remove(ids.occupied)).resolves.toBe("occupied");
+    await expect(hook.result.current.remove(ids.vacant)).resolves.toBe("has-reports");
+    expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
   });
   it.each([
-    [409, { code: "POSITION_OCCUPIED", message: "detail", path: "/api/positions/id", status: 409 }, "occupied"],
-    [409, { code: "POSITION_IN_USE", message: "detail", path: "/api/positions/id", status: 409 }, "has-reports"],
+    [
+      409,
+      { code: "POSITION_OCCUPIED", message: "detail", path: "/api/positions/id", status: 409 },
+      "occupied",
+    ],
+    [
+      409,
+      { code: "POSITION_IN_USE", message: "detail", path: "/api/positions/id", status: 409 },
+      "has-reports",
+    ],
     [200, {}, "failure"],
-  ])(
-    "retains a vacant leaf on deletion response %s %j",
-    async (status, payload, expected) => {
-      mockFetch((path, init) => {
-        if (init?.method === "DELETE") return json(payload, status as number);
-        if (path === "/api/positions") return json([positions[0]]);
-      });
-      const hook = renderHook(() => usePositions(), { wrapper });
-      await waitFor(() =>
-        expect(hook.result.current.state.status).toBe("loaded"),
-      );
-      let result;
-      await act(async () => {
-        result = await hook.result.current.remove(ids.vacant);
-      });
-      expect(result).toBe(expected);
-      expect(
-        hook.result.current.state.status === "loaded" &&
-          hook.result.current.state.positions,
-      ).toHaveLength(1);
-    },
-  );
+  ])("retains a vacant leaf on deletion response %s %j", async (status, payload, expected) => {
+    mockFetch((path, init) => {
+      if (init?.method === "DELETE") return json(payload, status as number);
+      if (path === "/api/positions") return json([positions[0]]);
+    });
+    const hook = renderHook(() => usePositions(), { wrapper });
+    await waitFor(() => expect(hook.result.current.state.status).toBe("loaded"));
+    let result;
+    await act(async () => {
+      result = await hook.result.current.remove(ids.vacant);
+    });
+    expect(result).toBe(expected);
+    expect(
+      hook.result.current.state.status === "loaded" && hook.result.current.state.positions,
+    ).toHaveLength(1);
+  });
 });

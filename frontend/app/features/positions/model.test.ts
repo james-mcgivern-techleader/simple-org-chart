@@ -23,10 +23,20 @@ const occupied = {
 describe("position model", () => {
   it("decodes occupied and vacant position contracts", () => {
     expect(parseApiResponse(zPositionResponse, occupied)).toEqual(occupied);
-    expect(parseApiResponse(zPositionResponse, { ...occupied, occupant: null, managerPositionId: null, teamId: null }))
-      .toEqual({ ...occupied, occupant: null, managerPositionId: null, teamId: null });
-    expect(parseApiResponse(zListPositionsResponse, [occupied, { ...occupied, id: ids.manager, occupant: null }]))
-      .toHaveLength(2);
+    expect(
+      parseApiResponse(zPositionResponse, {
+        ...occupied,
+        occupant: null,
+        managerPositionId: null,
+        teamId: null,
+      }),
+    ).toEqual({ ...occupied, occupant: null, managerPositionId: null, teamId: null });
+    expect(
+      parseApiResponse(zListPositionsResponse, [
+        occupied,
+        { ...occupied, id: ids.manager, occupant: null },
+      ]),
+    ).toHaveLength(2);
   });
 
   it.each([
@@ -40,25 +50,43 @@ describe("position model", () => {
   });
 
   it("rejects a position list atomically", () => {
-    expect(parseApiResponse(zListPositionsResponse, [occupied, { ...occupied, managerPositionId: "not-a-uuid" }])).toBeNull();
+    expect(
+      parseApiResponse(zListPositionsResponse, [
+        occupied,
+        { ...occupied, managerPositionId: "not-a-uuid" },
+      ]),
+    ).toBeNull();
     expect(parseApiResponse(zListPositionsResponse, { positions: [occupied] })).toBeNull();
   });
 
   it("creates resolved picker options", () => {
     const option = toPositionOption(occupied, "Engineering Director", "Platform");
-    expect(option).toEqual({ ...occupied, jobRoleName: "Engineering Director", teamName: "Platform" });
+    expect(option).toEqual({
+      ...occupied,
+      jobRoleName: "Engineering Director",
+      teamName: "Platform",
+    });
   });
 });
 
 it("leaves collection identity invariants to presentation projections", () => {
-  expect(parseApiResponse(zListPositionsResponse, [occupied, occupied])).toEqual([occupied, occupied]);
-  expect(parseApiResponse(zListPositionsResponse, [occupied, { ...occupied, id: ids.manager }])).toHaveLength(2);
+  expect(parseApiResponse(zListPositionsResponse, [occupied, occupied])).toEqual([
+    occupied,
+    occupied,
+  ]);
+  expect(
+    parseApiResponse(zListPositionsResponse, [occupied, { ...occupied, id: ids.manager }]),
+  ).toHaveLength(2);
 });
 
 it("accepts and strips additive position and occupant fields", () => {
-  expect(parseApiResponse(zPositionResponse, { ...occupied, future: true,
-    occupant: { ...occupied.occupant, future: true },
-  })).toEqual(occupied);
+  expect(
+    parseApiResponse(zPositionResponse, {
+      ...occupied,
+      future: true,
+      occupant: { ...occupied.occupant, future: true },
+    }),
+  ).toEqual(occupied);
 });
 
 it("validates browser URL UUID values independently of API decoding", () => {

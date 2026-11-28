@@ -18,7 +18,9 @@ const firstPreview: Workflow = { kind: "preview", preview: preview("first") };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((next) => { resolve = next; });
+  const promise = new Promise<T>((next) => {
+    resolve = next;
+  });
   return { promise, resolve };
 }
 
@@ -27,30 +29,38 @@ function renderRunner(
   hasPendingConfirmation: () => boolean = () => false,
   onAdopt?: (workflow: Workflow) => void,
 ) {
-  return renderHook(() => useImportWorkflowRunner<Draft, Preview, "saving" | "generating", "domain-error">({
-    load,
-    hasPendingConfirmation,
-    toState: (workflow) => workflow.kind === "empty"
-      ? { status: "empty" }
-      : workflow.kind === "draft"
-        ? { status: "draft", draft: workflow.draft }
-        : { status: "preview", preview: workflow.preview },
-    onAdopt,
-  }));
+  return renderHook(() =>
+    useImportWorkflowRunner<Draft, Preview, "saving" | "generating", "domain-error">({
+      load,
+      hasPendingConfirmation,
+      toState: (workflow) =>
+        workflow.kind === "empty"
+          ? { status: "empty" }
+          : workflow.kind === "draft"
+            ? { status: "draft", draft: workflow.draft }
+            : { status: "preview", preview: workflow.preview },
+      onAdopt,
+    }),
+  );
 }
 
 describe("useImportWorkflowRunner", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("discovers the initial workflow and reloads authoritative state", async () => {
-    const load = vi.fn<() => Promise<LoadResult>>()
+    const load = vi
+      .fn<() => Promise<LoadResult>>()
       .mockResolvedValueOnce({ status: "success", workflow: firstDraft })
       .mockResolvedValueOnce({ status: "success", workflow: firstPreview });
     const runner = renderRunner(load);
 
     expect(runner.result.current.state).toEqual({ status: "loading" });
-    await waitFor(() => expect(runner.result.current.state).toEqual({ status: "draft", draft: draft("first") }));
-    await act(async () => { expect(await runner.result.current.reload()).toBe(true); });
+    await waitFor(() =>
+      expect(runner.result.current.state).toEqual({ status: "draft", draft: draft("first") }),
+    );
+    await act(async () => {
+      expect(await runner.result.current.reload()).toBe(true);
+    });
 
     expect(runner.result.current.state).toEqual({ status: "preview", preview: preview("first") });
     expect(runner.result.current.current()).toEqual(firstPreview);
@@ -67,25 +77,40 @@ describe("useImportWorkflowRunner", () => {
 
     let running!: Promise<boolean>;
     act(() => {
-      running = runner.result.current.run("saving", () => action.promise, async (workflow) => {
-        runner.result.current.apply(workflow);
-        return true;
-      });
+      running = runner.result.current.run(
+        "saving",
+        () => action.promise,
+        async (workflow) => {
+          runner.result.current.apply(workflow);
+          return true;
+        },
+      );
     });
     await waitFor(() => expect(runner.result.current.mutation).toBe("saving"));
-    await expect(runner.result.current.run("generating", async () => firstDraft, async () => true)).resolves.toBe(false);
+    await expect(
+      runner.result.current.run(
+        "generating",
+        async () => firstDraft,
+        async () => true,
+      ),
+    ).resolves.toBe(false);
     action.resolve(firstDraft);
-    await act(async () => { expect(await running).toBe(true); });
+    await act(async () => {
+      expect(await running).toBe(true);
+    });
     expect(runner.result.current.mutation).toBe("idle");
 
     pending = true;
     const blocked = vi.fn().mockResolvedValue(secondDraft);
-    await expect(runner.result.current.run("saving", blocked, async () => true)).resolves.toBe(false);
+    await expect(runner.result.current.run("saving", blocked, async () => true)).resolves.toBe(
+      false,
+    );
     expect(blocked).not.toHaveBeenCalled();
   });
 
   it("adopts rediscovered state after changed without crediting the transition", async () => {
-    const load = vi.fn<() => Promise<LoadResult>>()
+    const load = vi
+      .fn<() => Promise<LoadResult>>()
       .mockResolvedValueOnce({ status: "success", workflow: firstDraft })
       .mockResolvedValueOnce({ status: "success", workflow: firstPreview });
     const runner = renderRunner(load);
@@ -106,7 +131,8 @@ describe("useImportWorkflowRunner", () => {
   });
 
   it("credits indeterminate recovery only when the adopted workflow proves the transition", async () => {
-    const load = vi.fn<() => Promise<LoadResult>>()
+    const load = vi
+      .fn<() => Promise<LoadResult>>()
       .mockResolvedValueOnce({ status: "success", workflow: firstDraft })
       .mockResolvedValueOnce({ status: "success", workflow: secondDraft })
       .mockResolvedValueOnce({ status: "success", workflow: secondDraft });
@@ -114,51 +140,68 @@ describe("useImportWorkflowRunner", () => {
     await waitFor(() => expect(runner.result.current.state.status).toBe("draft"));
 
     await act(async () => {
-      expect(await runner.result.current.run(
-        "saving",
-        async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
-        (result, operation) => runner.result.current.reconcile(
-          result, operation, (workflow) => workflow.kind === "draft" && workflow.draft.id === "second",
+      expect(
+        await runner.result.current.run(
+          "saving",
+          async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
+          (result, operation) =>
+            runner.result.current.reconcile(
+              result,
+              operation,
+              (workflow) => workflow.kind === "draft" && workflow.draft.id === "second",
+            ),
         ),
-      )).toBe(true);
+      ).toBe(true);
     });
     expect(runner.result.current.error).toBeNull();
 
     await act(async () => {
-      expect(await runner.result.current.run(
-        "saving",
-        async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
-        (result, operation) => runner.result.current.reconcile(result, operation, () => false),
-      )).toBe(false);
+      expect(
+        await runner.result.current.run(
+          "saving",
+          async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
+          (result, operation) => runner.result.current.reconcile(result, operation, () => false),
+        ),
+      ).toBe(false);
     });
     expect(runner.result.current.error).toBe("failure");
   });
 
   it("enters a retryable error when rediscovery fails", async () => {
-    const load = vi.fn<() => Promise<LoadResult>>()
+    const load = vi
+      .fn<() => Promise<LoadResult>>()
       .mockResolvedValueOnce({ status: "success", workflow: firstDraft })
       .mockResolvedValueOnce({ status: "failure" });
     const runner = renderRunner(load);
     await waitFor(() => expect(runner.result.current.state.status).toBe("draft"));
 
     await act(async () => {
-      expect(await runner.result.current.run(
-        "saving",
-        async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
-        (result, operation) => runner.result.current.reconcile(result, operation, () => true),
-      )).toBe(false);
+      expect(
+        await runner.result.current.run(
+          "saving",
+          async (): Promise<ImportMutationFailure> => ({ status: "indeterminate" }),
+          (result, operation) => runner.result.current.reconcile(result, operation, () => true),
+        ),
+      ).toBe(false);
     });
 
     expect(runner.result.current.state).toEqual({ status: "error", workflow: firstDraft });
     expect(runner.result.current.error).toBe("failure");
-    await expect(runner.result.current.run("saving", async () => secondDraft, async () => true)).resolves.toBe(false);
+    await expect(
+      runner.result.current.run(
+        "saving",
+        async () => secondDraft,
+        async () => true,
+      ),
+    ).resolves.toBe(false);
   });
 
   it("suppresses stale reloads and adoption after unmount", async () => {
     const late = deferred<LoadResult>();
     const afterUnmount = deferred<LoadResult>();
     const onAdopt = vi.fn();
-    const load = vi.fn<() => Promise<LoadResult>>()
+    const load = vi
+      .fn<() => Promise<LoadResult>>()
       .mockResolvedValueOnce({ status: "success", workflow: empty })
       .mockReturnValueOnce(late.promise)
       .mockResolvedValueOnce({ status: "success", workflow: firstPreview })
@@ -167,16 +210,26 @@ describe("useImportWorkflowRunner", () => {
     await waitFor(() => expect(runner.result.current.state.status).toBe("empty"));
 
     let stale!: Promise<boolean>;
-    act(() => { stale = runner.result.current.reload(); });
-    await act(async () => { expect(await runner.result.current.reload()).toBe(true); });
+    act(() => {
+      stale = runner.result.current.reload();
+    });
+    await act(async () => {
+      expect(await runner.result.current.reload()).toBe(true);
+    });
     late.resolve({ status: "success", workflow: firstDraft });
-    await act(async () => { expect(await stale).toBe(false); });
+    await act(async () => {
+      expect(await stale).toBe(false);
+    });
     expect(runner.result.current.state).toEqual({ status: "preview", preview: preview("first") });
 
-    act(() => { void runner.result.current.reload(); });
+    act(() => {
+      void runner.result.current.reload();
+    });
     runner.unmount();
     afterUnmount.resolve({ status: "success", workflow: secondDraft });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(onAdopt).toHaveBeenCalledTimes(2);
   });
 });

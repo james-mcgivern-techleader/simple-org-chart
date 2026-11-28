@@ -10,7 +10,9 @@ import { LoginPage } from "./login-page";
 import { useSession } from "./session-context";
 
 function loginFailed(): boolean {
-  return typeof window !== "undefined" && new URLSearchParams(window.location.search).has("loginError");
+  return (
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("loginError")
+  );
 }
 
 export function AuthBoundary({ children }: { children: ReactNode }): ReactElement {
@@ -26,13 +28,16 @@ export function AuthBoundary({ children }: { children: ReactNode }): ReactElemen
   if (!session.authenticated) {
     return <LoginPage loginError={loginFailed()} unavailable={status === "error"} />;
   }
-  const gatedContent = session.setup?.access === "WAITING"
-    ? <SetupHoldingPage />
-    : session.setup?.access === "OWNER" && session.setup.step !== "COMPLETE"
-      ? <SetupWizard setup={session.setup} />
-      : !session.profileComplete
-        ? <FirstLoginProfile />
-        : children;
+  const gatedContent =
+    session.setup?.access === "WAITING" ? (
+      <SetupHoldingPage />
+    ) : session.setup?.access === "OWNER" && session.setup.step !== "COMPLETE" ? (
+      <SetupWizard setup={session.setup} />
+    ) : !session.profileComplete ? (
+      <FirstLoginProfile />
+    ) : (
+      children
+    );
   return (
     <AppShell csrf={csrf} user={session.user}>
       {status === "access-denied" && <AccessDenied onDismiss={dismissAccessDenied} />}

@@ -6,9 +6,7 @@ import type { JobRoleOption } from "./model";
 export type { JobRoleOption } from "./model";
 
 export type JobRoleOptionsState =
-  | { status: "loading" }
-  | { status: "loaded"; jobRoles: JobRoleOption[] }
-  | { status: "error" };
+  { status: "loading" } | { status: "loaded"; jobRoles: JobRoleOption[] } | { status: "error" };
 
 type JobRolePickerProps = {
   disabled: boolean;
@@ -25,9 +23,8 @@ export function JobRolePicker({
 }: JobRolePickerProps): ReactElement {
   const jobRoles = jobRolesState.status === "loaded" ? jobRolesState.jobRoles : [];
   const selectedJobRole = jobRoles.find((jobRole) => jobRole.id === jobRoleId) ?? null;
-  const unresolvedJobRole = jobRoleId !== null
-    && jobRolesState.status === "loaded"
-    && selectedJobRole === null;
+  const unresolvedJobRole =
+    jobRoleId !== null && jobRolesState.status === "loaded" && selectedJobRole === null;
 
   return (
     <Stack spacing={1}>

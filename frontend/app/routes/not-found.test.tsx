@@ -27,15 +27,10 @@ describe("NotFoundRoute", () => {
     renderWithTheme(<RoutesStub initialEntries={["/missing/page"]} />);
 
     expect(screen.getByRole("banner")).toHaveTextContent("Simple Org Chart");
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Page not found" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     expect(
       screen.getByText("The page you’re looking for doesn’t exist or has moved."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Return home" })).toHaveAttribute(
-      "href",
-      "/",
-    );
+    expect(screen.getByRole("link", { name: "Return home" })).toHaveAttribute("href", "/");
   });
 });

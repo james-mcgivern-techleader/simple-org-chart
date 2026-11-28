@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { UserSearchOption } from "./model";
-import {
-  filterUserSearchOptions,
-  userSearchIssue,
-  userSearchSeed,
-} from "./user-search";
+import { filterUserSearchOptions, userSearchIssue, userSearchSeed } from "./user-search";
 
 const options: UserSearchOption[] = [
   { id: "1", fullName: "Li Wei", email: "li@example.com", positionId: null },
@@ -49,7 +45,11 @@ describe("local user-search filtering", () => {
   it("optionally excludes a user without mutating the source array", () => {
     const original = [...options];
 
-    expect(filterUserSearchOptions(options, "li", "2").map(({ id }) => id)).toEqual(["1", "3", "4"]);
+    expect(filterUserSearchOptions(options, "li", "2").map(({ id }) => id)).toEqual([
+      "1",
+      "3",
+      "4",
+    ]);
     expect(options).toEqual(original);
   });
 });

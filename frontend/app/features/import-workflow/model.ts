@@ -7,9 +7,7 @@ export type ImportWorkflow<D, P> =
   | { kind: "draft"; draft: Etagged<D> }
   | { kind: "preview"; preview: Etagged<P> };
 
-export type ImportRequestPassthrough =
-  | { status: "anonymous" }
-  | { status: "access-denied" };
+export type ImportRequestPassthrough = { status: "anonymous" } | { status: "access-denied" };
 
 export type ImportMutationFailure =
   | ImportRequestPassthrough

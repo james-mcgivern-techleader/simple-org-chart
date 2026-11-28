@@ -6,13 +6,20 @@ export type OrganisationImportStaleAlertProps = {
   onRegenerate: () => Promise<boolean>;
 };
 
-export function OrganisationImportStaleAlert({ busy,
-  onRegenerate }: OrganisationImportStaleAlertProps): ReactElement {
+export function OrganisationImportStaleAlert({
+  busy,
+  onRegenerate,
+}: OrganisationImportStaleAlertProps): ReactElement {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const mounted = useRef(true);
 
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   async function regenerate(): Promise<void> {
     if (busy || pending) return;
@@ -28,20 +35,30 @@ export function OrganisationImportStaleAlert({ busy,
     }
   }
 
-  return <Stack spacing={2}>
-    <Alert severity="warning">
-      <Typography component="h2" variant="h6">The organisation changed</Typography>
-      <Typography>
-        This comparison is stale and cannot be imported. Regenerate it from the retained JSON against the current
-        organisation.
-      </Typography>
-    </Alert>
-    {failed && <Alert aria-label="Regeneration failed" severity="error">
-      We couldn’t regenerate the comparison. Try again.
-    </Alert>}
-    <Button disabled={busy || pending} onClick={() => void regenerate()} sx={{ alignSelf: "flex-start" }}
-      variant="contained">
-      {pending ? "Regenerating comparison…" : "Regenerate comparison"}
-    </Button>
-  </Stack>;
+  return (
+    <Stack spacing={2}>
+      <Alert severity="warning">
+        <Typography component="h2" variant="h6">
+          The organisation changed
+        </Typography>
+        <Typography>
+          This comparison is stale and cannot be imported. Regenerate it from the retained JSON
+          against the current organisation.
+        </Typography>
+      </Alert>
+      {failed && (
+        <Alert aria-label="Regeneration failed" severity="error">
+          We couldn’t regenerate the comparison. Try again.
+        </Alert>
+      )}
+      <Button
+        disabled={busy || pending}
+        onClick={() => void regenerate()}
+        sx={{ alignSelf: "flex-start" }}
+        variant="contained"
+      >
+        {pending ? "Regenerating comparison…" : "Regenerate comparison"}
+      </Button>
+    </Stack>
+  );
 }

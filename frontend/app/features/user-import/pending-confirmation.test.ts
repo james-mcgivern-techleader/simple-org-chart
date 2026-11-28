@@ -18,8 +18,9 @@ describe("pending import confirmation storage", () => {
   it("round-trips only a preview UUID, strong ETag, and canonical idempotency UUID", () => {
     savePendingImportConfirmation(pending);
     expect(loadPendingImportConfirmation()).toEqual(pending);
-    expect(Object.values(JSON.parse(sessionStorage.getItem("user-import.pending-confirmation")!)))
-      .toEqual([pending.previewId, pending.etag, pending.idempotencyKey]);
+    expect(
+      Object.values(JSON.parse(sessionStorage.getItem("user-import.pending-confirmation")!)),
+    ).toEqual([pending.previewId, pending.etag, pending.idempotencyKey]);
     clearPendingImportConfirmation();
     expect(loadPendingImportConfirmation()).toBeNull();
   });

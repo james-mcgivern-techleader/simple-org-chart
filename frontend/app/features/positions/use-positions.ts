@@ -58,8 +58,7 @@ export function usePositions() {
 
   function create(input: PositionInput): Promise<boolean> {
     return mutate(
-      async (request) =>
-        (await createPosition(request, input)).status === "success",
+      async (request) => (await createPosition(request, input)).status === "success",
       Boolean,
       false,
     );
@@ -92,10 +91,7 @@ export function usePositions() {
     return mutate(
       async (request) => {
         const result = await createUser(request, input);
-        if (
-          result.status === "success" &&
-          result.user.positionId !== input.positionId
-        )
+        if (result.status === "success" && result.user.positionId !== input.positionId)
           return "failure";
         return result.status;
       },
@@ -105,16 +101,10 @@ export function usePositions() {
   }
   async function remove(id: string): Promise<DeletePositionResult> {
     if (catalogue.state.status !== "loaded") return "failure";
-    const position = catalogue.state.positions.find(
-      (candidate) => candidate.id === id,
-    );
+    const position = catalogue.state.positions.find((candidate) => candidate.id === id);
     if (!position) return "failure";
     if (position.occupant !== null) return "occupied";
-    if (
-      catalogue.state.positions.some(
-        (candidate) => candidate.managerPositionId === id,
-      )
-    )
+    if (catalogue.state.positions.some((candidate) => candidate.managerPositionId === id))
       return "has-reports";
     return mutate(
       (request) => deletePosition(request, id),

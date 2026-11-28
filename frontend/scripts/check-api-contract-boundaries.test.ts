@@ -6,16 +6,20 @@ import { describe, expect, it } from "vitest";
 import { findManualApiDecoders } from "./check-api-contract-boundaries.mjs";
 
 const apiFile = "app/features/teams/api.ts";
-const absoluteAppFile = (path: string) => resolve(dirname(fileURLToPath(import.meta.url)), "../app", path);
+const absoluteAppFile = (path: string) =>
+  resolve(dirname(fileURLToPath(import.meta.url)), "../app", path);
 
 describe("browser API contract boundary guard", () => {
   it("reports an unknown-body decoder with its source location", () => {
-    expect(findManualApiDecoders(`// API boundary
+    expect(
+      findManualApiDecoders(
+        `// API boundary
 export function decodeTeam(value: unknown) {
   return typeof value === "object" ? value : null;
-}`, apiFile)).toEqual([
-      { fileName: apiFile, line: 2, construct: "decoder decodeTeam" },
-    ]);
+}`,
+        apiFile,
+      ),
+    ).toEqual([{ fileName: apiFile, line: 2, construct: "decoder decodeTeam" }]);
   });
 
   it.each([
@@ -32,7 +36,10 @@ export function decodeTeam(value: unknown) {
   });
 
   it.each([
-    ["function exactKeys(value: object) { return Object.keys(value).length === 2; }", "exact-key helper exactKeys"],
+    [
+      "function exactKeys(value: object) { return Object.keys(value).length === 2; }",
+      "exact-key helper exactKeys",
+    ],
     ["const hasExactKeys = (value: object) => true;", "exact-key helper hasExactKeys"],
     ["const valid = hasExactKeys(body, ['id']);", "exact-key helper hasExactKeys"],
     ["const valid = helpers.exactKeys(body, ['id']);", "exact-key helper exactKeys"],
@@ -95,12 +102,17 @@ export function decodeTeam(value: unknown) {
   });
 
   it("keeps nested decoders and neighboring transport checks inside the scan", () => {
-    expect(findManualApiDecoders(`function projectPositionForest(value: PositionResponse[]) {
+    expect(
+      findManualApiDecoders(
+        `function projectPositionForest(value: PositionResponse[]) {
   function decodeTeam(body: unknown) { return body; }
   const validate = (body: unknown) => Object.keys(body).length === 2;
   return Object.keys(value).length === value.length;
 }
-const valid = Object.keys(body).length === 2;`, apiFile)).toEqual([
+const valid = Object.keys(body).length === 2;`,
+        apiFile,
+      ),
+    ).toEqual([
       { fileName: apiFile, line: 2, construct: "decoder decodeTeam" },
       { fileName: apiFile, line: 3, construct: "exact-key comparison" },
       { fileName: apiFile, line: 6, construct: "exact-key comparison" },
@@ -180,14 +192,19 @@ const valid = Object.keys(body).length === 2;`, apiFile)).toEqual([
   });
 
   it("does not mistake comments, strings, URL filters or named projections for transport decoders", () => {
-    expect(findManualApiDecoders(`
+    expect(
+      findManualApiDecoders(
+        `
 // function decodeTeam(value: unknown) { return null; }
 const example = "Object.keys(body).length === 2";
 function decodeHealthFilter(value: string | null) { return value; }
 function projectPositionForest(value: PositionResponse[]) { return value.map(toNode); }
 const toSessionState = (value: SessionResponse) => ({ status: value.status });
 function assertGraphInvariant(value: PositionResponse[]) { return new Set(value.map(p => p.id)).size === value.length; }
-`, apiFile)).toEqual([]);
+`,
+        apiFile,
+      ),
+    ).toEqual([]);
   });
 
   it.each([
@@ -198,10 +215,15 @@ function assertGraphInvariant(value: PositionResponse[]) { return new Set(value.
     "app/features/organisation-data/confirmation-result.ts",
     "app/features/organisation-data/browser-storage.ts",
   ])("allows the browser-owned boundary at %s", (fileName) => {
-    expect(findManualApiDecoders(`
+    expect(
+      findManualApiDecoders(
+        `
 function decodeStoredState(value: unknown) { return value; }
 function hasExactKeys(value: object) { return Object.keys(value).length === 2; }
-`, fileName)).toEqual([]);
+`,
+        fileName,
+      ),
+    ).toEqual([]);
   });
 
   it.each([
@@ -222,8 +244,13 @@ function hasExactKeys(value: object) { return Object.keys(value).length === 2; }
     "/another-checkout/frontend/app/application-config.ts",
     "/another-checkout/frontend/app/api/generated/zod.gen.ts",
   ])("does not exempt ordinary feature code or similar filenames: %s", (fileName) => {
-    expect(findManualApiDecoders(`function decodeStoredState(value: unknown) { return value; }
-function hasExactKeys(value: object) { return true; }`, fileName)).toEqual([
+    expect(
+      findManualApiDecoders(
+        `function decodeStoredState(value: unknown) { return value; }
+function hasExactKeys(value: object) { return true; }`,
+        fileName,
+      ),
+    ).toEqual([
       { fileName, line: 1, construct: "decoder decodeStoredState" },
       { fileName, line: 2, construct: "exact-key helper hasExactKeys" },
     ]);
@@ -238,6 +265,8 @@ function hasExactKeys(value: object) { return true; }`, fileName)).toEqual([
     "app/features/teams/api.spec.ts",
     "app/test/fixtures.ts",
   ])("excludes generated artifacts and test sources: %s", (fileName) => {
-    expect(findManualApiDecoders("function decodeTeam(value: unknown) { return value; }", fileName)).toEqual([]);
+    expect(
+      findManualApiDecoders("function decodeTeam(value: unknown) { return value; }", fileName),
+    ).toEqual([]);
   });
 });

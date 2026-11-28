@@ -27,6 +27,7 @@ function toInput(profile: Profile, initialInput?: Partial<ProfileInput>): Profil
   return { fullName, managerPositionId, teamId, jobRoleId, supplierName, ...initialInput };
 }
 
+// eslint-disable-next-line complexity -- legacy complexity debt
 export function ProfileForm({
   profile,
   saveStatus,
@@ -48,28 +49,39 @@ export function ProfileForm({
   }
   const draft = draftState.input;
   const saving = saveStatus === "saving";
-  const cataloguesReady = teamsState.status === "loaded"
-    && jobRolesState.status === "loaded"
-    && positionsState.status === "loaded";
-  const jobRoleNames = useMemo(() => new Map(
-    jobRolesState.status === "loaded"
-      ? jobRolesState.jobRoles.map((jobRole) => [jobRole.id, jobRole.name])
-      : [],
-  ), [jobRolesState]);
+  const cataloguesReady =
+    teamsState.status === "loaded" &&
+    jobRolesState.status === "loaded" &&
+    positionsState.status === "loaded";
+  const jobRoleNames = useMemo(
+    () =>
+      new Map(
+        jobRolesState.status === "loaded"
+          ? jobRolesState.jobRoles.map((jobRole) => [jobRole.id, jobRole.name])
+          : [],
+      ),
+    [jobRolesState],
+  );
   const roleReady = draft.jobRoleId !== null && jobRoleNames.has(draft.jobRoleId);
-  const teamReady = draft.teamId === null || (
-    teamsState.status === "loaded" && teamsState.teams.some((team) => team.id === draft.teamId)
-  );
-  const currentPositionReady = profile.positionId === null || (
-    positionsState.status === "loaded"
-    && positionsState.positions.some((position) => position.id === profile.positionId)
-  );
-  const managerReady = draft.managerPositionId === null || (
-    positionsState.status === "loaded"
-    && positionsState.positions.some((position) => position.id === draft.managerPositionId)
-  );
-  const canSubmit = cataloguesReady && roleReady && teamReady && currentPositionReady && managerReady
-    && draft.fullName.trim().length > 0 && !saving;
+  const teamReady =
+    draft.teamId === null ||
+    (teamsState.status === "loaded" && teamsState.teams.some((team) => team.id === draft.teamId));
+  const currentPositionReady =
+    profile.positionId === null ||
+    (positionsState.status === "loaded" &&
+      positionsState.positions.some((position) => position.id === profile.positionId));
+  const managerReady =
+    draft.managerPositionId === null ||
+    (positionsState.status === "loaded" &&
+      positionsState.positions.some((position) => position.id === draft.managerPositionId));
+  const canSubmit =
+    cataloguesReady &&
+    roleReady &&
+    teamReady &&
+    currentPositionReady &&
+    managerReady &&
+    draft.fullName.trim().length > 0 &&
+    !saving;
 
   function updateProfile(field: keyof ProfileInput, value: string | null): void {
     setDraftState((current) => ({
@@ -106,24 +118,57 @@ export function ProfileForm({
         {positionsState.status === "loaded" && !currentPositionReady && (
           <Alert severity="error">We couldn’t resolve your position. Reload the page.</Alert>
         )}
-        <TextField disabled={saving} fullWidth label="Full name"
-          onChange={(event) => updateProfile("fullName", event.target.value)} required
-          slotProps={{ htmlInput: { maxLength: 200 } }} value={draft.fullName} />
-        <TextField fullWidth helperText="Your email is managed by your identity provider."
-          label="Email" slotProps={{ htmlInput: { readOnly: true } }} value={profile.email} />
-        <TextField disabled={saving} fullWidth label="Supplier name"
+        <TextField
+          disabled={saving}
+          fullWidth
+          label="Full name"
+          onChange={(event) => updateProfile("fullName", event.target.value)}
+          required
+          slotProps={{ htmlInput: { maxLength: 200 } }}
+          value={draft.fullName}
+        />
+        <TextField
+          fullWidth
+          helperText="Your email is managed by your identity provider."
+          label="Email"
+          slotProps={{ htmlInput: { readOnly: true } }}
+          value={profile.email}
+        />
+        <TextField
+          disabled={saving}
+          fullWidth
+          label="Supplier name"
           onChange={(event) => updateProfile("supplierName", event.target.value)}
-          slotProps={{ htmlInput: { maxLength: 200 } }} value={draft.supplierName ?? ""} />
-        <PositionPicker currentPositionId={profile.positionId} disabled={saving}
-          label="Manager position" mode="manager"
+          slotProps={{ htmlInput: { maxLength: 200 } }}
+          value={draft.supplierName ?? ""}
+        />
+        <PositionPicker
+          currentPositionId={profile.positionId}
+          disabled={saving}
+          label="Manager position"
+          mode="manager"
           onPositionIdChange={(value) => updateProfile("managerPositionId", value)}
-          positionId={draft.managerPositionId} positionsState={positionsState} />
-        <TeamPicker disabled={saving} onTeamIdChange={(value) => updateProfile("teamId", value)}
-          teamId={draft.teamId} teamsState={teamsState} />
-        <JobRolePicker disabled={saving} jobRoleId={draft.jobRoleId} jobRolesState={jobRolesState}
-          onJobRoleIdChange={(value) => updateProfile("jobRoleId", value)} />
-        <Button disabled={!canSubmit}
-          sx={{ alignSelf: "flex-start" }} type="submit" variant="contained">
+          positionId={draft.managerPositionId}
+          positionsState={positionsState}
+        />
+        <TeamPicker
+          disabled={saving}
+          onTeamIdChange={(value) => updateProfile("teamId", value)}
+          teamId={draft.teamId}
+          teamsState={teamsState}
+        />
+        <JobRolePicker
+          disabled={saving}
+          jobRoleId={draft.jobRoleId}
+          jobRolesState={jobRolesState}
+          onJobRoleIdChange={(value) => updateProfile("jobRoleId", value)}
+        />
+        <Button
+          disabled={!canSubmit}
+          sx={{ alignSelf: "flex-start" }}
+          type="submit"
+          variant="contained"
+        >
           {saving ? "Saving…" : submitLabel}
         </Button>
       </Stack>

@@ -8,23 +8,13 @@ import {
 } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
-import {
-  type Team,
-  type TeamInput,
-  type TeamListItem,
-} from "./model";
+import { type Team, type TeamInput, type TeamListItem } from "./model";
 
-export type TeamListResult =
-  | { status: "success"; teams: TeamListItem[] }
-  | { status: "failure" };
+export type TeamListResult = { status: "success"; teams: TeamListItem[] } | { status: "failure" };
 
-export type TeamMutationResult =
-  | { status: "success"; team: Team }
-  | { status: "failure" };
+export type TeamMutationResult = { status: "success"; team: Team } | { status: "failure" };
 
-export type TeamSearchResult =
-  | { status: "success"; teams: Team[] }
-  | { status: "failure" };
+export type TeamSearchResult = { status: "success"; teams: Team[] } | { status: "failure" };
 
 export type TeamGetResult = TeamMutationResult;
 
@@ -90,7 +80,10 @@ async function saveTeam(
     if (result.kind !== "success" || !result.response.ok) {
       return { status: "failure" };
     }
-    const team = parseApiResponse(method === "POST" ? zCreateTeamResponse : zReplaceTeamResponse, await result.response.json());
+    const team = parseApiResponse(
+      method === "POST" ? zCreateTeamResponse : zReplaceTeamResponse,
+      await result.response.json(),
+    );
     return team ? { status: "success", team } : { status: "failure" };
   } catch {
     return { status: "failure" };
@@ -101,7 +94,11 @@ export function createTeam(request: ApiRequest, input: TeamInput): Promise<TeamM
   return saveTeam(request, "/api/teams", "POST", input);
 }
 
-export function updateTeam(request: ApiRequest, id: string, input: TeamInput): Promise<TeamMutationResult> {
+export function updateTeam(
+  request: ApiRequest,
+  id: string,
+  input: TeamInput,
+): Promise<TeamMutationResult> {
   return saveTeam(request, `/api/teams/${id}`, "PUT", input);
 }
 

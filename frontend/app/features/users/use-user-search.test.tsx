@@ -6,9 +6,24 @@ import type { UserSearchOption } from "./model";
 import { useUserSearch } from "./use-user-search";
 
 const candidates: UserSearchOption[] = [
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Li Wei", email: "wei@example.com", positionId: null },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c", fullName: "Li Wen", email: "wen@example.com", positionId: null },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d", fullName: "Liam Smith", email: "liam@example.com", positionId: null },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
+    fullName: "Li Wei",
+    email: "wei@example.com",
+    positionId: null,
+  },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
+    fullName: "Li Wen",
+    email: "wen@example.com",
+    positionId: null,
+  },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+    fullName: "Liam Smith",
+    email: "liam@example.com",
+    positionId: null,
+  },
 ];
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -60,7 +75,10 @@ describe("useUserSearch querying", () => {
     expect(requestedUrl(request.mock.calls[0][0]).searchParams.get("query")).toBe("Li ");
 
     act(() => result.current.input("Li W"));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([candidates[0].id, candidates[1].id]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([
+      candidates[0].id,
+      candidates[1].id,
+    ]);
     expect(request).toHaveBeenCalledOnce();
   });
 
@@ -98,7 +116,8 @@ describe("useUserSearch querying", () => {
   });
 
   it("retries the current raw seed after failure", async () => {
-    const request = vi.fn<ApiRequest>()
+    const request = vi
+      .fn<ApiRequest>()
       .mockResolvedValueOnce(jsonResult({}, 500))
       .mockResolvedValueOnce(jsonResult(candidates));
     const { result } = renderUserSearch(request);
@@ -115,9 +134,9 @@ describe("useUserSearch querying", () => {
   it("suppresses stale responses and aborts pending work on unmount", async () => {
     const older = deferred<ApiRequestResult>();
     const newer = deferred<ApiRequestResult>();
-    const request = vi.fn<ApiRequest>((input) => (
-      requestedUrl(input).searchParams.get("query") === "Ali" ? older.promise : newer.promise
-    ));
+    const request = vi.fn<ApiRequest>((input) =>
+      requestedUrl(input).searchParams.get("query") === "Ali" ? older.promise : newer.promise,
+    );
     const rendered = renderUserSearch(request);
 
     act(() => rendered.result.current.input("Alice"));
@@ -125,14 +144,36 @@ describe("useUserSearch querying", () => {
     act(() => rendered.result.current.input("Betty"));
     expect(olderSignal?.aborted).toBe(true);
 
-    await act(async () => newer.resolve(jsonResult([
-      { id: "028f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Betty Boss", email: "betty@example.com", positionId: null },
-    ])));
-    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["028f09e0-7c21-7a12-9c4e-1f41d80e147b"]);
-    await act(async () => older.resolve(jsonResult([
-      { id: "038f09e0-7c21-7a12-9c4e-1f41d80e147b", fullName: "Alice Boss", email: "alice@example.com", positionId: null },
-    ])));
-    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual(["028f09e0-7c21-7a12-9c4e-1f41d80e147b"]);
+    await act(async () =>
+      newer.resolve(
+        jsonResult([
+          {
+            id: "028f09e0-7c21-7a12-9c4e-1f41d80e147b",
+            fullName: "Betty Boss",
+            email: "betty@example.com",
+            positionId: null,
+          },
+        ]),
+      ),
+    );
+    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual([
+      "028f09e0-7c21-7a12-9c4e-1f41d80e147b",
+    ]);
+    await act(async () =>
+      older.resolve(
+        jsonResult([
+          {
+            id: "038f09e0-7c21-7a12-9c4e-1f41d80e147b",
+            fullName: "Alice Boss",
+            email: "alice@example.com",
+            positionId: null,
+          },
+        ]),
+      ),
+    );
+    expect(rendered.result.current.visibleOptions.map(({ id }) => id)).toEqual([
+      "028f09e0-7c21-7a12-9c4e-1f41d80e147b",
+    ]);
 
     const pending = deferred<ApiRequestResult>();
     const unmountRequest = vi.fn<ApiRequest>().mockReturnValue(pending.promise);
@@ -151,13 +192,15 @@ describe("useUserSearch controlled selection", () => {
   it("starts from transferable input and reports subsequent visible input changes", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(candidates));
     const onInputValueChange = vi.fn<(value: string) => void>();
-    const { result } = renderHook(() => useUserSearch({
-      request,
-      value: null,
-      onChange: vi.fn(),
-      initialInputValue: "Li ",
-      onInputValueChange,
-    }));
+    const { result } = renderHook(() =>
+      useUserSearch({
+        request,
+        value: null,
+        onChange: vi.fn(),
+        initialInputValue: "Li ",
+        onInputValueChange,
+      }),
+    );
 
     expect(result.current.inputValue).toBe("Li ");
     await waitFor(() => expect(result.current.searchState).toBe("loaded"));

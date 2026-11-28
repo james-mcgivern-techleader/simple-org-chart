@@ -40,31 +40,41 @@ describe("useProfile with SessionProvider", () => {
   });
 
   it("keeps the PUT response across CSRF rotation and loads fresh data on a later visit", async () => {
-    const savedProfile = { ...profile, jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d", supplierName: null };
+    const savedProfile = {
+      ...profile,
+      jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
+      supplierName: null,
+    };
     let serverProfile = profile;
     let csrfLoads = 0;
     const updateTokens: (string | null)[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const request = input instanceof Request
-        ? input
-        : new Request(new URL(input.toString(), window.location.href));
-      const path = new URL(request.url).pathname;
-      if (path === "/api/session") {
-        return jsonResponse({ authenticated: true, profileComplete: true, user: profile });
-      }
-      if (path === "/api/csrf") {
-        csrfLoads += 1;
-        return jsonResponse({
-          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: `csrf-${csrfLoads}`,
-        });
-      }
-      if (path === "/api/profile" && request.method === "PUT") {
-        updateTokens.push(request.headers.get("X-XSRF-TOKEN"));
-        return jsonResponse(savedProfile);
-      }
-      if (path === "/api/profile") return jsonResponse(serverProfile);
-      throw new Error(`Unexpected request: ${request.method} ${path}`);
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request =
+          input instanceof Request
+            ? input
+            : new Request(new URL(input.toString(), window.location.href));
+        const path = new URL(request.url).pathname;
+        if (path === "/api/session") {
+          return jsonResponse({ authenticated: true, profileComplete: true, user: profile });
+        }
+        if (path === "/api/csrf") {
+          csrfLoads += 1;
+          return jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: `csrf-${csrfLoads}`,
+          });
+        }
+        if (path === "/api/profile" && request.method === "PUT") {
+          updateTokens.push(request.headers.get("X-XSRF-TOKEN"));
+          return jsonResponse(savedProfile);
+        }
+        if (path === "/api/profile") return jsonResponse(serverProfile);
+        throw new Error(`Unexpected request: ${request.method} ${path}`);
+      }),
+    );
 
     let revisit!: () => void;
     function Wrapper({ children }: { children: ReactNode }) {
@@ -72,21 +82,31 @@ describe("useProfile with SessionProvider", () => {
       useEffect(() => {
         revisit = () => setVisit((current) => current + 1);
       }, []);
-      return <SessionProvider><ReadySession key={visit}>{children}</ReadySession></SessionProvider>;
+      return (
+        <SessionProvider>
+          <ReadySession key={visit}>{children}</ReadySession>
+        </SessionProvider>
+      );
     }
     const { result } = renderHook(() => ({ profile: useProfile(), session: useSession() }), {
       wrapper: Wrapper,
     });
-    await waitFor(() => expect(result.current?.profile.state).toEqual({
-      status: "loaded", profile, saveStatus: "idle",
-    }));
+    await waitFor(() =>
+      expect(result.current?.profile.state).toEqual({
+        status: "loaded",
+        profile,
+        saveStatus: "idle",
+      }),
+    );
 
     await act(async () => {
       expect(await result.current.profile.save(savedProfile)).toBe(true);
     });
     expect(result.current.session.csrf?.token).toBe("csrf-2");
     expect(result.current.profile.state).toEqual({
-      status: "loaded", profile: savedProfile, saveStatus: "saved",
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
     });
 
     await act(async () => {
@@ -94,13 +114,19 @@ describe("useProfile with SessionProvider", () => {
     });
     expect(updateTokens).toEqual(["csrf-1", "csrf-2"]);
     expect(result.current.profile.state).toEqual({
-      status: "loaded", profile: savedProfile, saveStatus: "saved",
+      status: "loaded",
+      profile: savedProfile,
+      saveStatus: "saved",
     });
 
     serverProfile = { ...profile, supplierName: "Updated supplier" };
     act(() => revisit());
-    await waitFor(() => expect(result.current.profile.state).toEqual({
-      status: "loaded", profile: serverProfile, saveStatus: "idle",
-    }));
+    await waitFor(() =>
+      expect(result.current.profile.state).toEqual({
+        status: "loaded",
+        profile: serverProfile,
+        saveStatus: "idle",
+      }),
+    );
   });
 });

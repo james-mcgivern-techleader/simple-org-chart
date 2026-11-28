@@ -21,10 +21,20 @@ const profile: Profile = {
 };
 
 const catalogueProps = {
-  jobRolesState: { status: "loaded" as const, jobRoles: [{ id: "018f09e0-7c21-7a12-9c4e-1f41d80e147e", name: "Engineer" }] },
+  jobRolesState: {
+    status: "loaded" as const,
+    jobRoles: [{ id: "018f09e0-7c21-7a12-9c4e-1f41d80e147e", name: "Engineer" }],
+  },
   teamsState: {
     status: "loaded" as const,
-    teams: [{ id: "018f09e0-7c21-7a12-9c4e-1f41d80e147f", name: "Platform", colour: "#123456", teamSize: 0 }],
+    teams: [
+      {
+        id: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
+        name: "Platform",
+        colour: "#123456",
+        teamSize: 0,
+      },
+    ],
   },
   positionsState: { status: "loaded" as const, positions: [] },
 };
@@ -33,12 +43,7 @@ describe("ProfileForm", () => {
   it("requires a resolved role before submitting a provisioned profile", async () => {
     const save = vi.fn().mockResolvedValue(true);
     renderWithTheme(
-      <ProfileForm
-        {...catalogueProps}
-        profile={profile}
-        save={save}
-        saveStatus="idle"
-      />,
+      <ProfileForm {...catalogueProps} profile={profile} save={save} saveStatus="idle" />,
     );
 
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
@@ -48,7 +53,9 @@ describe("ProfileForm", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id }));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id }),
+    );
   });
 
   it("blocks an unresolved role until it is replaced", async () => {
@@ -93,11 +100,13 @@ describe("ProfileForm", () => {
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("Platform");
     fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
 
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({
-      fullName: "Setup Admin",
-      jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id,
-      teamId: catalogueProps.teamsState.teams[0].id,
-    }));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fullName: "Setup Admin",
+        jobRoleId: catalogueProps.jobRolesState.jobRoles[0].id,
+        teamId: catalogueProps.teamsState.teams[0].id,
+      }),
+    );
   });
 
   it.each([
@@ -128,12 +137,7 @@ describe("ProfileForm", () => {
         return false;
       }
       return (
-        <ProfileForm
-          {...catalogueProps}
-          profile={profile}
-          save={submit}
-          saveStatus={saveStatus}
-        />
+        <ProfileForm {...catalogueProps} profile={profile} save={submit} saveStatus={saveStatus} />
       );
     }
 

@@ -38,8 +38,10 @@ export type OrganisationImportWorkflowState =
   | { status: "draft"; draft: OrganisationImportDraft }
   | { status: "preview"; preview: OrganisationImportPreview }
   | { status: "error"; workflow: OrganisationImportWorkflow | null };
-export type OrganisationImportMutationStatus = "idle" | "uploading" | "saving" | "generating" | "revalidating" | "confirming";
-export type OrganisationImportWorkflowError = "failure" | "upload-rejected" | "draft-invalid" | "draft-changed" | null;
+export type OrganisationImportMutationStatus =
+  "idle" | "uploading" | "saving" | "generating" | "revalidating" | "confirming";
+export type OrganisationImportWorkflowError =
+  "failure" | "upload-rejected" | "draft-invalid" | "draft-changed" | null;
 type ActiveMutation = Exclude<OrganisationImportMutationStatus, "idle">;
 type WorkflowError = Exclude<OrganisationImportWorkflowError, null>;
 
@@ -51,7 +53,10 @@ export type UseOrganisationImportWorkflowResult = {
   confirmationResult: OrganisationImportConfirmationResult | null;
   reload: () => Promise<boolean>;
   upload: (file: File, strategy: OrganisationExistingEmailStrategy) => Promise<boolean>;
-  saveResolutions: (strategy: OrganisationExistingEmailStrategy, decisions: TeamColourDecision[]) => Promise<boolean>;
+  saveResolutions: (
+    strategy: OrganisationExistingEmailStrategy,
+    decisions: TeamColourDecision[],
+  ) => Promise<boolean>;
   generatePreview: () => Promise<OrganisationImportPreview | null>;
   returnToDraft: () => Promise<OrganisationImportDraft | null>;
   revalidate: () => Promise<Exclude<OrganisationImportWorkflow, { kind: "empty" }> | null>;
@@ -62,8 +67,10 @@ export type UseOrganisationImportWorkflowResult = {
 function stateFromWorkflow(
   workflow: OrganisationImportWorkflow,
 ): Exclude<OrganisationImportWorkflowState, { status: "loading" | "error" }> {
-  return workflow.kind === "empty" ? { status: "empty" }
-    : workflow.kind === "draft" ? { status: "draft", draft: workflow.draft }
+  return workflow.kind === "empty"
+    ? { status: "empty" }
+    : workflow.kind === "draft"
+      ? { status: "draft", draft: workflow.draft }
       : { status: "preview", preview: workflow.preview };
 }
 
@@ -86,17 +93,19 @@ function sameDecisions(left: TeamColourDecision[], right: TeamColourDecision[]):
   return left.length === right.length && [...a].every(([key, count]) => b.get(key) === count);
 }
 
+// eslint-disable-next-line max-lines-per-function -- removed by organisation XState migration
 export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowResult {
   const { request } = useSession();
   const [uploadIssues, setUploadIssues] = useState<OrganisationImportIssue[]>([]);
-  const [confirmationResult, setConfirmationResult] = useState<OrganisationImportConfirmationResult | null>(null);
+  const [confirmationResult, setConfirmationResult] =
+    useState<OrganisationImportConfirmationResult | null>(null);
   const confirmedResult = useRef<OrganisationImportConfirmationResult | null>(null);
   const changedDraftOrigin = useRef<{ id: string; etag: string } | null>(null);
 
   const load = useCallback(() => loadOrganisationImportWorkflow(request), [request]);
   const onAdopt = useCallback((next: OrganisationImportWorkflow) => {
-    const supersedesConfirmation = (previewId: string) => next.kind === "draft"
-      || (next.kind === "preview" && next.preview.id !== previewId);
+    const supersedesConfirmation = (previewId: string) =>
+      next.kind === "draft" || (next.kind === "preview" && next.preview.id !== previewId);
     const inMemory = confirmedResult.current;
     if (inMemory !== null && supersedesConfirmation(inMemory.previewId)) {
       confirmedResult.current = null;
@@ -124,7 +133,11 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
     const origin = changedDraftOrigin.current;
     if (origin === null) return;
     if (error === "failure") {
-      if (state.status === "draft" && state.draft.id === origin.id && state.draft.etag === origin.etag) {
+      if (
+        state.status === "draft" &&
+        state.draft.id === origin.id &&
+        state.draft.etag === origin.etag
+      ) {
         setError("draft-changed");
       }
       changedDraftOrigin.current = null;
@@ -133,51 +146,70 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
     }
   }, [error, mutation, setError, state]);
 
-  const upload = useCallback((file: File, strategy: OrganisationExistingEmailStrategy) => {
-    const origin = current();
-    return run(
-      "uploading",
-      () => {
-        setUploadIssues([]);
-        return createOrganisationImportDraft(request, file, strategy);
-      },
-      async (result, operation) => {
-        if (result.status === "success") {
+  const upload = useCallback(
+    (file: File, strategy: OrganisationExistingEmailStrategy) => {
+      const origin = current();
+      return run(
+        "uploading",
+        () => {
           setUploadIssues([]);
-          apply({ kind: "draft", draft: result.draft });
-          return true;
-        }
-        if (result.status === "upload-rejected") {
-          setUploadIssues(result.issues);
-          setError("upload-rejected");
-          return false;
-        }
-        return reconcile(result, operation, (next) => next.kind === "draft"
-          && (origin?.kind !== "draft" || next.draft.id !== origin.draft.id));
-      },
-    );
-  }, [apply, current, reconcile, request, run, setError]);
+          return createOrganisationImportDraft(request, file, strategy);
+        },
+        async (result, operation) => {
+          if (result.status === "success") {
+            setUploadIssues([]);
+            apply({ kind: "draft", draft: result.draft });
+            return true;
+          }
+          if (result.status === "upload-rejected") {
+            setUploadIssues(result.issues);
+            setError("upload-rejected");
+            return false;
+          }
+          return reconcile(
+            result,
+            operation,
+            (next) =>
+              next.kind === "draft" &&
+              (origin?.kind !== "draft" || next.draft.id !== origin.draft.id),
+          );
+        },
+      );
+    },
+    [apply, current, reconcile, request, run, setError],
+  );
 
-  const saveResolutions = useCallback((
-    strategy: OrganisationExistingEmailStrategy,
-    decisions: TeamColourDecision[],
-  ) => {
-    const active = current();
-    if (active?.kind !== "draft") return Promise.resolve(false);
-    return run(
-      "saving",
-      () => updateOrganisationImportResolutions(
-        request, active.draft.id, active.draft.etag, strategy, decisions,
-      ),
-      async (result, operation) => result.status === "success"
-        ? (apply({ kind: "draft", draft: result.draft }), true)
-        : reconcile(result, operation, (next) => next.kind === "draft"
-          && next.draft.id === active.draft.id
-          && next.draft.etag !== active.draft.etag
-          && next.draft.existingEmailStrategy === strategy
-          && sameDecisions(next.draft.teamColourDecisions, decisions)),
-    );
-  }, [apply, current, reconcile, request, run]);
+  const saveResolutions = useCallback(
+    (strategy: OrganisationExistingEmailStrategy, decisions: TeamColourDecision[]) => {
+      const active = current();
+      if (active?.kind !== "draft") return Promise.resolve(false);
+      return run(
+        "saving",
+        () =>
+          updateOrganisationImportResolutions(
+            request,
+            active.draft.id,
+            active.draft.etag,
+            strategy,
+            decisions,
+          ),
+        async (result, operation) =>
+          result.status === "success"
+            ? (apply({ kind: "draft", draft: result.draft }), true)
+            : reconcile(
+                result,
+                operation,
+                (next) =>
+                  next.kind === "draft" &&
+                  next.draft.id === active.draft.id &&
+                  next.draft.etag !== active.draft.etag &&
+                  next.draft.existingEmailStrategy === strategy &&
+                  sameDecisions(next.draft.teamColourDecisions, decisions),
+              ),
+      );
+    },
+    [apply, current, reconcile, request, run],
+  );
 
   const generatePreview = useCallback(async (): Promise<OrganisationImportPreview | null> => {
     const active = current();
@@ -231,7 +263,10 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
     return returned;
   }, [apply, current, reconcile, request, run]);
 
-  const revalidate = useCallback(async (): Promise<Exclude<OrganisationImportWorkflow, { kind: "empty" }> | null> => {
+  const revalidate = useCallback(async (): Promise<Exclude<
+    OrganisationImportWorkflow,
+    { kind: "empty" }
+  > | null> => {
     const active = current();
     if (active?.kind !== "preview") return null;
     let next: Exclude<OrganisationImportWorkflow, { kind: "empty" }> | null = null;
@@ -247,8 +282,9 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
         const recovered = await reconcile(
           result,
           operation,
-          (candidate) => candidate.kind === "draft"
-            || (candidate.kind === "preview" && candidate.preview.id !== active.preview.id),
+          (candidate) =>
+            candidate.kind === "draft" ||
+            (candidate.kind === "preview" && candidate.preview.id !== active.preview.id),
         );
         const adopted = current();
         if (recovered && adopted?.kind !== "empty" && adopted !== null) next = adopted;
@@ -258,44 +294,57 @@ export function useOrganisationImportWorkflow(): UseOrganisationImportWorkflowRe
     return next;
   }, [apply, current, reconcile, request, run]);
 
-  const runConfirmation = useCallback((pending: PendingOrganisationImportConfirmation): Promise<boolean> => {
-    if (confirmedResult.current !== null) return Promise.resolve(false);
-    return run(
-      "confirming",
-      () => confirmOrganisationImportPreview(
-        request, pending.previewId, pending.etag, pending.idempotencyKey,
-      ),
-      async (result, operation) => {
-        if (result.status === "success") {
-          saveOrganisationImportConfirmationResult(result.result);
+  const runConfirmation = useCallback(
+    (pending: PendingOrganisationImportConfirmation): Promise<boolean> => {
+      if (confirmedResult.current !== null) return Promise.resolve(false);
+      return run(
+        "confirming",
+        () =>
+          confirmOrganisationImportPreview(
+            request,
+            pending.previewId,
+            pending.etag,
+            pending.idempotencyKey,
+          ),
+        async (result, operation) => {
+          if (result.status === "success") {
+            saveOrganisationImportConfirmationResult(result.result);
+            clearPendingOrganisationImportConfirmation();
+            confirmedResult.current = result.result;
+            setConfirmationResult(result.result);
+            await reconcile({ status: "indeterminate" }, operation, () => true);
+            return true;
+          }
+          if (result.status === "failure" && result.indeterminate) {
+            setError("failure");
+            return false;
+          }
           clearPendingOrganisationImportConfirmation();
-          confirmedResult.current = result.result;
-          setConfirmationResult(result.result);
-          await reconcile({ status: "indeterminate" }, operation, () => true);
-          return true;
-        }
-        if (result.status === "failure" && result.indeterminate) {
-          setError("failure");
+          if (result.status === "stale" || result.status === "not-confirmable") {
+            await reconcile({ status: "indeterminate" }, operation, () => true);
+          } else {
+            setError("failure");
+          }
           return false;
-        }
-        clearPendingOrganisationImportConfirmation();
-        if (result.status === "stale" || result.status === "not-confirmable") {
-          await reconcile({ status: "indeterminate" }, operation, () => true);
-        } else {
-          setError("failure");
-        }
-        return false;
-      },
-    );
-  }, [reconcile, request, run, setError]);
+        },
+      );
+    },
+    [reconcile, request, run, setError],
+  );
 
   const confirm = useCallback(() => {
     if (state.status === "error" || confirmedResult.current !== null) return Promise.resolve(false);
     const existing = loadPendingOrganisationImportConfirmation();
     if (existing) return runConfirmation(existing);
     const active = current();
-    if (active?.kind !== "preview" || !active.preview.valid || active.preview.stale
-      || active.preview.confirmed || !active.preview.confirmable) return Promise.resolve(false);
+    if (
+      active?.kind !== "preview" ||
+      !active.preview.valid ||
+      active.preview.stale ||
+      active.preview.confirmed ||
+      !active.preview.confirmable
+    )
+      return Promise.resolve(false);
     const pending = {
       previewId: active.preview.id,
       etag: active.preview.etag,

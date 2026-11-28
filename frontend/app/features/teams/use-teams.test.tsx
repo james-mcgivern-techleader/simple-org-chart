@@ -12,8 +12,18 @@ vi.mock("../../auth/session-context", () => ({
   useSession: () => ({ request }),
 }));
 
-const analytics = { id: "0199aabb-5678-7abc-8def-0123456789a1", name: "Analytics", colour: "#ffffff", teamSize: 3 };
-const platform = { id: "0199aabb-5678-7abc-8def-0123456789a2", name: "Platform", colour: "#123456", teamSize: 0 };
+const analytics = {
+  id: "0199aabb-5678-7abc-8def-0123456789a1",
+  name: "Analytics",
+  colour: "#ffffff",
+  teamSize: 3,
+};
+const platform = {
+  id: "0199aabb-5678-7abc-8def-0123456789a2",
+  name: "Platform",
+  colour: "#123456",
+  teamSize: 0,
+};
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -44,9 +54,7 @@ describe("useTeams", () => {
   it("starts each hook instance in loading and sorts its successful result by name", async () => {
     const firstLoad = deferred<ApiRequestResult>();
     const secondLoad = deferred<ApiRequestResult>();
-    request
-      .mockReturnValueOnce(firstLoad.promise)
-      .mockReturnValueOnce(secondLoad.promise);
+    request.mockReturnValueOnce(firstLoad.promise).mockReturnValueOnce(secondLoad.promise);
 
     const first = renderHook(() => useTeams());
     const second = renderHook(() => useTeams());
@@ -55,17 +63,21 @@ describe("useTeams", () => {
     expect(second.result.current.state).toEqual({ status: "loading" });
 
     firstLoad.resolve(jsonResult([platform, analytics]));
-    await waitFor(() => expect(first.result.current.state).toEqual({
-      status: "loaded",
-      teams: [analytics, platform],
-    }));
+    await waitFor(() =>
+      expect(first.result.current.state).toEqual({
+        status: "loaded",
+        teams: [analytics, platform],
+      }),
+    );
     expect(second.result.current.state).toEqual({ status: "loading" });
 
     secondLoad.resolve(jsonResult([]));
-    await waitFor(() => expect(second.result.current.state).toEqual({
-      status: "loaded",
-      teams: [],
-    }));
+    await waitFor(() =>
+      expect(second.result.current.state).toEqual({
+        status: "loaded",
+        teams: [],
+      }),
+    );
   });
 
   it.each([
@@ -92,7 +104,11 @@ describe("useTeams", () => {
   });
 
   it("adds a successfully created team and preserves name ordering", async () => {
-    const customerSuccess = { id: "0199aabb-5678-7abc-8def-0123456789a3", name: "Customer Success", colour: "#abcdef" };
+    const customerSuccess = {
+      id: "0199aabb-5678-7abc-8def-0123456789a3",
+      name: "Customer Success",
+      colour: "#abcdef",
+    };
     request
       .mockResolvedValueOnce(jsonResult([platform, analytics]))
       .mockResolvedValueOnce(jsonResult(customerSuccess, 201));
@@ -101,7 +117,10 @@ describe("useTeams", () => {
 
     let saved = false;
     await act(async () => {
-      saved = await result.current.create({ name: customerSuccess.name, colour: customerSuccess.colour });
+      saved = await result.current.create({
+        name: customerSuccess.name,
+        colour: customerSuccess.colour,
+      });
     });
 
     expect(saved).toBe(true);
@@ -143,10 +162,12 @@ describe("useTeams", () => {
       .mockResolvedValueOnce(jsonResult([platform, analytics]))
       .mockResolvedValueOnce({ kind: "access-denied" });
     const { result } = renderHook(() => useTeams());
-    await waitFor(() => expect(result.current.state).toEqual({
-      status: "loaded",
-      teams: [analytics, platform],
-    }));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "loaded",
+        teams: [analytics, platform],
+      }),
+    );
 
     let saved = true;
     await act(async () => {
@@ -173,8 +194,14 @@ describe("useTeams", () => {
     let olderPromise!: Promise<boolean>;
     let newerPromise!: Promise<boolean>;
     act(() => {
-      olderPromise = result.current.update(platform.id, { name: "Old name", colour: platform.colour });
-      newerPromise = result.current.update(platform.id, { name: "Newest name", colour: platform.colour });
+      olderPromise = result.current.update(platform.id, {
+        name: "Old name",
+        colour: platform.colour,
+      });
+      newerPromise = result.current.update(platform.id, {
+        name: "Newest name",
+        colour: platform.colour,
+      });
     });
     newerUpdate.resolve(jsonResult({ ...platform, name: "Newest name" }));
     await act(async () => {
@@ -208,7 +235,10 @@ describe("useTeams", () => {
   });
 
   it.each([
-    ["in-use", jsonResult({ code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" }, 409)],
+    [
+      "in-use",
+      jsonResult({ code: "TEAM_IN_USE", status: 409, message: "In use", path: "/api/teams" }, 409),
+    ],
     ["failure", { kind: "access-denied" } as ApiRequestResult],
   ])("preserves the loaded collection after a %s delete outcome", async (expected, response) => {
     request
@@ -229,9 +259,7 @@ describe("useTeams", () => {
 
   it("does not update state when deletion completes after unmount", async () => {
     const deletion = deferred<ApiRequestResult>();
-    request
-      .mockResolvedValueOnce(jsonResult([platform]))
-      .mockReturnValueOnce(deletion.promise);
+    request.mockResolvedValueOnce(jsonResult([platform])).mockReturnValueOnce(deletion.promise);
     const { result, unmount } = renderHook(() => useTeams());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 

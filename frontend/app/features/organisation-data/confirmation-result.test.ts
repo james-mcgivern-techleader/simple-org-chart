@@ -8,9 +8,18 @@ import {
 import { previewId } from "./fixtures";
 
 const key = "organisation-import.confirmation-result";
-const result = { previewId, organisationRevision: 2, createdPeople: 1, updatedPeople: 0,
-  createdTeams: 1, recolouredTeams: 0, createdJobRoles: 0, createdPositions: 2,
-  updatedPositions: 3, vacantPositions: 4 };
+const result = {
+  previewId,
+  organisationRevision: 2,
+  createdPeople: 1,
+  updatedPeople: 0,
+  createdTeams: 1,
+  recolouredTeams: 0,
+  createdJobRoles: 0,
+  createdPositions: 2,
+  updatedPositions: 3,
+  vacantPositions: 4,
+};
 
 beforeEach(() => sessionStorage.clear());
 
@@ -23,14 +32,15 @@ describe("stored organisation confirmation result", () => {
     expect(loadOrganisationImportConfirmationResult()).toBeNull();
   });
 
-  it.each([
-    "018F1F4E-7B2A-7C00-8000-000000000002", "80000000-0000-0000-0000-000000000001",
-  ])("accepts identifier %s permitted by the generated confirmation schema", (identifier) => {
-    const receipt = { ...result, previewId: identifier };
-    sessionStorage.setItem(key, JSON.stringify(receipt));
-    expect(loadOrganisationImportConfirmationResult()).toEqual(receipt);
-    expect(() => saveOrganisationImportConfirmationResult(receipt)).not.toThrow();
-  });
+  it.each(["018F1F4E-7B2A-7C00-8000-000000000002", "80000000-0000-0000-0000-000000000001"])(
+    "accepts identifier %s permitted by the generated confirmation schema",
+    (identifier) => {
+      const receipt = { ...result, previewId: identifier };
+      sessionStorage.setItem(key, JSON.stringify(receipt));
+      expect(loadOrganisationImportConfirmationResult()).toEqual(receipt);
+      expect(() => saveOrganisationImportConfirmationResult(receipt)).not.toThrow();
+    },
+  );
 
   it.each([
     ["malformed UUID syntax", { ...result, previewId: "018f1f4e-7b2a-7c00-0000-00000000000g" }],
@@ -56,7 +66,9 @@ describe("stored organisation confirmation result", () => {
 
   it("refuses to overwrite a receipt with invalid storage data", () => {
     saveOrganisationImportConfirmationResult(result);
-    expect(() => saveOrganisationImportConfirmationResult({ ...result, createdPeople: -1 })).toThrow();
+    expect(() =>
+      saveOrganisationImportConfirmationResult({ ...result, createdPeople: -1 }),
+    ).toThrow();
     expect(loadOrganisationImportConfirmationResult()).toEqual(result);
   });
 });

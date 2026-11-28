@@ -73,11 +73,13 @@ describe("useProfile", () => {
     const { result } = renderHook(() => useProfile());
 
     expect(result.current.state).toEqual({ status: "loading" });
-    await waitFor(() => expect(result.current.state).toEqual({
-      status: "loaded",
-      profile,
-      saveStatus: "idle",
-    }));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "loaded",
+        profile,
+        saveStatus: "idle",
+      }),
+    );
   });
 
   it("moves to a safe load error when the profile response is malformed", async () => {
@@ -142,7 +144,8 @@ describe("useProfile", () => {
     const rendered = renderHook(() => useProfile());
     await waitFor(() => expect(rendered.result.current.state.status).toBe("loaded"));
 
-    const requestDuringSave = vi.fn<ApiRequest>()
+    const requestDuringSave = vi
+      .fn<ApiRequest>()
       .mockReturnValueOnce(staleLoad.promise)
       .mockResolvedValueOnce(jsonResult(savedProfile));
     session.request = requestDuringSave;
@@ -214,18 +217,18 @@ describe("useProfile", () => {
 
   it("moves from saving to reporting-cycle without replacing the profile or refreshing", async () => {
     const saveCompletion = deferred<ApiRequestResult>();
-    request
-      .mockResolvedValueOnce(jsonResult(profile))
-      .mockReturnValueOnce(saveCompletion.promise);
+    request.mockResolvedValueOnce(jsonResult(profile)).mockReturnValueOnce(saveCompletion.promise);
     const { result } = renderHook(() => useProfile());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
     let saveResult!: Promise<boolean>;
     act(() => {
-      saveResult = result.current.save(input({
-        fullName: "Draft name",
-        managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
-      }));
+      saveResult = result.current.save(
+        input({
+          fullName: "Draft name",
+          managerPositionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
+        }),
+      );
     });
     expect(result.current.state).toEqual({
       status: "loaded",
@@ -234,7 +237,12 @@ describe("useProfile", () => {
     });
 
     await act(async () => {
-      saveCompletion.resolve(jsonResult({ code: "REPORTING_CYCLE", message: "detail", path: "/api/profile", status: 409 }, 409));
+      saveCompletion.resolve(
+        jsonResult(
+          { code: "REPORTING_CYCLE", message: "detail", path: "/api/profile", status: 409 },
+          409,
+        ),
+      );
       expect(await saveResult).toBe(false);
     });
 

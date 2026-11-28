@@ -2,7 +2,6 @@ import { zUserProfileResponse } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { describe, expect, it } from "vitest";
 
-
 const profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Ada Lovelace",
@@ -19,7 +18,11 @@ describe("profile model", () => {
   it("decodes resolved position structure and provisioned nulls", () => {
     expect(parseApiResponse(zUserProfileResponse, profile)).toEqual(profile);
     const provisioned = {
-      ...profile, positionId: null, managerPositionId: null, teamId: null, jobRoleId: null,
+      ...profile,
+      positionId: null,
+      managerPositionId: null,
+      teamId: null,
+      jobRoleId: null,
     };
     expect(parseApiResponse(zUserProfileResponse, provisioned)).toEqual(provisioned);
   });
@@ -38,6 +41,12 @@ it("accepts and strips additive profile fields", () => {
   expect(parseApiResponse(zUserProfileResponse, { ...profile, future: true })).toEqual(profile);
 });
 
-it.each([{ roles: [] }, { roles: ["ADMIN"] }, { roles: ["USER", "USER"] }])("preserves server profile roles %j", ({ roles }) => {
-  expect(parseApiResponse(zUserProfileResponse, { ...profile, roles })).toEqual({ ...profile, roles });
-});
+it.each([{ roles: [] }, { roles: ["ADMIN"] }, { roles: ["USER", "USER"] }])(
+  "preserves server profile roles %j",
+  ({ roles }) => {
+    expect(parseApiResponse(zUserProfileResponse, { ...profile, roles })).toEqual({
+      ...profile,
+      roles,
+    });
+  },
+);

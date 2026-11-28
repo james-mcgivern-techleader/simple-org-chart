@@ -63,10 +63,7 @@ export function deferred<T>() {
   return { promise, resolve };
 }
 export function mockFetch(
-  handle?: (
-    path: string,
-    init?: RequestInit,
-  ) => Response | Promise<Response> | undefined,
+  handle?: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined,
   admin = true,
 ) {
   const fetch = vi.fn((path: string, init?: RequestInit) => {
@@ -92,24 +89,20 @@ export function mockFetch(
     if (custom !== undefined) return Promise.resolve(custom);
     if (path === "/api/positions" && (init?.method ?? "GET") === "GET")
       return Promise.resolve(json(positions));
-    if (path === "/api/job-roles")
-      return Promise.resolve(json(jobRolesState.jobRoles));
+    if (path === "/api/job-roles") return Promise.resolve(json(jobRolesState.jobRoles));
     if (path === "/api/teams") return Promise.resolve(json(teamsState.teams));
     throw new Error(`Unexpected request ${init?.method} ${path}`);
   });
-  vi.stubGlobal(
-    "fetch",
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (input instanceof Request) {
-        const path = new URL(input.url).pathname + new URL(input.url).search;
-        return fetch(path, {
-          method: input.method,
-          signal: input.signal,
-          body: input.method === "GET" ? undefined : await input.text(),
-        });
-      }
-      return fetch(String(input), init);
-    },
-  );
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (input instanceof Request) {
+      const path = new URL(input.url).pathname + new URL(input.url).search;
+      return fetch(path, {
+        method: input.method,
+        signal: input.signal,
+        body: input.method === "GET" ? undefined : await input.text(),
+      });
+    }
+    return fetch(String(input), init);
+  });
   return fetch;
 }

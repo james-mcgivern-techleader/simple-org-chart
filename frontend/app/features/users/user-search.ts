@@ -17,7 +17,8 @@ export function filterUserSearchOptions<T extends Pick<UserSearchOption, "id" | 
   excludedUserId?: string,
 ): T[] {
   const normalizedQuery = query.toLowerCase();
-  return options.filter((option) => (
-    option.id !== excludedUserId && option.fullName.toLowerCase().includes(normalizedQuery)
-  ));
+  return options.filter(
+    (option) =>
+      option.id !== excludedUserId && option.fullName.toLowerCase().includes(normalizedQuery),
+  );
 }

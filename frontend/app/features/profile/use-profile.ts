@@ -35,22 +35,25 @@ export function useProfile(): UseProfileResult {
     const controller = new AbortController();
     const version = ++loadVersion.current;
     const startedDuringSave = saveInFlight.current;
-    const abortableRequest: ApiRequest = (input, init = {}) => request(input, {
-      ...init,
-      signal: controller.signal,
-    });
+    const abortableRequest: ApiRequest = (input, init = {}) =>
+      request(input, {
+        ...init,
+        signal: controller.signal,
+      });
 
     void loadProfile(abortableRequest).then((result) => {
       if (controller.signal.aborted || startedDuringSave || version !== loadVersion.current) {
         return;
       }
-      setState((current) => result.status === "success"
+      setState((current) =>
+        result.status === "success"
           ? {
               status: "loaded",
               profile: result.profile,
               saveStatus: current.status === "loaded" ? current.saveStatus : "idle",
             }
-          : { status: "error" });
+          : { status: "error" },
+      );
     });
 
     return () => {
@@ -58,47 +61,52 @@ export function useProfile(): UseProfileResult {
     };
   }, [request]);
 
-  const save = useCallback(async (input: ProfileInput): Promise<boolean> => {
-    loadVersion.current += 1;
-    saveInFlight.current = true;
-    if (mounted.current) {
-      setState((current) => current.status === "loaded"
-        ? { ...current, saveStatus: "saving" }
-        : current);
-    }
+  const save = useCallback(
+    async (input: ProfileInput): Promise<boolean> => {
+      loadVersion.current += 1;
+      saveInFlight.current = true;
+      if (mounted.current) {
+        setState((current) =>
+          current.status === "loaded" ? { ...current, saveStatus: "saving" } : current,
+        );
+      }
 
-    const result = await saveProfile(request, input);
-    if (result.status !== "success") {
+      const result = await saveProfile(request, input);
+      if (result.status !== "success") {
+        saveInFlight.current = false;
+        if (mounted.current) {
+          setState((current) =>
+            current.status === "loaded"
+              ? {
+                  ...current,
+                  saveStatus: result.status === "reporting-cycle" ? "reporting-cycle" : "error",
+                }
+              : current,
+          );
+        }
+        return false;
+      }
+
+      if (mounted.current) {
+        setState({ status: "loaded", profile: result.profile, saveStatus: "saving" });
+      }
+      try {
+        await refresh();
+      } catch {
+        saveInFlight.current = false;
+        if (mounted.current) {
+          setState({ status: "loaded", profile: result.profile, saveStatus: "error" });
+        }
+        return false;
+      }
       saveInFlight.current = false;
       if (mounted.current) {
-        setState((current) => current.status === "loaded"
-          ? {
-              ...current,
-              saveStatus: result.status === "reporting-cycle" ? "reporting-cycle" : "error",
-            }
-          : current);
+        setState({ status: "loaded", profile: result.profile, saveStatus: "saved" });
       }
-      return false;
-    }
-
-    if (mounted.current) {
-      setState({ status: "loaded", profile: result.profile, saveStatus: "saving" });
-    }
-    try {
-      await refresh();
-    } catch {
-      saveInFlight.current = false;
-      if (mounted.current) {
-        setState({ status: "loaded", profile: result.profile, saveStatus: "error" });
-      }
-      return false;
-    }
-    saveInFlight.current = false;
-    if (mounted.current) {
-      setState({ status: "loaded", profile: result.profile, saveStatus: "saved" });
-    }
-    return true;
-  }, [refresh, request]);
+      return true;
+    },
+    [refresh, request],
+  );
 
   return { state, save };
 }

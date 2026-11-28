@@ -1,12 +1,4 @@
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Paper,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useSession } from "../../auth/session-context";
@@ -31,6 +23,7 @@ export function UsersPage(): ReactElement {
   );
 }
 
+// eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
 function UsersContent(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -48,27 +41,30 @@ function UsersContent(): ReactElement {
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const editUserId = searchParams.get("editUserId");
   const healthFilter = decodeHealthFilter(searchParams.get("healthFilter"));
-  const query = useMemo<UserPageQuery>(() => ({
-    page,
-    size: rowsPerPage,
-    sortField,
-    sortDirection,
-    searchField,
-    searchQuery,
-    healthFilter,
-  }), [page, rowsPerPage, sortField, sortDirection, searchField, searchQuery, healthFilter]);
+  const query = useMemo<UserPageQuery>(
+    () => ({
+      page,
+      size: rowsPerPage,
+      sortField,
+      sortDirection,
+      searchField,
+      searchQuery,
+      healthFilter,
+    }),
+    [page, rowsPerPage, sortField, sortDirection, searchField, searchQuery, healthFilter],
+  );
   const { state, create, update, remove } = useUsers(query);
   const [hydratedEditUser, setHydratedEditUser] = useState<User | null>(null);
   const [failedEditUserId, setFailedEditUserId] = useState<string | null>(null);
   const mounted = useRef(true);
   const currentEditUserId = useRef(editUserId);
   const currentUserId = session.authenticated ? session.user.id : "";
-  const pageEditUser = state.status === "loaded" && editUserId !== null
-    ? state.page.users.find((user) => user.id === editUserId) ?? null
-    : null;
-  const editedUser = pageEditUser ?? (
-    hydratedEditUser?.id === editUserId ? hydratedEditUser : null
-  );
+  const pageEditUser =
+    state.status === "loaded" && editUserId !== null
+      ? (state.page.users.find((user) => user.id === editUserId) ?? null)
+      : null;
+  const editedUser =
+    pageEditUser ?? (hydratedEditUser?.id === editUserId ? hydratedEditUser : null);
 
   useEffect(() => {
     mounted.current = true;
@@ -86,36 +82,51 @@ function UsersContent(): ReactElement {
     if (state.status !== "loaded" || pageEditUser !== null) return;
     if (hydratedEditUser?.id === editUserId) return;
     const controller = new AbortController();
-    void getUserDetails((input, init = {}) => request(input, { ...init, signal: controller.signal }), editUserId)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (result.status === "success") {
-          setFailedEditUserId(null);
-          setHydratedEditUser(result.user);
-          return;
-        }
-        if (result.status === "not-found") {
-          const nextParams = new URLSearchParams(searchParams);
-          nextParams.delete("editUserId");
-          setSearchParams(nextParams, { replace: true, state: { unavailableUser: true } });
-          return;
-        }
-        setFailedEditUserId(editUserId);
-      });
+    void getUserDetails(
+      (input, init = {}) => request(input, { ...init, signal: controller.signal }),
+      editUserId,
+    ).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.status === "success") {
+        setFailedEditUserId(null);
+        setHydratedEditUser(result.user);
+        return;
+      }
+      if (result.status === "not-found") {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete("editUserId");
+        setSearchParams(nextParams, { replace: true, state: { unavailableUser: true } });
+        return;
+      }
+      setFailedEditUserId(editUserId);
+    });
     return () => controller.abort();
-  }, [editUserId, hydratedEditUser, pageEditUser, request, searchParams, setSearchParams, state.status]);
+  }, [
+    editUserId,
+    hydratedEditUser,
+    pageEditUser,
+    request,
+    searchParams,
+    setSearchParams,
+    state.status,
+  ]);
 
   useEffect(() => {
     if (state.status !== "loaded") return;
-    const correctedPage = state.page.totalPages > 0 && page >= state.page.totalPages
-      ? state.page.totalPages - 1
-      : state.page.totalPages === 0 && page !== 0 ? 0 : null;
+    const correctedPage =
+      state.page.totalPages > 0 && page >= state.page.totalPages
+        ? state.page.totalPages - 1
+        : state.page.totalPages === 0 && page !== 0
+          ? 0
+          : null;
     if (correctedPage === null) return;
     let active = true;
     queueMicrotask(() => {
       if (active) setPage(correctedPage);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [page, state]);
 
   function closeEditDialog(): void {
@@ -177,16 +188,15 @@ function UsersContent(): ReactElement {
       <PageHeader
         title="Manage users"
         description="View the people currently stored in the organisation."
-        primaryAction={<Button
-          disabled={
-            state.status !== "loaded" ||
-            positions.state.status !== "loaded"
-          }
-          onClick={() => setCreateDialogOpen(true)}
-          variant="contained"
-        >
-          Create user
-        </Button>}
+        primaryAction={
+          <Button
+            disabled={state.status !== "loaded" || positions.state.status !== "loaded"}
+            onClick={() => setCreateDialogOpen(true)}
+            variant="contained"
+          >
+            Create user
+          </Button>
+        }
       />
       {state.status === "loading" && (
         <Box sx={{ display: "grid", minHeight: 200, placeItems: "center" }}>
@@ -210,9 +220,11 @@ function UsersContent(): ReactElement {
       {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
-      {positions.state.status === "error" && teamsState.status !== "error" && jobRolesState.status !== "error" && (
-        <Alert severity="error">We couldn’t load positions. Please try again.</Alert>
-      )}
+      {positions.state.status === "error" &&
+        teamsState.status !== "error" &&
+        jobRolesState.status !== "error" && (
+          <Alert severity="error">We couldn’t load positions. Please try again.</Alert>
+        )}
       {location.state?.unavailableUser === true && (
         <Alert severity="error">User could not be found.</Alert>
       )}
@@ -223,35 +235,54 @@ function UsersContent(): ReactElement {
         <Paper
           elevation={0}
           role="status"
-          sx={{ alignItems: "center", border: "1px solid", borderColor: "divider", display: "flex",
-            gap: 2, justifyContent: "space-between", px: 2, py: 1.25 }}
+          sx={{
+            alignItems: "center",
+            border: "1px solid",
+            borderColor: "divider",
+            display: "flex",
+            gap: 2,
+            justifyContent: "space-between",
+            px: 2,
+            py: 1.25,
+          }}
         >
           <Typography sx={{ fontWeight: 700 }}>
             {healthFilter === "without-team" ? "People without teams" : "Incomplete profiles"}
           </Typography>
-          <Button onClick={clearHealthFilter} size="small">Clear filter</Button>
+          <Button onClick={clearHealthFilter} size="small">
+            Clear filter
+          </Button>
         </Paper>
       )}
       {state.status === "loaded" && (
-          <UsersTable
-            users={state.page.users}
-            positions={positions.state.status === "loaded" ? positions.state.positions : []}
-            sortField={sortField}
-            sortDirection={sortDirection}
-            searchField={searchField}
-            searchQuery={searchQuery}
-            currentUserId={currentUserId}
-            page={page}
-            rowsPerPage={rowsPerPage}
-            totalElements={state.page.totalElements}
-            onSortChange={changeSort}
-            onSearchFieldChange={(field) => { setPage(0); setSearchField(field); }}
-            onSearchQueryChange={(value) => { setPage(0); setSearchQuery(value); }}
-            onPageChange={setPage}
-            onRowsPerPageChange={(value) => { setPage(0); setRowsPerPage(value); }}
-            onDelete={setDeleteTarget}
-            onEdit={(user) => openEditDialog(user.id)}
-          />
+        <UsersTable
+          users={state.page.users}
+          positions={positions.state.status === "loaded" ? positions.state.positions : []}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          searchField={searchField}
+          searchQuery={searchQuery}
+          currentUserId={currentUserId}
+          page={page}
+          rowsPerPage={rowsPerPage}
+          totalElements={state.page.totalElements}
+          onSortChange={changeSort}
+          onSearchFieldChange={(field) => {
+            setPage(0);
+            setSearchField(field);
+          }}
+          onSearchQueryChange={(value) => {
+            setPage(0);
+            setSearchQuery(value);
+          }}
+          onPageChange={setPage}
+          onRowsPerPageChange={(value) => {
+            setPage(0);
+            setRowsPerPage(value);
+          }}
+          onDelete={setDeleteTarget}
+          onEdit={(user) => openEditDialog(user.id)}
+        />
       )}
       {createDialogOpen && (
         <UserDialog

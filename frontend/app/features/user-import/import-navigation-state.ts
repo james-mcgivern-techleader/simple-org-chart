@@ -11,8 +11,13 @@ function decode(value: unknown): StoredNavigation | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
   const path = parseApiResponse(zConfirmUserImportPreviewPath, record);
-  if (path === null || Object.keys(record).length !== 2 || typeof record.step !== "string"
-    || !steps.includes(record.step as UserImportReviewStep)) return null;
+  if (
+    path === null ||
+    Object.keys(record).length !== 2 ||
+    typeof record.step !== "string" ||
+    !steps.includes(record.step as UserImportReviewStep)
+  )
+    return null;
   return { previewId: path.previewId, step: record.step as UserImportReviewStep };
 }
 

@@ -44,9 +44,7 @@ describe("useJobRoles", () => {
   it("starts independently in loading and sorts a successful catalogue by name", async () => {
     const firstLoad = deferred<ApiRequestResult>();
     const secondLoad = deferred<ApiRequestResult>();
-    request
-      .mockReturnValueOnce(firstLoad.promise)
-      .mockReturnValueOnce(secondLoad.promise);
+    request.mockReturnValueOnce(firstLoad.promise).mockReturnValueOnce(secondLoad.promise);
 
     const first = renderHook(() => useJobRoles());
     const second = renderHook(() => useJobRoles());
@@ -55,22 +53,29 @@ describe("useJobRoles", () => {
     expect(second.result.current.state).toEqual({ status: "loading" });
 
     firstLoad.resolve(jsonResult([engineer, director]));
-    await waitFor(() => expect(first.result.current.state).toEqual({
-      status: "loaded",
-      jobRoles: [director, engineer],
-    }));
+    await waitFor(() =>
+      expect(first.result.current.state).toEqual({
+        status: "loaded",
+        jobRoles: [director, engineer],
+      }),
+    );
     expect(second.result.current.state).toEqual({ status: "loading" });
 
     secondLoad.resolve(jsonResult([]));
-    await waitFor(() => expect(second.result.current.state).toEqual({
-      status: "loaded",
-      jobRoles: [],
-    }));
+    await waitFor(() =>
+      expect(second.result.current.state).toEqual({
+        status: "loaded",
+        jobRoles: [],
+      }),
+    );
   });
 
   it.each([
     ["failed request", { kind: "access-denied" } as ApiRequestResult],
-    ["partly malformed response", jsonResult([director, { id: "0199aabb-1234-7abc-8def-0123456789a3", title: "Architect" }])],
+    [
+      "partly malformed response",
+      jsonResult([director, { id: "0199aabb-1234-7abc-8def-0123456789a3", title: "Architect" }]),
+    ],
   ])("moves atomically to the safe error state after a %s", async (_label, response) => {
     request.mockResolvedValue(response);
 
@@ -179,8 +184,18 @@ describe("useJobRoles", () => {
   });
 
   it.each([
-    ["create", async (result: ReturnType<typeof renderHook<ReturnType<typeof useJobRoles>, unknown>>["result"]) => result.current.create({ name: "Architect" })],
-    ["update", async (result: ReturnType<typeof renderHook<ReturnType<typeof useJobRoles>, unknown>>["result"]) => result.current.update(engineer.id, { name: "Principal Engineer" })],
+    [
+      "create",
+      async (
+        result: ReturnType<typeof renderHook<ReturnType<typeof useJobRoles>, unknown>>["result"],
+      ) => result.current.create({ name: "Architect" }),
+    ],
+    [
+      "update",
+      async (
+        result: ReturnType<typeof renderHook<ReturnType<typeof useJobRoles>, unknown>>["result"],
+      ) => result.current.update(engineer.id, { name: "Principal Engineer" }),
+    ],
   ])("returns false and preserves the catalogue when %s fails", async (_label, mutate) => {
     request
       .mockResolvedValueOnce(jsonResult([engineer, director]))
@@ -201,12 +216,16 @@ describe("useJobRoles", () => {
   });
 
   it.each([
-    ["in-use" as const, jsonResult({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" }, 409)],
+    [
+      "in-use" as const,
+      jsonResult(
+        { code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" },
+        409,
+      ),
+    ],
     ["failure" as const, jsonResult({ code: "SOMETHING_ELSE" }, 409)],
   ])("returns %s and preserves the role after rejected deletion", async (expected, response) => {
-    request
-      .mockResolvedValueOnce(jsonResult([engineer, director]))
-      .mockResolvedValueOnce(response);
+    request.mockResolvedValueOnce(jsonResult([engineer, director])).mockResolvedValueOnce(response);
     const { result } = renderHook(() => useJobRoles());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 

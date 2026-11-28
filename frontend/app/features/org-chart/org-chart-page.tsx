@@ -7,7 +7,14 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+} from "react";
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useSession } from "../../auth/session-context";
@@ -42,7 +49,9 @@ function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
     <li>
       <span>
         {user.occupancy === "VACANT" ? "Vacant" : user.occupant.fullName}
-        {user.occupancy === "OCCUPIED" && user.occupant.supplierName !== null ? `, contractor, supplier ${user.occupant.supplierName}` : ""}
+        {user.occupancy === "OCCUPIED" && user.occupant.supplierName !== null
+          ? `, contractor, supplier ${user.occupant.supplierName}`
+          : ""}
         {user.jobRole ? `, ${user.jobRole.name}` : ""}
         {user.occupancy === "OCCUPIED"
           ? `, ${user.occupant.email}`
@@ -50,7 +59,9 @@ function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
       </span>
       {user.reports.length > 0 && (
         <ul>
-          {user.reports.map((report) => <AccessibleUser key={report.id} user={report} />)}
+          {user.reports.map((report) => (
+            <AccessibleUser key={report.id} user={report} />
+          ))}
         </ul>
       )}
     </li>
@@ -60,7 +71,9 @@ function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
 function AccessibleHierarchy({ roots }: { roots: PositionTreeNode[] }): ReactElement {
   return (
     <ul aria-label="Organisation reporting hierarchy" style={screenReaderOnlyStyle}>
-      {roots.map((root) => <AccessibleUser key={root.id} user={root} />)}
+      {roots.map((root) => (
+        <AccessibleUser key={root.id} user={root} />
+      ))}
     </ul>
   );
 }
@@ -88,7 +101,10 @@ function mergeTeamKeyItems(...teamLists: TeamKeyItem[][]): TeamKeyItem[] {
   return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-function focusedOption(roots: PositionTreeNode[] | null, userId: string | null): UserSearchOption | null {
+function focusedOption(
+  roots: PositionTreeNode[] | null,
+  userId: string | null,
+): UserSearchOption | null {
   if (roots === null || userId === null) return null;
   const matches: PositionTreeNode[] = [];
   const remaining = [...roots];
@@ -99,30 +115,38 @@ function focusedOption(roots: PositionTreeNode[] | null, userId: string | null):
   }
   if (matches.length !== 1) return null;
   const user = matches[0];
-  return user.occupant ? {
-    id: user.occupant.id,
-    fullName: user.occupant.fullName,
-    email: user.occupant.email,
-    positionId: user.id,
-  } : null;
+  return user.occupant
+    ? {
+        id: user.occupant.id,
+        fullName: user.occupant.fullName,
+        email: user.occupant.email,
+        positionId: user.id,
+      }
+    : null;
 }
 
+// eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
 export function OrgChartPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const requestedUserId = searchParams.get("userId");
   const requestedTeamId = searchParams.get("teamId");
-  const userId = requestedUserId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)
-    ? requestedUserId.toLowerCase()
-    : requestedUserId;
-  const teamId = requestedTeamId !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTeamId)
-    ? requestedTeamId.toLowerCase()
-    : requestedTeamId;
+  const userId =
+    requestedUserId !== null &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedUserId)
+      ? requestedUserId.toLowerCase()
+      : requestedUserId;
+  const teamId =
+    requestedTeamId !== null &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTeamId)
+      ? requestedTeamId.toLowerCase()
+      : requestedTeamId;
   const requestedPositionId = searchParams.get("positionId");
   const positionId = requestedPositionId?.toLowerCase() ?? null;
-  const ambiguousFocus = [userId, teamId, positionId].filter((id) => id !== null).length > 1
-    || ["userId", "teamId", "positionId"].some((key) => searchParams.getAll(key).length > 1);
+  const ambiguousFocus =
+    [userId, teamId, positionId].filter((id) => id !== null).length > 1 ||
+    ["userId", "teamId", "positionId"].some((key) => searchParams.getAll(key).length > 1);
   const focus: OrgChartFocus = ambiguousFocus
     ? null
     : userId !== null
@@ -132,7 +156,11 @@ export function OrgChartPage(): ReactElement {
         : teamId !== null
           ? { kind: "team", id: teamId }
           : null;
-  const focusKey = ambiguousFocus ? "ambiguous" : focus === null ? "full" : `${focus.kind}:${focus.id}`;
+  const focusKey = ambiguousFocus
+    ? "ambiguous"
+    : focus === null
+      ? "full"
+      : `${focus.kind}:${focus.id}`;
   const { request, session } = useSession();
   const isAdmin = session.authenticated && session.user.roles.includes("ADMIN");
   const [reloadGeneration, setReloadGeneration] = useState(0);
@@ -142,14 +170,21 @@ export function OrgChartPage(): ReactElement {
     roots: PositionTreeNode[] | null;
     reportsByParent: Map<string, PositionTreeNode[]>;
   }>({ roots: null, reportsByParent: new Map() });
-  const teams = useMemo(() => mergeTeamKeyItems(
-    loadedRoots === null ? [] : teamKeyItems(loadedRoots),
-    dynamicallyLoadedReports.roots === loadedRoots ? teamKeyItems([...dynamicallyLoadedReports.reportsByParent.values()].flat()) : [],
-  ), [dynamicallyLoadedReports, loadedRoots]);
+  const teams = useMemo(
+    () =>
+      mergeTeamKeyItems(
+        loadedRoots === null ? [] : teamKeyItems(loadedRoots),
+        dynamicallyLoadedReports.roots === loadedRoots
+          ? teamKeyItems([...dynamicallyLoadedReports.reportsByParent.values()].flat())
+          : [],
+      ),
+    [dynamicallyLoadedReports, loadedRoots],
+  );
   const accessibleRoots = useMemo(() => {
-    const childrenByParent = dynamicallyLoadedReports.roots === loadedRoots
-      ? dynamicallyLoadedReports.reportsByParent
-      : new Map<string, PositionTreeNode[]>();
+    const childrenByParent =
+      dynamicallyLoadedReports.roots === loadedRoots
+        ? dynamicallyLoadedReports.reportsByParent
+        : new Map<string, PositionTreeNode[]>();
     const includeReports = (position: PositionTreeNode): PositionTreeNode => {
       const loadedReports = childrenByParent.get(position.id);
       return {
@@ -160,39 +195,55 @@ export function OrgChartPage(): ReactElement {
     };
     return loadedRoots?.map(includeReports) ?? [];
   }, [dynamicallyLoadedReports, loadedRoots]);
-  const hydratedUserOption = useMemo(() => focusedOption(loadedRoots, userId), [loadedRoots, userId]);
+  const hydratedUserOption = useMemo(
+    () => focusedOption(loadedRoots, userId),
+    [loadedRoots, userId],
+  );
   const [teamHydration, setTeamHydration] = useState<{
     teamId: string | null;
     reloadGeneration: number;
     status: "idle" | "loading" | "loaded" | "error";
     team: Team | null;
-  }>(() => teamId === null || ambiguousFocus
-    ? { teamId: null, reloadGeneration, status: "idle", team: null }
-    : { teamId, reloadGeneration, status: "loading", team: null });
-  const currentTeamHydration = !ambiguousFocus && teamId !== null
-    && teamHydration.teamId === teamId && teamHydration.reloadGeneration === reloadGeneration
-    ? teamHydration
-    : teamId === null || ambiguousFocus
-      ? { teamId: null, reloadGeneration, status: "idle" as const, team: null }
-      : { teamId, reloadGeneration, status: "loading" as const, team: null };
+  }>(() =>
+    teamId === null || ambiguousFocus
+      ? { teamId: null, reloadGeneration, status: "idle", team: null }
+      : { teamId, reloadGeneration, status: "loading", team: null },
+  );
+  const currentTeamHydration =
+    !ambiguousFocus &&
+    teamId !== null &&
+    teamHydration.teamId === teamId &&
+    teamHydration.reloadGeneration === reloadGeneration
+      ? teamHydration
+      : teamId === null || ambiguousFocus
+        ? { teamId: null, reloadGeneration, status: "idle" as const, team: null }
+        : { teamId, reloadGeneration, status: "loading" as const, team: null };
 
   useEffect(() => {
     if (ambiguousFocus || teamId === null) return;
     const controller = new AbortController();
-    void getTeam((input, init = {}) => request(input, { ...init, signal: controller.signal }), teamId).then((result) => {
+    void getTeam(
+      (input, init = {}) => request(input, { ...init, signal: controller.signal }),
+      teamId,
+    ).then((result) => {
       if (controller.signal.aborted) return;
-      setTeamHydration(result.status === "success"
-        ? { teamId, reloadGeneration, status: "loaded", team: result.team }
-        : { teamId, reloadGeneration, status: "error", team: null });
+      setTeamHydration(
+        result.status === "success"
+          ? { teamId, reloadGeneration, status: "loaded", team: result.team }
+          : { teamId, reloadGeneration, status: "error", team: null },
+      );
     });
     return () => controller.abort();
   }, [ambiguousFocus, reloadGeneration, request, teamId]);
 
-  const hydratedSelection: OrgChartSearchSelection | null = focus?.kind === "user" && hydratedUserOption !== null
-    ? { kind: "user", option: hydratedUserOption }
-    : focus?.kind === "team" && currentTeamHydration.status === "loaded" && currentTeamHydration.team !== null
-      ? { kind: "team", option: currentTeamHydration.team }
-      : null;
+  const hydratedSelection: OrgChartSearchSelection | null =
+    focus?.kind === "user" && hydratedUserOption !== null
+      ? { kind: "user", option: hydratedUserOption }
+      : focus?.kind === "team" &&
+          currentTeamHydration.status === "loaded" &&
+          currentTeamHydration.team !== null
+        ? { kind: "team", option: currentTeamHydration.team }
+        : null;
   const [selection, setSelection] = useState<{
     focusKey: string;
     value: OrgChartSearchSelection | null | undefined;
@@ -200,20 +251,25 @@ export function OrgChartPage(): ReactElement {
   // Keep a chosen option when navigation commits its ID; discard other local
   // edits when history moves to a different view.
   if (selection.focusKey !== focusKey) {
-    const selectionKey = selection.value === null || selection.value === undefined
-      ? null
-      : `${selection.value.kind}:${selection.value.option.id}`;
+    const selectionKey =
+      selection.value === null || selection.value === undefined
+        ? null
+        : `${selection.value.kind}:${selection.value.option.id}`;
     setSelection({ focusKey, value: selectionKey === focusKey ? selection.value : undefined });
   }
-  const selectedOption = selection.focusKey === focusKey && selection.value !== undefined
-    ? selection.value
-    : hydratedSelection;
-  const historyMode = typeof location.state === "object" && location.state !== null
-    && "orgChartSearchMode" in location.state
-    && (location.state.orgChartSearchMode === "user" || location.state.orgChartSearchMode === "team")
-    ? location.state.orgChartSearchMode
-    : null;
-  const expectedMode: OrgChartSearchMode = (focus?.kind === "position" ? "user" : focus?.kind) ?? historyMode ?? "user";
+  const selectedOption =
+    selection.focusKey === focusKey && selection.value !== undefined
+      ? selection.value
+      : hydratedSelection;
+  const historyMode =
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "orgChartSearchMode" in location.state &&
+    (location.state.orgChartSearchMode === "user" || location.state.orgChartSearchMode === "team")
+      ? location.state.orgChartSearchMode
+      : null;
+  const expectedMode: OrgChartSearchMode =
+    (focus?.kind === "position" ? "user" : focus?.kind) ?? historyMode ?? "user";
   const [mode, setMode] = useState<OrgChartSearchMode>(expectedMode);
   if (mode !== expectedMode) setMode(expectedMode);
   const [failedRoots, setFailedRoots] = useState<PositionTreeNode[] | null>(null);
@@ -225,25 +281,34 @@ export function OrgChartPage(): ReactElement {
     (managerId: string, signal: AbortSignal) => loadReportsByPositionId(request, managerId, signal),
     [request],
   );
-  const handleReportsLoaded = useCallback((reports: PositionTreeNode[], managerPositionId: string): void => {
-    setDynamicallyLoadedReports((current) => ({
-      roots: loadedRoots,
-      reportsByParent: new Map(current.roots === loadedRoots ? current.reportsByParent : [])
-        .set(managerPositionId, reports),
-    }));
-  }, [loadedRoots]);
-  const handleEditPosition = useCallback((editedPositionId: string): void => {
-    navigate(`/positions?editPositionId=${encodeURIComponent(editedPositionId)}`);
-  }, [navigate]);
-  const focusedError = focus !== null && (
-    loadState.status === "error"
-    || graphRenderFailed
-    || (focus.kind === "team" && currentTeamHydration.status === "error")
+  const handleReportsLoaded = useCallback(
+    (reports: PositionTreeNode[], managerPositionId: string): void => {
+      setDynamicallyLoadedReports((current) => ({
+        roots: loadedRoots,
+        reportsByParent: new Map(current.roots === loadedRoots ? current.reportsByParent : []).set(
+          managerPositionId,
+          reports,
+        ),
+      }));
+    },
+    [loadedRoots],
   );
-  const emptyTeamHydrationLoading = loadState.status === "loaded"
-    && loadState.roots.length === 0
-    && focus?.kind === "team"
-    && currentTeamHydration.status === "loading";
+  const handleEditPosition = useCallback(
+    (editedPositionId: string): void => {
+      navigate(`/positions?editPositionId=${encodeURIComponent(editedPositionId)}`);
+    },
+    [navigate],
+  );
+  const focusedError =
+    focus !== null &&
+    (loadState.status === "error" ||
+      graphRenderFailed ||
+      (focus.kind === "team" && currentTeamHydration.status === "error"));
+  const emptyTeamHydrationLoading =
+    loadState.status === "loaded" &&
+    loadState.roots.length === 0 &&
+    focus?.kind === "team" &&
+    currentTeamHydration.status === "loading";
   const resetParams = new URLSearchParams(searchParams);
   resetParams.delete("userId");
   resetParams.delete("teamId");
@@ -262,14 +327,20 @@ export function OrgChartPage(): ReactElement {
   return (
     <Stack spacing={3.5}>
       <Stack spacing={1.5}>
-        <MuiLink component={RouterLink} to="/" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
+        <MuiLink
+          component={RouterLink}
+          to="/"
+          underline="hover"
+          sx={{ alignSelf: "flex-start", fontWeight: 700 }}
+        >
           Back to home
         </MuiLink>
         <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
           Org Chart
         </Typography>
         <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          Explore reporting lines across the organisation. Drag to pan, scroll to zoom, and select a position for details and report controls.
+          Explore reporting lines across the organisation. Drag to pan, scroll to zoom, and select a
+          position for details and report controls.
         </Typography>
       </Stack>
 
@@ -298,7 +369,10 @@ export function OrgChartPage(): ReactElement {
           nextParams.delete("userId");
           nextParams.delete("teamId");
           nextParams.delete("positionId");
-          nextParams.set(nextSelection.kind === "user" ? "userId" : "teamId", nextSelection.option.id);
+          nextParams.set(
+            nextSelection.kind === "user" ? "userId" : "teamId",
+            nextSelection.option.id,
+          );
           setSearchParams(nextParams, { state: { orgChartSearchMode: nextSelection.kind } });
         }}
         request={request}
@@ -326,16 +400,18 @@ export function OrgChartPage(): ReactElement {
         <Alert severity="error">We couldn’t load the org chart. Please try again.</Alert>
       )}
 
-      {loadState.status === "loaded" && loadState.roots.length === 0
-        && !focusedError && !emptyTeamHydrationLoading && (
-        <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
-          <Typography color="text.secondary">
-            {focus?.kind === "team" && currentTeamHydration.team !== null
-              ? `No positions found in ${currentTeamHydration.team.name}.`
-              : "No positions found."}
-          </Typography>
-        </Paper>
-      )}
+      {loadState.status === "loaded" &&
+        loadState.roots.length === 0 &&
+        !focusedError &&
+        !emptyTeamHydrationLoading && (
+          <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", p: 4 }}>
+            <Typography color="text.secondary">
+              {focus?.kind === "team" && currentTeamHydration.team !== null
+                ? `No positions found in ${currentTeamHydration.team.name}.`
+                : "No positions found."}
+            </Typography>
+          </Paper>
+        )}
 
       {loadState.status === "loaded" && loadState.roots.length > 0 && !focusedError && (
         <>

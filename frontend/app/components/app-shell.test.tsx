@@ -21,7 +21,9 @@ describe("AppShell", () => {
 
     renderWithTheme(
       <MemoryRouter>
-        <AppShell><p>Page content</p></AppShell>
+        <AppShell>
+          <p>Page content</p>
+        </AppShell>
       </MemoryRouter>,
     );
 
@@ -42,7 +44,9 @@ describe("AppShell", () => {
 
     renderWithTheme(
       <MemoryRouter>
-        <AppShell><p>Page content</p></AppShell>
+        <AppShell>
+          <p>Page content</p>
+        </AppShell>
       </MemoryRouter>,
     );
 
@@ -81,13 +85,31 @@ describe("AppShell", () => {
     expect(within(banner).queryByText("USER")).toBeNull();
     expect(within(banner).getByText("ADMIN")).toBeInTheDocument();
     const navigation = within(banner).getByRole("navigation", { name: "Primary" });
-    expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute("href", "/org-chart");
+    expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute(
+      "href",
+      "/org-chart",
+    );
     expect(within(navigation).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
-    expect(within(navigation).getByRole("link", { name: "People" })).toHaveAttribute("href", "/users");
-    expect(within(navigation).getByRole("link", { name: "Positions" })).toHaveAttribute("href", "/positions");
-    expect(within(navigation).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teams");
-    expect(within(navigation).getByRole("link", { name: "Job roles" })).toHaveAttribute("href", "/job-roles");
-    expect(within(navigation).getByRole("link", { name: "Data" })).toHaveAttribute("aria-current", "page");
+    expect(within(navigation).getByRole("link", { name: "People" })).toHaveAttribute(
+      "href",
+      "/users",
+    );
+    expect(within(navigation).getByRole("link", { name: "Positions" })).toHaveAttribute(
+      "href",
+      "/positions",
+    );
+    expect(within(navigation).getByRole("link", { name: "Teams" })).toHaveAttribute(
+      "href",
+      "/teams",
+    );
+    expect(within(navigation).getByRole("link", { name: "Job roles" })).toHaveAttribute(
+      "href",
+      "/job-roles",
+    );
+    expect(within(navigation).getByRole("link", { name: "Data" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
   });
 
@@ -144,7 +166,10 @@ describe("AppShell", () => {
     fireEvent.click(accountTrigger);
 
     const menu = screen.getByRole("menu", { name: "Ada Lovelace" });
-    expect(within(menu).getByRole("menuitem", { name: "Profile" })).toHaveAttribute("href", "/profile");
+    expect(within(menu).getByRole("menuitem", { name: "Profile" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
     const logout = within(menu).getByRole("menuitem", { name: "Log out" });
     expect(logout).toHaveAttribute("type", "submit");
     expect(logout).toHaveAttribute("form", "app-shell-logout");
@@ -186,7 +211,9 @@ describe("AppShell", () => {
     expect(banner.querySelector(".MuiContainer-maxWidthLg")).toBeNull();
 
     const main = screen.getByRole("main");
-    expect(main.querySelector(".MuiContainer-maxWidthLg")).toContainElement(screen.getByText("Page content"));
+    expect(main.querySelector(".MuiContainer-maxWidthLg")).toContainElement(
+      screen.getByText("Page content"),
+    );
   });
 
   it("keeps administrator destinations out of navigation for regular users", () => {
@@ -211,7 +238,10 @@ describe("AppShell", () => {
     );
 
     const navigation = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute("aria-current", "page");
+    expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "People" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Positions" })).toBeNull();

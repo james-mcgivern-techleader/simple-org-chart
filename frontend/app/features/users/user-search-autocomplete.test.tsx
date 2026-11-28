@@ -14,7 +14,12 @@ const duplicateNames: UserSearchOption[] = [
     email: "sam.one@example.com",
     positionId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   },
-  { id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c", fullName: "Sam Lee", email: "sam.two@example.com", positionId: null },
+  {
+    id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
+    fullName: "Sam Lee",
+    email: "sam.two@example.com",
+    positionId: null,
+  },
 ];
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
@@ -110,7 +115,9 @@ describe("UserSearchAutocomplete", () => {
   it("supports keyboard selection without implicitly submitting a containing form", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(duplicateNames));
     const onChange = vi.fn<(value: UserSearchOption | null) => void>();
-    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>((event) => event.preventDefault());
+    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>((event) =>
+      event.preventDefault(),
+    );
     renderWithTheme(
       <form onSubmit={onSubmit}>
         <ControlledAutocomplete onChange={onChange} request={request} />
@@ -128,7 +135,8 @@ describe("UserSearchAutocomplete", () => {
 
   it("shows empty results and retries a failed search", async () => {
     const pending = deferred<ApiRequestResult>();
-    const request = vi.fn<ApiRequest>()
+    const request = vi
+      .fn<ApiRequest>()
       .mockResolvedValueOnce(jsonResult({}, 500))
       .mockReturnValueOnce(pending.promise);
     renderWithTheme(<ControlledAutocomplete request={request} />);

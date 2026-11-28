@@ -9,10 +9,7 @@ import {
   Stack,
 } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  JobRolePicker,
-  type JobRoleOptionsState,
-} from "../job-roles/job-role-picker";
+import { JobRolePicker, type JobRoleOptionsState } from "../job-roles/job-role-picker";
 import { TeamPicker, type TeamOptionsState } from "../teams/team-picker";
 import type { Position, PositionInput } from "./model";
 import { PositionPicker, type PositionOptionsState } from "./position-picker";
@@ -25,6 +22,7 @@ type Props = {
   onSubmit: (input: PositionInput) => Promise<boolean>;
   onClose: () => void;
 };
+// eslint-disable-next-line complexity -- legacy complexity debt
 export function PositionDialog({
   position,
   positionsState,
@@ -52,14 +50,11 @@ export function PositionDialog({
     jobRolesState.status === "loaded" &&
     jobRolesState.jobRoles.some((role) => role.id === draft.jobRoleId) &&
     teamsState.status === "loaded" &&
-    (draft.teamId === null ||
-      teamsState.teams.some((team) => team.id === draft.teamId)) &&
+    (draft.teamId === null || teamsState.teams.some((team) => team.id === draft.teamId)) &&
     positionsState.status === "loaded" &&
     (draft.managerPositionId === null ||
       positionsState.positions.some(
-        (candidate) =>
-          candidate.id === draft.managerPositionId &&
-          candidate.id !== position?.id,
+        (candidate) => candidate.id === draft.managerPositionId && candidate.id !== position?.id,
       ));
   function close() {
     if (!submitting.current) onClose();
@@ -83,13 +78,7 @@ export function PositionDialog({
     }
   }
   return (
-    <Dialog
-      open
-      onClose={close}
-      aria-labelledby="position-dialog-title"
-      fullWidth
-      maxWidth="sm"
-    >
+    <Dialog open onClose={close} aria-labelledby="position-dialog-title" fullWidth maxWidth="sm">
       <DialogTitle id="position-dialog-title">
         {position ? "Edit position" : "Create position"}
       </DialogTitle>
@@ -98,25 +87,20 @@ export function PositionDialog({
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             {error && (
               <Alert severity="error">
-                We couldn’t save this position. Check its reporting
-                relationships and try again.
+                We couldn’t save this position. Check its reporting relationships and try again.
               </Alert>
             )}
             <JobRolePicker
               disabled={saving}
               jobRoleId={draft.jobRoleId || null}
               jobRolesState={jobRolesState}
-              onJobRoleIdChange={(jobRoleId) =>
-                setDraft((current) => ({ ...current, jobRoleId }))
-              }
+              onJobRoleIdChange={(jobRoleId) => setDraft((current) => ({ ...current, jobRoleId }))}
             />
             <TeamPicker
               disabled={saving}
               teamId={draft.teamId}
               teamsState={teamsState}
-              onTeamIdChange={(teamId) =>
-                setDraft((current) => ({ ...current, teamId }))
-              }
+              onTeamIdChange={(teamId) => setDraft((current) => ({ ...current, teamId }))}
             />
             <PositionPicker
               disabled={saving}

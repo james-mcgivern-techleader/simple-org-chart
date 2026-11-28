@@ -33,11 +33,11 @@ export function getApplicationConfig(): ApplicationConfig {
 
   const branding = window.__APP_CONFIG__.branding;
   if (
-    !isRecord(branding)
-    || typeof branding.title !== "string"
-    || branding.title.trim().length === 0
-    || typeof branding.iconUrl !== "string"
-    || typeof branding.faviconUrl !== "string"
+    !isRecord(branding) ||
+    typeof branding.title !== "string" ||
+    branding.title.trim().length === 0 ||
+    typeof branding.iconUrl !== "string" ||
+    typeof branding.faviconUrl !== "string"
   ) {
     return defaultConfig;
   }
@@ -46,7 +46,8 @@ export function getApplicationConfig(): ApplicationConfig {
     branding: Object.freeze({
       title: branding.title,
       iconUrl: branding.iconUrl.trim().length > 0 ? branding.iconUrl : "",
-      faviconUrl: branding.faviconUrl.trim().length > 0 ? branding.faviconUrl : defaultBranding.faviconUrl,
+      faviconUrl:
+        branding.faviconUrl.trim().length > 0 ? branding.faviconUrl : defaultBranding.faviconUrl,
     }),
   });
 }

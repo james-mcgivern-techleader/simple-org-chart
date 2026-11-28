@@ -21,7 +21,9 @@ describe("UserDeleteDialog", () => {
     const onDelete = vi.fn<(id: string) => Promise<DeleteUserResult>>();
     renderWithTheme(<UserDeleteDialog user={user} onClose={onClose} onDelete={onDelete} />);
 
-    expect(screen.getByText("Delete Grace Hopper? This action cannot be undone.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Delete Grace Hopper? This action cannot be undone."),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -30,9 +32,11 @@ describe("UserDeleteDialog", () => {
 
   it("submits once, disables both actions while pending, and closes after deletion", async () => {
     let resolveDelete!: (result: DeleteUserResult) => void;
-    const onDelete = vi.fn().mockReturnValue(new Promise<DeleteUserResult>((resolve) => {
-      resolveDelete = resolve;
-    }));
+    const onDelete = vi.fn().mockReturnValue(
+      new Promise<DeleteUserResult>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
     const onClose = vi.fn();
     renderWithTheme(<UserDeleteDialog user={user} onClose={onClose} onDelete={onDelete} />);
 

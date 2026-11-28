@@ -53,18 +53,22 @@ function renderWithFetch(fetchMock: ReturnType<typeof vi.fn>): void {
 }
 
 function renderJobRoles(response: Response | Promise<Response>): void {
-  renderWithFetch(vi.fn((input: RequestInfo | URL) => {
-    const path = requestPath(input);
-    if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-    if (path === "/api/csrf") {
-      return Promise.resolve(jsonResponse({
-        parameterName: "_csrf",
-        headerName: "X-XSRF-TOKEN",
-        token: "csrf-value",
-      }));
-    }
-    return Promise.resolve(response);
-  }));
+  renderWithFetch(
+    vi.fn((input: RequestInfo | URL) => {
+      const path = requestPath(input);
+      if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
+      if (path === "/api/csrf") {
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: "csrf-value",
+          }),
+        );
+      }
+      return Promise.resolve(response);
+    }),
+  );
 }
 
 describe("JobRolesPage", () => {
@@ -78,8 +82,10 @@ describe("JobRolesPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Manage job roles" })).toBeInTheDocument();
     const rows = (await screen.findAllByRole("row")).slice(1);
-    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent))
-      .toEqual(["Director", "Engineer"]);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual([
+      "Director",
+      "Engineer",
+    ]);
     expect(screen.getAllByRole("button", { name: /edit/i })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: /delete/i })).toHaveLength(2);
   });
@@ -88,37 +94,53 @@ describe("JobRolesPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const path = requestPath(input);
       if (path === "/api/session") {
-        return Promise.resolve(jsonResponse({
-          authenticated: true,
-          profileComplete: true,
-          user: { ...adminSession.user, roles: ["USER"] },
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            authenticated: true,
+            profileComplete: true,
+            user: { ...adminSession.user, roles: ["USER"] },
+          }),
+        );
       }
       if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       }
       return Promise.resolve(jsonResponse(jobRoles));
     });
     renderWithFetch(fetchMock);
 
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/job-roles")).toBe(false);
+    expect(fetchMock.mock.calls.some(([input]) => requestPath(input) === "/api/job-roles")).toBe(
+      false,
+    );
   });
 
   it("shows loading, empty, malformed, and failed load states safely", async () => {
     let resolveLoad: ((response: Response) => void) | undefined;
-    renderJobRoles(new Promise((resolve) => { resolveLoad = resolve; }));
-    expect(await screen.findByRole("progressbar", { name: "Loading job roles" })).toBeInTheDocument();
+    renderJobRoles(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      }),
+    );
+    expect(
+      await screen.findByRole("progressbar", { name: "Loading job roles" }),
+    ).toBeInTheDocument();
     resolveLoad?.(jsonResponse([]));
     expect(await screen.findByText("No job roles found.")).toBeInTheDocument();
 
     vi.unstubAllGlobals();
     renderJobRoles(jsonResponse([{ id: jobRoles[0].id, title: "Engineer" }]));
-    expect(await screen.findByText("We couldn’t load job roles. Please try again.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("We couldn’t load job roles. Please try again."),
+    ).toBeInTheDocument();
 
     vi.unstubAllGlobals();
     renderJobRoles(jsonResponse({ message: "Database detail" }, 500));
-    expect(await screen.findByText("We couldn’t load job roles. Please try again.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("We couldn’t load job roles. Please try again."),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Database detail")).toBeNull();
   });
 
@@ -148,7 +170,10 @@ describe("JobRolesPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-      if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      if (path === "/api/csrf")
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       if (path === "/api/job-roles" && requestMethod(input, init) === "POST") {
         const request = input instanceof Request ? input : new Request(input, init);
         expect(request.headers.get("X-XSRF-TOKEN")).toBe("csrf-value");
@@ -168,13 +193,20 @@ describe("JobRolesPage", () => {
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "   " } });
     expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Architect" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Architect" },
+    });
     fireEvent.click(submit);
 
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create job role" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Create job role" })).toBeNull(),
+    );
     const rows = screen.getAllByRole("row").slice(1);
-    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent))
-      .toEqual(["Architect", "Director", "Engineer"]);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent)).toEqual([
+      "Architect",
+      "Director",
+      "Engineer",
+    ]);
   });
 
   it("renames a role in memory and keeps the dialog open on save failure", async () => {
@@ -182,17 +214,24 @@ describe("JobRolesPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-      if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      if (path === "/api/csrf")
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       if (path === `/api/job-roles/${jobRoles[0].id}` && requestMethod(input, init) === "PUT") {
-        return Promise.resolve(fail
-          ? jsonResponse({ message: "detail" }, 500)
-          : jsonResponse({ ...jobRoles[0], name: "Principal Engineer" }));
+        return Promise.resolve(
+          fail
+            ? jsonResponse({ message: "detail" }, 500)
+            : jsonResponse({ ...jobRoles[0], name: "Principal Engineer" }),
+        );
       }
       return Promise.resolve(jsonResponse(jobRoles));
     });
     renderWithFetch(fetchMock);
     fireEvent.click(await screen.findByRole("button", { name: "Edit Engineer" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Principal Engineer" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Principal Engineer" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Principal Engineer")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -200,7 +239,9 @@ describe("JobRolesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Principal Engineer" }));
     fail = true;
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this job role. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t save this job role. Please try again.",
+    );
     expect(screen.getByRole("dialog", { name: "Edit job role" })).toBeInTheDocument();
   });
 
@@ -208,7 +249,10 @@ describe("JobRolesPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-      if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      if (path === "/api/csrf")
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       if (path === `/api/job-roles/${jobRoles[1].id}` && requestMethod(input, init) === "DELETE") {
         return Promise.resolve(new Response(null, { status: 204 }));
       }
@@ -218,22 +262,37 @@ describe("JobRolesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete Director" }));
     expect(screen.getByRole("dialog", { name: "Delete job role" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete job role" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Delete job role" })).toBeNull(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Director" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByText("Director")).toBeNull());
-    expect(fetchMock.mock.calls.some(([input, init]) => requestPath(input) === `/api/job-roles/${jobRoles[1].id}`
-      && requestMethod(input, init) === "DELETE")).toBe(true);
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          requestPath(input) === `/api/job-roles/${jobRoles[1].id}` &&
+          requestMethod(input, init) === "DELETE",
+      ),
+    ).toBe(true);
   });
 
   it("keeps an assigned role and shows the reassignment message on JOB_ROLE_IN_USE", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-      if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      if (path === "/api/csrf")
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       if (path.startsWith("/api/job-roles/") && requestMethod(input, init) === "DELETE") {
-        return Promise.resolve(jsonResponse({ code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" }, 409));
+        return Promise.resolve(
+          jsonResponse(
+            { code: "JOB_ROLE_IN_USE", status: 409, message: "In use", path: "/api/job-roles" },
+            409,
+          ),
+        );
       }
       return Promise.resolve(jsonResponse(jobRoles));
     });
@@ -251,7 +310,10 @@ describe("JobRolesPage", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = requestPath(input);
       if (path === "/api/session") return Promise.resolve(jsonResponse(adminSession));
-      if (path === "/api/csrf") return Promise.resolve(jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+      if (path === "/api/csrf")
+        return Promise.resolve(
+          jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
+        );
       if (path.startsWith("/api/job-roles/") && requestMethod(input, init) === "DELETE") {
         return Promise.resolve(jsonResponse({ message: "detail" }, 500));
       }
@@ -261,7 +323,9 @@ describe("JobRolesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete Director" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t delete this job role. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t delete this job role. Please try again.",
+    );
     expect(screen.getByText("Director")).toBeInTheDocument();
   });
 });

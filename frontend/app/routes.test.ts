@@ -4,11 +4,24 @@ import routes from "./routes";
 
 describe("application routes", () => {
   it("registers the Data landing page and its CSV and JSON workflows", () => {
-    expect(routes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ file: "routes/organisation-data.tsx", path: "organisation-data" }),
-      expect.objectContaining({ file: "routes/organisation-data-csv.tsx", path: "organisation-data/csv" }),
-      expect.objectContaining({ file: "routes/organisation-data-json.tsx", path: "organisation-data/json" }),
-    ]));
-    expect(routes.some((registered) => registered.path === ["users", "import"].join("/"))).toBe(false);
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "routes/organisation-data.tsx",
+          path: "organisation-data",
+        }),
+        expect.objectContaining({
+          file: "routes/organisation-data-csv.tsx",
+          path: "organisation-data/csv",
+        }),
+        expect.objectContaining({
+          file: "routes/organisation-data-json.tsx",
+          path: "organisation-data/json",
+        }),
+      ]),
+    );
+    expect(routes.some((registered) => registered.path === ["users", "import"].join("/"))).toBe(
+      false,
+    );
   });
 });

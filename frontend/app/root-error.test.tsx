@@ -11,9 +11,7 @@ describe("RootError", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Something went wrong" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("The application could not display this page."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("The application could not display this page.")).toBeInTheDocument();
     expect(screen.queryByText("database password leaked")).toBeNull();
   });
 });

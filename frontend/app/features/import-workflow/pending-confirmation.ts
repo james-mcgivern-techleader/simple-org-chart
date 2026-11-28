@@ -1,4 +1,8 @@
-import { zConfirmUserImportPreviewPath, zImportIdempotencyKey, zStrongEtag } from "../../api/generated/zod.gen";
+import {
+  zConfirmUserImportPreviewPath,
+  zImportIdempotencyKey,
+  zStrongEtag,
+} from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { isRecord } from "./model";
 
@@ -21,9 +25,14 @@ function decode(value: unknown): PendingImportConfirmation | null {
   const path = parseApiResponse(zConfirmUserImportPreviewPath, value);
   const etag = parseApiResponse(zStrongEtag, value.etag);
   const idempotencyKey = parseApiResponse(zImportIdempotencyKey, value.idempotencyKey);
-  if (path === null || etag === null || idempotencyKey === null
-    || Object.keys(value).length !== fields.length
-    || !fields.every((field) => Object.hasOwn(value, field))) return null;
+  if (
+    path === null ||
+    etag === null ||
+    idempotencyKey === null ||
+    Object.keys(value).length !== fields.length ||
+    !fields.every((field) => Object.hasOwn(value, field))
+  )
+    return null;
   return { previewId: path.previewId, etag, idempotencyKey };
 }
 

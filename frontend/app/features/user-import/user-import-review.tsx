@@ -26,11 +26,23 @@ function reviewPageSteps(preview: UserImportPreview): ReviewPageStep[] {
   return reviewSteps(preview).filter((step): step is ReviewPageStep => step !== "confirm");
 }
 
-export function UserImportReview({ preview, initialStep, busy, onBackToMap, onReplaceCsv,
-  onReachConfirm, onStepChange }: UserImportReviewProps): ReactElement {
-  const initial = initialStep !== null && reviewPageSteps(preview).includes(initialStep)
-    ? initialStep : firstReviewStep(preview);
-  const [navigation, setNavigation] = useState<Navigation>({ previewId: preview.id, step: initial });
+export function UserImportReview({
+  preview,
+  initialStep,
+  busy,
+  onBackToMap,
+  onReplaceCsv,
+  onReachConfirm,
+  onStepChange,
+}: UserImportReviewProps): ReactElement {
+  const initial =
+    initialStep !== null && reviewPageSteps(preview).includes(initialStep)
+      ? initialStep
+      : firstReviewStep(preview);
+  const [navigation, setNavigation] = useState<Navigation>({
+    previewId: preview.id,
+    step: initial,
+  });
   const [issueFocusKey, setIssueFocusKey] = useState(0);
   const [pendingPreviewId, setPendingPreviewId] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -39,14 +51,19 @@ export function UserImportReview({ preview, initialStep, busy, onBackToMap, onRe
 
   const permitted = reviewPageSteps(preview);
   const requested = navigation.previewId === preview.id ? navigation.step : initialStep;
-  const currentStep = requested !== null && permitted.includes(requested)
-    ? requested : firstReviewStep(preview);
+  const currentStep =
+    requested !== null && permitted.includes(requested) ? requested : firstReviewStep(preview);
   const currentIndex = permitted.indexOf(currentStep);
   const actionPending = pendingPreviewId === preview.id;
   const disabled = busy || actionPending;
   const confirmAvailable = reviewSteps(preview).includes("confirm");
 
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   useEffect(() => {
     reportStepChange(currentStep);
@@ -107,17 +124,32 @@ export function UserImportReview({ preview, initialStep, busy, onBackToMap, onRe
       break;
   }
 
-  return <Stack spacing={3}>
-    <ImportStepper confirmAvailable={confirmAvailable} currentStep={currentStep}
-      includeJobRoles={preview.newJobRoles.length > 0} includeTeams={preview.newTeams.length > 0} />
-    <Box ref={content}>{review}</Box>
-    <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap" }}>
-      <Button disabled={disabled || currentIndex === 0} onClick={() => goTo(permitted[currentIndex - 1])}>
-        Back
-      </Button>
-      <Button disabled={disabled} onClick={next} variant="contained">Next</Button>
-      <Button disabled={disabled} onClick={() => void backToMap()}>Back to Map</Button>
-      <Button disabled={disabled} onClick={replaceCsv}>Replace CSV</Button>
+  return (
+    <Stack spacing={3}>
+      <ImportStepper
+        confirmAvailable={confirmAvailable}
+        currentStep={currentStep}
+        includeJobRoles={preview.newJobRoles.length > 0}
+        includeTeams={preview.newTeams.length > 0}
+      />
+      <Box ref={content}>{review}</Box>
+      <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap" }}>
+        <Button
+          disabled={disabled || currentIndex === 0}
+          onClick={() => goTo(permitted[currentIndex - 1])}
+        >
+          Back
+        </Button>
+        <Button disabled={disabled} onClick={next} variant="contained">
+          Next
+        </Button>
+        <Button disabled={disabled} onClick={() => void backToMap()}>
+          Back to Map
+        </Button>
+        <Button disabled={disabled} onClick={replaceCsv}>
+          Replace CSV
+        </Button>
+      </Stack>
     </Stack>
-  </Stack>;
+  );
 }

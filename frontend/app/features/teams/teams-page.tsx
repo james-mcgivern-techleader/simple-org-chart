@@ -21,17 +21,10 @@ import { useState, type ReactElement } from "react";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { TeamDeleteDialog, TeamDialog } from "./team-dialog";
-import {
-  DEFAULT_TEAM_COLOUR,
-  type Team,
-  type TeamInput,
-  type TeamListItem,
-} from "./model";
+import { DEFAULT_TEAM_COLOUR, type Team, type TeamInput, type TeamListItem } from "./model";
 import { useTeams } from "./use-teams";
 
-type TeamDialogState =
-  | { mode: "create" }
-  | { mode: "edit"; team: Team };
+type TeamDialogState = { mode: "create" } | { mode: "edit"; team: Team };
 
 const emptyTeam: TeamInput = { name: "", colour: DEFAULT_TEAM_COLOUR };
 
@@ -39,9 +32,10 @@ function AdminTeamsContent(): ReactElement {
   const teams = useTeams();
   const [teamDialog, setTeamDialog] = useState<TeamDialogState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamListItem | null>(null);
-  const initialValue = teamDialog?.mode === "edit"
-    ? { name: teamDialog.team.name, colour: teamDialog.team.colour }
-    : emptyTeam;
+  const initialValue =
+    teamDialog?.mode === "edit"
+      ? { name: teamDialog.team.name, colour: teamDialog.team.colour }
+      : emptyTeam;
 
   async function saveTeam(input: TeamInput): Promise<boolean> {
     if (!teamDialog) {
@@ -57,9 +51,11 @@ function AdminTeamsContent(): ReactElement {
       <PageHeader
         title="Manage teams"
         description="View and update the teams in the organisation."
-        primaryAction={(
-          <Button onClick={() => setTeamDialog({ mode: "create" })} variant="contained">Create team</Button>
-        )}
+        primaryAction={
+          <Button onClick={() => setTeamDialog({ mode: "create" })} variant="contained">
+            Create team
+          </Button>
+        }
       />
 
       {teams.state.status === "loading" && (
@@ -79,13 +75,19 @@ function AdminTeamsContent(): ReactElement {
       )}
 
       {teams.state.status === "loaded" && teams.state.teams.length > 0 && (
-        <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
+        <TableContainer
+          component={Paper}
+          elevation={0}
+          sx={{ border: "1px solid", borderColor: "divider" }}
+        >
           <Table aria-label="Teams">
             <TableHead>
               <TableRow>
                 <TableCell sx={{ fontWeight: 750 }}>Name</TableCell>
                 <TableCell sx={{ fontWeight: 750 }}>Colour</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 750 }}>Actions</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 750 }}>
+                  Actions
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -122,12 +124,16 @@ function AdminTeamsContent(): ReactElement {
                     </IconButton>
                     <Tooltip
                       describeChild
-                      title={team.teamSize > 0
-                        ? `This team has ${team.teamSize} ${team.teamSize === 1 ? "member" : "members"}. Reassign them before deleting the team.`
-                        : ""}
+                      title={
+                        team.teamSize > 0
+                          ? `This team has ${team.teamSize} ${team.teamSize === 1 ? "member" : "members"}. Reassign them before deleting the team.`
+                          : ""
+                      }
                     >
                       <span
-                        aria-label={team.teamSize > 0 ? `Why ${team.name} cannot be deleted` : undefined}
+                        aria-label={
+                          team.teamSize > 0 ? `Why ${team.name} cannot be deleted` : undefined
+                        }
                         style={{ display: "inline-flex" }}
                         tabIndex={team.teamSize > 0 ? 0 : undefined}
                       >

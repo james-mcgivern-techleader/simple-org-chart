@@ -47,10 +47,13 @@ type OrgChartGraphProps = {
 
 type GraphEventHandler = (event: unknown) => void;
 
-function employeeData(node: OrgChartGraphNode): OrgChartEmployeeNodeData | OrgChartVacantNodeData | null {
+function employeeData(
+  node: OrgChartGraphNode,
+): OrgChartEmployeeNodeData | OrgChartVacantNodeData | null {
   return node.data.kind !== "synthetic" ? node.data : null;
 }
 
+// eslint-disable-next-line max-lines-per-function -- legacy complexity debt
 export function OrgChartGraph({
   roots,
   focusedUserId,
@@ -63,6 +66,7 @@ export function OrgChartGraph({
 }: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
 
+  // eslint-disable-next-line max-lines-per-function -- legacy complexity debt
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) {
@@ -83,7 +87,7 @@ export function OrgChartGraph({
         if (nested) return nested;
       }
     };
-    const focusId = focusedPositionId ?? (focusedUserId ? findUserPosition(roots) ?? null : null);
+    const focusId = focusedPositionId ?? (focusedUserId ? (findUserPosition(roots) ?? null) : null);
     let selectedId: string | null = focusId;
     let generation = 0;
     let reportOperation = Promise.resolve();
@@ -111,19 +115,21 @@ export function OrgChartGraph({
       const model = flattenOrgChart(roots, focusId, initialExpansion);
       const employeeNodes = model.nodes.filter((node) => node.data.kind !== "synthetic");
       const employeeIds = new Set(employeeNodes.map((node) => node.id));
-      const initiallyCollapsedNodes = [...employeeNodes
-        .filter((node) => node.style?.collapsed)]
-        .sort((left, right) => {
-          const leftData = employeeData(left);
-          const rightData = employeeData(right);
-          return (rightData?.depth ?? 0) - (leftData?.depth ?? 0);
-        });
+      const initiallyCollapsedNodes = [
+        ...employeeNodes.filter((node) => node.style?.collapsed),
+      ].sort((left, right) => {
+        const leftData = employeeData(left);
+        const rightData = employeeData(right);
+        return (rightData?.depth ?? 0) - (leftData?.depth ?? 0);
+      });
       const collapsedIds = new Set(initiallyCollapsedNodes.map((node) => node.id));
       let graphData = {
         ...model,
-        nodes: model.nodes.map((node) => node.data.kind !== "synthetic"
-          ? { ...node, style: { ...node.style, collapsed: false } }
-          : node),
+        nodes: model.nodes.map((node) =>
+          node.data.kind !== "synthetic"
+            ? { ...node, style: { ...node.style, collapsed: false } }
+            : node,
+        ),
       };
 
       const visibleElementIds = (): Set<string> => {
@@ -183,13 +189,20 @@ export function OrgChartGraph({
         const currentGeneration = generation;
         const showAllDetails = graph.getZoom() >= ORG_CHART_DETAIL_ZOOM;
         const visible = visibleElementIds();
-        const states = Object.fromEntries([...employeeIds].filter((id) => visible.has(id)).map((id) => {
-          const selected = id === selectedId;
-          return [id, [
-            ...(selected ? ["selected"] : []),
-            ...(showAllDetails || selected ? ["detailed"] : []),
-          ]];
-        }));
+        const states = Object.fromEntries(
+          [...employeeIds]
+            .filter((id) => visible.has(id))
+            .map((id) => {
+              const selected = id === selectedId;
+              return [
+                id,
+                [
+                  ...(selected ? ["selected"] : []),
+                  ...(showAllDetails || selected ? ["detailed"] : []),
+                ],
+              ];
+            }),
+        );
         void graph.setElementState(states, false).catch(() => failIfCurrent(currentGeneration));
       };
 
@@ -197,82 +210,92 @@ export function OrgChartGraph({
         event.stopPropagation();
         const currentGeneration = generation;
         reportOperation = reportOperation
-          .then(async () => {
-            if (!active || currentGeneration !== generation || !graph) {
-              return;
-            }
-            const currentGraph = graph;
-            viewport.style.visibility = "hidden";
-            try {
-              const collapsed = collapsedIds.has(id);
-              if (collapsed) {
-                const manager = graphData.nodes.find((node) => node.id === id);
-                const data = manager ? employeeData(manager) : null;
-                if (!manager || !data) {
-                  throw new Error(`Org chart manager is missing: ${id}`);
-                }
-                if (manager.children.length < data.reportCount && loadReports) {
-                  const controller = new AbortController();
-                  reportAbortController = controller;
-                  let result: LoadOrgChartResult;
-                  try {
-                    result = await loadReports(id, controller.signal);
-                  } finally {
-                    if (reportAbortController === controller) {
-                      reportAbortController = null;
-                    }
-                  }
-                  if (!active || currentGeneration !== generation) {
-                    return;
-                  }
-                  if (result.status !== "success") {
-                    throw new Error(`Unable to load reports for manager: ${id}`);
-                  }
-
-                  const merged = mergeDirectReports(graphData, id, result.roots);
-                  for (const report of result.roots) {
-                    employeeIds.add(report.id);
-                    if (report.reportCount > 0) {
-                      collapsedIds.add(report.id);
-                    }
-                  }
-                  graphData = {
-                    ...merged,
-                    nodes: merged.nodes.map((node) => node.data.kind !== "synthetic"
-                      ? { ...node, style: { ...node.style, collapsed: collapsedIds.has(node.id) } }
-                      : node),
-                  };
-                  currentGraph.setData(graphData as unknown as GraphData);
-                  await currentGraph.draw();
-                  if (!active || currentGeneration !== generation) {
-                    return;
-                  }
-                  onReportsLoaded?.(result.roots, id);
-                  if (result.roots.length === 0) {
-                    collapsedIds.delete(id);
-                    await syncVisibility(currentGeneration);
-                    applyDetailStates();
-                    return;
-                  }
-                }
-                await currentGraph.expandElement(id, { animation: false });
-              } else {
-                await currentGraph.collapseElement(id, { animation: false });
-              }
-              if (!active || currentGeneration !== generation) {
+          .then(
+            // eslint-disable-next-line complexity -- legacy complexity debt
+            async () => {
+              if (!active || currentGeneration !== generation || !graph) {
                 return;
               }
-              if (collapsed) {
-                collapsedIds.delete(id);
-              } else {
-                collapsedIds.add(id);
+              const currentGraph = graph;
+              viewport.style.visibility = "hidden";
+              try {
+                const collapsed = collapsedIds.has(id);
+                if (collapsed) {
+                  const manager = graphData.nodes.find((node) => node.id === id);
+                  const data = manager ? employeeData(manager) : null;
+                  if (!manager || !data) {
+                    throw new Error(`Org chart manager is missing: ${id}`);
+                  }
+                  if (manager.children.length < data.reportCount && loadReports) {
+                    const controller = new AbortController();
+                    reportAbortController = controller;
+                    let result: LoadOrgChartResult;
+                    try {
+                      result = await loadReports(id, controller.signal);
+                    } finally {
+                      // eslint-disable-next-line max-depth -- legacy complexity debt
+                      if (reportAbortController === controller) {
+                        reportAbortController = null;
+                      }
+                    }
+                    if (!active || currentGeneration !== generation) {
+                      return;
+                    }
+                    if (result.status !== "success") {
+                      throw new Error(`Unable to load reports for manager: ${id}`);
+                    }
+
+                    const merged = mergeDirectReports(graphData, id, result.roots);
+                    for (const report of result.roots) {
+                      employeeIds.add(report.id);
+                      // eslint-disable-next-line max-depth -- legacy complexity debt
+                      if (report.reportCount > 0) {
+                        collapsedIds.add(report.id);
+                      }
+                    }
+                    graphData = {
+                      ...merged,
+                      nodes: merged.nodes.map((node) =>
+                        node.data.kind !== "synthetic"
+                          ? {
+                              ...node,
+                              style: { ...node.style, collapsed: collapsedIds.has(node.id) },
+                            }
+                          : node,
+                      ),
+                    };
+                    currentGraph.setData(graphData as unknown as GraphData);
+                    await currentGraph.draw();
+                    if (!active || currentGeneration !== generation) {
+                      return;
+                    }
+                    onReportsLoaded?.(result.roots, id);
+                    if (result.roots.length === 0) {
+                      collapsedIds.delete(id);
+                      await syncVisibility(currentGeneration);
+                      applyDetailStates();
+                      return;
+                    }
+                  }
+                  await currentGraph.expandElement(id, { animation: false });
+                } else {
+                  await currentGraph.collapseElement(id, { animation: false });
+                }
+                if (!active || currentGeneration !== generation) {
+                  return;
+                }
+                if (collapsed) {
+                  collapsedIds.delete(id);
+                } else {
+                  collapsedIds.add(id);
+                }
+                await syncVisibility(currentGeneration);
+                applyDetailStates();
+              } finally {
+                revealViewportIfCurrent(currentGeneration);
               }
-              await syncVisibility(currentGeneration);
-              applyDetailStates();
-            } finally {
-              revealViewportIfCurrent(currentGeneration);
-            }
-          })
+            },
+          )
           .catch(() => failIfCurrent(currentGeneration));
       };
 
@@ -282,31 +305,22 @@ export function OrgChartGraph({
         padding: ORG_CHART_FIT_PADDING,
         zoomRange: ORG_CHART_ZOOM_RANGE,
         animation: false,
-        behaviors: [
-          "drag-canvas",
-          "zoom-canvas",
-          "optimize-viewport-transform",
-        ],
+        behaviors: ["drag-canvas", "zoom-canvas", "optimize-viewport-transform"],
         layout: {
           type: "compact-box",
           direction: "TB",
-          getWidth: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
-            ? 1
-            : ORG_CHART_NODE_WIDTH,
-          getHeight: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
-            ? 1
-            : ORG_CHART_NODE_HEIGHT,
-          getHGap: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
-            ? 0
-            : ORG_CHART_NODE_GAP,
-          getVGap: (datum: { id: string }) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
-            ? 0
-            : ORG_CHART_RANK_GAP,
+          getWidth: (datum: { id: string }) =>
+            datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? 1 : ORG_CHART_NODE_WIDTH,
+          getHeight: (datum: { id: string }) =>
+            datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? 1 : ORG_CHART_NODE_HEIGHT,
+          getHGap: (datum: { id: string }) =>
+            datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? 0 : ORG_CHART_NODE_GAP,
+          getVGap: (datum: { id: string }) =>
+            datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? 0 : ORG_CHART_RANK_GAP,
         },
         node: {
-          type: (datum) => datum.id === ORG_CHART_SYNTHETIC_ROOT_ID
-            ? "rect"
-            : ORG_CHART_EMPLOYEE_NODE_TYPE,
+          type: (datum) =>
+            datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? "rect" : ORG_CHART_EMPLOYEE_NODE_TYPE,
           style: (datum) => {
             const node = datum as unknown as OrgChartGraphNode;
             const data = employeeData(node);
@@ -326,7 +340,7 @@ export function OrgChartGraph({
               vacant: data.kind === "vacant",
               fullName: data.kind === "employee" ? data.fullName : "Vacant",
               email: data.kind === "employee" ? data.email : "",
-              supplierName: data.kind === "employee" ? data.supplierName ?? "" : "",
+              supplierName: data.kind === "employee" ? (data.supplierName ?? "") : "",
               contractor: data.kind === "employee" && data.supplierName !== null,
               jobRoleName: data.jobRoleName ?? "",
               reportCount: data.reportCount,
@@ -348,9 +362,10 @@ export function OrgChartGraph({
         },
         edge: {
           type: "polyline",
-          style: (datum) => datum.data?.synthetic
-            ? { opacity: 0, pointerEvents: "none" }
-            : { stroke: "#98a2b8", lineWidth: 1.5, radius: 8 },
+          style: (datum) =>
+            datum.data?.synthetic
+              ? { opacity: 0, pointerEvents: "none" }
+              : { stroke: "#98a2b8", lineWidth: 1.5, radius: 8 },
         },
       });
 
@@ -392,7 +407,8 @@ export function OrgChartGraph({
         fitted = true;
         const currentGeneration = generation;
         const currentGraph = graph;
-        void currentGraph.fitView({ when: "always" }, false)
+        void currentGraph
+          .fitView({ when: "always" }, false)
           .then(async () => {
             if (!active || currentGeneration !== generation || userNavigated) {
               return;
@@ -408,7 +424,12 @@ export function OrgChartGraph({
               const { min, max } = currentGraph.getElementRenderBounds(focusId);
               const [left, top] = currentGraph.getViewportByCanvas([min[0], min[1]]);
               const [right, bottom] = currentGraph.getViewportByCanvas([max[0], max[1]]);
-              if (left < 0 || top < 0 || right > viewport.clientWidth || bottom > viewport.clientHeight) {
+              if (
+                left < 0 ||
+                top < 0 ||
+                right > viewport.clientWidth ||
+                bottom > viewport.clientHeight
+              ) {
                 await currentGraph.focusElement(focusId, false);
               }
             }
@@ -436,7 +457,8 @@ export function OrgChartGraph({
       }
 
       const currentGeneration = generation;
-      void graph.render()
+      void graph
+        .render()
         .then(async () => {
           if (!active || currentGeneration !== generation) {
             return;
@@ -476,7 +498,16 @@ export function OrgChartGraph({
       onRenderError();
       return;
     }
-  }, [focusedPositionId, focusedUserId, initialExpansion, loadReports, onEditPosition, onRenderError, onReportsLoaded, roots]);
+  }, [
+    focusedPositionId,
+    focusedUserId,
+    initialExpansion,
+    loadReports,
+    onEditPosition,
+    onRenderError,
+    onReportsLoaded,
+    roots,
+  ]);
 
   return (
     <Paper
@@ -506,7 +537,8 @@ export function OrgChartGraph({
           border: 0,
         }}
       >
-        Drag to pan and scroll to zoom. Select a position to show details and use a manager’s report control to expand or collapse one level.
+        Drag to pan and scroll to zoom. Select a position to show details and use a manager’s report
+        control to expand or collapse one level.
       </Typography>
       <div ref={viewportRef} style={{ height: "100%", width: "100%" }} />
     </Paper>

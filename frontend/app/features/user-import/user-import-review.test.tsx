@@ -7,25 +7,69 @@ import type { UserImportIssue, UserImportPreview } from "./model";
 import { UserImportReview, type UserImportReviewProps } from "./user-import-review";
 
 const globalIssue: UserImportIssue = {
-  code: "ADMINISTRATOR_REQUIRED", phase: "PROPOSED_STATE", recordNumber: null, field: null,
-  sourceHeader: null, sourceColumn: null, message: "Import must leave at least one administrator",
+  code: "ADMINISTRATOR_REQUIRED",
+  phase: "PROPOSED_STATE",
+  recordNumber: null,
+  field: null,
+  sourceHeader: null,
+  sourceColumn: null,
+  message: "Import must leave at least one administrator",
 };
 
 const basePreview: UserImportPreview = {
-  id: "018f1f4e-7b2a-7c00-8000-000000000001", etag: '"preview-etag"', firstRow: "HEADER",
+  id: "018f1f4e-7b2a-7c00-8000-000000000001",
+  etag: '"preview-etag"',
+  firstRow: "HEADER",
   existingEmailStrategy: "ERROR",
-  mappings: { fullNameTemplate: "{Name}", emailTemplate: "{Email}", jobRoleNameTemplate: "{Role}",
-    managerEmailTemplate: null, teamNameTemplate: "{Team}", supplierNameTemplate: null,
-    isAdminColumn: null, fixedIsAdmin: false },
-  capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true,
-  rows: [{ recordNumber: 2, action: "CREATE", existingUserId: null,
-    values: { fullName: "Ada", email: "ada@example.com", managerEmail: null, teamName: "Platform",
-      jobRoleName: "Engineer", supplierName: null, isAdmin: false }, overwriteFields: [], errorCodes: [] }],
-  errors: [], newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 1 }],
+  mappings: {
+    fullNameTemplate: "{Name}",
+    emailTemplate: "{Email}",
+    jobRoleNameTemplate: "{Role}",
+    managerEmailTemplate: null,
+    teamNameTemplate: "{Team}",
+    supplierNameTemplate: null,
+    isAdminColumn: null,
+    fixedIsAdmin: false,
+  },
+  capturedOrganisationRevision: 1,
+  currentOrganisationRevision: 1,
+  valid: true,
+  stale: false,
+  confirmed: false,
+  confirmable: true,
+  rows: [
+    {
+      recordNumber: 2,
+      action: "CREATE",
+      existingUserId: null,
+      values: {
+        fullName: "Ada",
+        email: "ada@example.com",
+        managerEmail: null,
+        teamName: "Platform",
+        jobRoleName: "Engineer",
+        supplierName: null,
+        isAdmin: false,
+      },
+      overwriteFields: [],
+      errorCodes: [],
+    },
+  ],
+  errors: [],
+  newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 1 }],
   newJobRoles: [{ name: "Engineer", referencedRowCount: 1 }],
-  summary: { totalRows: 1, createRows: 1, replaceRows: 0, skipRows: 0, invalidRows: 0,
-    errorCount: 0, overwriteRows: 0, newTeams: 1, newJobRoles: 1, proposedAdministratorCount: 1 },
+  summary: {
+    totalRows: 1,
+    createRows: 1,
+    replaceRows: 0,
+    skipRows: 0,
+    invalidRows: 0,
+    errorCount: 0,
+    overwriteRows: 0,
+    newTeams: 1,
+    newJobRoles: 1,
+    proposedAdministratorCount: 1,
+  },
 };
 
 function preview(overrides: Partial<UserImportPreview> = {}): UserImportPreview {
@@ -48,7 +92,10 @@ function props(overrides: Partial<UserImportReviewProps> = {}): UserImportReview
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((next, fail) => { resolve = next; reject = fail; });
+  const promise = new Promise<T>((next, fail) => {
+    resolve = next;
+    reject = fail;
+  });
   return { promise, resolve, reject };
 }
 
@@ -60,13 +107,19 @@ describe("UserImportReview", () => {
     expect(screen.getByRole("heading", { name: "Review new teams" })).toBeInTheDocument();
     await waitFor(() => expect(onStepChange).toHaveBeenLastCalledWith("teams"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Review new job roles" })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Review new job roles" })).toHaveFocus(),
+    );
     expect(onStepChange).toHaveBeenLastCalledWith("jobRoles");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Review users" })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Review users" })).toHaveFocus(),
+    );
     expect(onStepChange).toHaveBeenLastCalledWith("users");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Review new job roles" })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Review new job roles" })).toHaveFocus(),
+    );
   });
 
   it.each([
@@ -80,13 +133,29 @@ describe("UserImportReview", () => {
 
   it("clamps an unavailable initial and current catalogue step", async () => {
     const onStepChange = vi.fn();
-    const { rerender } = renderWithTheme(<UserImportReview {...props({ initialStep: "teams", onStepChange,
-      preview: preview({ newTeams: [] }) })} />);
+    const { rerender } = renderWithTheme(
+      <UserImportReview
+        {...props({ initialStep: "teams", onStepChange, preview: preview({ newTeams: [] }) })}
+      />,
+    );
     expect(screen.getByRole("heading", { name: "Review new job roles" })).toBeInTheDocument();
 
-    rerender(<UserImportReview {...props({ initialStep: "teams", onStepChange,
-      preview: preview({ id: "018f1f4e-7b2a-7c00-8000-000000000002", newTeams: [], newJobRoles: [] }) })} />);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Review users" })).toBeInTheDocument());
+    rerender(
+      <UserImportReview
+        {...props({
+          initialStep: "teams",
+          onStepChange,
+          preview: preview({
+            id: "018f1f4e-7b2a-7c00-8000-000000000002",
+            newTeams: [],
+            newJobRoles: [],
+          }),
+        })}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Review users" })).toBeInTheDocument(),
+    );
     expect(onStepChange).toHaveBeenLastCalledWith("users");
   });
 
@@ -95,11 +164,17 @@ describe("UserImportReview", () => {
     const secondCallback = vi.fn();
     function UnstableCallbackParent() {
       const [second, setSecond] = useState(false);
-      return <>
-        <button onClick={() => setSecond(true)}>Rerender parent</button>
-        <UserImportReview {...props({ initialStep: "users",
-          onStepChange: second ? secondCallback : firstCallback })} />
-      </>;
+      return (
+        <>
+          <button onClick={() => setSecond(true)}>Rerender parent</button>
+          <UserImportReview
+            {...props({
+              initialStep: "users",
+              onStepChange: second ? secondCallback : firstCallback,
+            })}
+          />
+        </>
+      );
     }
     renderWithTheme(<UnstableCallbackParent />);
     await waitFor(() => expect(firstCallback).toHaveBeenCalledOnce());
@@ -113,17 +188,26 @@ describe("UserImportReview", () => {
     [preview({ stale: true, confirmable: false }), "stale"],
   ])("hands a permitted %s preview to Confirm", (current) => {
     const onReachConfirm = vi.fn();
-    renderWithTheme(<UserImportReview {...props({ initialStep: "users", onReachConfirm,
-      preview: current as UserImportPreview })} />);
+    renderWithTheme(
+      <UserImportReview
+        {...props({ initialStep: "users", onReachConfirm, preview: current as UserImportPreview })}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(onReachConfirm).toHaveBeenCalledOnce();
   });
 
   it("keeps an invalid preview on Users and refocuses its issue summary", async () => {
     const onReachConfirm = vi.fn();
-    const invalid = preview({ valid: false, confirmable: false, errors: [globalIssue],
-      summary: { ...basePreview.summary, errorCount: 1, proposedAdministratorCount: 0 } });
-    renderWithTheme(<UserImportReview {...props({ initialStep: "users", onReachConfirm, preview: invalid })} />);
+    const invalid = preview({
+      valid: false,
+      confirmable: false,
+      errors: [globalIssue],
+      summary: { ...basePreview.summary, errorCount: 1, proposedAdministratorCount: 0 },
+    });
+    renderWithTheme(
+      <UserImportReview {...props({ initialStep: "users", onReachConfirm, preview: invalid })} />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
@@ -132,25 +216,50 @@ describe("UserImportReview", () => {
   });
 
   it("starts a replacement preview in All rows even when the prior preview was filtered", () => {
-    const first = preview({ newTeams: [], newJobRoles: [], valid: false, confirmable: false,
+    const first = preview({
+      newTeams: [],
+      newJobRoles: [],
+      valid: false,
+      confirmable: false,
       rows: [{ ...basePreview.rows[0], action: "INVALID", errorCodes: ["INVALID_EMAIL"] }],
-      errors: [{ ...globalIssue, code: "INVALID_EMAIL", phase: "ROW", recordNumber: 2, field: "EMAIL",
-        message: "Import email value is invalid" }] });
-    const replacement = preview({ id: "018f1f4e-7b2a-7c00-8000-000000000009", newTeams: [], newJobRoles: [] });
+      errors: [
+        {
+          ...globalIssue,
+          code: "INVALID_EMAIL",
+          phase: "ROW",
+          recordNumber: 2,
+          field: "EMAIL",
+          message: "Import email value is invalid",
+        },
+      ],
+    });
+    const replacement = preview({
+      id: "018f1f4e-7b2a-7c00-8000-000000000009",
+      newTeams: [],
+      newJobRoles: [],
+    });
     const stableProps = props({ initialStep: "users" });
     function PreviewParent() {
       const [current, setCurrent] = useState(first);
-      return <>
-        <button onClick={() => setCurrent(replacement)}>Load new preview</button>
-        <UserImportReview {...stableProps} preview={current} />
-      </>;
+      return (
+        <>
+          <button onClick={() => setCurrent(replacement)}>Load new preview</button>
+          <UserImportReview {...stableProps} preview={current} />
+        </>
+      );
     }
     renderWithTheme(<PreviewParent />);
     fireEvent.click(screen.getByRole("button", { name: "Errors only" }));
-    expect(screen.getByRole("button", { name: "Errors only" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Errors only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Load new preview" }));
-    expect(screen.getByRole("button", { name: "All rows" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "All rows" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it.each([
@@ -183,7 +292,9 @@ describe("UserImportReview", () => {
 
   it("unlocks after a rejected Back to Map callback", async () => {
     const pending = deferred<boolean>();
-    renderWithTheme(<UserImportReview {...props({ initialStep: "users", onBackToMap: () => pending.promise })} />);
+    renderWithTheme(
+      <UserImportReview {...props({ initialStep: "users", onBackToMap: () => pending.promise })} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back to Map" }));
     await act(async () => pending.reject(new Error("transition failed")));
     await waitFor(() => expect(screen.getByRole("button", { name: "Back to Map" })).toBeEnabled());

@@ -1,11 +1,4 @@
-import {
-  Alert,
-  Box,
-  CircularProgress,
-  Link as MuiLink,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, CircularProgress, Link as MuiLink, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
 
@@ -26,8 +19,12 @@ export function ProfilePage(): ReactElement {
   return (
     <Stack spacing={3} sx={{ maxWidth: 720, mx: "auto" }}>
       <Box>
-        <MuiLink component={RouterLink} to="/" underline="hover">Back to home</MuiLink>
-        <Typography component="h1" sx={{ mt: 1 }} variant="h2">Your profile</Typography>
+        <MuiLink component={RouterLink} to="/" underline="hover">
+          Back to home
+        </MuiLink>
+        <Typography component="h1" sx={{ mt: 1 }} variant="h2">
+          Your profile
+        </Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
           Keep your organisation details accurate and up to date.
         </Typography>

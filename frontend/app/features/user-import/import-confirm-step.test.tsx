@@ -6,29 +6,82 @@ import { ImportConfirmStep } from "./import-confirm-step";
 import type { UserImportPreview } from "./model";
 
 const preview: UserImportPreview = {
-  id: "018f1f4e-7b2a-7c00-8000-000000000002", etag: '"preview"', firstRow: "HEADER",
-  existingEmailStrategy: "REPLACE", mappings: { fullNameTemplate: "{Name}", emailTemplate: "{Email}",
-    jobRoleNameTemplate: "Engineer", managerEmailTemplate: null, teamNameTemplate: null,
-    supplierNameTemplate: null, isAdminColumn: null, fixedIsAdmin: false },
-  capturedOrganisationRevision: 1, currentOrganisationRevision: 1,
-  valid: true, stale: false, confirmed: false, confirmable: true,
+  id: "018f1f4e-7b2a-7c00-8000-000000000002",
+  etag: '"preview"',
+  firstRow: "HEADER",
+  existingEmailStrategy: "REPLACE",
+  mappings: {
+    fullNameTemplate: "{Name}",
+    emailTemplate: "{Email}",
+    jobRoleNameTemplate: "Engineer",
+    managerEmailTemplate: null,
+    teamNameTemplate: null,
+    supplierNameTemplate: null,
+    isAdminColumn: null,
+    fixedIsAdmin: false,
+  },
+  capturedOrganisationRevision: 1,
+  currentOrganisationRevision: 1,
+  valid: true,
+  stale: false,
+  confirmed: false,
+  confirmable: true,
   rows: [
-    { recordNumber: 2, action: "CREATE", existingUserId: null, values: { fullName: "Ada", email: "ada@example.com",
-      managerEmail: null, teamName: "Platform", jobRoleName: "Engineer", supplierName: null, isAdmin: true },
-      overwriteFields: [], errorCodes: [] },
-    { recordNumber: 3, action: "REPLACE", existingUserId: "018f1f4e-7b2a-7c00-8000-000000000099",
-      values: { fullName: "Grace", email: "grace@example.com", managerEmail: null, teamName: null,
-        jobRoleName: "Engineer", supplierName: null, isAdmin: true },
-      overwriteFields: ["FULL_NAME", "ADMINISTRATOR"], errorCodes: [] },
-  ], errors: [], newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 1 }],
+    {
+      recordNumber: 2,
+      action: "CREATE",
+      existingUserId: null,
+      values: {
+        fullName: "Ada",
+        email: "ada@example.com",
+        managerEmail: null,
+        teamName: "Platform",
+        jobRoleName: "Engineer",
+        supplierName: null,
+        isAdmin: true,
+      },
+      overwriteFields: [],
+      errorCodes: [],
+    },
+    {
+      recordNumber: 3,
+      action: "REPLACE",
+      existingUserId: "018f1f4e-7b2a-7c00-8000-000000000099",
+      values: {
+        fullName: "Grace",
+        email: "grace@example.com",
+        managerEmail: null,
+        teamName: null,
+        jobRoleName: "Engineer",
+        supplierName: null,
+        isAdmin: true,
+      },
+      overwriteFields: ["FULL_NAME", "ADMINISTRATOR"],
+      errorCodes: [],
+    },
+  ],
+  errors: [],
+  newTeams: [{ name: "Platform", colour: "#ffffff", referencedRowCount: 1 }],
   newJobRoles: [{ name: "Engineer", referencedRowCount: 2 }],
-  summary: { totalRows: 9, createRows: 3, replaceRows: 4, skipRows: 1, invalidRows: 1,
-    errorCount: 1, overwriteRows: 2, newTeams: 1, newJobRoles: 1, proposedAdministratorCount: 5 },
+  summary: {
+    totalRows: 9,
+    createRows: 3,
+    replaceRows: 4,
+    skipRows: 1,
+    invalidRows: 1,
+    errorCount: 1,
+    overwriteRows: 2,
+    newTeams: 1,
+    newJobRoles: 1,
+    proposedAdministratorCount: 5,
+  },
 };
 
 describe("ImportConfirmStep", () => {
   it("shows consolidated import counts and focuses its heading", async () => {
-    renderWithTheme(<ImportConfirmStep busy={false} onBack={vi.fn()} onConfirm={vi.fn()} preview={preview} />);
+    renderWithTheme(
+      <ImportConfirmStep busy={false} onBack={vi.fn()} onConfirm={vi.fn()} preview={preview} />,
+    );
     expect(screen.getByText("Total source rows").nextSibling).toHaveTextContent("9");
     expect(screen.getByText("Users to create").nextSibling).toHaveTextContent("3");
     expect(screen.getByText("Replacement users").nextSibling).toHaveTextContent("4");
@@ -42,7 +95,9 @@ describe("ImportConfirmStep", () => {
     expect(screen.getByText(/2 users will have existing fields overwritten/i)).toBeInTheDocument();
     expect(screen.getByText(/2 users will receive administrator access/i)).toBeInTheDocument();
     expect(screen.queryByText("Full name")).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Confirm import" })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Confirm import" })).toHaveFocus(),
+    );
   });
 
   it("uses the exact effective import count and prevents duplicate actions while busy", () => {
@@ -63,8 +118,14 @@ describe("ImportConfirmStep", () => {
     ["invalid", { valid: false, confirmable: false }],
     ["confirmed", { confirmed: true, confirmable: false }],
   ])("disables confirmation for a %s preview", (_label, flags) => {
-    renderWithTheme(<ImportConfirmStep busy={false} onBack={vi.fn()} onConfirm={vi.fn()}
-      preview={{ ...preview, ...flags }} />);
+    renderWithTheme(
+      <ImportConfirmStep
+        busy={false}
+        onBack={vi.fn()}
+        onConfirm={vi.fn()}
+        preview={{ ...preview, ...flags }}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Import 5 users" })).toBeDisabled();
   });
 });

@@ -28,14 +28,7 @@ export function PositionsTable({ positions, onEdit, onFill, onDelete }: Props) {
       <Table aria-label="Positions">
         <TableHead>
           <TableRow>
-            {[
-              "Job role",
-              "Team",
-              "Manager",
-              "Occupant",
-              "Status",
-              "Actions",
-            ].map((label) => (
+            {["Job role", "Team", "Manager", "Occupant", "Status", "Actions"].map((label) => (
               <TableCell key={label}>{label}</TableCell>
             ))}
           </TableRow>
@@ -43,17 +36,14 @@ export function PositionsTable({ positions, onEdit, onFill, onDelete }: Props) {
         <TableBody>
           {positions.map((position) => {
             const manager =
-              position.managerPositionId === null
-                ? null
-                : byId.get(position.managerPositionId);
+              position.managerPositionId === null ? null : byId.get(position.managerPositionId);
             return (
               <TableRow key={position.id}>
                 <TableCell>{position.jobRoleName}</TableCell>
                 <TableCell>{position.teamName ?? "No team"}</TableCell>
                 <TableCell>
                   {manager
-                    ? (manager.occupant?.fullName ??
-                      `Vacant — ${manager.jobRoleName}`)
+                    ? (manager.occupant?.fullName ?? `Vacant — ${manager.jobRoleName}`)
                     : position.managerPositionId
                       ? "Unknown manager"
                       : "No manager"}

@@ -12,12 +12,17 @@ const secondPreview = "018f1f4e-7b2a-7c00-8000-000000000002";
 describe("user import navigation storage", () => {
   beforeEach(() => sessionStorage.clear());
 
-  it.each(["teams", "jobRoles", "users", "confirm"] as const)("round-trips the strict %s step", (step) => {
-    saveImportNavigationStep(firstPreview, step);
-    expect(loadImportNavigationStep(firstPreview)).toBe(step);
-    expect(JSON.parse(sessionStorage.getItem("user-import.navigation")!))
-      .toEqual({ previewId: firstPreview, step });
-  });
+  it.each(["teams", "jobRoles", "users", "confirm"] as const)(
+    "round-trips the strict %s step",
+    (step) => {
+      saveImportNavigationStep(firstPreview, step);
+      expect(loadImportNavigationStep(firstPreview)).toBe(step);
+      expect(JSON.parse(sessionStorage.getItem("user-import.navigation")!)).toEqual({
+        previewId: firstPreview,
+        step,
+      });
+    },
+  );
 
   it("accepts the generated API identifier format before applying the stored step", () => {
     const previewId = firstPreview.toUpperCase();

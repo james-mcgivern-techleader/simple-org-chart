@@ -46,9 +46,11 @@ describe("JobRoleDialog", () => {
 
   it("disables closing and repeated submission while saving", async () => {
     let resolveSave!: (saved: boolean) => void;
-    const onSubmit = vi.fn().mockReturnValue(new Promise<boolean>((resolve) => {
-      resolveSave = resolve;
-    }));
+    const onSubmit = vi.fn().mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
     const onClose = vi.fn();
     renderEditor({ onClose, onSubmit });
 
@@ -96,12 +98,18 @@ describe("JobRoleDialog", () => {
 describe("JobRoleDeleteDialog", () => {
   it("closes only after confirmed deletion and disables controls while pending", async () => {
     let resolveDelete!: (result: "deleted") => void;
-    const onDelete = vi.fn().mockReturnValue(new Promise<"deleted">((resolve) => {
-      resolveDelete = resolve;
-    }));
+    const onDelete = vi.fn().mockReturnValue(
+      new Promise<"deleted">((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
     const onClose = vi.fn();
     renderWithTheme(
-      <JobRoleDeleteDialog jobRole={{ id: "role-1", name: "Director" }} onClose={onClose} onDelete={onDelete} />,
+      <JobRoleDeleteDialog
+        jobRole={{ id: "role-1", name: "Director" }}
+        onClose={onClose}
+        onDelete={onDelete}
+      />,
     );
 
     expect(screen.getByText("Delete Director? This action cannot be undone.")).toBeInTheDocument();

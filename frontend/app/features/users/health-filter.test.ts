@@ -12,5 +12,4 @@ describe("health filter", () => {
     "ignores unknown value %#",
     (value) => expect(decodeHealthFilter(value)).toBeNull(),
   );
-
 });

@@ -1,7 +1,19 @@
-import { Alert, Box, Button, CircularProgress, Link as MuiLink, Stack, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Link as MuiLink,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
-import { TransformComponent, TransformWrapper, type ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
+import {
+  TransformComponent,
+  TransformWrapper,
+  type ReactZoomPanPinchContentRef,
+} from "react-zoom-pan-pinch";
 
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
@@ -11,8 +23,7 @@ import { loadFullOrgChartImage } from "./api";
 
 type ImageResource = { url: string; signal: AbortSignal; release: () => void };
 type ImageState =
-  | { status: "loading" | "error" }
-  | { status: "decoding" | "loaded"; resource: ImageResource };
+  { status: "loading" | "error" } | { status: "decoding" | "loaded"; resource: ImageResource };
 
 function showChartFromTopCentre(
   setTransform: ReactZoomPanPinchContentRef["setTransform"],
@@ -35,7 +46,14 @@ function downloadObjectUrl(url: string, filename: string): void {
   }
 }
 
-function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry: () => void }): ReactElement {
+// eslint-disable-next-line max-lines-per-function -- legacy complexity debt
+function FullOrgChartGeneration({
+  request,
+  retry,
+}: {
+  request: ApiRequest;
+  retry: () => void;
+}): ReactElement {
   const [image, setImage] = useState<ImageState>({ status: "loading" });
   const [teams, setTeams] = useState<TeamListResult | null>(null);
   const chartViewport = useRef<HTMLElement>(null);
@@ -58,12 +76,17 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
       }
       try {
         objectUrl = URL.createObjectURL(result.image);
-        setImage({ status: "decoding", resource: { url: objectUrl, signal: controller.signal, release } });
+        setImage({
+          status: "decoding",
+          resource: { url: objectUrl, signal: controller.signal, release },
+        });
       } catch {
         setImage({ status: "error" });
       }
     });
-    void listTeams((input, init = {}) => request(input, { ...init, signal: controller.signal })).then((result) => {
+    void listTeams((input, init = {}) =>
+      request(input, { ...init, signal: controller.signal }),
+    ).then((result) => {
       if (!controller.signal.aborted) setTeams(result);
     });
 
@@ -106,15 +129,21 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
   return (
     <Stack spacing={2.5}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-        <Button onClick={downloadSvg} disabled={image.status !== "loaded"} variant="outlined">Download SVG</Button>
-        <Button onClick={downloadPng} disabled={image.status !== "loaded"} variant="outlined">Download PNG</Button>
+        <Button onClick={downloadSvg} disabled={image.status !== "loaded"} variant="outlined">
+          Download SVG
+        </Button>
+        <Button onClick={downloadPng} disabled={image.status !== "loaded"} variant="outlined">
+          Download PNG
+        </Button>
       </Stack>
       {(image.status === "loading" || image.status === "decoding") && (
         <Box sx={{ display: "grid", minHeight: 100, placeItems: "center" }}>
           <CircularProgress aria-label="Loading full org chart" />
         </Box>
       )}
-      {image.status === "error" && <Alert severity="error">We couldn’t load the full org chart. Please try again.</Alert>}
+      {image.status === "error" && (
+        <Alert severity="error">We couldn’t load the full org chart. Please try again.</Alert>
+      )}
       {resource !== null && (
         <TransformWrapper
           initialScale={1}
@@ -125,14 +154,26 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
           {({ setTransform, zoomIn, zoomOut }) => (
             <Stack spacing={1.25}>
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                <Button onClick={() => void zoomIn()} disabled={image.status !== "loaded"} size="small" variant="outlined">
+                <Button
+                  onClick={() => void zoomIn()}
+                  disabled={image.status !== "loaded"}
+                  size="small"
+                  variant="outlined"
+                >
                   Zoom in
                 </Button>
-                <Button onClick={() => void zoomOut()} disabled={image.status !== "loaded"} size="small" variant="outlined">
+                <Button
+                  onClick={() => void zoomOut()}
+                  disabled={image.status !== "loaded"}
+                  size="small"
+                  variant="outlined"
+                >
                   Zoom out
                 </Button>
                 <Button
-                  onClick={() => showChartFromTopCentre(setTransform, chartViewport.current, chartImage.current)}
+                  onClick={() =>
+                    showChartFromTopCentre(setTransform, chartViewport.current, chartImage.current)
+                  }
                   disabled={image.status !== "loaded"}
                   size="small"
                   variant="outlined"
@@ -144,7 +185,15 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
                 ref={chartViewport}
                 component="section"
                 aria-label="Full organisation chart"
-                sx={{ overflow: "hidden", height: "70vh", maxWidth: "100%", minWidth: 0, bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
+                sx={{
+                  overflow: "hidden",
+                  height: "70vh",
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  bgcolor: "background.paper",
+                  border: "1px solid",
+                  borderColor: "divider",
+                }}
               >
                 <TransformComponent
                   wrapperStyle={{ width: "100%", height: "100%" }}
@@ -158,7 +207,11 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
                     sx={{ display: "block", width: "auto", height: "auto", maxWidth: "none" }}
                     onLoad={(event) => {
                       if (resource.signal.aborted) return;
-                      showChartFromTopCentre(setTransform, chartViewport.current, event.currentTarget);
+                      showChartFromTopCentre(
+                        setTransform,
+                        chartViewport.current,
+                        event.currentTarget,
+                      );
                       setImage({ status: "loaded", resource });
                     }}
                     onError={() => {
@@ -174,8 +227,16 @@ function FullOrgChartGeneration({ request, retry }: { request: ApiRequest; retry
         </TransformWrapper>
       )}
       {teams?.status === "success" && <TeamColourKey teams={teams.teams} />}
-      {teams?.status === "failure" && <Alert severity="warning">We couldn’t load the team colour key.</Alert>}
-      {failed && <Box><Button onClick={retry} variant="outlined">Retry</Button></Box>}
+      {teams?.status === "failure" && (
+        <Alert severity="warning">We couldn’t load the team colour key.</Alert>
+      )}
+      {failed && (
+        <Box>
+          <Button onClick={retry} variant="outlined">
+            Retry
+          </Button>
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -187,18 +248,28 @@ export function FullOrgChartPage(): ReactElement {
   return (
     <Stack spacing={3.5} sx={{ minWidth: 0 }}>
       <Stack spacing={1.5}>
-        <MuiLink component={RouterLink} to="/org-chart" underline="hover" sx={{ alignSelf: "flex-start", fontWeight: 700 }}>
+        <MuiLink
+          component={RouterLink}
+          to="/org-chart"
+          underline="hover"
+          sx={{ alignSelf: "flex-start", fontWeight: 700 }}
+        >
           Back to org chart
         </MuiLink>
         <Typography component="h1" variant="h2" sx={{ fontWeight: 750, letterSpacing: "-0.035em" }}>
           Full Org Chart
         </Typography>
         <Typography color="text.secondary" sx={{ fontSize: "1.08rem" }}>
-          View the whole organisation. Drag to move and use the mouse wheel or controls to zoom, or download the SVG or PNG.
+          View the whole organisation. Drag to move and use the mouse wheel or controls to zoom, or
+          download the SVG or PNG.
         </Typography>
       </Stack>
       {/* Remounting gives each retry sole ownership of its requests and object URL. */}
-      <FullOrgChartGeneration key={generation} request={request} retry={() => setGeneration((current) => current + 1)} />
+      <FullOrgChartGeneration
+        key={generation}
+        request={request}
+        retry={() => setGeneration((current) => current + 1)}
+      />
     </Stack>
   );
 }

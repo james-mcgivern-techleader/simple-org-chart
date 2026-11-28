@@ -31,42 +31,61 @@ function result(payload: unknown, status = 200): ApiRequestResult {
 
 describe("positions API", () => {
   it("loads positions whose imported identity and manager use unrestricted UUID bits", async () => {
-    const imported = { ...position, id: "80000000-0000-0000-0000-000000000001",
-      managerPositionId: "80000000-0000-0000-0000-000000000002" };
+    const imported = {
+      ...position,
+      id: "80000000-0000-0000-0000-000000000001",
+      managerPositionId: "80000000-0000-0000-0000-000000000002",
+    };
     const request = vi.fn<ApiRequest>().mockResolvedValue(result(imported));
-    await expect(getPosition(request, imported.id)).resolves.toEqual({ status: "success", position: imported });
+    await expect(getPosition(request, imported.id)).resolves.toEqual({
+      status: "success",
+      position: imported,
+    });
   });
 
   it("lists and gets positions from exact encoded paths", async () => {
-    const request = vi.fn<ApiRequest>()
+    const request = vi
+      .fn<ApiRequest>()
       .mockResolvedValueOnce(result([position]))
       .mockResolvedValueOnce(result(position));
-    await expect(listPositions(request)).resolves.toEqual({ status: "success", positions: [position] });
-    await expect(getPosition(request, position.id)).resolves.toEqual({ status: "success", position });
+    await expect(listPositions(request)).resolves.toEqual({
+      status: "success",
+      positions: [position],
+    });
+    await expect(getPosition(request, position.id)).resolves.toEqual({
+      status: "success",
+      position,
+    });
     expect(request.mock.calls).toEqual([
       ["/api/positions", { method: "GET" }],
       [`/api/positions/${encodeURIComponent(position.id)}`, { method: "GET" }],
     ]);
   });
 
-  it.each(["create", "replace"] as const)("sends the exact %s position request", async (operation) => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(result(position));
-    const suppliedInput = { ...input, legacyManagerId: "legacy-user-id" } as PositionInput & {
-      legacyManagerId: string;
-    };
-    const response = operation === "create"
-      ? await createPosition(request, suppliedInput)
-      : await replacePosition(request, position.id, suppliedInput);
-    expect(response).toEqual({ status: "success", position });
-    expect(request).toHaveBeenCalledWith(
-      operation === "create" ? "/api/positions" : `/api/positions/${encodeURIComponent(position.id)}`,
-      {
-        method: operation === "create" ? "POST" : "PUT",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      },
-    );
-  });
+  it.each(["create", "replace"] as const)(
+    "sends the exact %s position request",
+    async (operation) => {
+      const request = vi.fn<ApiRequest>().mockResolvedValue(result(position));
+      const suppliedInput = { ...input, legacyManagerId: "legacy-user-id" } as PositionInput & {
+        legacyManagerId: string;
+      };
+      const response =
+        operation === "create"
+          ? await createPosition(request, suppliedInput)
+          : await replacePosition(request, position.id, suppliedInput);
+      expect(response).toEqual({ status: "success", position });
+      expect(request).toHaveBeenCalledWith(
+        operation === "create"
+          ? "/api/positions"
+          : `/api/positions/${encodeURIComponent(position.id)}`,
+        {
+          method: operation === "create" ? "POST" : "PUT",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+      );
+    },
+  );
 
   it("assigns an occupant using the position UUID as resource identity", async () => {
     const occupied = {
@@ -78,13 +97,17 @@ describe("positions API", () => {
       },
     };
     const request = vi.fn<ApiRequest>().mockResolvedValue(result(occupied));
-    await expect(assignPositionOccupant(request, position.id, occupied.occupant.id))
-      .resolves.toEqual({ status: "success", position: occupied });
-    expect(request).toHaveBeenCalledWith(`/api/positions/${encodeURIComponent(position.id)}/occupant`, {
-      method: "PUT",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: occupied.occupant.id } satisfies PositionOccupantRequest),
-    });
+    await expect(
+      assignPositionOccupant(request, position.id, occupied.occupant.id),
+    ).resolves.toEqual({ status: "success", position: occupied });
+    expect(request).toHaveBeenCalledWith(
+      `/api/positions/${encodeURIComponent(position.id)}/occupant`,
+      {
+        method: "PUT",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: occupied.occupant.id } satisfies PositionOccupantRequest),
+      },
+    );
   });
 
   it.each([
@@ -100,17 +123,29 @@ describe("positions API", () => {
       (request: ApiRequest) => replacePosition(request, position.id, input),
       (request: ApiRequest) => assignPositionOccupant(request, position.id, position.id),
     ]) {
-      await expect(operation(vi.fn<ApiRequest>().mockResolvedValue(response)))
-        .resolves.toEqual({ status: "failure" });
+      await expect(operation(vi.fn<ApiRequest>().mockResolvedValue(response))).resolves.toEqual({
+        status: "failure",
+      });
     }
   });
 });
 
 it.each(["POSITION_OCCUPIED", "POSITION_IN_USE"])("classifies extended %s errors", async (code) => {
-  const request = vi.fn<ApiRequest>().mockResolvedValue(result({
-    code, message: "detail", path: "/api/positions/id", status: 409, future: true,
-  }, 409));
-  await expect(deletePosition(request, position.id)).resolves.toBe(code === "POSITION_OCCUPIED" ? "occupied" : "has-reports");
+  const request = vi.fn<ApiRequest>().mockResolvedValue(
+    result(
+      {
+        code,
+        message: "detail",
+        path: "/api/positions/id",
+        status: 409,
+        future: true,
+      },
+      409,
+    ),
+  );
+  await expect(deletePosition(request, position.id)).resolves.toBe(
+    code === "POSITION_OCCUPIED" ? "occupied" : "has-reports",
+  );
 });
 
 it.each([
@@ -118,8 +153,9 @@ it.each([
   { code: "POSITION_IN_USE", message: 42, path: "/api/positions/id", status: 409 },
   { code: "UNKNOWN", message: "detail", path: "/api/positions/id", status: 409 },
 ])("keeps malformed and unknown position errors generic", async (error) => {
-  await expect(deletePosition(vi.fn<ApiRequest>().mockResolvedValue(result(error, 409)), position.id))
-    .resolves.toBe("failure");
+  await expect(
+    deletePosition(vi.fn<ApiRequest>().mockResolvedValue(result(error, 409)), position.id),
+  ).resolves.toBe("failure");
 });
 
 it("accepts and strips additive fields for all position operations", async () => {
@@ -129,9 +165,11 @@ it("accepts and strips additive fields for all position operations", async () =>
     (request: ApiRequest) => replacePosition(request, position.id, input),
     (request: ApiRequest) => assignPositionOccupant(request, position.id, position.id),
   ]) {
-    await expect(operation(vi.fn<ApiRequest>().mockResolvedValue(result({ ...position, future: true }))))
-      .resolves.toEqual({ status: "success", position });
+    await expect(
+      operation(vi.fn<ApiRequest>().mockResolvedValue(result({ ...position, future: true }))),
+    ).resolves.toEqual({ status: "success", position });
   }
-  await expect(listPositions(vi.fn<ApiRequest>().mockResolvedValue(result([{ ...position, future: true }]))))
-    .resolves.toEqual({ status: "success", positions: [position] });
+  await expect(
+    listPositions(vi.fn<ApiRequest>().mockResolvedValue(result([{ ...position, future: true }]))),
+  ).resolves.toEqual({ status: "success", positions: [position] });
 });

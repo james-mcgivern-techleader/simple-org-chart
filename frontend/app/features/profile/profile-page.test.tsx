@@ -15,7 +15,8 @@ const ids = {
   managerRole: "028f09e0-7c21-7a12-9c4e-1f41d80e147f",
 } as const;
 const session = {
-  authenticated: true, profileComplete: true,
+  authenticated: true,
+  profileComplete: true,
   user: { id: ids.user, fullName: "Ada Lovelace", email: "ada@example.com", roles: ["USER"] },
 };
 const profile = {
@@ -28,48 +29,78 @@ const profile = {
 };
 const positions = [
   {
-    id: ids.position, managerPositionId: ids.manager, teamId: ids.team, jobRoleId: ids.role,
+    id: ids.position,
+    managerPositionId: ids.manager,
+    teamId: ids.team,
+    jobRoleId: ids.role,
     occupant: { id: ids.user, fullName: "Ada Lovelace", email: "ada@example.com" },
   },
   {
-    id: ids.manager, managerPositionId: null, teamId: null, jobRoleId: ids.managerRole,
+    id: ids.manager,
+    managerPositionId: null,
+    teamId: null,
+    jobRoleId: ids.managerRole,
     occupant: { id: ids.manager, fullName: "Grace Hopper", email: "grace@example.com" },
   },
   {
-    id: "038f09e0-7c21-7a12-9c4e-1f41d80e147f", managerPositionId: null,
-    teamId: null, jobRoleId: ids.managerRole, occupant: null,
+    id: "038f09e0-7c21-7a12-9c4e-1f41d80e147f",
+    managerPositionId: null,
+    teamId: null,
+    jobRoleId: ids.managerRole,
+    occupant: null,
   },
 ];
 
 function json(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 function path(input: RequestInfo | URL): string {
-  return new URL(input instanceof Request ? input.url : input.toString(), window.location.href).pathname;
+  return new URL(input instanceof Request ? input.url : input.toString(), window.location.href)
+    .pathname;
 }
 
 function renderPage(fetchMock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal("fetch", fetchMock);
-  renderWithTheme(<SessionProvider><MemoryRouter><ProfilePage /></MemoryRouter></SessionProvider>);
+  renderWithTheme(
+    <SessionProvider>
+      <MemoryRouter>
+        <ProfilePage />
+      </MemoryRouter>
+    </SessionProvider>,
+  );
 }
 
 function standardFetch(
-  overrides?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response | undefined> | Response | undefined,
+  overrides?: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Promise<Response | undefined> | Response | undefined,
 ) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const overridden = await overrides?.(input, init);
     if (overridden) return overridden;
     switch (path(input)) {
-      case "/api/session": return json(session);
-      case "/api/csrf": return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
-      case "/api/profile": return json(profile);
-      case "/api/positions": return json(positions);
-      case "/api/teams": return json([{ id: ids.team, name: "Platform", colour: "#123456", teamSize: 1 }]);
-      case "/api/job-roles": return json([
-        { id: ids.role, name: "Engineer" }, { id: ids.managerRole, name: "Director" },
-      ]);
-      default: return json({}, 404);
+      case "/api/session":
+        return json(session);
+      case "/api/csrf":
+        return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
+      case "/api/profile":
+        return json(profile);
+      case "/api/positions":
+        return json(positions);
+      case "/api/teams":
+        return json([{ id: ids.team, name: "Platform", colour: "#123456", teamSize: 1 }]);
+      case "/api/job-roles":
+        return json([
+          { id: ids.role, name: "Engineer" },
+          { id: ids.managerRole, name: "Director" },
+        ]);
+      default:
+        return json({}, 404);
     }
   });
 }
@@ -83,7 +114,9 @@ describe("ProfilePage position structure", () => {
   it("displays the resolved manager occupant and current team/job role", async () => {
     renderPage(standardFetch());
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Ada Lovelace");
-    expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue("Grace Hopper — Director");
+    expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue(
+      "Grace Hopper — Director",
+    );
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("Platform");
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
   });
@@ -91,10 +124,12 @@ describe("ProfilePage position structure", () => {
   it("offers occupied managers only and submits managerPositionId", async () => {
     let savedBody: unknown;
     const fetchMock = standardFetch(async (input, init) => {
-      if (path(input) === "/api/profile" && (input instanceof Request ? input.method : init?.method) === "PUT") {
-        savedBody = input instanceof Request
-          ? await input.clone().json()
-          : JSON.parse(String(init?.body));
+      if (
+        path(input) === "/api/profile" &&
+        (input instanceof Request ? input.method : init?.method) === "PUT"
+      ) {
+        savedBody =
+          input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
         return json(profile);
       }
       return undefined;
@@ -105,29 +140,37 @@ describe("ProfilePage position structure", () => {
     expect(screen.getByRole("option", { name: "Grace Hopper — Director" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Vacant/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    await waitFor(() => expect(savedBody).toEqual({
-      fullName: profile.fullName,
-      managerPositionId: ids.manager,
-      teamId: ids.team,
-      jobRoleId: ids.role,
-      supplierName: null,
-    }));
+    await waitFor(() =>
+      expect(savedBody).toEqual({
+        fullName: profile.fullName,
+        managerPositionId: ids.manager,
+        teamId: ids.team,
+        jobRoleId: ids.role,
+        supplierName: null,
+      }),
+    );
   });
 
   it("fails safely when position catalogue data is malformed", async () => {
-    renderPage(standardFetch((input) => (
-      path(input) === "/api/positions" ? json([{ ...positions[0], managerPositionId: "bad" }]) : undefined
-    )));
+    renderPage(
+      standardFetch((input) =>
+        path(input) === "/api/positions"
+          ? json([{ ...positions[0], managerPositionId: "bad" }])
+          : undefined,
+      ),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t load positions");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
   });
 
   it("blocks saving when the profile's position is missing from the catalogue", async () => {
-    renderPage(standardFetch((input) => (
-      path(input) === "/api/positions"
-        ? json(positions.filter((position) => position.id !== ids.position))
-        : undefined
-    )));
+    renderPage(
+      standardFetch((input) =>
+        path(input) === "/api/positions"
+          ? json(positions.filter((position) => position.id !== ids.position))
+          : undefined,
+      ),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t resolve your position");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
   });

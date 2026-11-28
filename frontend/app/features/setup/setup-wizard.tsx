@@ -68,7 +68,9 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   const [setup, setSetup] = useState(initialSetup);
   const [name, setName] = useState("");
   const [colour, setColour] = useState("#1976d2");
-  const [error, setError] = useState<"generic" | "duplicate-job-role" | "reporting-cycle" | null>(null);
+  const [error, setError] = useState<"generic" | "duplicate-job-role" | "reporting-cycle" | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
   const active = setup.step === "JOB_ROLE" ? 0 : setup.step === "TEAM" ? 1 : 2;
 
@@ -122,13 +124,19 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
   return (
     <Stack spacing={3} sx={{ maxWidth: 720, mx: "auto" }}>
       <Box>
-        <Typography component="h1" variant="h2">Set up your organisation</Typography>
+        <Typography component="h1" variant="h2">
+          Set up your organisation
+        </Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
           Complete these steps before anyone else can use the application.
         </Typography>
       </Box>
       <Stepper activeStep={active}>
-        {labels.map((label) => <Step key={label}><StepLabel>{label}</StepLabel></Step>)}
+        {labels.map((label) => (
+          <Step key={label}>
+            <StepLabel>{label}</StepLabel>
+          </Step>
+        ))}
       </Stepper>
       {error && (
         <Alert severity="error">
@@ -181,13 +189,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
           </Stack>
         </Paper>
       )}
-      {active === 2 && (
-        <SetupProfileStep
-          request={request}
-          save={complete}
-          setup={setup}
-        />
-      )}
+      {active === 2 && <SetupProfileStep request={request} save={complete} setup={setup} />}
     </Stack>
   );
 }

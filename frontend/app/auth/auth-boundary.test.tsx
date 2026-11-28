@@ -85,16 +85,24 @@ describe("AuthBoundary", () => {
   it("shows a public landing page with a login link to Spring Security", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse({ authenticated: false })
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse({ authenticated: false })
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        ),
+      ),
     );
 
     renderAuthBoundary();
 
-    expect(await screen.findByRole("heading", { name: "Welcome to Simple Org Chart" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Simple Org Chart" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
       "href",
       "/oauth2/authorization/simple-org-chart",
@@ -105,27 +113,41 @@ describe("AuthBoundary", () => {
     window.history.replaceState({}, "", "/?loginError=provider-token-detail");
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse({ authenticated: false })
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse({ authenticated: false })
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        ),
+      ),
     );
 
     renderAuthBoundary();
 
-    expect(await screen.findByText("We could not sign you in. Please try again.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("We could not sign you in. Please try again."),
+    ).toBeInTheDocument();
     expect(screen.queryByText("provider-token-detail")).toBeNull();
   });
 
   it("shows the authenticated shell and posts logout with the server CSRF parameter", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse(authenticatedPayload)
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse(authenticatedPayload)
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        ),
+      ),
     );
 
     renderAuthBoundary();
@@ -144,18 +166,30 @@ describe("AuthBoundary", () => {
   it("holds waiting users inside the authenticated shell and suppresses route content", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse({ ...authenticatedPayload, profileComplete: false, setup: { access: "WAITING" } })
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse({
+                ...authenticatedPayload,
+                profileComplete: false,
+                setup: { access: "WAITING" },
+              })
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        ),
+      ),
     );
 
     renderAuthBoundary();
 
-    expect(await screen.findByText(
-      "This application is being configured. Please speak to your administrator.",
-    )).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This application is being configured. Please speak to your administrator.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
     expect(openAccountMenu()).toBeInTheDocument();
   });
@@ -166,20 +200,34 @@ describe("AuthBoundary", () => {
       vi.fn((input: RequestInfo | URL) => {
         const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
         if (path === "/api/session") {
-          return Promise.resolve(jsonResponse({
-            ...authenticatedPayload,
-            profileComplete: false,
-            setup: { access: "OWNER", step: "JOB_ROLE" },
-          }));
+          return Promise.resolve(
+            jsonResponse({
+              ...authenticatedPayload,
+              profileComplete: false,
+              setup: { access: "OWNER", step: "JOB_ROLE" },
+            }),
+          );
         }
         if (path === "/api/csrf") {
-          return Promise.resolve(jsonResponse({
-            parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
-          }));
+          return Promise.resolve(
+            jsonResponse({
+              parameterName: "_csrf",
+              headerName: "X-XSRF-TOKEN",
+              token: "csrf-value",
+            }),
+          );
         }
         if (path === "/api/profile") {
-          return Promise.resolve(jsonResponse({ ...authenticatedPayload.user, positionId: null,
-            managerPositionId: null, teamId: null, jobRoleId: null, supplierName: null }));
+          return Promise.resolve(
+            jsonResponse({
+              ...authenticatedPayload.user,
+              positionId: null,
+              managerPositionId: null,
+              teamId: null,
+              jobRoleId: null,
+              supplierName: null,
+            }),
+          );
         }
         if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") {
           return Promise.resolve(jsonResponse([]));
@@ -190,7 +238,9 @@ describe("AuthBoundary", () => {
 
     renderAuthBoundary();
 
-    expect(await screen.findByRole("heading", { name: "Set up your organisation" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Set up your organisation" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Job role name" })).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
     expect(openAccountMenu()).toBeInTheDocument();
@@ -199,14 +249,20 @@ describe("AuthBoundary", () => {
   it("renders normal route content when setup is complete", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse({
-              ...authenticatedPayload,
-              setup: { access: "OWNER", step: "COMPLETE", jobRoleId },
-            })
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse({
+                ...authenticatedPayload,
+                setup: { access: "OWNER", step: "COMPLETE", jobRoleId },
+              })
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        ),
+      ),
     );
 
     renderAuthBoundary();
@@ -216,77 +272,100 @@ describe("AuthBoundary", () => {
   });
 
   it("gates an incomplete profile and suppresses the requested route", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
-      if (path === "/api/session") {
-        return Promise.resolve(jsonResponse({ ...authenticatedPayload, profileComplete: false }));
-      }
-      if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
-        }));
-      }
-      if (path === "/api/profile") {
-        return Promise.resolve(jsonResponse({
-          ...authenticatedPayload.user,
-          positionId: null,
-          managerPositionId: null,
-          teamId: null,
-          jobRoleId: null,
-          supplierName: null,
-        }));
-      }
-      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/job-roles") {
-        return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
-      }
-      return Promise.resolve(jsonResponse({}, 404));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = input instanceof Request ? new URL(input.url).pathname : input.toString();
+        if (path === "/api/session") {
+          return Promise.resolve(jsonResponse({ ...authenticatedPayload, profileComplete: false }));
+        }
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            jsonResponse({
+              parameterName: "_csrf",
+              headerName: "X-XSRF-TOKEN",
+              token: "csrf-value",
+            }),
+          );
+        }
+        if (path === "/api/profile") {
+          return Promise.resolve(
+            jsonResponse({
+              ...authenticatedPayload.user,
+              positionId: null,
+              managerPositionId: null,
+              teamId: null,
+              jobRoleId: null,
+              supplierName: null,
+            }),
+          );
+        }
+        if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/job-roles") {
+          return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
 
     renderAuthBoundary();
 
-    expect(await screen.findByRole("heading", { name: "Complete your profile" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Complete your profile" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Authenticated content")).toBeNull();
     expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("reveals the originally requested content after a successful no-change save", async () => {
     let sessionLoads = 0;
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const request = input instanceof Request
-        ? input
-        : new Request(new URL(input.toString(), window.location.href));
-      const path = new URL(request.url, window.location.href).pathname;
-      if (path === "/api/session") {
-        sessionLoads += 1;
-        return Promise.resolve(jsonResponse({
-          ...authenticatedPayload,
-          profileComplete: sessionLoads > 1,
-        }));
-      }
-      if (path === "/api/csrf") {
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value",
-        }));
-      }
-      if (path === "/api/profile") {
-        return Promise.resolve(jsonResponse({
-          ...authenticatedPayload.user,
-          positionId: null,
-          managerPositionId: null,
-          teamId: null,
-          jobRoleId: null,
-          supplierName: null,
-        }));
-      }
-      if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
-      if (path === "/api/job-roles") {
-        return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
-      }
-      return Promise.resolve(jsonResponse({}, 404));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const request =
+          input instanceof Request
+            ? input
+            : new Request(new URL(input.toString(), window.location.href));
+        const path = new URL(request.url, window.location.href).pathname;
+        if (path === "/api/session") {
+          sessionLoads += 1;
+          return Promise.resolve(
+            jsonResponse({
+              ...authenticatedPayload,
+              profileComplete: sessionLoads > 1,
+            }),
+          );
+        }
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            jsonResponse({
+              parameterName: "_csrf",
+              headerName: "X-XSRF-TOKEN",
+              token: "csrf-value",
+            }),
+          );
+        }
+        if (path === "/api/profile") {
+          return Promise.resolve(
+            jsonResponse({
+              ...authenticatedPayload.user,
+              positionId: null,
+              managerPositionId: null,
+              teamId: null,
+              jobRoleId: null,
+              supplierName: null,
+            }),
+          );
+        }
+        if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/job-roles") {
+          return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
 
     renderAuthBoundary();
     const role = await screen.findByRole("combobox", { name: "Job role" });
@@ -306,13 +385,21 @@ describe("AuthBoundary", () => {
       vi.fn((path: string) => {
         if (path === "/api/session") {
           sessionLoads += 1;
-          return Promise.resolve(jsonResponse(sessionLoads === 1
-            ? { ...authenticatedPayload, setup: { access: "WAITING" } }
-            : authenticatedPayload));
+          return Promise.resolve(
+            jsonResponse(
+              sessionLoads === 1
+                ? { ...authenticatedPayload, setup: { access: "WAITING" } }
+                : authenticatedPayload,
+            ),
+          );
         }
-        return Promise.resolve(jsonResponse({
-          parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: `csrf-${sessionLoads}`,
-        }));
+        return Promise.resolve(
+          jsonResponse({
+            parameterName: "_csrf",
+            headerName: "X-XSRF-TOKEN",
+            token: `csrf-${sessionLoads}`,
+          }),
+        );
       }),
     );
 
@@ -331,9 +418,15 @@ describe("AuthBoundary", () => {
         if (failSessionRefresh && path === "/api/session") {
           return Promise.resolve(new Response(null, { status: 503 }));
         }
-        return Promise.resolve(path === "/api/session"
-          ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
-          : jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" }));
+        return Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse({ ...authenticatedPayload, setup: { access: "WAITING" } })
+            : jsonResponse({
+                parameterName: "_csrf",
+                headerName: "X-XSRF-TOKEN",
+                token: "csrf-value",
+              }),
+        );
       }),
     );
 
@@ -342,23 +435,31 @@ describe("AuthBoundary", () => {
     failSessionRefresh = true;
     fireEvent.click(checkAgain);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t check the setup status");
-    expect(screen.getByText(
-      "This application is being configured. Please speak to your administrator.",
-    )).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t check the setup status",
+    );
+    expect(
+      screen.getByText("This application is being configured. Please speak to your administrator."),
+    ).toBeInTheDocument();
     expect(openAccountMenu()).toBeInTheDocument();
   });
 
   it("keeps permitted authenticated content available when a request is denied", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse(authenticatedPayload)
-          : path === "/api/csrf"
-            ? jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" })
-            : new Response(null, { status: 403 }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse(authenticatedPayload)
+            : path === "/api/csrf"
+              ? jsonResponse({
+                  parameterName: "_csrf",
+                  headerName: "X-XSRF-TOKEN",
+                  token: "csrf-value",
+                })
+              : new Response(null, { status: 403 }),
+        ),
+      ),
     );
 
     renderAuthBoundary(<DenialTrigger />);
@@ -376,18 +477,26 @@ describe("AuthBoundary", () => {
   it("renders the anonymous landing after an authenticated request receives 401", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => Promise.resolve(
-        path === "/api/session"
-          ? jsonResponse(authenticatedPayload)
-          : path === "/api/csrf"
-            ? jsonResponse({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf-value" })
-            : new Response(null, { status: 401 }),
-      )),
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/session"
+            ? jsonResponse(authenticatedPayload)
+            : path === "/api/csrf"
+              ? jsonResponse({
+                  parameterName: "_csrf",
+                  headerName: "X-XSRF-TOKEN",
+                  token: "csrf-value",
+                })
+              : new Response(null, { status: 401 }),
+        ),
+      ),
     );
 
     renderAuthBoundary(<SignOutTrigger />);
 
-    expect(await screen.findByRole("heading", { name: "Welcome to Simple Org Chart" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Simple Org Chart" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
 });

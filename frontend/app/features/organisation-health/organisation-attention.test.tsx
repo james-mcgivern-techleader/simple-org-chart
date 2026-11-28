@@ -18,27 +18,70 @@ const ids = {
 const attention: OrganisationHealthAttention = {
   additionalRootCount: 2,
   rootCandidates: [
-    { positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false },
-    { positionId: ids.person, jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false },
-    { positionId: "00000000-0000-4000-8000-000000000007", jobRoleName: "Researcher", occupantFullName: null, vacant: true },
+    {
+      positionId: ids.root,
+      jobRoleName: "Director",
+      occupantFullName: "Ada Lovelace",
+      vacant: false,
+    },
+    {
+      positionId: ids.person,
+      jobRoleName: "Lead",
+      occupantFullName: "Grace Hopper",
+      vacant: false,
+    },
+    {
+      positionId: "00000000-0000-4000-8000-000000000007",
+      jobRoleName: "Researcher",
+      occupantFullName: null,
+      vacant: true,
+    },
   ],
   positionsWithoutTeams: [
-    { positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false },
-    { positionId: ids.person, jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false },
+    {
+      positionId: ids.root,
+      jobRoleName: "Director",
+      occupantFullName: "Ada Lovelace",
+      vacant: false,
+    },
+    {
+      positionId: ids.person,
+      jobRoleName: "Lead",
+      occupantFullName: "Grace Hopper",
+      vacant: false,
+    },
   ],
   incompleteProfiles: [],
   onePersonTeams: [
     { teamId: ids.team, teamName: "Research" },
     { teamId: ids.otherTeam, teamName: "Security" },
   ],
-  similarJobRoles: [{
-    firstRoleId: ids.firstRole,
-    firstRoleName: "Software Engineer",
-    secondRoleId: ids.secondRole,
-    secondRoleName: "Software Enginer",
-  }],
-  vacantManagers: [{ positionId: ids.secondRole, jobRoleName: "Manager", occupantFullName: null, vacant: true, directReportCount: 2 }],
-  wideManagerSpans: [{ positionId: ids.root, jobRoleName: "Director", occupantFullName: "Ada Lovelace", vacant: false, directReportCount: 11 }],
+  similarJobRoles: [
+    {
+      firstRoleId: ids.firstRole,
+      firstRoleName: "Software Engineer",
+      secondRoleId: ids.secondRole,
+      secondRoleName: "Software Enginer",
+    },
+  ],
+  vacantManagers: [
+    {
+      positionId: ids.secondRole,
+      jobRoleName: "Manager",
+      occupantFullName: null,
+      vacant: true,
+      directReportCount: 2,
+    },
+  ],
+  wideManagerSpans: [
+    {
+      positionId: ids.root,
+      jobRoleName: "Director",
+      occupantFullName: "Ada Lovelace",
+      vacant: false,
+      directReportCount: 11,
+    },
+  ],
 };
 
 function renderAttention(value = attention) {
@@ -78,20 +121,34 @@ describe("OrganisationAttention", () => {
   it("uses the approved focused and filtered destinations for every result", () => {
     renderAttention();
 
-    expect(screen.getAllByRole("link", { name: "Edit Director — Ada Lovelace position" })[0])
-      .toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
-    expect(screen.getByRole("link", { name: "Edit Researcher — Vacant position" }))
-      .toHaveAttribute("href", "/positions?editPositionId=00000000-0000-4000-8000-000000000007");
-    expect(screen.getByRole("link", { name: "Edit Manager — Vacant position (2 direct-report positions)" }))
-      .toHaveAttribute("href", `/positions?editPositionId=${ids.secondRole}`);
-    expect(screen.getByRole("link", { name: "View Research team in org chart" }))
-      .toHaveAttribute("href", `/org-chart?teamId=${ids.team}`);
-    expect(screen.getByRole("link", { name: "View Security team in org chart" }))
-      .toHaveAttribute("href", `/org-chart?teamId=${ids.otherTeam}`);
-    expect(screen.getByRole("link", { name: "Review Software Engineer and Software Enginer job roles" }))
-      .toHaveAttribute("href", "/job-roles");
-    expect(screen.getByRole("link", { name: "Edit Director — Ada Lovelace position (11 direct-report positions)" }))
-      .toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
+    expect(
+      screen.getAllByRole("link", { name: "Edit Director — Ada Lovelace position" })[0],
+    ).toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
+    expect(screen.getByRole("link", { name: "Edit Researcher — Vacant position" })).toHaveAttribute(
+      "href",
+      "/positions?editPositionId=00000000-0000-4000-8000-000000000007",
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "Edit Manager — Vacant position (2 direct-report positions)",
+      }),
+    ).toHaveAttribute("href", `/positions?editPositionId=${ids.secondRole}`);
+    expect(screen.getByRole("link", { name: "View Research team in org chart" })).toHaveAttribute(
+      "href",
+      `/org-chart?teamId=${ids.team}`,
+    );
+    expect(screen.getByRole("link", { name: "View Security team in org chart" })).toHaveAttribute(
+      "href",
+      `/org-chart?teamId=${ids.otherTeam}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Review Software Engineer and Software Enginer job roles" }),
+    ).toHaveAttribute("href", "/job-roles");
+    expect(
+      screen.getByRole("link", {
+        name: "Edit Director — Ada Lovelace position (11 direct-report positions)",
+      }),
+    ).toHaveAttribute("href", `/positions?editPositionId=${ids.root}`);
   });
 
   it("moves zero-count categories into healthy signals with their destination available when active", () => {
@@ -113,8 +170,10 @@ describe("OrganisationAttention", () => {
       ...attention,
       incompleteProfiles: [{ userId: ids.person, fullName: "Grace Hopper" }],
     });
-    expect(screen.getByRole("link", { name: "Review 1 incomplete profile" }))
-      .toHaveAttribute("href", "/users?healthFilter=incomplete-profile");
+    expect(screen.getByRole("link", { name: "Review 1 incomplete profile" })).toHaveAttribute(
+      "href",
+      "/users?healthFilter=incomplete-profile",
+    );
   });
 
   it("uses standalone link names and never labels matrix reporting unhealthy", () => {

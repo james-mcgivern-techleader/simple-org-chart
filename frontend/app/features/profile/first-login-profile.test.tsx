@@ -53,28 +53,39 @@ describe("FirstLoginProfile", () => {
   });
 
   it("shows the focused first-sign-in copy and the existing profile fields", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = pathOf(input);
-      if (path === "/api/session") return Promise.resolve(json(session));
-      if (path === "/api/csrf") {
-        return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
-      }
-      if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/positions") return Promise.resolve(json([]));
-      if (path === "/api/teams") return Promise.resolve(json([]));
-      if (path === "/api/job-roles") {
-        return Promise.resolve(json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]));
-      }
-      return Promise.resolve(json({}, 404));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = pathOf(input);
+        if (path === "/api/session") return Promise.resolve(json(session));
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }),
+          );
+        }
+        if (path === "/api/profile") return Promise.resolve(json(profile));
+        if (path === "/api/positions") return Promise.resolve(json([]));
+        if (path === "/api/teams") return Promise.resolve(json([]));
+        if (path === "/api/job-roles") {
+          return Promise.resolve(
+            json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]),
+          );
+        }
+        return Promise.resolve(json({}, 404));
+      }),
+    );
 
     renderScreen();
 
     expect(await screen.findByText("First sign-in")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Complete your profile" })).toBeInTheDocument();
-    expect(screen.getByText(
-      "Review your details before entering the application. Your full name and job role are required.",
-    )).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Complete your profile" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Review your details before entering the application. Your full name and job role are required.",
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Ada Lovelace");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("ada@example.com");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute("readonly");
@@ -88,22 +99,32 @@ describe("FirstLoginProfile", () => {
 
   it("shows profile loading and a safe profile load failure", async () => {
     let failProfile = false;
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = pathOf(input);
-      if (path === "/api/session") return Promise.resolve(json(session));
-      if (path === "/api/csrf") {
-        return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
-      }
-      if (path === "/api/profile") {
-        return failProfile
-          ? Promise.resolve(json({ detail: "private" }, 500))
-          : new Promise<Response>(() => undefined);
-      }
-      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") return Promise.resolve(json([]));
-      return Promise.resolve(json({}, 404));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = pathOf(input);
+        if (path === "/api/session") return Promise.resolve(json(session));
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }),
+          );
+        }
+        if (path === "/api/profile") {
+          return failProfile
+            ? Promise.resolve(json({ detail: "private" }, 500))
+            : new Promise<Response>(() => undefined);
+        }
+        if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions")
+          return Promise.resolve(json([]));
+        return Promise.resolve(json({}, 404));
+      }),
+    );
 
-    const view = renderWithTheme(<SessionProvider><FirstLoginProfile /></SessionProvider>);
+    const view = renderWithTheme(
+      <SessionProvider>
+        <FirstLoginProfile />
+      </SessionProvider>,
+    );
     expect(await screen.findByRole("progressbar", { name: "Loading profile" })).toBeInTheDocument();
 
     view.unmount();
@@ -116,53 +137,79 @@ describe("FirstLoginProfile", () => {
 
   it("keeps the form visible for catalogue and save failures", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const request = input instanceof Request
-        ? input
-        : new Request(new URL(input.toString(), window.location.href));
+      const request =
+        input instanceof Request
+          ? input
+          : new Request(new URL(input.toString(), window.location.href));
       const path = new URL(request.url).pathname;
       if (path === "/api/session") return Promise.resolve(json(session));
       if (path === "/api/csrf") {
-        return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
+        return Promise.resolve(
+          json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }),
+        );
       }
-      if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(json({}, 500));
+      if (path === "/api/profile" && request.method === "PUT")
+        return Promise.resolve(json({}, 500));
       if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") return Promise.resolve(json([], 500));
+      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions")
+        return Promise.resolve(json([], 500));
       return Promise.resolve(json({}, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const first = renderWithTheme(<SessionProvider><FirstLoginProfile /></SessionProvider>);
+    const first = renderWithTheme(
+      <SessionProvider>
+        <FirstLoginProfile />
+      </SessionProvider>,
+    );
 
-    expect(await screen.findByText("We couldn’t load teams. Please try again.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("We couldn’t load teams. Please try again."),
+    ).toBeInTheDocument();
     expect(screen.getByText("We couldn’t load job roles. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Complete profile" })).toBeDisabled();
     first.unmount();
 
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const request = input instanceof Request
-        ? input
-        : new Request(new URL(input.toString(), window.location.href));
-      const path = new URL(request.url).pathname;
-      if (path === "/api/session") return Promise.resolve(json(session));
-      if (path === "/api/csrf") {
-        return Promise.resolve(json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }));
-      }
-      if (path === "/api/profile" && request.method === "PUT") return Promise.resolve(json({}, 500));
-      if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/positions") return Promise.resolve(json([]));
-      if (path === "/api/teams") return Promise.resolve(json([]));
-      if (path === "/api/job-roles") {
-        return Promise.resolve(json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]));
-      }
-      return Promise.resolve(json({}, 404));
-    }));
-    const second = renderWithTheme(<SessionProvider><FirstLoginProfile /></SessionProvider>);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const request =
+          input instanceof Request
+            ? input
+            : new Request(new URL(input.toString(), window.location.href));
+        const path = new URL(request.url).pathname;
+        if (path === "/api/session") return Promise.resolve(json(session));
+        if (path === "/api/csrf") {
+          return Promise.resolve(
+            json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" }),
+          );
+        }
+        if (path === "/api/profile" && request.method === "PUT")
+          return Promise.resolve(json({}, 500));
+        if (path === "/api/profile") return Promise.resolve(json(profile));
+        if (path === "/api/positions") return Promise.resolve(json([]));
+        if (path === "/api/teams") return Promise.resolve(json([]));
+        if (path === "/api/job-roles") {
+          return Promise.resolve(
+            json([{ id: "0199aabb-1234-7abc-8def-0123456789ab", name: "Engineer" }]),
+          );
+        }
+        return Promise.resolve(json({}, 404));
+      }),
+    );
+    const second = renderWithTheme(
+      <SessionProvider>
+        <FirstLoginProfile />
+      </SessionProvider>,
+    );
     const role = await screen.findByRole("combobox", { name: "Job role" });
     fireEvent.focus(role);
     fireEvent.change(role, { target: { value: "Eng" } });
     fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
     fireEvent.click(await screen.findByRole("button", { name: "Complete profile" }));
-    expect(await screen.findByText("We couldn’t save your profile. Please try again.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("We couldn’t save your profile. Please try again."),
+    ).toBeInTheDocument();
     second.unmount();
   });
 });

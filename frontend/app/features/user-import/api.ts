@@ -1,6 +1,10 @@
 import type { z } from "zod";
 
-import type { UserImportDraftCreateRequest, UserImportDraftSettingsRequest, UserImportWorkflowResponse } from "../../api/generated/types.gen";
+import type {
+  UserImportDraftCreateRequest,
+  UserImportDraftSettingsRequest,
+  UserImportWorkflowResponse,
+} from "../../api/generated/types.gen";
 import {
   zConfirmUserImportPreviewResponse,
   zCreateUserImportDraftResponse,
@@ -41,34 +45,46 @@ import {
 type RequestPassthrough = ImportRequestPassthrough;
 export type ImportMutationFailure = SharedImportMutationFailure;
 export type LoadImportWorkflowResult =
-  | { status: "success"; workflow: UserImportWorkflow }
-  | RequestPassthrough
-  | { status: "failure" };
+  { status: "success"; workflow: UserImportWorkflow } | RequestPassthrough | { status: "failure" };
 export type CreateImportDraftResult =
   | { status: "success"; draft: UserImportDraft }
   | { status: "upload-rejected"; issues: UserImportIssue[] }
   | ImportMutationFailure;
-export type UpdateImportDraftResult = { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
+export type UpdateImportDraftResult =
+  { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
 export type GenerateImportPreviewResult =
   | { status: "success"; preview: UserImportPreview }
   | { status: "mapping-rejected"; draft: UserImportDraft }
   | ImportMutationFailure;
-export type ReturnPreviewToDraftResult = { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
-export type RevalidateImportPreviewResult = { status: "success"; preview: UserImportPreview } | ImportMutationFailure;
+export type ReturnPreviewToDraftResult =
+  { status: "success"; draft: UserImportDraft } | ImportMutationFailure;
+export type RevalidateImportPreviewResult =
+  { status: "success"; preview: UserImportPreview } | ImportMutationFailure;
 export type ConfirmImportPreviewResult = ConfirmImportResult<UserImportConfirmationResult>;
 export type ImportInheritance = { kind: "draft" | "preview"; id: string };
 
-async function workflow(response: Response, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportWorkflow | null> {
+async function workflow(
+  response: Response,
+  schema: z.ZodType<UserImportWorkflowResponse>,
+): Promise<UserImportWorkflow | null> {
   return parseWorkflowResponse(response, schema);
 }
 
-async function draft(response: Response, status: number, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportDraft | null> {
+async function draft(
+  response: Response,
+  status: number,
+  schema: z.ZodType<UserImportWorkflowResponse>,
+): Promise<UserImportDraft | null> {
   if (response.status !== status) return null;
   const decoded = await workflow(response, schema);
   return decoded?.kind === "draft" ? decoded.draft : null;
 }
 
-async function preview(response: Response, status: number, schema: z.ZodType<UserImportWorkflowResponse>): Promise<UserImportPreview | null> {
+async function preview(
+  response: Response,
+  status: number,
+  schema: z.ZodType<UserImportWorkflowResponse>,
+): Promise<UserImportPreview | null> {
   if (response.status !== status) return null;
   const decoded = await workflow(response, schema);
   return decoded?.kind === "preview" ? decoded.preview : null;
@@ -77,7 +93,8 @@ async function preview(response: Response, status: number, schema: z.ZodType<Use
 export async function loadImportWorkflow(request: ApiRequest): Promise<LoadImportWorkflowResult> {
   try {
     const result = await request("/api/imports/users/workflow", {
-      method: "GET", headers: { Accept: "application/json" },
+      method: "GET",
+      headers: { Accept: "application/json" },
     });
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
@@ -103,7 +120,9 @@ export async function createImportDraft(
   form.append("settings", new Blob([JSON.stringify(settings)], { type: "application/json" }));
   try {
     const result = await request("/api/imports/users/drafts", {
-      method: "POST", headers: { Accept: "application/json" }, body: form,
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: form,
     });
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
@@ -113,9 +132,14 @@ export async function createImportDraft(
       return decoded ? { status: "success", draft: decoded } : { status: "indeterminate" };
     }
     if (result.response.status === 422) {
-      const error = parseImportError(zUserImportApiError, await readImportJson(result.response), 422);
+      const error = parseImportError(
+        zUserImportApiError,
+        await readImportJson(result.response),
+        422,
+      );
       return error?.code === "IMPORT_DRAFT_INVALID" && error.issues !== undefined
-        ? { status: "upload-rejected", issues: error.issues } : { status: "indeterminate" };
+        ? { status: "upload-rejected", issues: error.issues }
+        : { status: "indeterminate" };
     }
     return classifyImportMutationFailure(result.response, zUserImportApiError);
   } catch {
@@ -154,9 +178,13 @@ export async function generateImportPreview(
   etag: string,
 ): Promise<GenerateImportPreviewResult> {
   try {
-    const result = await request(`/api/imports/users/drafts/${encodeURIComponent(draftId)}/previews`, {
-      method: "POST", headers: { Accept: "application/json", "If-Match": etag },
-    });
+    const result = await request(
+      `/api/imports/users/drafts/${encodeURIComponent(draftId)}/previews`,
+      {
+        method: "POST",
+        headers: { Accept: "application/json", "If-Match": etag },
+      },
+    );
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
@@ -167,9 +195,10 @@ export async function generateImportPreview(
     if (result.response.status === 422) {
       const payload = await readImportJson(result.response);
       const error = parseImportError(zUserImportApiError, payload, 422);
-      const recovered = error?.code === "IMPORT_DRAFT_INVALID" && error.workflow !== undefined
-        ? attachWorkflowEtag(error.workflow, result.response.headers.get("ETag"))
-        : null;
+      const recovered =
+        error?.code === "IMPORT_DRAFT_INVALID" && error.workflow !== undefined
+          ? attachWorkflowEtag(error.workflow, result.response.headers.get("ETag"))
+          : null;
       return recovered?.kind === "draft"
         ? { status: "mapping-rejected", draft: recovered.draft }
         : { status: "indeterminate" };
@@ -186,9 +215,13 @@ export async function returnPreviewToDraft(
   etag: string,
 ): Promise<ReturnPreviewToDraftResult> {
   try {
-    const result = await request(`/api/imports/users/previews/${encodeURIComponent(previewId)}/drafts`, {
-      method: "POST", headers: { Accept: "application/json", "If-Match": etag },
-    });
+    const result = await request(
+      `/api/imports/users/previews/${encodeURIComponent(previewId)}/drafts`,
+      {
+        method: "POST",
+        headers: { Accept: "application/json", "If-Match": etag },
+      },
+    );
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
@@ -208,9 +241,13 @@ export async function revalidateImportPreview(
   etag: string,
 ): Promise<RevalidateImportPreviewResult> {
   try {
-    const result = await request(`/api/imports/users/previews/${encodeURIComponent(previewId)}/revalidations`, {
-      method: "POST", headers: { Accept: "application/json", "If-Match": etag },
-    });
+    const result = await request(
+      `/api/imports/users/previews/${encodeURIComponent(previewId)}/revalidations`,
+      {
+        method: "POST",
+        headers: { Accept: "application/json", "If-Match": etag },
+      },
+    );
     const auth = importRequestPassthrough(result);
     if (auth) return auth;
     if (result.kind !== "success") return { status: "indeterminate" };
@@ -240,15 +277,21 @@ export async function confirmImportPreview(
     zUserImportApiError,
   );
   return outcome.status === "success"
-    ? { status: "success", result: toUserImportConfirmationResult(outcome.result) } : outcome;
+    ? { status: "success", result: toUserImportConfirmationResult(outcome.result) }
+    : outcome;
 }
 
 export function blankImportSettings(): UserImportDraftSettings {
   return {
     mappings: {
-      fullNameTemplate: null, emailTemplate: null, jobRoleNameTemplate: null,
-      managerEmailTemplate: null, teamNameTemplate: null, supplierNameTemplate: null,
-      isAdminColumn: null, fixedIsAdmin: null,
+      fullNameTemplate: null,
+      emailTemplate: null,
+      jobRoleNameTemplate: null,
+      managerEmailTemplate: null,
+      teamNameTemplate: null,
+      supplierNameTemplate: null,
+      isAdminColumn: null,
+      fixedIsAdmin: null,
     },
     existingEmailStrategy: "ERROR" satisfies ExistingEmailStrategy,
   };

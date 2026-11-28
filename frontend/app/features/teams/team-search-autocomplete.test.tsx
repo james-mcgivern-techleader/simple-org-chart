@@ -16,15 +16,25 @@ function jsonResult(payload: unknown): ApiRequestResult {
   return { kind: "success", response: new Response(JSON.stringify(payload), { status: 200 }) };
 }
 
-function Controlled({ request, onChange = () => undefined }: {
+function Controlled({
+  request,
+  onChange = () => undefined,
+}: {
   request: ApiRequest;
   onChange?: (value: TeamSearchOption | null) => void;
 }) {
   const [value, setValue] = useState<TeamSearchOption | null>(null);
-  return <TeamSearchAutocomplete disabled={false} request={request} value={value} onChange={(next) => {
-    setValue(next);
-    onChange(next);
-  }} />;
+  return (
+    <TeamSearchAutocomplete
+      disabled={false}
+      request={request}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
 }
 
 describe("TeamSearchAutocomplete", () => {
@@ -45,8 +55,14 @@ describe("TeamSearchAutocomplete", () => {
   it("selects with Enter without submitting the containing form", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(teams));
     const onChange = vi.fn<(value: TeamSearchOption | null) => void>();
-    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>((event) => event.preventDefault());
-    renderWithTheme(<form onSubmit={onSubmit}><Controlled request={request} onChange={onChange} /></form>);
+    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>((event) =>
+      event.preventDefault(),
+    );
+    renderWithTheme(
+      <form onSubmit={onSubmit}>
+        <Controlled request={request} onChange={onChange} />
+      </form>,
+    );
     const input = screen.getByRole("combobox", { name: "Team name" });
     fireEvent.change(input, { target: { value: "Pla" } });
     await screen.findAllByRole("option");

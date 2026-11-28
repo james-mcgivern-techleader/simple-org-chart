@@ -40,7 +40,10 @@ const useProfileHook = vi.fn(() => ({
   state: loadedProfileState,
 }));
 const useTeamsHook = vi.fn(() => ({
-  state: { status: "loaded" as const, teams: [{ id: teamId, name: "Platform", colour: "#123456" }] },
+  state: {
+    status: "loaded" as const,
+    teams: [{ id: teamId, name: "Platform", colour: "#123456" }],
+  },
 }));
 const useJobRolesHook = vi.fn(() => ({
   state: { status: "loaded" as const, jobRoles: [{ id: jobRoleId, name: "Engineer" }] },
@@ -96,12 +99,15 @@ describe("SetupWizard", () => {
   });
 
   it("only advances after the server accepts the job role", async () => {
-    createJobRole
-      .mockResolvedValueOnce({ status: "failure" })
-      .mockResolvedValueOnce({ status: "success", setup: { access: "OWNER", step: "TEAM", jobRoleId } });
+    createJobRole.mockResolvedValueOnce({ status: "failure" }).mockResolvedValueOnce({
+      status: "success",
+      setup: { access: "OWNER", step: "TEAM", jobRoleId },
+    });
     renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "JOB_ROLE" }} />);
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Job role name" }), { target: { value: "Engineer" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Job role name" }), {
+      target: { value: "Engineer" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t save this step");
     expect(screen.getByRole("textbox", { name: "Job role name" })).toHaveValue("Engineer");
@@ -119,7 +125,9 @@ describe("SetupWizard", () => {
     fireEvent.change(input, { target: { value: "CTO" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("A job role with that name already exists.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A job role with that name already exists.",
+    );
     expect(input).toHaveValue("CTO");
     expect(screen.queryByRole("textbox", { name: "Team name" })).toBeNull();
   });
@@ -140,9 +148,7 @@ describe("SetupWizard", () => {
   });
 
   it("can skip the optional team and opens the full profile with the created role selected", async () => {
-    skipTeam
-      .mockResolvedValueOnce({ status: "failure" })
-      .mockResolvedValueOnce({
+    skipTeam.mockResolvedValueOnce({ status: "failure" }).mockResolvedValueOnce({
       status: "success",
       setup: { access: "OWNER", step: "PROFILE", jobRoleId },
     });
@@ -183,8 +189,12 @@ describe("SetupWizard", () => {
     });
     renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "TEAM", jobRoleId }} />);
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Team name" }), { target: { value: "Platform" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Team colour" }), { target: { value: "#123456" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Team name" }), {
+      target: { value: "Platform" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Team colour" }), {
+      target: { value: "#123456" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(await screen.findByRole("combobox", { name: "Team" })).toHaveValue("Platform");
@@ -193,17 +203,22 @@ describe("SetupWizard", () => {
     expect(useProfileHook).toHaveBeenCalled();
     expect(useTeamsHook).toHaveBeenCalled();
     expect(useJobRolesHook).toHaveBeenCalled();
-    fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), { target: { value: "Configured Admin" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), {
+      target: { value: "Configured Admin" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(createTeam).toHaveBeenCalledWith(request, { name: "Platform", colour: "#123456" });
-    expect(completeProfile).toHaveBeenCalledWith(request, expect.objectContaining({
-      fullName: "Configured Admin",
-      managerPositionId: null,
-      jobRoleId,
-      teamId,
-    }));
+    expect(completeProfile).toHaveBeenCalledWith(
+      request,
+      expect.objectContaining({
+        fullName: "Configured Admin",
+        managerPositionId: null,
+        jobRoleId,
+        teamId,
+      }),
+    );
   });
 
   it("keeps the profile draft mounted, explains a reporting cycle, and clears it before retry", async () => {
@@ -214,7 +229,9 @@ describe("SetupWizard", () => {
     completeProfile
       .mockResolvedValueOnce({ status: "reporting-cycle" })
       .mockReturnValueOnce(retry.promise);
-    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />);
+    renderWithTheme(
+      <SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />,
+    );
 
     const name = screen.getByRole("textbox", { name: "Full name" });
     fireEvent.change(name, { target: { value: "Configured Admin" } });
@@ -239,7 +256,9 @@ describe("SetupWizard", () => {
 
   it("shows one wizard-level generic alert when profile completion fails", async () => {
     completeProfile.mockResolvedValue({ status: "failure" });
-    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />);
+    renderWithTheme(
+      <SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Complete setup" }));
 
@@ -252,7 +271,9 @@ describe("SetupWizard", () => {
   });
 
   it("resumes directly at the server-provided profile step", () => {
-    renderWithTheme(<SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />);
+    renderWithTheme(
+      <SetupWizard setup={{ access: "OWNER", step: "PROFILE", jobRoleId, teamId }} />,
+    );
 
     expect(screen.getByRole("textbox", { name: "Full name" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Job role name" })).toBeNull();

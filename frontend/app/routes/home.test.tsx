@@ -25,16 +25,21 @@ const adminSession = {
 
 const health = {
   overview: {
-    totalPositions: 18, occupiedPositions: 18, vacantPositions: 0, vacancyRate: 0,
+    totalPositions: 18,
+    occupiedPositions: 18,
+    vacantPositions: 0,
+    vacancyRate: 0,
     totalPeople: 18,
     contractorCount: 4,
     totalTeams: 1,
-    teamSizes: [{
-      teamId: "00000000-0000-4000-8000-000000000001",
-      teamName: "Platform",
-      colour: "#123abc",
-      memberCount: 9,
-    }],
+    teamSizes: [
+      {
+        teamId: "00000000-0000-4000-8000-000000000001",
+        teamName: "Platform",
+        colour: "#123abc",
+        memberCount: 9,
+      },
+    ],
     structure: {
       managerCount: 5,
       averageManagerSpan: 2.6,
@@ -48,14 +53,19 @@ const health = {
 const attention = {
   additionalRootCount: 0,
   rootCandidates: [],
-  positionsWithoutTeams: [{
-    positionId: "00000000-0000-4000-8000-000000000002",
-    jobRoleName: "Lead", occupantFullName: "Grace Hopper", vacant: false,
-  }],
+  positionsWithoutTeams: [
+    {
+      positionId: "00000000-0000-4000-8000-000000000002",
+      jobRoleName: "Lead",
+      occupantFullName: "Grace Hopper",
+      vacant: false,
+    },
+  ],
   incompleteProfiles: [],
   onePersonTeams: [],
   similarJobRoles: [],
-  wideManagerSpans: [], vacantManagers: [],
+  wideManagerSpans: [],
+  vacantManagers: [],
 };
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -72,7 +82,9 @@ function requestPath(input: RequestInfo | URL): string {
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => { resolve = nextResolve; });
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
   return { promise, resolve };
 }
 
@@ -85,11 +97,13 @@ function renderHome(
     const path = requestPath(input);
     if (path === "/api/session") return Promise.resolve(jsonResponse(session));
     if (path === "/api/csrf") {
-      return Promise.resolve(jsonResponse({
-        parameterName: "_csrf",
-        headerName: "X-XSRF-TOKEN",
-        token: "csrf-value",
-      }));
+      return Promise.resolve(
+        jsonResponse({
+          parameterName: "_csrf",
+          headerName: "X-XSRF-TOKEN",
+          token: "csrf-value",
+        }),
+      );
     }
     if (path === "/api/organisation-health") {
       const response = healthResponses[Math.min(healthIndex, healthResponses.length - 1)];
@@ -122,8 +136,9 @@ describe("HomeRoute", () => {
     const pending = deferred<Response>();
     renderHome([pending.promise]);
 
-    expect(await screen.findByRole("status", { name: "Loading organisation health" }))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByRole("status", { name: "Loading organisation health" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("What would you like to do?")).toBeNull();
 
     pending.resolve(jsonResponse(health));
@@ -138,8 +153,9 @@ describe("HomeRoute", () => {
     expect(main).toHaveTextContent("18People");
     expect(main).toHaveTextContent("1Teams");
     expect(main).toHaveTextContent("4Contractors");
-    expect(within(main).getByRole("region", { name: "Organisation structure" }))
-      .toHaveTextContent("Average position manager span2.6");
+    expect(within(main).getByRole("region", { name: "Organisation structure" })).toHaveTextContent(
+      "Average position manager span2.6",
+    );
     expect(within(main).queryByText(/needs attention/i)).toBeNull();
     expect(within(main).queryByText("Administration")).toBeNull();
     expect(screen.queryByText("What would you like to do?")).toBeNull();
@@ -164,9 +180,11 @@ describe("HomeRoute", () => {
 
     expect(screen.getByRole("status", { name: "Loading organisation health" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Team sizes" })).toBeInTheDocument();
-    await waitFor(() => expect(
-      fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/organisation-health"),
-    ).toHaveLength(2));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/organisation-health"),
+      ).toHaveLength(2),
+    );
   });
 
   it("puts administrator attention before the overview without home-page management links", async () => {
@@ -174,7 +192,9 @@ describe("HomeRoute", () => {
 
     const attentionRegion = await screen.findByRole("region", { name: "Needs attention" });
     const teamRegion = screen.getByRole("region", { name: "Team sizes" });
-    expect(attentionRegion.compareDocumentPosition(teamRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      attentionRegion.compareDocumentPosition(teamRegion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByText("Platform")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Administration" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Manage people" })).toBeNull();
@@ -186,39 +206,54 @@ describe("HomeRoute", () => {
   });
 
   it("renders server-supplied totals and attention classifications even when they disagree", async () => {
-    renderHome([jsonResponse({
-      overview: {
-        ...health.overview,
-        vacantPositions: 3,
-        totalTeams: 20,
-        structure: { ...health.overview.structure, averageManagerSpan: 8 },
-      },
-      attention: {
-        ...attention,
-        additionalRootCount: 4,
-        wideManagerSpans: [{ ...attention.positionsWithoutTeams[0], directReportCount: 10 }],
-        vacantManagers: [{ ...attention.positionsWithoutTeams[0], directReportCount: 2 }],
-      },
-      futureMetric: true,
-    })], adminSession);
+    renderHome(
+      [
+        jsonResponse({
+          overview: {
+            ...health.overview,
+            vacantPositions: 3,
+            totalTeams: 20,
+            structure: { ...health.overview.structure, averageManagerSpan: 8 },
+          },
+          attention: {
+            ...attention,
+            additionalRootCount: 4,
+            wideManagerSpans: [{ ...attention.positionsWithoutTeams[0], directReportCount: 10 }],
+            vacantManagers: [{ ...attention.positionsWithoutTeams[0], directReportCount: 2 }],
+          },
+          futureMetric: true,
+        }),
+      ],
+      adminSession,
+    );
 
     const attentionRegion = await screen.findByRole("region", { name: "Needs attention" });
-    expect(within(attentionRegion).getByRole("heading", { name: "Wide manager spans" })).toBeInTheDocument();
-    expect(within(attentionRegion).getByRole("link", {
-      name: "Edit Lead — Grace Hopper position (10 direct-report positions)",
-    })).toBeInTheDocument();
-    expect(within(attentionRegion).getByRole("heading", { name: "Vacant management positions" })).toBeInTheDocument();
+    expect(
+      within(attentionRegion).getByRole("heading", { name: "Wide manager spans" }),
+    ).toBeInTheDocument();
+    expect(
+      within(attentionRegion).getByRole("link", {
+        name: "Edit Lead — Grace Hopper position (10 direct-report positions)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(attentionRegion).getByRole("heading", { name: "Vacant management positions" }),
+    ).toBeInTheDocument();
     expect(attentionRegion).toHaveTextContent("4 additional roots");
     expect(screen.getByRole("main")).toHaveTextContent("20Teams");
-    expect(screen.getByRole("region", { name: "Organisation structure" }))
-      .toHaveTextContent("Average position manager span8");
+    expect(screen.getByRole("region", { name: "Organisation structure" })).toHaveTextContent(
+      "Average position manager span8",
+    );
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers import and create routes when an administrator organisation is empty", async () => {
     const emptyHealth = {
       overview: {
-        totalPositions: 0, occupiedPositions: 0, vacantPositions: 0, vacancyRate: 0,
+        totalPositions: 0,
+        occupiedPositions: 0,
+        vacantPositions: 0,
+        vacancyRate: 0,
         totalPeople: 0,
         contractorCount: 0,
         totalTeams: 0,
@@ -238,35 +273,67 @@ describe("HomeRoute", () => {
         incompleteProfiles: [],
         onePersonTeams: [],
         similarJobRoles: [],
-        wideManagerSpans: [], vacantManagers: [],
+        wideManagerSpans: [],
+        vacantManagers: [],
       },
     };
     renderHome([jsonResponse(emptyHealth)], adminSession);
 
-    expect(await screen.findByRole("link", { name: "Import people" }))
-      .toHaveAttribute("href", "/organisation-data/csv");
-    expect(screen.getByRole("link", { name: "Create a position" })).toHaveAttribute("href", "/positions");
+    expect(await screen.findByRole("link", { name: "Import people" })).toHaveAttribute(
+      "href",
+      "/organisation-data/csv",
+    );
+    expect(screen.getByRole("link", { name: "Create a position" })).toHaveAttribute(
+      "href",
+      "/positions",
+    );
   });
 
   it("shows an all-vacant hierarchy without the empty-organisation setup prompt", async () => {
     const vacantHealth = {
       overview: {
-        totalPositions: 3, occupiedPositions: 0, vacantPositions: 3, vacancyRate: 100,
-        totalPeople: 0, contractorCount: 0, totalTeams: 0, teamSizes: [],
-        structure: { managerCount: 1, averageManagerSpan: 2, maximumManagerSpan: 2,
-          averageReportingDepth: 0.7, maximumReportingDepth: 1 },
+        totalPositions: 3,
+        occupiedPositions: 0,
+        vacantPositions: 3,
+        vacancyRate: 100,
+        totalPeople: 0,
+        contractorCount: 0,
+        totalTeams: 0,
+        teamSizes: [],
+        structure: {
+          managerCount: 1,
+          averageManagerSpan: 2,
+          maximumManagerSpan: 2,
+          averageReportingDepth: 0.7,
+          maximumReportingDepth: 1,
+        },
       },
       attention: {
-        additionalRootCount: 0, rootCandidates: [], positionsWithoutTeams: [], incompleteProfiles: [],
-        onePersonTeams: [], similarJobRoles: [], wideManagerSpans: [],
-        vacantManagers: [{ positionId: "00000000-0000-4000-8000-000000000009", jobRoleName: "Director",
-          occupantFullName: null, vacant: true, directReportCount: 2 }],
+        additionalRootCount: 0,
+        rootCandidates: [],
+        positionsWithoutTeams: [],
+        incompleteProfiles: [],
+        onePersonTeams: [],
+        similarJobRoles: [],
+        wideManagerSpans: [],
+        vacantManagers: [
+          {
+            positionId: "00000000-0000-4000-8000-000000000009",
+            jobRoleName: "Director",
+            occupantFullName: null,
+            vacant: true,
+            directReportCount: 2,
+          },
+        ],
       },
     };
     renderHome([jsonResponse(vacantHealth)], adminSession);
 
-    expect(await screen.findByRole("link", { name: "Edit Director — Vacant position (2 direct-report positions)" }))
-      .toHaveAttribute("href", "/positions?editPositionId=00000000-0000-4000-8000-000000000009");
+    expect(
+      await screen.findByRole("link", {
+        name: "Edit Director — Vacant position (2 direct-report positions)",
+      }),
+    ).toHaveAttribute("href", "/positions?editPositionId=00000000-0000-4000-8000-000000000009");
     expect(screen.queryByRole("heading", { name: "Add your first people" })).toBeNull();
     expect(screen.queryByText("Your organisation is ready to grow")).toBeNull();
     expect(screen.getByText("Vacancy rate").parentElement).toHaveTextContent("100%");
@@ -275,7 +342,9 @@ describe("HomeRoute", () => {
   it("treats missing attention in an administrator response as a retryable error", async () => {
     renderHome([jsonResponse(health)], adminSession);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load organisation health");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t load organisation health",
+    );
     expect(screen.queryByRole("region", { name: "Team sizes" })).toBeNull();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });

@@ -50,9 +50,11 @@ export function useTeamSearch({
   const searchGeneration = useRef(0);
   const cache = useRef(new Map<string, TeamSearchOption[]>());
   const initialSeed = searchSeed(initialInputValue);
-  const rawSeeds = useRef(new Map<string, string>(initialSeed === null
-    ? []
-    : [[initialSeed, initialInputValue.slice(0, 3)]]));
+  const rawSeeds = useRef(
+    new Map<string, string>(
+      initialSeed === null ? [] : [[initialSeed, initialInputValue.slice(0, 3)]],
+    ),
+  );
   const seed = searchSeed(searchQuery);
 
   useEffect(() => {
@@ -60,10 +62,11 @@ export function useTeamSearch({
     if (seed === null || cache.current.has(seed)) return;
     const controller = new AbortController();
     const rawSeed = rawSeeds.current.get(seed) ?? seed;
-    const abortableRequest: ApiRequest = (input, init = {}) => request(input, {
-      ...init,
-      signal: controller.signal,
-    });
+    const abortableRequest: ApiRequest = (input, init = {}) =>
+      request(input, {
+        ...init,
+        signal: controller.signal,
+      });
     setSearchState("loading");
     void searchTeams(abortableRequest, rawSeed).then((result) => {
       if (searchGeneration.current !== generation) return;

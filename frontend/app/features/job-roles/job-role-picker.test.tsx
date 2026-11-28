@@ -52,7 +52,9 @@ describe("JobRolePicker", () => {
     const onJobRoleIdChange = vi.fn();
 
     function Harness() {
-      const [jobRolesState, setJobRolesState] = useState<JobRoleOptionsState>({ status: "loading" });
+      const [jobRolesState, setJobRolesState] = useState<JobRoleOptionsState>({
+        status: "loading",
+      });
       return (
         <>
           <JobRolePicker
@@ -61,7 +63,10 @@ describe("JobRolePicker", () => {
             jobRolesState={jobRolesState}
             onJobRoleIdChange={onJobRoleIdChange}
           />
-          <button onClick={() => setJobRolesState({ status: "loaded", jobRoles: roles })} type="button">
+          <button
+            onClick={() => setJobRolesState({ status: "loaded", jobRoles: roles })}
+            type="button"
+          >
             Finish loading
           </button>
         </>

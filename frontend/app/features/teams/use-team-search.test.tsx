@@ -17,14 +17,18 @@ function jsonResult(payload: unknown, status = 200): ApiRequestResult {
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolver) => { resolve = resolver; });
+  const promise = new Promise<T>((resolver) => {
+    resolve = resolver;
+  });
   return { promise, resolve };
 }
 
 function requestedQuery(request: ReturnType<typeof vi.fn<ApiRequest>>, index = 0): string | null {
   const input = request.mock.calls[index][0];
-  return new URL(input instanceof Request ? input.url : input.toString(), window.location.href)
-    .searchParams.get("query");
+  return new URL(
+    input instanceof Request ? input.url : input.toString(),
+    window.location.href,
+  ).searchParams.get("query");
 }
 
 function renderTeamSearch(
@@ -35,9 +39,14 @@ function renderTeamSearch(
   onInputValueChange = vi.fn<(value: string) => void>(),
 ) {
   const rendered = renderHook(
-    ({ selected }) => useTeamSearch({
-      request, value: selected, onChange, initialInputValue, onInputValueChange,
-    }),
+    ({ selected }) =>
+      useTeamSearch({
+        request,
+        value: selected,
+        onChange,
+        initialInputValue,
+        onInputValueChange,
+      }),
     { initialProps: { selected: value } },
   );
   return { ...rendered, onChange, onInputValueChange };
@@ -53,7 +62,10 @@ describe("useTeamSearch querying", () => {
     await waitFor(() => expect(result.current.searchState).toBe("loaded"));
     expect(requestedQuery(request)).toBe("Pla");
     act(() => result.current.input("Platform"));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["0199aabb-5678-7abc-8def-0123456789a1", "0199aabb-5678-7abc-8def-0123456789a2"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([
+      "0199aabb-5678-7abc-8def-0123456789a1",
+      "0199aabb-5678-7abc-8def-0123456789a2",
+    ]);
     expect(request).toHaveBeenCalledOnce();
   });
 
@@ -64,12 +76,15 @@ describe("useTeamSearch querying", () => {
     await waitFor(() => expect(result.current.searchState).toBe("loaded"));
     expect(requestedQuery(request)).toBe("COR");
     act(() => result.current.input("core "));
-    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual(["0199aabb-5678-7abc-8def-0123456789a1"]);
+    expect(result.current.visibleOptions.map(({ id }) => id)).toEqual([
+      "0199aabb-5678-7abc-8def-0123456789a1",
+    ]);
     expect(request).toHaveBeenCalledOnce();
   });
 
   it("supports initial input, validation, empty results, and retry", async () => {
-    const request = vi.fn<ApiRequest>()
+    const request = vi
+      .fn<ApiRequest>()
       .mockResolvedValueOnce(jsonResult({}, 500))
       .mockResolvedValueOnce(jsonResult([]));
     const { result } = renderTeamSearch(request, null, undefined, "Errant");
@@ -84,7 +99,8 @@ describe("useTeamSearch querying", () => {
   it("suppresses stale responses and aborts work on unmount", async () => {
     const older = deferred<ApiRequestResult>();
     const newer = deferred<ApiRequestResult>();
-    const request = vi.fn<ApiRequest>()
+    const request = vi
+      .fn<ApiRequest>()
       .mockReturnValueOnce(older.promise)
       .mockReturnValueOnce(newer.promise);
     const rendered = renderTeamSearch(request);

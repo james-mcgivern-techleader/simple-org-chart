@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { TeamRequest } from "./generated/types.gen";
-import { zApiError, zImportIdempotencyKey, zListTeamsResponse, zTeamRequest } from "./generated/zod.gen";
+import {
+  zApiError,
+  zImportIdempotencyKey,
+  zListTeamsResponse,
+  zTeamRequest,
+} from "./generated/zod.gen";
 import { parseApiResponse } from "./parse-response";
 
 const id = "019b02b0-1234-7000-8000-123456789abc";
@@ -32,17 +37,26 @@ describe("generated API response boundary", () => {
   });
 
   it.each([
-    "1-1-1-1-1", "80000000000000000000000000000001",
-    "80000000-0000-0000-0000-00000000000g", "80000000-0000-0000-0000-000000000001\n",
-    " 80000000-0000-0000-0000-000000000001", "{80000000-0000-0000-0000-000000000001}",
+    "1-1-1-1-1",
+    "80000000000000000000000000000001",
+    "80000000-0000-0000-0000-00000000000g",
+    "80000000-0000-0000-0000-000000000001\n",
+    " 80000000-0000-0000-0000-000000000001",
+    "{80000000-0000-0000-0000-000000000001}",
   ])("rejects malformed UUID syntax in generated response fields: %s", (uuid) => {
-    expect(parseApiResponse(zListTeamsResponse, [{ id: uuid, name: "Imported", colour: "#123abc", teamSize: 1 }])).toBeNull();
+    expect(
+      parseApiResponse(zListTeamsResponse, [
+        { id: uuid, name: "Imported", colour: "#123abc", teamSize: 1 },
+      ]),
+    ).toBeNull();
   });
 
   it("returns documented team fields and strips additive server fields", () => {
-    expect(parseApiResponse(zListTeamsResponse, [
-      { id, name: "Platform", colour: "#123abc", teamSize: 1, added: true },
-    ])).toEqual([{ id, name: "Platform", colour: "#123abc", teamSize: 1 }]);
+    expect(
+      parseApiResponse(zListTeamsResponse, [
+        { id, name: "Platform", colour: "#123abc", teamSize: 1, added: true },
+      ]),
+    ).toEqual([{ id, name: "Platform", colour: "#123abc", teamSize: 1 }]);
   });
 
   it.each([
@@ -65,7 +79,10 @@ describe("generated API response boundary", () => {
 
     expect(zApiError.safeParse(error).success).toBe(true);
     expect(parseApiResponse(zApiError, error)).toEqual({
-      status: 409, code: "X", message: "x", path: "/api/x",
+      status: 409,
+      code: "X",
+      message: "x",
+      path: "/api/x",
     });
   });
 

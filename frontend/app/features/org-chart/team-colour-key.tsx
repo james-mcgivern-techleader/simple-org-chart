@@ -42,7 +42,9 @@ export function TeamColourKey({ teams }: { teams: TeamColourKeyItem[] }): ReactE
                 width: 14,
               }}
             />
-            <Typography component="span" sx={{ fontSize: "0.9rem" }}>{team.name}</Typography>
+            <Typography component="span" sx={{ fontSize: "0.9rem" }}>
+              {team.name}
+            </Typography>
           </Box>
         ))}
       </Box>

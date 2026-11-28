@@ -8,9 +8,7 @@ import { listPositions } from "./api";
 import { toPositionOption, type Position, type PositionOption } from "./model";
 
 export type PositionOptionsState =
-  | { status: "loading" }
-  | { status: "loaded"; positions: PositionOption[] }
-  | { status: "error" };
+  { status: "loading" } | { status: "loaded"; positions: PositionOption[] } | { status: "error" };
 
 export function usePositionOptions(
   request: ApiRequest,
@@ -25,12 +23,15 @@ export function usePositionOptions(
 
   useEffect(() => {
     const controller = new AbortController();
-    const abortable: ApiRequest = (input, init = {}) => request(input, { ...init, signal: controller.signal });
+    const abortable: ApiRequest = (input, init = {}) =>
+      request(input, { ...init, signal: controller.signal });
     void listPositions(abortable).then((result) => {
       if (controller.signal.aborted) return;
-      setRawState(result.status === "success"
-        ? { generation, status: "loaded", positions: result.positions }
-        : { generation, status: "error" });
+      setRawState(
+        result.status === "success"
+          ? { generation, status: "loaded", positions: result.positions }
+          : { generation, status: "error" },
+      );
     });
     return () => controller.abort();
   }, [generation, request]);
@@ -39,7 +40,11 @@ export function usePositionOptions(
   if (rawState.generation !== generation) {
     state = { status: "loading" };
   } else {
-    if (rawState.status === "error" || jobRolesState.status === "error" || teamsState.status === "error") {
+    if (
+      rawState.status === "error" ||
+      jobRolesState.status === "error" ||
+      teamsState.status === "error"
+    ) {
       state = { status: "error" };
     } else if (jobRolesState.status !== "loaded" || teamsState.status !== "loaded") {
       state = { status: "loading" };
@@ -84,19 +89,21 @@ function positionLabels(positions: PositionOption[]): Map<string, string> {
       nameCounts.set(occupant.fullName, (nameCounts.get(occupant.fullName) ?? 0) + 1);
     }
   }
-  const summaries = new Map(positions.map((position) => {
-    const occupant = position.occupant;
-    const name = occupant === null ? "Vacant" : occupant.fullName;
-    const email = occupant !== null && (nameCounts.get(name) ?? 0) > 1
-      ? ` (${occupant.email})` : "";
-    const team = position.teamName === null ? "" : ` — Team: ${position.teamName}`;
-    return [position.id, `${name}${email} — ${position.jobRoleName}${team}`];
-  }));
+  const summaries = new Map(
+    positions.map((position) => {
+      const occupant = position.occupant;
+      const name = occupant === null ? "Vacant" : occupant.fullName;
+      const email =
+        occupant !== null && (nameCounts.get(name) ?? 0) > 1 ? ` (${occupant.email})` : "";
+      const team = position.teamName === null ? "" : ` — Team: ${position.teamName}`;
+      return [position.id, `${name}${email} — ${position.jobRoleName}${team}`];
+    }),
+  );
   const labels = new Map<string, string>();
   const matchingLabels = new Map<string, string[]>();
   for (const position of positions) {
-    const manager = position.managerPositionId === null
-      ? undefined : summaries.get(position.managerPositionId);
+    const manager =
+      position.managerPositionId === null ? undefined : summaries.get(position.managerPositionId);
     const label = `${summaries.get(position.id)}${manager === undefined ? "" : ` — Manager: ${manager}`}`;
     labels.set(position.id, label);
     const matches = matchingLabels.get(label) ?? [];
@@ -125,10 +132,14 @@ export function PositionPicker({
 }: PositionPickerProps): ReactElement {
   const positions = positionsState.status === "loaded" ? positionsState.positions : [];
   const labels = positionLabels(positions);
-  const options = mode === "manager"
-    ? positions.filter((position) => position.id !== currentPositionId
-      && (allowVacantManagers || position.occupant !== null))
-    : positions;
+  const options =
+    mode === "manager"
+      ? positions.filter(
+          (position) =>
+            position.id !== currentPositionId &&
+            (allowVacantManagers || position.occupant !== null),
+        )
+      : positions;
   const selected = positions.find((position) => position.id === positionId) ?? null;
   const unresolved = positionId !== null && positionsState.status === "loaded" && selected === null;
 
@@ -137,9 +148,9 @@ export function PositionPicker({
       <Autocomplete<PositionOption, false, boolean, false>
         disabled={disabled || positionsState.status !== "loaded"}
         disableClearable={required}
-        getOptionDisabled={(option) => mode === "assignment"
-          && option.occupant !== null
-          && option.id !== currentPositionId}
+        getOptionDisabled={(option) =>
+          mode === "assignment" && option.occupant !== null && option.id !== currentPositionId
+        }
         getOptionKey={(option) => option.id}
         getOptionLabel={(option) => labels.get(option.id) ?? ""}
         isOptionEqualToValue={(option, value) => option.id === value.id}
@@ -152,7 +163,9 @@ export function PositionPicker({
         )}
         value={selected}
       />
-      {unresolved && <Alert severity="error">We couldn’t resolve this position. Reload the page.</Alert>}
+      {unresolved && (
+        <Alert severity="error">We couldn’t resolve this position. Reload the page.</Alert>
+      )}
       {positionsState.status === "error" && (
         <Alert severity="error">We couldn’t load positions. Please try again.</Alert>
       )}

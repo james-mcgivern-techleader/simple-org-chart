@@ -1,11 +1,16 @@
-import { zOrganisationImportPreviewResponse, zOrganisationImportPreviewSummary } from "../../api/generated/zod.gen";
+import {
+  zOrganisationImportPreviewResponse,
+  zOrganisationImportPreviewSummary,
+} from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import type { OrganisationImportPreview } from "./model";
 
 export type ReviewStep = "catalogues" | "people" | "positions" | "confirm";
 export type Navigation = { previewId: string; step: ReviewStep };
-type ConfirmationSummary = { previewId: OrganisationImportPreview["id"] }
-  & Pick<OrganisationImportPreview["summary"], "noChangePeople" | "skippedPeople">;
+type ConfirmationSummary = { previewId: OrganisationImportPreview["id"] } & Pick<
+  OrganisationImportPreview["summary"],
+  "noChangePeople" | "skippedPeople"
+>;
 
 const navigationKey = "organisation-import.navigation";
 const confirmationSummaryKey = "organisation-import.confirmation-summary";
@@ -23,8 +28,13 @@ export function loadNavigation(previewId: string): ReviewStep | null {
   if (serialized === null) return null;
   try {
     const value: unknown = JSON.parse(serialized);
-    if (record(value) && Object.keys(value).length === 2 && value.previewId === previewId
-      && typeof value.step === "string" && reviewStepValues.includes(value.step as ReviewStep)) {
+    if (
+      record(value) &&
+      Object.keys(value).length === 2 &&
+      value.previewId === previewId &&
+      typeof value.step === "string" &&
+      reviewStepValues.includes(value.step as ReviewStep)
+    ) {
       return value.step as ReviewStep;
     }
   } catch {
@@ -43,8 +53,11 @@ export function clearNavigation(): void {
 }
 
 export function saveConfirmationSummary(preview: OrganisationImportPreview): void {
-  const value: ConfirmationSummary = { previewId: preview.id, noChangePeople: preview.summary.noChangePeople,
-    skippedPeople: preview.summary.skippedPeople };
+  const value: ConfirmationSummary = {
+    previewId: preview.id,
+    noChangePeople: preview.summary.noChangePeople,
+    skippedPeople: preview.summary.skippedPeople,
+  };
   sessionStorage.setItem(confirmationSummaryKey, JSON.stringify(value));
 }
 
@@ -55,8 +68,12 @@ export function loadConfirmationSummary(previewId: string): ConfirmationSummary 
     const value: unknown = JSON.parse(serialized);
     const summary = parseApiResponse(confirmationSummarySchema, value);
     // Stored preview fields must belong to this receipt and contain no unrelated data.
-    if (summary !== null && summary.previewId === previewId && record(value)
-      && Object.keys(value).length === Object.keys(summary).length) {
+    if (
+      summary !== null &&
+      summary.previewId === previewId &&
+      record(value) &&
+      Object.keys(value).length === Object.keys(summary).length
+    ) {
       return summary;
     }
   } catch {

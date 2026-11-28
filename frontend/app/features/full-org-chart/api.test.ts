@@ -6,7 +6,10 @@ import { loadFullOrgChartImage } from "./api";
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" />';
 
 function response(body = svg, contentType = "image/svg+xml", status = 200): ApiRequestResult {
-  return { kind: "success", response: new Response(body, { status, headers: { "Content-Type": contentType } }) };
+  return {
+    kind: "success",
+    response: new Response(body, { status, headers: { "Content-Type": contentType } }),
+  };
 }
 
 describe("loadFullOrgChartImage", () => {
@@ -15,7 +18,9 @@ describe("loadFullOrgChartImage", () => {
     const controller = new AbortController();
     const result = await loadFullOrgChartImage(request, controller.signal);
     expect(request).toHaveBeenCalledWith("/api/org-chart/image.svg", {
-      method: "GET", headers: { Accept: "image/svg+xml" }, signal: controller.signal,
+      method: "GET",
+      headers: { Accept: "image/svg+xml" },
+      signal: controller.signal,
     });
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("Expected an SVG Blob");
@@ -25,8 +30,12 @@ describe("loadFullOrgChartImage", () => {
   });
 
   it("accepts SVG content type with charset parameters", async () => {
-    const request = vi.fn<ApiRequest>().mockResolvedValue(response(svg, "image/svg+xml; charset=utf-8"));
-    expect((await loadFullOrgChartImage(request, new AbortController().signal)).status).toBe("success");
+    const request = vi
+      .fn<ApiRequest>()
+      .mockResolvedValue(response(svg, "image/svg+xml; charset=utf-8"));
+    expect((await loadFullOrgChartImage(request, new AbortController().signal)).status).toBe(
+      "success",
+    );
   });
 
   it.each<[string, ApiRequestResult]>([
@@ -38,14 +47,23 @@ describe("loadFullOrgChartImage", () => {
     ["similar but wrong content type", response(svg, "image/svg+xml-invalid")],
     ["empty body", response("")],
   ])("returns a generic failure for %s", async (_name, result) => {
-    expect(await loadFullOrgChartImage(vi.fn<ApiRequest>().mockResolvedValue(result), new AbortController().signal))
-      .toEqual({ status: "failure" });
+    expect(
+      await loadFullOrgChartImage(
+        vi.fn<ApiRequest>().mockResolvedValue(result),
+        new AbortController().signal,
+      ),
+    ).toEqual({ status: "failure" });
   });
 
-  it.each([new Error("private detail"), new DOMException("Aborted", "AbortError")])("contains thrown request errors: %s", async (error) => {
-    const request = vi.fn<ApiRequest>().mockRejectedValue(error);
-    expect(await loadFullOrgChartImage(request, new AbortController().signal)).toEqual({ status: "failure" });
-  });
+  it.each([new Error("private detail"), new DOMException("Aborted", "AbortError")])(
+    "contains thrown request errors: %s",
+    async (error) => {
+      const request = vi.fn<ApiRequest>().mockRejectedValue(error);
+      expect(await loadFullOrgChartImage(request, new AbortController().signal)).toEqual({
+        status: "failure",
+      });
+    },
+  );
 
   it("does not request an already-aborted generation", async () => {
     const controller = new AbortController();
@@ -65,7 +83,8 @@ describe("loadFullOrgChartImage", () => {
       },
     });
     const request = vi.fn<ApiRequest>().mockResolvedValue({
-      kind: "success", response: new Response(stream, { headers: { "Content-Type": "image/svg+xml" } }),
+      kind: "success",
+      response: new Response(stream, { headers: { "Content-Type": "image/svg+xml" } }),
     });
     const pending = loadFullOrgChartImage(request, controller.signal);
     await Promise.resolve();

@@ -1,4 +1,15 @@
-import { AppBar, Box, Button, Chip, Container, Menu, MenuItem, Stack, Toolbar, Typography } from "@mui/material";
+import {
+  AppBar,
+  Box,
+  Button,
+  Chip,
+  Container,
+  Menu,
+  MenuItem,
+  Stack,
+  Toolbar,
+  Typography,
+} from "@mui/material";
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { Link as RouterLink, useInRouterContext, useLocation } from "react-router";
 
@@ -29,30 +40,65 @@ const navigationItems: NavigationItem[] = [
 ];
 
 function isCurrentView(pathname: string, item: NavigationItem): boolean {
-  return pathname === item.to
-    || pathname.startsWith(`${item.to}/`)
-    || item.activePaths?.includes(pathname) === true;
+  return (
+    pathname === item.to ||
+    pathname.startsWith(`${item.to}/`) ||
+    item.activePaths?.includes(pathname) === true
+  );
 }
 
-function Brand({ linked, title, iconUrl }: { linked: boolean; title: string; iconUrl: string }): ReactElement {
+function Brand({
+  linked,
+  title,
+  iconUrl,
+}: {
+  linked: boolean;
+  title: string;
+  iconUrl: string;
+}): ReactElement {
   const markUrl = iconUrl.trim().length > 0 ? iconUrl : "/brand-mark.svg";
-  const contents = <>
-    <Box alt="" component="img" src={markUrl} sx={{ height: 28, objectFit: "contain", width: 28 }} />
-    <Typography
-      component="div"
-      sx={{
-        whiteSpace: "nowrap",
-        "@container app-shell (max-width: 72rem)": { display: "none" },
-      }}
-      variant="h6"
+  const contents = (
+    <>
+      <Box
+        alt=""
+        component="img"
+        src={markUrl}
+        sx={{ height: 28, objectFit: "contain", width: 28 }}
+      />
+      <Typography
+        component="div"
+        sx={{
+          whiteSpace: "nowrap",
+          "@container app-shell (max-width: 72rem)": { display: "none" },
+        }}
+        variant="h6"
+      >
+        {title}
+      </Typography>
+    </>
+  );
+  const sharedStyles = {
+    alignItems: "center",
+    color: "inherit",
+    flexShrink: 0,
+    textDecoration: "none",
+  };
+  return linked ? (
+    <Stack
+      aria-label={title}
+      component={RouterLink}
+      direction="row"
+      spacing={1.5}
+      sx={sharedStyles}
+      to="/"
     >
-      {title}
-    </Typography>
-  </>;
-  const sharedStyles = { alignItems: "center", color: "inherit", flexShrink: 0, textDecoration: "none" };
-  return linked
-    ? <Stack aria-label={title} component={RouterLink} direction="row" spacing={1.5} sx={sharedStyles} to="/">{contents}</Stack>
-    : <Stack direction="row" spacing={1.5} sx={sharedStyles}>{contents}</Stack>;
+      {contents}
+    </Stack>
+  ) : (
+    <Stack direction="row" spacing={1.5} sx={sharedStyles}>
+      {contents}
+    </Stack>
+  );
 }
 
 function PrimaryNavigation({ user }: { user: AuthenticatedSession["user"] }): ReactElement {
@@ -63,7 +109,14 @@ function PrimaryNavigation({ user }: { user: AuthenticatedSession["user"] }): Re
     <Box
       aria-label="Primary"
       component="nav"
-      sx={{ display: "flex", flex: "1 1 auto", gap: 0.75, minWidth: 0, overflowX: "auto", whiteSpace: "nowrap" }}
+      sx={{
+        display: "flex",
+        flex: "1 1 auto",
+        gap: 0.75,
+        minWidth: 0,
+        overflowX: "auto",
+        whiteSpace: "nowrap",
+      }}
     >
       {navigationItems
         .filter((item) => !item.administratorOnly || isAdministrator)
@@ -118,9 +171,16 @@ function AccountMenu({
 
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: "center", flex: "0 0 auto" }}>
-      {user.roles.filter((role) => role !== "USER").map((role) => (
-        <Chip key={role} label={role} size="small" sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }} />
-      ))}
+      {user.roles
+        .filter((role) => role !== "USER")
+        .map((role) => (
+          <Chip
+            key={role}
+            label={role}
+            size="small"
+            sx={{ bgcolor: "rgba(255,255,255,0.13)", color: "common.white" }}
+          />
+        ))}
       <Button
         aria-controls={open ? "app-shell-account-menu" : undefined}
         aria-expanded={open ? "true" : undefined}
@@ -132,9 +192,21 @@ function AccountMenu({
         sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
       >
         {user.fullName}
-        <Box aria-hidden="true" component="span" sx={{ fontSize: "0.8em", lineHeight: 1, ml: 0.75 }}>▾</Box>
+        <Box
+          aria-hidden="true"
+          component="span"
+          sx={{ fontSize: "0.8em", lineHeight: 1, ml: 0.75 }}
+        >
+          ▾
+        </Box>
       </Button>
-      <Box component="form" action="/logout" id="app-shell-logout" method="post" sx={{ display: "none" }}>
+      <Box
+        component="form"
+        action="/logout"
+        id="app-shell-logout"
+        method="post"
+        sx={{ display: "none" }}
+      >
         <input name={csrf.parameterName} type="hidden" value={csrf.token} />
       </Box>
       <Menu
@@ -144,10 +216,18 @@ function AccountMenu({
         open={open}
         slotProps={{ list: { "aria-labelledby": "app-shell-account-button" } }}
       >
-        {linked
-          ? <MenuItem component={RouterLink} onClick={closeMenu} to="/profile">Profile</MenuItem>
-          : <MenuItem component="a" href="/profile" onClick={closeMenu}>Profile</MenuItem>}
-        <MenuItem component="button" form="app-shell-logout" onClick={closeMenu} type="submit">Log out</MenuItem>
+        {linked ? (
+          <MenuItem component={RouterLink} onClick={closeMenu} to="/profile">
+            Profile
+          </MenuItem>
+        ) : (
+          <MenuItem component="a" href="/profile" onClick={closeMenu}>
+            Profile
+          </MenuItem>
+        )}
+        <MenuItem component="button" form="app-shell-logout" onClick={closeMenu} type="submit">
+          Log out
+        </MenuItem>
       </Menu>
     </Stack>
   );

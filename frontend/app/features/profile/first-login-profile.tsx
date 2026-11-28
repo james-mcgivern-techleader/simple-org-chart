@@ -18,12 +18,19 @@ export function FirstLoginProfile(): ReactElement {
   return (
     <Stack spacing={3} sx={{ maxWidth: 720, mx: "auto" }}>
       <Box>
-        <Typography color="primary" sx={{ fontWeight: 700, letterSpacing: "0.08em" }} variant="overline">
+        <Typography
+          color="primary"
+          sx={{ fontWeight: 700, letterSpacing: "0.08em" }}
+          variant="overline"
+        >
           First sign-in
         </Typography>
-        <Typography component="h1" variant="h2">Complete your profile</Typography>
+        <Typography component="h1" variant="h2">
+          Complete your profile
+        </Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
-          Review your details before entering the application. Your full name and job role are required.
+          Review your details before entering the application. Your full name and job role are
+          required.
         </Typography>
       </Box>
 

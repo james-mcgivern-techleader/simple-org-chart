@@ -6,9 +6,7 @@ import { loadOrganisationHealth } from "./api";
 import type { OrganisationHealth } from "./model";
 
 export type OrganisationHealthLoadState =
-  | { status: "loading" }
-  | { status: "loaded"; health: OrganisationHealth }
-  | { status: "error" };
+  { status: "loading" } | { status: "loaded"; health: OrganisationHealth } | { status: "error" };
 
 export function useOrganisationHealth(): {
   state: OrganisationHealthLoadState;
@@ -20,16 +18,19 @@ export function useOrganisationHealth(): {
 
   useEffect(() => {
     const controller = new AbortController();
-    const abortableRequest: ApiRequest = (input, init = {}) => request(input, {
-      ...init,
-      signal: controller.signal,
-    });
+    const abortableRequest: ApiRequest = (input, init = {}) =>
+      request(input, {
+        ...init,
+        signal: controller.signal,
+      });
 
     void loadOrganisationHealth(abortableRequest).then((result) => {
       if (controller.signal.aborted) return;
-      setState(result.status === "success"
-        ? { status: "loaded", health: result.health }
-        : { status: "error" });
+      setState(
+        result.status === "success"
+          ? { status: "loaded", health: result.health }
+          : { status: "error" },
+      );
     });
 
     return () => controller.abort();

@@ -14,14 +14,18 @@ import {
 
 export async function readImportJson(response: Response): Promise<unknown | null> {
   try {
-    return await response.json() as unknown;
+    return (await response.json()) as unknown;
   } catch {
     return null;
   }
 }
 
-export function importRequestPassthrough(result: ApiRequestResult): ImportRequestPassthrough | null {
-  return result.kind === "anonymous" || result.kind === "access-denied" ? { status: result.kind } : null;
+export function importRequestPassthrough(
+  result: ApiRequestResult,
+): ImportRequestPassthrough | null {
+  return result.kind === "anonymous" || result.kind === "access-denied"
+    ? { status: result.kind }
+    : null;
 }
 
 export function parseImportError<E extends ImportErrorEnvelope>(
@@ -65,8 +69,10 @@ export async function classifyImportMutationFailure(
   if (response.status >= 500) return { status: "indeterminate" };
   const error = parseImportError(errorSchema, await readImportJson(response), response.status);
   if (error === null) return { status: "indeterminate" };
-  if ((response.status === 409 && error.code === "IMPORT_WORKFLOW_CHANGED")
-    || (response.status === 412 && error.code === "IMPORT_PRECONDITION_FAILED")) {
+  if (
+    (response.status === 409 && error.code === "IMPORT_WORKFLOW_CHANGED") ||
+    (response.status === 412 && error.code === "IMPORT_PRECONDITION_FAILED")
+  ) {
     return { status: "changed" };
   }
   return { status: "failure" };
@@ -94,7 +100,11 @@ export async function requestImportConfirmation<R extends { previewId: string }>
         : { status: "failure", indeterminate: true };
     }
     if (result.response.status >= 500) return { status: "failure", indeterminate: true };
-    const error = parseImportError(errorSchema, await readImportJson(result.response), result.response.status);
+    const error = parseImportError(
+      errorSchema,
+      await readImportJson(result.response),
+      result.response.status,
+    );
     if (error === null) return { status: "failure", indeterminate: true };
     if (result.response.status === 412 && error.code === "IMPORT_PRECONDITION_FAILED") {
       return { status: "stale" };

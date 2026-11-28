@@ -53,9 +53,11 @@ describe("TeamDialog", () => {
 
   it("disables closing and submission while the async save is pending", async () => {
     let resolveSave!: (saved: boolean) => void;
-    const onSubmit = vi.fn().mockReturnValue(new Promise<boolean>((resolve) => {
-      resolveSave = resolve;
-    }));
+    const onSubmit = vi.fn().mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
     const onClose = vi.fn();
     renderDialog({ onClose, onSubmit });
 
@@ -127,9 +129,11 @@ describe("TeamDeleteDialog", () => {
 
   it("submits the target once, disables both actions while pending, and closes after success", async () => {
     let resolveDelete!: (result: DeleteTeamResult) => void;
-    const onDelete = vi.fn().mockReturnValue(new Promise<DeleteTeamResult>((resolve) => {
-      resolveDelete = resolve;
-    }));
+    const onDelete = vi.fn().mockReturnValue(
+      new Promise<DeleteTeamResult>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
     const onClose = vi.fn();
     renderWithTheme(<TeamDeleteDialog team={team} onClose={onClose} onDelete={onDelete} />);
 

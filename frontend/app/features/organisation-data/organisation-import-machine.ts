@@ -106,6 +106,18 @@ export type OrganisationImportMachineEvent =
     };
 
 type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>;
+type UploadResult = Awaited<ReturnType<OrganisationImportMachineServices["upload"]>>;
+
+type UploadInput = {
+  file: File;
+  strategy: OrganisationExistingEmailStrategy;
+};
+
+type ActiveUpload = UploadInput & {
+  command: OrganisationImportCommand<boolean>;
+  origin: OrganisationImportWorkflow | null;
+  reconciliation: "changed" | "indeterminate" | null;
+};
 
 type OrganisationImportMachineInput = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
@@ -118,6 +130,7 @@ type OrganisationImportMachineContext = {
   confirmationResult: OrganisationImportConfirmationResult | null;
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
   activeReload: OrganisationImportCommand<boolean> | null;
+  activeUpload: ActiveUpload | null;
 };
 
 function rejectCommand(event: Exclude<OrganisationImportMachineEvent, { type: "RELOAD" }>) {
@@ -136,6 +149,23 @@ function loadResultFrom(event: unknown): LoadResult {
   return (event as { output: LoadResult }).output;
 }
 
+function uploadResultFrom(event: unknown): UploadResult {
+  return (event as { output: UploadResult }).output;
+}
+
+function uploadInputFrom(context: OrganisationImportMachineContext): UploadInput {
+  if (context.activeUpload === null) throw new Error("Upload state requires an active command");
+  return { file: context.activeUpload.file, strategy: context.activeUpload.strategy };
+}
+
+function provesUpload(
+  operation: ActiveUpload | null,
+  workflow: OrganisationImportWorkflow,
+): boolean {
+  if (operation?.reconciliation !== "indeterminate" || workflow.kind !== "draft") return false;
+  return operation.origin?.kind !== "draft" || operation.origin.draft.id !== workflow.draft.id;
+}
+
 const machineSetup = setup({
   types: {} as {
     context: OrganisationImportMachineContext;
@@ -144,9 +174,21 @@ const machineSetup = setup({
   },
   actors: {
     loadWorkflow: fromPromise<LoadResult>(async () => ({ status: "failure" })),
+    uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
+    canUpload: ({ context }) => context.pendingConfirmation === null,
+    uploadSucceeded: ({ event }) => uploadResultFrom(event).status === "success",
+    uploadRejected: ({ event }) => uploadResultFrom(event).status === "upload-rejected",
+    uploadNeedsReconciliation: ({ event }) => {
+      const status = uploadResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    uploadReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return result.status === "success" && provesUpload(context.activeUpload, result.workflow);
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -154,9 +196,30 @@ const machineSetup = setup({
     },
     completeReloadSuccessfully: ({ context }) => context.activeReload?.complete(true),
     completeReloadUnsuccessfully: ({ context }) => context.activeReload?.complete(false),
-    supersedeReload: ({ context }) => context.activeReload?.complete(false),
+    completeUploadSuccessfully: ({ context }) => context.activeUpload?.command.complete(true),
+    completeUploadUnsuccessfully: ({ context }) => context.activeUpload?.command.complete(false),
+    supersedeCommands: ({ context }) => {
+      context.activeReload?.complete(false);
+      context.activeUpload?.command.complete(false);
+    },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
+      activeUpload: null,
+      error: null,
+    }),
+    captureUpload: assign({
+      activeUpload: ({ context, event }) =>
+        event.type === "UPLOAD"
+          ? {
+              file: event.file,
+              strategy: event.strategy,
+              command: event.command,
+              origin: context.workflow,
+              reconciliation: null,
+            }
+          : null,
+      error: null,
+      uploadIssues: [],
     }),
     adoptLoadedWorkflow: assign({
       workflow: ({ event }) => {
@@ -169,6 +232,59 @@ const machineSetup = setup({
     recordLoadFailure: assign({
       error: "failure",
       activeReload: null,
+    }),
+    adoptUploadedDraft: assign({
+      workflow: ({ event }) => {
+        const result = uploadResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      error: null,
+      uploadIssues: [],
+      activeUpload: null,
+    }),
+    recordUploadRejection: assign({
+      uploadIssues: ({ event }) => {
+        const result = uploadResultFrom(event);
+        return result.status === "upload-rejected" ? result.issues : [];
+      },
+      error: "upload-rejected",
+      activeUpload: null,
+    }),
+    prepareUploadReconciliation: assign({
+      activeUpload: ({ context, event }) => {
+        const result = uploadResultFrom(event);
+        if (
+          context.activeUpload === null ||
+          (result.status !== "changed" && result.status !== "indeterminate")
+        ) {
+          return null;
+        }
+        return { ...context.activeUpload, reconciliation: result.status };
+      },
+    }),
+    recordUploadFailure: assign({
+      error: "failure",
+      activeUpload: null,
+    }),
+    adoptProvenUploadReconciliation: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      error: null,
+      activeUpload: null,
+    }),
+    adoptUncreditedUploadReconciliation: assign({
+      workflow: ({ event }) => {
+        const result = loadResultFrom(event);
+        return result.status === "success" ? result.workflow : null;
+      },
+      error: "failure",
+      activeUpload: null,
+    }),
+    recordUploadReconciliationFailure: assign({
+      error: "failure",
+      activeUpload: null,
     }),
   },
 });
@@ -183,6 +299,7 @@ export const organisationImportMachine = machineSetup.createMachine({
     confirmationResult: null,
     pendingConfirmation: input.pendingConfirmation,
     activeReload: null,
+    activeUpload: null,
   }),
   states: {
     loading: {
@@ -206,14 +323,80 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
-    idle: {},
+    idle: {
+      on: {
+        UPLOAD: {
+          guard: "canUpload",
+          target: "uploading",
+          actions: "captureUpload",
+        },
+      },
+    },
+    uploading: {
+      invoke: {
+        id: "uploadDraft",
+        src: "uploadDraft",
+        input: ({ context }) => uploadInputFrom(context),
+        onDone: [
+          {
+            guard: "uploadSucceeded",
+            target: "idle",
+            actions: ["completeUploadSuccessfully", "adoptUploadedDraft"],
+          },
+          {
+            guard: "uploadRejected",
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "recordUploadRejection"],
+          },
+          {
+            guard: "uploadNeedsReconciliation",
+            target: "reconciling",
+            actions: "prepareUploadReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "recordUploadFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeUploadUnsuccessfully", "recordUploadFailure"],
+        },
+      },
+    },
+    reconciling: {
+      invoke: {
+        id: "reconcileWorkflow",
+        src: "loadWorkflow",
+        onDone: [
+          {
+            guard: "uploadReconciliationProven",
+            target: "idle",
+            actions: ["completeUploadSuccessfully", "adoptProvenUploadReconciliation"],
+          },
+          {
+            guard: "loadSucceeded",
+            target: "idle",
+            actions: ["completeUploadUnsuccessfully", "adoptUncreditedUploadReconciliation"],
+          },
+          {
+            target: "error",
+            actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationFailure"],
+          },
+        ],
+        onError: {
+          target: "error",
+          actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationFailure"],
+        },
+      },
+    },
     error: {},
   },
   on: {
     RELOAD: {
       target: ".loading",
       reenter: true,
-      actions: ["supersedeReload", "captureReload"],
+      actions: ["supersedeCommands", "captureReload"],
     },
     UPLOAD: { actions: "rejectCommand" },
     SAVE_RESOLUTIONS: { actions: "rejectCommand" },
@@ -229,6 +412,7 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
   return organisationImportMachine.provide({
     actors: {
       loadWorkflow: fromPromise(services.load),
+      uploadDraft: fromPromise(({ input }) => services.upload(input.file, input.strategy)),
     },
   });
 }
@@ -247,7 +431,10 @@ export function selectWorkflowState(
     : { status: "preview", preview: workflow.preview };
 }
 
-export function selectMutation(): OrganisationImportMutationStatus {
+export function selectMutation(
+  snapshot: OrganisationImportMachineSnapshot,
+): OrganisationImportMutationStatus {
+  if (snapshot.matches("uploading") || snapshot.matches("reconciling")) return "uploading";
   return "idle";
 }
 

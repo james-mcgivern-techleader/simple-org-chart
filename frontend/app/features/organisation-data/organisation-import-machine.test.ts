@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { draft, preview } from "./fixtures";
 import {
   provideOrganisationImportMachine,
+  selectError,
+  selectMutation,
+  selectUploadIssues,
   selectWorkflowState,
   type OrganisationImportCommand,
   type OrganisationImportMachineServices,
@@ -34,6 +37,7 @@ function command<T>() {
 
 function services(
   load: OrganisationImportMachineServices["load"],
+  overrides: Partial<OrganisationImportMachineServices> = {},
 ): OrganisationImportMachineServices {
   return {
     load,
@@ -50,6 +54,7 @@ function services(
     saveConfirmationResult: vi.fn(),
     clearConfirmationResult: vi.fn(),
     createIdempotencyKey: vi.fn().mockReturnValue("00000000-0000-4000-8000-000000000021"),
+    ...overrides,
   };
 }
 
@@ -59,6 +64,16 @@ function startMachine(machineServices: OrganisationImportMachineServices) {
   });
   actor.start();
   return actor;
+}
+
+function upload(
+  actor: ReturnType<typeof startMachine>,
+  file = new File(["{}"], "organisation.json"),
+  strategy = "ERROR" as const,
+) {
+  const next = command<boolean>();
+  actor.send({ type: "UPLOAD", file, strategy, command: next.value });
+  return next.promise;
 }
 
 describe("organisationImportMachine discovery", () => {
@@ -153,5 +168,136 @@ describe("organisationImportMachine discovery", () => {
     await waitFor(actor, (snapshot) => snapshot.matches("idle"));
     expect(upload.complete).toHaveBeenCalledTimes(1);
     actor.stop();
+  });
+});
+
+describe("organisationImportMachine upload", () => {
+  it("adopts a successful upload and clears earlier issues", async () => {
+    const uploadService = vi
+      .fn<OrganisationImportMachineServices["upload"]>()
+      .mockResolvedValueOnce({ status: "upload-rejected", issues: draft.issues })
+      .mockResolvedValueOnce({ status: "success", draft });
+    const actor = startMachine(
+      services(vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "empty" } }), {
+        upload: uploadService,
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(upload(actor)).resolves.toBe(false);
+    expect(selectUploadIssues(actor.getSnapshot())).toEqual(draft.issues);
+    await expect(upload(actor)).resolves.toBe(true);
+
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft });
+    expect(selectUploadIssues(actor.getSnapshot())).toEqual([]);
+    expect(selectError(actor.getSnapshot())).toBeNull();
+    actor.stop();
+  });
+
+  it("retains upload issues when the server rejects the file", async () => {
+    const actor = startMachine(
+      services(vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "empty" } }), {
+        upload: vi.fn().mockResolvedValue({ status: "upload-rejected", issues: draft.issues }),
+      }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(upload(actor)).resolves.toBe(false);
+    expect(selectError(actor.getSnapshot())).toBe("upload-rejected");
+    expect(selectUploadIssues(actor.getSnapshot())).toEqual(draft.issues);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "empty" });
+    actor.stop();
+  });
+
+  it("credits only an indeterminate upload that rediscovery proves", async () => {
+    const recoveredLoad = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "empty" } })
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } });
+    const recovered = startMachine(
+      services(recoveredLoad, {
+        upload: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(recovered, (snapshot) => snapshot.matches("idle"));
+    await expect(upload(recovered)).resolves.toBe(true);
+    expect(selectWorkflowState(recovered.getSnapshot())).toEqual({ status: "draft", draft });
+    recovered.stop();
+
+    const unchangedLoad = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } });
+    const unchanged = startMachine(
+      services(unchangedLoad, {
+        upload: vi.fn().mockResolvedValue({ status: "indeterminate" }),
+      }),
+    );
+    await waitFor(unchanged, (snapshot) => snapshot.matches("idle"));
+    await expect(upload(unchanged)).resolves.toBe(false);
+    expect(selectError(unchanged.getSnapshot())).toBe("failure");
+    unchanged.stop();
+  });
+
+  it("never credits a changed upload even when rediscovery finds a new draft", async () => {
+    const replacement = { ...draft, id: "018f1f4e-7b2a-7c00-8000-000000000099" };
+    const load = vi
+      .fn<OrganisationImportMachineServices["load"]>()
+      .mockResolvedValueOnce({ status: "success", workflow: { kind: "empty" } })
+      .mockResolvedValueOnce({
+        status: "success",
+        workflow: { kind: "draft", draft: replacement },
+      });
+    const actor = startMachine(
+      services(load, { upload: vi.fn().mockResolvedValue({ status: "changed" }) }),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(upload(actor)).resolves.toBe(false);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "draft",
+      draft: replacement,
+    });
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
+  });
+
+  it("blocks a second mutation and non-confirmation work with a pending tuple", async () => {
+    const pendingUpload =
+      deferred<Awaited<ReturnType<OrganisationImportMachineServices["upload"]>>>();
+    const uploadService = vi.fn(() => pendingUpload.promise);
+    const active = startMachine(
+      services(vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "empty" } }), {
+        upload: uploadService,
+      }),
+    );
+    await waitFor(active, (snapshot) => snapshot.matches("idle"));
+
+    const first = upload(active);
+    await waitFor(active, (snapshot) => snapshot.matches("uploading"));
+    await expect(upload(active)).resolves.toBe(false);
+    expect(uploadService).toHaveBeenCalledTimes(1);
+    expect(selectMutation(active.getSnapshot())).toBe("uploading");
+    pendingUpload.resolve({ status: "success", draft });
+    await expect(first).resolves.toBe(true);
+    active.stop();
+
+    const blockedService = vi.fn().mockResolvedValue({ status: "success", draft });
+    const blocked = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "preview", preview } }),
+        {
+          upload: blockedService,
+          loadPendingConfirmation: vi.fn().mockReturnValue({
+            previewId: preview.id,
+            etag: preview.etag,
+            idempotencyKey: "00000000-0000-4000-8000-000000000021",
+          }),
+        },
+      ),
+    );
+    await waitFor(blocked, (snapshot) => snapshot.matches("idle"));
+    await expect(upload(blocked)).resolves.toBe(false);
+    expect(blockedService).not.toHaveBeenCalled();
+    blocked.stop();
   });
 });

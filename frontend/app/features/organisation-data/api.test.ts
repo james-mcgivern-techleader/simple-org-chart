@@ -145,6 +145,21 @@ describe("organisation data API", () => {
     ).resolves.toEqual({ status: "upload-rejected", issues: draft.issues });
   });
 
+  it("treats malformed creation success, 5xx, and thrown transport failures as indeterminate", async () => {
+    const file = new File(["{}"], "organisation.json", { type: "application/json" });
+    const requests = [
+      vi.fn<ApiRequest>().mockResolvedValue(response({}, 201)),
+      vi.fn<ApiRequest>().mockResolvedValue(response({}, 500)),
+      vi.fn<ApiRequest>().mockRejectedValue(new Error("network")),
+    ];
+
+    for (const request of requests) {
+      await expect(createOrganisationImportDraft(request, file, "ERROR")).resolves.toEqual({
+        status: "indeterminate",
+      });
+    }
+  });
+
   it("uses exact mutation headers, checks body/header ETags, and supports both revalidation variants", async () => {
     const request = vi
       .fn<ApiRequest>()

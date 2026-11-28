@@ -107,6 +107,7 @@ export type OrganisationImportMachineEvent =
 
 type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>;
 type UploadResult = Awaited<ReturnType<OrganisationImportMachineServices["upload"]>>;
+type SaveResult = Awaited<ReturnType<OrganisationImportMachineServices["saveResolutions"]>>;
 
 type UploadInput = {
   file: File;
@@ -116,6 +117,17 @@ type UploadInput = {
 type ActiveUpload = UploadInput & {
   command: OrganisationImportCommand<boolean>;
   origin: OrganisationImportWorkflow | null;
+  reconciliation: "changed" | "indeterminate" | null;
+};
+
+type SaveInput = {
+  draft: OrganisationImportDraft;
+  strategy: OrganisationExistingEmailStrategy;
+  decisions: TeamColourDecision[];
+};
+
+type ActiveSave = SaveInput & {
+  command: OrganisationImportCommand<boolean>;
   reconciliation: "changed" | "indeterminate" | null;
 };
 
@@ -131,6 +143,7 @@ type OrganisationImportMachineContext = {
   pendingConfirmation: PendingOrganisationImportConfirmation | null;
   activeReload: OrganisationImportCommand<boolean> | null;
   activeUpload: ActiveUpload | null;
+  activeSave: ActiveSave | null;
 };
 
 function rejectCommand(event: Exclude<OrganisationImportMachineEvent, { type: "RELOAD" }>) {
@@ -153,6 +166,10 @@ function uploadResultFrom(event: unknown): UploadResult {
   return (event as { output: UploadResult }).output;
 }
 
+function saveResultFrom(event: unknown): SaveResult {
+  return (event as { output: SaveResult }).output;
+}
+
 function uploadInputFrom(context: OrganisationImportMachineContext): UploadInput {
   if (context.activeUpload === null) throw new Error("Upload state requires an active command");
   return { file: context.activeUpload.file, strategy: context.activeUpload.strategy };
@@ -166,6 +183,44 @@ function provesUpload(
   return operation.origin?.kind !== "draft" || operation.origin.draft.id !== workflow.draft.id;
 }
 
+function saveInputFrom(context: OrganisationImportMachineContext): SaveInput {
+  if (context.activeSave === null) throw new Error("Save state requires an active command");
+  const { draft, strategy, decisions } = context.activeSave;
+  return { draft, strategy, decisions };
+}
+
+function sameDecisions(left: TeamColourDecision[], right: TeamColourDecision[]): boolean {
+  const tally = (decisions: TeamColourDecision[]) => {
+    const result = new Map<string, number>();
+    for (const item of decisions) {
+      const key = JSON.stringify([
+        item.teamName,
+        item.currentColour,
+        item.importedColour,
+        item.resolution,
+      ]);
+      result.set(key, (result.get(key) ?? 0) + 1);
+    }
+    return result;
+  };
+  const expected = tally(left);
+  const actual = tally(right);
+  return (
+    left.length === right.length && [...expected].every(([key, count]) => actual.get(key) === count)
+  );
+}
+
+function provesSave(operation: ActiveSave | null, workflow: OrganisationImportWorkflow): boolean {
+  if (operation?.reconciliation !== "indeterminate" || workflow.kind !== "draft") return false;
+  const saved = workflow.draft;
+  return (
+    saved.id === operation.draft.id &&
+    saved.etag !== operation.draft.etag &&
+    saved.existingEmailStrategy === operation.strategy &&
+    sameDecisions(saved.teamColourDecisions, operation.decisions)
+  );
+}
+
 const machineSetup = setup({
   types: {} as {
     context: OrganisationImportMachineContext;
@@ -175,6 +230,7 @@ const machineSetup = setup({
   actors: {
     loadWorkflow: fromPromise<LoadResult>(async () => ({ status: "failure" })),
     uploadDraft: fromPromise<UploadResult, UploadInput>(async () => ({ status: "failure" })),
+    saveResolutions: fromPromise<SaveResult, SaveInput>(async () => ({ status: "failure" })),
   },
   guards: {
     loadSucceeded: ({ event }) => loadResultFrom(event).status === "success",
@@ -189,6 +245,17 @@ const machineSetup = setup({
       const result = loadResultFrom(event);
       return result.status === "success" && provesUpload(context.activeUpload, result.workflow);
     },
+    canSaveResolutions: ({ context }) =>
+      context.pendingConfirmation === null && context.workflow?.kind === "draft",
+    saveSucceeded: ({ event }) => saveResultFrom(event).status === "success",
+    saveNeedsReconciliation: ({ event }) => {
+      const status = saveResultFrom(event).status;
+      return status === "changed" || status === "indeterminate";
+    },
+    saveReconciliationProven: ({ context, event }) => {
+      const result = loadResultFrom(event);
+      return result.status === "success" && provesSave(context.activeSave, result.workflow);
+    },
   },
   actions: {
     rejectCommand: ({ event }) => {
@@ -198,13 +265,21 @@ const machineSetup = setup({
     completeReloadUnsuccessfully: ({ context }) => context.activeReload?.complete(false),
     completeUploadSuccessfully: ({ context }) => context.activeUpload?.command.complete(true),
     completeUploadUnsuccessfully: ({ context }) => context.activeUpload?.command.complete(false),
+    completeSaveSuccessfully: ({ context }) => context.activeSave?.command.complete(true),
+    completeSaveUnsuccessfully: ({ context }) => context.activeSave?.command.complete(false),
+    completeReconciliationUnsuccessfully: ({ context }) => {
+      context.activeUpload?.command.complete(false);
+      context.activeSave?.command.complete(false);
+    },
     supersedeCommands: ({ context }) => {
       context.activeReload?.complete(false);
       context.activeUpload?.command.complete(false);
+      context.activeSave?.command.complete(false);
     },
     captureReload: assign({
       activeReload: ({ event }) => (event.type === "RELOAD" ? event.command : null),
       activeUpload: null,
+      activeSave: null,
       error: null,
     }),
     captureUpload: assign({
@@ -220,6 +295,19 @@ const machineSetup = setup({
           : null,
       error: null,
       uploadIssues: [],
+    }),
+    captureSave: assign({
+      activeSave: ({ context, event }) =>
+        event.type === "SAVE_RESOLUTIONS" && context.workflow?.kind === "draft"
+          ? {
+              draft: context.workflow.draft,
+              strategy: event.strategy,
+              decisions: event.decisions,
+              command: event.command,
+              reconciliation: null,
+            }
+          : null,
+      error: null,
     }),
     adoptLoadedWorkflow: assign({
       workflow: ({ event }) => {
@@ -266,25 +354,52 @@ const machineSetup = setup({
       error: "failure",
       activeUpload: null,
     }),
-    adoptProvenUploadReconciliation: assign({
+    adoptSavedDraft: assign({
+      workflow: ({ event }) => {
+        const result = saveResultFrom(event);
+        return result.status === "success" ? { kind: "draft", draft: result.draft } : null;
+      },
+      error: null,
+      activeSave: null,
+    }),
+    prepareSaveReconciliation: assign({
+      activeSave: ({ context, event }) => {
+        const result = saveResultFrom(event);
+        if (
+          context.activeSave === null ||
+          (result.status !== "changed" && result.status !== "indeterminate")
+        ) {
+          return null;
+        }
+        return { ...context.activeSave, reconciliation: result.status };
+      },
+    }),
+    recordSaveFailure: assign({
+      error: "failure",
+      activeSave: null,
+    }),
+    adoptProvenReconciliation: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
         return result.status === "success" ? result.workflow : null;
       },
       error: null,
       activeUpload: null,
+      activeSave: null,
     }),
-    adoptUncreditedUploadReconciliation: assign({
+    adoptUncreditedReconciliation: assign({
       workflow: ({ event }) => {
         const result = loadResultFrom(event);
         return result.status === "success" ? result.workflow : null;
       },
       error: "failure",
       activeUpload: null,
+      activeSave: null,
     }),
-    recordUploadReconciliationFailure: assign({
+    recordReconciliationFailure: assign({
       error: "failure",
       activeUpload: null,
+      activeSave: null,
     }),
   },
 });
@@ -300,6 +415,7 @@ export const organisationImportMachine = machineSetup.createMachine({
     pendingConfirmation: input.pendingConfirmation,
     activeReload: null,
     activeUpload: null,
+    activeSave: null,
   }),
   states: {
     loading: {
@@ -329,6 +445,11 @@ export const organisationImportMachine = machineSetup.createMachine({
           guard: "canUpload",
           target: "uploading",
           actions: "captureUpload",
+        },
+        SAVE_RESOLUTIONS: {
+          guard: "canSaveResolutions",
+          target: "savingResolutions",
+          actions: "captureSave",
         },
       },
     },
@@ -364,6 +485,33 @@ export const organisationImportMachine = machineSetup.createMachine({
         },
       },
     },
+    savingResolutions: {
+      invoke: {
+        id: "saveResolutions",
+        src: "saveResolutions",
+        input: ({ context }) => saveInputFrom(context),
+        onDone: [
+          {
+            guard: "saveSucceeded",
+            target: "idle",
+            actions: ["completeSaveSuccessfully", "adoptSavedDraft"],
+          },
+          {
+            guard: "saveNeedsReconciliation",
+            target: "reconciling",
+            actions: "prepareSaveReconciliation",
+          },
+          {
+            target: "idle",
+            actions: ["completeSaveUnsuccessfully", "recordSaveFailure"],
+          },
+        ],
+        onError: {
+          target: "idle",
+          actions: ["completeSaveUnsuccessfully", "recordSaveFailure"],
+        },
+      },
+    },
     reconciling: {
       invoke: {
         id: "reconcileWorkflow",
@@ -372,21 +520,26 @@ export const organisationImportMachine = machineSetup.createMachine({
           {
             guard: "uploadReconciliationProven",
             target: "idle",
-            actions: ["completeUploadSuccessfully", "adoptProvenUploadReconciliation"],
+            actions: ["completeUploadSuccessfully", "adoptProvenReconciliation"],
+          },
+          {
+            guard: "saveReconciliationProven",
+            target: "idle",
+            actions: ["completeSaveSuccessfully", "adoptProvenReconciliation"],
           },
           {
             guard: "loadSucceeded",
             target: "idle",
-            actions: ["completeUploadUnsuccessfully", "adoptUncreditedUploadReconciliation"],
+            actions: ["completeReconciliationUnsuccessfully", "adoptUncreditedReconciliation"],
           },
           {
             target: "error",
-            actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationFailure"],
+            actions: ["completeReconciliationUnsuccessfully", "recordReconciliationFailure"],
           },
         ],
         onError: {
           target: "error",
-          actions: ["completeUploadUnsuccessfully", "recordUploadReconciliationFailure"],
+          actions: ["completeReconciliationUnsuccessfully", "recordReconciliationFailure"],
         },
       },
     },
@@ -413,6 +566,9 @@ export function provideOrganisationImportMachine(services: OrganisationImportMac
     actors: {
       loadWorkflow: fromPromise(services.load),
       uploadDraft: fromPromise(({ input }) => services.upload(input.file, input.strategy)),
+      saveResolutions: fromPromise(({ input }) =>
+        services.saveResolutions(input.draft, input.strategy, input.decisions),
+      ),
     },
   });
 }
@@ -434,7 +590,11 @@ export function selectWorkflowState(
 export function selectMutation(
   snapshot: OrganisationImportMachineSnapshot,
 ): OrganisationImportMutationStatus {
-  if (snapshot.matches("uploading") || snapshot.matches("reconciling")) return "uploading";
+  if (snapshot.matches("uploading")) return "uploading";
+  if (snapshot.matches("reconciling")) {
+    return snapshot.context.activeSave === null ? "uploading" : "saving";
+  }
+  if (snapshot.matches("savingResolutions")) return "saving";
   return "idle";
 }
 

@@ -1,7 +1,7 @@
 import { createActor, waitFor } from "xstate";
 import { describe, expect, it, vi } from "vitest";
 
-import { draft, preview } from "./fixtures";
+import { decision, draft, preview } from "./fixtures";
 import {
   provideOrganisationImportMachine,
   selectError,
@@ -11,6 +11,7 @@ import {
   type OrganisationImportCommand,
   type OrganisationImportMachineServices,
 } from "./organisation-import-machine";
+import type { OrganisationImportDraft } from "./model";
 
 type LoadResult = Awaited<ReturnType<OrganisationImportMachineServices["load"]>>;
 
@@ -74,6 +75,34 @@ function upload(
   const next = command<boolean>();
   actor.send({ type: "UPLOAD", file, strategy, command: next.value });
   return next.promise;
+}
+
+function saveResolutions(
+  actor: ReturnType<typeof startMachine>,
+  strategy: "ERROR" | "SKIP" | "REPLACE",
+  decisions = [decision],
+) {
+  const next = command<boolean>();
+  actor.send({ type: "SAVE_RESOLUTIONS", strategy, decisions, command: next.value });
+  return next.promise;
+}
+
+function saveRecovery(
+  recoveredDraft: OrganisationImportDraft,
+  status: "changed" | "indeterminate" = "indeterminate",
+) {
+  const load = vi
+    .fn<OrganisationImportMachineServices["load"]>()
+    .mockResolvedValueOnce({ status: "success", workflow: { kind: "draft", draft } })
+    .mockResolvedValueOnce({
+      status: "success",
+      workflow: { kind: "draft", draft: recoveredDraft },
+    });
+  return startMachine(
+    services(load, {
+      saveResolutions: vi.fn().mockResolvedValue({ status }),
+    }),
+  );
 }
 
 describe("organisationImportMachine discovery", () => {
@@ -299,5 +328,111 @@ describe("organisationImportMachine upload", () => {
     await expect(upload(blocked)).resolves.toBe(false);
     expect(blockedService).not.toHaveBeenCalled();
     blocked.stop();
+  });
+});
+
+describe("organisationImportMachine resolution saves", () => {
+  it("adopts a directly saved draft", async () => {
+    const saved = {
+      ...draft,
+      etag: '"organisation-draft:saved"',
+      existingEmailStrategy: "SKIP" as const,
+      teamColourDecisions: [decision],
+    };
+    const saveService = vi.fn().mockResolvedValue({ status: "success", draft: saved });
+    const actor = startMachine(
+      services(
+        vi.fn().mockResolvedValue({ status: "success", workflow: { kind: "draft", draft } }),
+        { saveResolutions: saveService },
+      ),
+    );
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(saveResolutions(actor, "SKIP")).resolves.toBe(true);
+    expect(saveService).toHaveBeenCalledWith(draft, "SKIP", [decision]);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({ status: "draft", draft: saved });
+    expect(selectError(actor.getSnapshot())).toBeNull();
+    actor.stop();
+  });
+
+  it("credits an indeterminate save only for the same draft, a new etag, and exact settings", async () => {
+    const exact = saveRecovery({
+      ...draft,
+      etag: '"organisation-draft:next"',
+      existingEmailStrategy: "SKIP",
+      teamColourDecisions: [decision],
+    });
+    await waitFor(exact, (snapshot) => snapshot.matches("idle"));
+    await expect(saveResolutions(exact, "SKIP")).resolves.toBe(true);
+    exact.stop();
+
+    const wrongStrategy = saveRecovery({
+      ...draft,
+      etag: '"organisation-draft:next"',
+      existingEmailStrategy: "REPLACE",
+      teamColourDecisions: [decision],
+    });
+    await waitFor(wrongStrategy, (snapshot) => snapshot.matches("idle"));
+    await expect(saveResolutions(wrongStrategy, "SKIP")).resolves.toBe(false);
+    wrongStrategy.stop();
+
+    const unchangedEtag = saveRecovery({
+      ...draft,
+      existingEmailStrategy: "SKIP",
+      teamColourDecisions: [decision],
+    });
+    await waitFor(unchangedEtag, (snapshot) => snapshot.matches("idle"));
+    await expect(saveResolutions(unchangedEtag, "SKIP")).resolves.toBe(false);
+    unchangedEtag.stop();
+  });
+
+  it("compares duplicate decision tuples exactly and independent of order", async () => {
+    const unicodeDecision = { ...decision, teamName: "Équipe" };
+    const requested = [decision, unicodeDecision, decision];
+    const cases = [
+      { decisions: [decision, decision, unicodeDecision], expected: true },
+      { decisions: [decision, unicodeDecision], expected: false },
+      {
+        decisions: [decision, decision, { ...unicodeDecision, teamName: "E\u0301quipe" }],
+        expected: false,
+      },
+      {
+        decisions: [
+          decision,
+          unicodeDecision,
+          { ...decision, resolution: "KEEP_CURRENT" as const },
+        ],
+        expected: false,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const actor = saveRecovery({
+        ...draft,
+        etag: '"organisation-draft:next"',
+        teamColourDecisions: testCase.decisions,
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+      await expect(saveResolutions(actor, "ERROR", requested)).resolves.toBe(testCase.expected);
+      actor.stop();
+    }
+  });
+
+  it("adopts but never credits a changed save", async () => {
+    const replacement = {
+      ...draft,
+      etag: '"organisation-draft:replacement"',
+      existingEmailStrategy: "SKIP" as const,
+    };
+    const actor = saveRecovery(replacement, "changed");
+    await waitFor(actor, (snapshot) => snapshot.matches("idle"));
+
+    await expect(saveResolutions(actor, "SKIP")).resolves.toBe(false);
+    expect(selectWorkflowState(actor.getSnapshot())).toEqual({
+      status: "draft",
+      draft: replacement,
+    });
+    expect(selectError(actor.getSnapshot())).toBe("failure");
+    actor.stop();
   });
 });

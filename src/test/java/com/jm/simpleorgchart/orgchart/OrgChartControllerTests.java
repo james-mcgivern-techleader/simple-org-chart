@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,6 +18,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -79,16 +81,30 @@ class OrgChartControllerTests {
 		when(service.getFocusedOrgChart(id)).thenThrow(new UserNotFoundException(id));
 		when(service.getFocusedTeamOrgChart(id)).thenThrow(new TeamNotFoundException(id));
 		mockMvc.perform(get("/api/org-chart/focused-user/{id}", id).with(oidcLogin().oidcUser(principal(id))))
-			.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+			.andExpect(status().isNotFound())
+			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.status").value(404))
+			.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
+			.andExpect(jsonPath("$.message").value("User not found: " + id))
+			.andExpect(jsonPath("$.path").value("/api/org-chart/focused-user/" + id));
 		mockMvc.perform(get("/api/org-chart/focused-team/{id}", id).with(oidcLogin().oidcUser(principal(id))))
-			.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+			.andExpect(status().isNotFound())
+			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.status").value(404))
+			.andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"))
+			.andExpect(jsonPath("$.message").value("Team not found: " + id))
+			.andExpect(jsonPath("$.path").value("/api/org-chart/focused-team/" + id));
 	}
 
 	@Test void invalidGraphDoesNotLeakExceptionDetails() throws Exception {
 		when(service.getOrgChart()).thenThrow(new InvalidOrgChartException("secret person@example.com"));
 		mockMvc.perform(get("/api/org-chart").with(oidcLogin().oidcUser(principal(UUID.randomUUID()))))
-			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORG_CHART_INVALID"))
-			.andExpect(jsonPath("$.message").value("Organisation chart is invalid"));
+			.andExpect(status().isConflict())
+			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.status").value(409))
+			.andExpect(jsonPath("$.code").value("ORG_CHART_INVALID"))
+			.andExpect(jsonPath("$.message").value("Organisation chart is invalid"))
+			.andExpect(jsonPath("$.path").value("/api/org-chart"));
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

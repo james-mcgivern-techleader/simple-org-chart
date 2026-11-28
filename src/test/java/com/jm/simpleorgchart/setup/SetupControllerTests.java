@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,12 +69,22 @@ class SetupControllerTests {
 		UUID owner = UUID.randomUUID();
 		when(service.skipTeam(owner)).thenThrow(new SetupOwnerRequiredException());
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner)).with(csrf()))
-				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"));
+				.andExpect(status().isForbidden())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(403))
+				.andExpect(jsonPath("$.code").value("SETUP_OWNER_REQUIRED"))
+				.andExpect(jsonPath("$.message").value("The setup owner is required"))
+				.andExpect(jsonPath("$.path").value("/api/setup/team/skip"));
 
 		org.mockito.Mockito.reset(service);
 		when(service.skipTeam(owner)).thenThrow(new SetupStepConflictException(SetupStep.TEAM, SetupStep.PROFILE));
 		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner)).with(csrf()))
-				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_STEP_CONFLICT"));
+				.andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.code").value("SETUP_STEP_CONFLICT"))
+				.andExpect(jsonPath("$.message").value("Setup step must be TEAM but was PROFILE"))
+				.andExpect(jsonPath("$.path").value("/api/setup/team/skip"));
 	}
 
 	private static LocalOidcUser principal(UUID userId) {

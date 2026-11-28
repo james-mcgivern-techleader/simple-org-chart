@@ -21,16 +21,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
-import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
-import com.jm.simpleorgchart.orgchart.image.OrgChartRenderException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportError;
 import com.jm.simpleorgchart.orgimport.OrganisationImportDraftService;
 import com.jm.simpleorgchart.orgimport.OrganisationImportIssue;
 import com.jm.simpleorgchart.orgimport.OrganisationExportIncompleteProfilesException;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitError;
 import com.jm.simpleorgchart.orgimport.OrganisationExportLimitExceededException;
-import com.jm.simpleorgchart.setup.SetupOwnerRequiredException;
-import com.jm.simpleorgchart.setup.SetupStepConflictException;
 import com.jm.simpleorgchart.userimport.UserImportDraftService.InvalidDraftException;
 import com.jm.simpleorgchart.userimport.UserImportIssue;
 
@@ -85,55 +81,6 @@ public class ApiExceptionHandler {
 						"Organisation export requires complete profiles",
 						request.getRequestURI(),
 						exception.incompleteCount()));
-	}
-
-	@ExceptionHandler(SetupOwnerRequiredException.class)
-	ResponseEntity<ApiError> handleSetupOwnerRequired(
-			SetupOwnerRequiredException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.FORBIDDEN, "SETUP_OWNER_REQUIRED", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(SetupStepConflictException.class)
-	ResponseEntity<ApiError> handleSetupStepConflict(
-			SetupStepConflictException exception,
-			HttpServletRequest request) {
-		return error(HttpStatus.CONFLICT, "SETUP_STEP_CONFLICT", exception.getMessage(), request);
-	}
-
-	@ExceptionHandler(InvalidOrgChartException.class)
-	ResponseEntity<ApiError> handleInvalidOrgChart(
-			InvalidOrgChartException exception,
-			HttpServletRequest request) {
-		return jsonError(HttpStatus.CONFLICT, "ORG_CHART_INVALID", "Organisation chart is invalid", request);
-	}
-
-	@ExceptionHandler(OrgChartRenderException.class)
-	ResponseEntity<ApiError> handleOrgChartRender(
-			OrgChartRenderException exception,
-			HttpServletRequest request) {
-		return switch (exception.reason()) {
-			case UNAVAILABLE -> jsonError(
-					HttpStatus.SERVICE_UNAVAILABLE,
-					"ORG_CHART_RENDER_UNAVAILABLE",
-					"Organisation chart rendering is unavailable",
-					request);
-			case TIMEOUT -> jsonError(
-					HttpStatus.GATEWAY_TIMEOUT,
-					"ORG_CHART_RENDER_TIMEOUT",
-					"Organisation chart rendering timed out",
-					request);
-		};
-	}
-
-	private static ResponseEntity<ApiError> jsonError(
-			HttpStatus status,
-			String code,
-			String message,
-			HttpServletRequest request) {
-		return ResponseEntity.status(status)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(new ApiError(status.value(), code, message, request.getRequestURI()));
 	}
 
 	@ExceptionHandler(OrganisationImportDraftService.InvalidDraftException.class)

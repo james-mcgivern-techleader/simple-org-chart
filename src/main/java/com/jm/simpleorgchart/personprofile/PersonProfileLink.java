@@ -43,17 +43,35 @@ public class PersonProfileLink {
 
 	protected PersonProfileLink() { }
 
-	private PersonProfileLink(PersonProfile profile, UUID id, ProfileLinkType type, String label, String url, int displayOrder) {
+	private PersonProfileLink(PersonProfile profile, ProfileLinkType type, String label, String url, int displayOrder) {
 		this.profile = Objects.requireNonNull(profile, "Profile is required");
-		this.id = id == null ? UuidV7Generator.generate() : id;
-		this.type = Objects.requireNonNull(type, "Profile link type is required");
-		this.label = requireText(label, 200, "Profile link label is required");
-		this.url = normalizeHttpsUrl(url);
+		this.id = UuidV7Generator.generate();
+		apply(values(type, label, url), displayOrder);
+	}
+
+	private void apply(Values values, int displayOrder) {
+		this.type = values.type();
+		this.label = values.label();
+		this.url = values.url();
 		this.displayOrder = displayOrder;
 	}
 
-	static PersonProfileLink from(PersonProfile profile, StandardProfileCommand.Link link, int displayOrder) {
-		return new PersonProfileLink(profile, link.id(), link.type(), link.label(), link.url(), displayOrder);
+	static Values values(StandardProfileCommand.Link link) {
+		Objects.requireNonNull(link, "Profile link is required");
+		return values(link.type(), link.label(), link.url());
+	}
+
+	private static Values values(ProfileLinkType type, String label, String url) {
+		return new Values(Objects.requireNonNull(type, "Profile link type is required"),
+				requireText(label, 200, "Profile link label is required"), normalizeHttpsUrl(url));
+	}
+
+	static PersonProfileLink create(PersonProfile profile, Values values, int displayOrder) {
+		return new PersonProfileLink(profile, values.type(), values.label(), values.url(), displayOrder);
+	}
+
+	void update(Values values, int displayOrder) {
+		apply(values, displayOrder);
 	}
 
 	public UUID getId() { return id; }
@@ -81,4 +99,6 @@ public class PersonProfileLink {
 			throw new IllegalArgumentException("Profile link URL must use HTTPS", exception);
 		}
 	}
+
+	record Values(ProfileLinkType type, String label, String url) { }
 }

@@ -2,9 +2,13 @@ package com.jm.simpleorgchart.personprofile;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -81,56 +85,112 @@ public class PersonProfile {
 	public static PersonProfile create(UUID personId) { return new PersonProfile(personId); }
 
 	public void replace(StandardProfileCommand command) {
-		Objects.requireNonNull(command, "Standard profile command is required");
-		String normalizedTimeZone = normalizeOptional(command.timeZone(), 100);
-		if (normalizedTimeZone != null) validateTimeZone(normalizedTimeZone);
-		String normalizedPhone = normalizePhone(command.phone());
-		this.preferredName = normalizeOptional(command.preferredName(), 200);
-		this.pronouns = normalizeOptional(command.pronouns(), 200);
-		this.location = normalizeOptional(command.location(), 200);
-		this.timeZone = normalizedTimeZone;
-		this.phone = normalizedPhone;
-		this.phoneDigits = normalizedPhone == null ? null : normalizedPhone.replaceAll("\\D", "");
-		this.workingPattern = normalizeOptional(command.workingPattern(), 200);
-		this.responsibilities = normalizeOptional(command.responsibilities(), 2000);
-		this.skills = normalizeTags(command.skills(), "Skills");
-		this.expertise = normalizeTags(command.expertise(), "Expertise");
-		this.links.clear();
-		if (command.links().size() > MAX_LINKS) throw new IllegalArgumentException("Profile links must contain at most 50 values");
-		for (int index = 0; index < command.links().size(); index++) {
-			this.links.add(PersonProfileLink.from(this, command.links().get(index), index));
-		}
+		NormalizedValues values = normalize(command);
+		apply(values);
 	}
 
 	public boolean hasEffectiveValues(StandardProfileCommand command) {
-		PersonProfile candidate = create(personId);
-		candidate.replace(command);
-		return Objects.equals(preferredName, candidate.preferredName)
-				&& Objects.equals(pronouns, candidate.pronouns)
-				&& Objects.equals(location, candidate.location)
-				&& Objects.equals(timeZone, candidate.timeZone)
-				&& Objects.equals(phone, candidate.phone)
-				&& Objects.equals(workingPattern, candidate.workingPattern)
-				&& Objects.equals(responsibilities, candidate.responsibilities)
-				&& Objects.equals(skills, candidate.skills)
-				&& sameLinks(candidate.links);
+		NormalizedValues values = normalize(command);
+		validateLinkOwnership(values.links());
+		return Objects.equals(preferredName, values.preferredName())
+				&& Objects.equals(pronouns, values.pronouns())
+				&& Objects.equals(location, values.location())
+				&& Objects.equals(timeZone, values.timeZone())
+				&& Objects.equals(phone, values.phone())
+				&& Objects.equals(workingPattern, values.workingPattern())
+				&& Objects.equals(responsibilities, values.responsibilities())
+				&& Objects.equals(skills, values.skills())
+				&& sameLinks(values.links());
+	}
+
+	private void apply(NormalizedValues values) {
+		validateLinkOwnership(values.links());
+		this.preferredName = values.preferredName();
+		this.pronouns = values.pronouns();
+		this.location = values.location();
+		this.timeZone = values.timeZone();
+		this.phone = values.phone();
+		this.phoneDigits = values.phone() == null ? null : values.phone().replaceAll("\\D", "");
+		this.workingPattern = values.workingPattern();
+		this.responsibilities = values.responsibilities();
+		this.skills = values.skills();
+		this.expertise = values.expertise();
+
+		Map<UUID, PersonProfileLink> existingById = linksById();
+		List<PersonProfileLink> replacement = new ArrayList<>(values.links().size());
+		for (int index = 0; index < values.links().size(); index++) {
+			NormalizedLink link = values.links().get(index);
+			if (link.id() == null) {
+				replacement.add(PersonProfileLink.create(this, link.values(), index));
+			}
+			else {
+				PersonProfileLink existing = existingById.get(link.id());
+				existing.update(link.values(), index);
+				replacement.add(existing);
+			}
+		}
+		links.removeIf(link -> !replacement.contains(link));
+		for (PersonProfileLink link : replacement) {
+			if (!links.contains(link)) links.add(link);
+		}
+		links.sort(Comparator.comparingInt(PersonProfileLink::getDisplayOrder));
 	}
 
 	void touch() {
 		updateMarker = Math.incrementExact(updateMarker);
 	}
 
-	private boolean sameLinks(List<PersonProfileLink> candidateLinks) {
+	private boolean sameLinks(List<NormalizedLink> candidateLinks) {
 		if (links.size() != candidateLinks.size()) return false;
+		List<PersonProfileLink> orderedLinks = links.stream()
+				.sorted(Comparator.comparingInt(PersonProfileLink::getDisplayOrder))
+				.toList();
 		for (int index = 0; index < links.size(); index++) {
-			PersonProfileLink current = links.get(index);
-			PersonProfileLink candidate = candidateLinks.get(index);
-			if (!Objects.equals(current.getId(), candidate.getId())
-					|| current.getType() != candidate.getType()
-					|| !Objects.equals(current.getLabel(), candidate.getLabel())
-					|| !Objects.equals(current.getUrl(), candidate.getUrl())) return false;
+			PersonProfileLink current = orderedLinks.get(index);
+			NormalizedLink candidate = candidateLinks.get(index);
+			if (!Objects.equals(current.getId(), candidate.id())
+					|| current.getType() != candidate.values().type()
+					|| !Objects.equals(current.getLabel(), candidate.values().label())
+					|| !Objects.equals(current.getUrl(), candidate.values().url())) return false;
 		}
 		return true;
+	}
+
+	private NormalizedValues normalize(StandardProfileCommand command) {
+		Objects.requireNonNull(command, "Standard profile command is required");
+		String normalizedTimeZone = normalizeOptional(command.timeZone(), 100);
+		if (normalizedTimeZone != null) validateTimeZone(normalizedTimeZone);
+		String normalizedPhone = normalizePhone(command.phone());
+		if (command.links().size() > MAX_LINKS) throw new IllegalArgumentException("Profile links must contain at most 50 values");
+		List<NormalizedLink> normalizedLinks = new ArrayList<>(command.links().size());
+		for (StandardProfileCommand.Link link : command.links()) {
+			normalizedLinks.add(new NormalizedLink(link.id(), PersonProfileLink.values(link)));
+		}
+		return new NormalizedValues(
+				normalizeOptional(command.preferredName(), 200), normalizeOptional(command.pronouns(), 200),
+				normalizeOptional(command.location(), 200), normalizedTimeZone, normalizedPhone,
+				normalizeOptional(command.workingPattern(), 200), normalizeOptional(command.responsibilities(), 2000),
+				normalizeTags(command.skills(), "Skills"), normalizeTags(command.expertise(), "Expertise"), normalizedLinks);
+	}
+
+	private void validateLinkOwnership(List<NormalizedLink> requestedLinks) {
+		Map<UUID, PersonProfileLink> existingById = linksById();
+		Set<UUID> requestedIds = new HashSet<>();
+		for (NormalizedLink link : requestedLinks) {
+			if (link.id() == null) continue;
+			if (!requestedIds.add(link.id())) throw new IllegalArgumentException("Profile link IDs must not repeat");
+			if (!existingById.containsKey(link.id())) {
+				throw new IllegalArgumentException("Profile link ID does not belong to this profile");
+			}
+		}
+	}
+
+	private Map<UUID, PersonProfileLink> linksById() {
+		Map<UUID, PersonProfileLink> linksById = new HashMap<>();
+		for (PersonProfileLink link : links) {
+			linksById.put(link.getId(), link);
+		}
+		return linksById;
 	}
 
 	static String normalizeOptional(String value, int maximumLength) {
@@ -188,4 +248,18 @@ public class PersonProfile {
 	public List<String> getExpertise() { return List.copyOf(expertise); }
 	public List<PersonProfileLink> getLinks() { return List.copyOf(links); }
 	public long getVersion() { return version; }
+
+	private record NormalizedValues(
+			String preferredName,
+			String pronouns,
+			String location,
+			String timeZone,
+			String phone,
+			String workingPattern,
+			String responsibilities,
+			List<String> skills,
+			List<String> expertise,
+			List<NormalizedLink> links) { }
+
+	private record NormalizedLink(UUID id, PersonProfileLink.Values values) { }
 }

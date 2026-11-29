@@ -64,4 +64,61 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 		assertThatThrownBy(() -> profiles.addSkill(user.getId(), 1, "java"))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
+
+	@Test
+	void rejectsForeignAndDuplicateLinkIdsWithoutMutationAndUpdatesOwnedLinksInPlace() {
+		User firstUser = users.saveAndFlush(User.provision("First", EmailAddress.of("first@example.test"), java.util.Set.of(UserRole.USER)));
+		User secondUser = users.saveAndFlush(User.provision("Second", EmailAddress.of("second@example.test"), java.util.Set.of(UserRole.USER)));
+		PersonProfile first = profileWithLink(firstUser.getId(), "First link");
+		PersonProfile second = profileWithLink(secondUser.getId(), "Second link");
+		profiles.saveAndFlush(first);
+		profiles.saveAndFlush(second);
+		UUID firstLinkId = first.getLinks().getFirst().getId();
+		UUID secondLinkId = second.getLinks().getFirst().getId();
+		PersonProfile target = first;
+
+		assertThatThrownBy(() -> target.replace(commandWithLinks(List.of(
+				new StandardProfileCommand.Link(secondLinkId, ProfileLinkType.OTHER, "Stolen", "https://stolen.example.test")))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile link ID does not belong to this profile");
+		assertThatThrownBy(() -> target.replace(commandWithLinks(List.of(
+				new StandardProfileCommand.Link(firstLinkId, ProfileLinkType.OTHER, "One", "https://one.example.test"),
+				new StandardProfileCommand.Link(firstLinkId, ProfileLinkType.OTHER, "Two", "https://two.example.test")))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile link IDs must not repeat");
+		profiles.flush();
+		entityManager.clear();
+
+		first = profiles.findById(firstUser.getId()).orElseThrow();
+		second = profiles.findById(secondUser.getId()).orElseThrow();
+		assertThat(first.getLinks()).singleElement().extracting(PersonProfileLink::getLabel).isEqualTo("First link");
+		assertThat(second.getLinks()).singleElement().extracting(PersonProfileLink::getLabel).isEqualTo("Second link");
+
+		first.replace(commandWithLinks(List.of(
+				new StandardProfileCommand.Link(firstLinkId, ProfileLinkType.LINKEDIN, "Updated first", "https://example.test/updated"))));
+		profiles.saveAndFlush(first);
+		entityManager.clear();
+
+		PersonProfile reloadedFirst = profiles.findById(firstUser.getId()).orElseThrow();
+		PersonProfile reloadedSecond = profiles.findById(secondUser.getId()).orElseThrow();
+		assertThat(reloadedFirst.getLinks()).singleElement().satisfies(link -> {
+			assertThat(link.getId()).isEqualTo(firstLinkId);
+			assertThat(link.getLabel()).isEqualTo("Updated first");
+			assertThat(link.getType()).isEqualTo(ProfileLinkType.LINKEDIN);
+		});
+		assertThat(reloadedSecond.getLinks()).singleElement().satisfies(link -> {
+			assertThat(link.getId()).isEqualTo(secondLinkId);
+			assertThat(link.getLabel()).isEqualTo("Second link");
+		});
+	}
+
+	private static PersonProfile profileWithLink(UUID personId, String label) {
+		PersonProfile profile = PersonProfile.create(personId);
+		profile.replace(commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, label, "https://example.test"))));
+		return profile;
+	}
+
+	private static StandardProfileCommand commandWithLinks(List<StandardProfileCommand.Link> links) {
+		return new StandardProfileCommand(null, null, null, "Europe/London", null, null, null,
+				List.of(), List.of(), links);
+	}
 }

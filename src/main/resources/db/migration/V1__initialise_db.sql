@@ -139,6 +139,81 @@ CREATE UNIQUE INDEX ux_profile_field_option_definition_label_lower
 CREATE INDEX ix_profile_field_option_definition_display_order
     ON profile_field_option (definition_id, display_order, id);
 
+CREATE TABLE person_profile (
+    person_id UUID PRIMARY KEY,
+    preferred_name VARCHAR(200),
+    pronouns VARCHAR(200),
+    location VARCHAR(200),
+    time_zone VARCHAR(100),
+    phone VARCHAR(50),
+    phone_digits VARCHAR(30),
+    working_pattern VARCHAR(200),
+    responsibilities VARCHAR(2000),
+    update_marker BIGINT NOT NULL DEFAULT 0,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT fk_person_profile_person
+        FOREIGN KEY (person_id) REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT ck_person_profile_row_version CHECK (row_version >= 0),
+    CONSTRAINT ck_person_profile_update_marker CHECK (update_marker >= 0),
+    CONSTRAINT ck_person_profile_phone_digits CHECK (phone_digits IS NULL OR phone_digits ~ '^[0-9]{3,30}$')
+);
+
+CREATE TABLE person_profile_skill (
+    person_id UUID NOT NULL,
+    display_order INTEGER NOT NULL,
+    value VARCHAR(200) NOT NULL,
+    CONSTRAINT pk_person_profile_skill PRIMARY KEY (person_id, display_order),
+    CONSTRAINT fk_person_profile_skill_profile
+        FOREIGN KEY (person_id) REFERENCES person_profile (person_id) ON DELETE CASCADE,
+    CONSTRAINT ck_person_profile_skill_order CHECK (display_order >= 0),
+    CONSTRAINT ck_person_profile_skill_not_blank CHECK (value !~ '^[[:space:]]*$')
+);
+CREATE UNIQUE INDEX ux_person_profile_skill_value_lower ON person_profile_skill (person_id, LOWER(value));
+
+CREATE TABLE person_profile_expertise (
+    person_id UUID NOT NULL,
+    display_order INTEGER NOT NULL,
+    value VARCHAR(200) NOT NULL,
+    CONSTRAINT pk_person_profile_expertise PRIMARY KEY (person_id, display_order),
+    CONSTRAINT fk_person_profile_expertise_profile
+        FOREIGN KEY (person_id) REFERENCES person_profile (person_id) ON DELETE CASCADE,
+    CONSTRAINT ck_person_profile_expertise_order CHECK (display_order >= 0),
+    CONSTRAINT ck_person_profile_expertise_not_blank CHECK (value !~ '^[[:space:]]*$')
+);
+CREATE UNIQUE INDEX ux_person_profile_expertise_value_lower ON person_profile_expertise (person_id, LOWER(value));
+
+CREATE TABLE person_profile_link (
+    id UUID PRIMARY KEY,
+    person_id UUID NOT NULL,
+    link_type VARCHAR(16) NOT NULL,
+    label VARCHAR(200) NOT NULL,
+    url VARCHAR(2000) NOT NULL,
+    display_order INTEGER NOT NULL,
+    CONSTRAINT fk_person_profile_link_profile
+        FOREIGN KEY (person_id) REFERENCES person_profile (person_id) ON DELETE CASCADE,
+    CONSTRAINT ck_person_profile_link_type CHECK (link_type IN ('SLACK', 'TEAMS', 'LINKEDIN', 'INTERNAL', 'OTHER')),
+    CONSTRAINT ck_person_profile_link_order CHECK (display_order >= 0),
+    CONSTRAINT ck_person_profile_link_label_not_blank CHECK (label !~ '^[[:space:]]*$'),
+    CONSTRAINT ck_person_profile_link_https CHECK (url ~* '^https://')
+);
+CREATE UNIQUE INDEX ux_person_profile_link_display_order ON person_profile_link (person_id, display_order);
+
+CREATE TABLE person_field_visibility (
+    id UUID PRIMARY KEY,
+    person_id UUID NOT NULL,
+    field_definition_id UUID NOT NULL,
+    visibility VARCHAR(32) NOT NULL,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT fk_person_field_visibility_person
+        FOREIGN KEY (person_id) REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_person_field_visibility_definition
+        FOREIGN KEY (field_definition_id) REFERENCES profile_field_definition (id),
+    CONSTRAINT ck_person_field_visibility_visibility CHECK (visibility = 'HIDDEN_FROM_DIRECTORY'),
+    CONSTRAINT ck_person_field_visibility_row_version CHECK (row_version >= 0),
+    CONSTRAINT ux_person_field_visibility_person_definition UNIQUE (person_id, field_definition_id)
+);
+CREATE INDEX ix_person_field_visibility_person ON person_field_visibility (person_id, field_definition_id);
+
 INSERT INTO profile_field_definition (
     id, stable_key, origin, system_field_shape, label, display_section, display_order,
     active, user_hideable, key_locked, type_locked, hideability_locked, deletion_locked

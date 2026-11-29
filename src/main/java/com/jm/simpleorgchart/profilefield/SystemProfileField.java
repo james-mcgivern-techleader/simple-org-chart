@@ -1,7 +1,11 @@
 package com.jm.simpleorgchart.profilefield;
 
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public enum SystemProfileField {
 
@@ -24,6 +28,9 @@ public enum SystemProfileField {
 	MANAGER_CHAIN(17, "managerChain", "Manager chain", "ORGANISATION", SystemFieldShape.STRUCTURAL_COLLECTION, false),
 	DIRECT_REPORTS(18, "directReports", "Direct reports", "ORGANISATION", SystemFieldShape.STRUCTURAL_COLLECTION, false),
 	TEAM_PEERS(19, "teamPeers", "Team peers", "ORGANISATION", SystemFieldShape.STRUCTURAL_COLLECTION, false);
+
+	private static final Map<UUID, SystemProfileField> BY_ID = Arrays.stream(values())
+			.collect(Collectors.toUnmodifiableMap(SystemProfileField::id, field -> field));
 
 	private final UUID id;
 	private final String stableKey;
@@ -73,6 +80,10 @@ public enum SystemProfileField {
 
 	public boolean userHideable() {
 		return userHideable;
+	}
+
+	public static Optional<SystemProfileField> fromId(UUID id) {
+		return Optional.ofNullable(BY_ID.get(id));
 	}
 
 	public static Comparator<SystemProfileField> displayOrderComparator() {

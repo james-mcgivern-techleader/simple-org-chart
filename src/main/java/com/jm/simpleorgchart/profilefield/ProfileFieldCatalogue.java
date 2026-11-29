@@ -18,8 +18,13 @@ public class ProfileFieldCatalogue {
 
 	@Transactional(readOnly = true)
 	public ProfileFieldDefinition require(UUID id) {
-		return definitions.findById(Objects.requireNonNull(id, "Profile field definition ID is required"))
+		UUID definitionId = Objects.requireNonNull(id, "Profile field definition ID is required");
+		ProfileFieldDefinition definition = definitions.findById(definitionId)
 				.orElseThrow(() -> new IllegalArgumentException("Profile field definition does not exist"));
+		SystemProfileField.fromId(definitionId).ifPresentOrElse(
+				field -> validateSystemDefinition(field, definition),
+				() -> rejectUnknownSystemDefinition(definition));
+		return definition;
 	}
 
 	@Transactional(readOnly = true)
@@ -33,6 +38,13 @@ public class ProfileFieldCatalogue {
 	@Transactional(readOnly = true)
 	public List<ProfileFieldDefinition> listActive() {
 		List<ProfileFieldDefinition> activeDefinitions = definitions.findAllActiveOrderByDisplayOrder();
+		for (ProfileFieldDefinition definition : activeDefinitions) {
+			if (definition.getOrigin() == ProfileFieldOrigin.SYSTEM) {
+				SystemProfileField systemField = SystemProfileField.fromId(definition.getId())
+						.orElseThrow(() -> inconsistentSystemDefinition());
+				validateSystemDefinition(systemField, definition);
+			}
+		}
 		for (SystemProfileField systemField : SystemProfileField.values()) {
 			ProfileFieldDefinition definition = activeDefinitions.stream()
 					.filter(candidate -> candidate.getId().equals(systemField.id()))
@@ -48,13 +60,24 @@ public class ProfileFieldCatalogue {
 				|| !definition.getStableKey().equals(required.stableKey())
 				|| definition.getSystemFieldShape() != required.shape()
 				|| definition.getCustomFieldType() != null
+				|| !definition.getLabel().equals(required.label())
+				|| !definition.getDisplaySection().equals(required.displaySection())
+				|| definition.getDisplayOrder() != required.displayOrder()
 				|| !definition.isActive()
 				|| definition.isUserHideable() != required.userHideable()
 				|| !definition.isKeyLocked()
 				|| !definition.isTypeLocked()
 				|| definition.isHideabilityLocked() != !required.userHideable()
 				|| !definition.isDeletionLocked()) {
-			throw new IllegalStateException("System profile field definition is inconsistent");
+			throw inconsistentSystemDefinition();
 		}
+	}
+
+	private static void rejectUnknownSystemDefinition(ProfileFieldDefinition definition) {
+		if (definition.getOrigin() == ProfileFieldOrigin.SYSTEM) throw inconsistentSystemDefinition();
+	}
+
+	private static IllegalStateException inconsistentSystemDefinition() {
+		return new IllegalStateException("System profile field definition is inconsistent");
 	}
 }

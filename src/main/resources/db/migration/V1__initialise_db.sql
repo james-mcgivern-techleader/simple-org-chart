@@ -102,7 +102,7 @@ CREATE TABLE profile_field_definition (
     ),
     CONSTRAINT ck_profile_field_definition_custom_type CHECK (
         custom_field_type IS NULL OR custom_field_type IN (
-            'SHORT_TEXT', 'LONG_TEXT', 'DECIMAL', 'BOOLEAN', 'DATE', 'URL', 'EMAIL', 'PHONE',
+            'SHORT_TEXT', 'LONG_TEXT', 'DECIMAL', 'BOOLEAN', 'DATE', 'HTTPS_URL', 'EMAIL', 'PHONE',
             'SINGLE_SELECT', 'MULTI_SELECT'
         )
     ),

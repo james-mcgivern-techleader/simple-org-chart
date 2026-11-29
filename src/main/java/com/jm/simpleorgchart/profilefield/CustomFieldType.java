@@ -7,7 +7,7 @@ public enum CustomFieldType {
 	DECIMAL,
 	BOOLEAN,
 	DATE,
-	URL,
+	HTTPS_URL,
 	EMAIL,
 	PHONE,
 	SINGLE_SELECT,

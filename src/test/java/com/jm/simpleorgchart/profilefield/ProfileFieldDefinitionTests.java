@@ -61,4 +61,11 @@ class ProfileFieldDefinitionTests {
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("Custom definitions cannot have a system field shape");
 	}
+
+	@Test
+	void customFieldTypesDescribeTheHttpsOnlyUrlContract() {
+		assertThat(CustomFieldType.values()).extracting(Enum::name)
+				.contains("HTTPS_URL")
+				.doesNotContain("URL");
+	}
 }

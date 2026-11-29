@@ -77,6 +77,111 @@ CREATE TABLE user_identity (
     CONSTRAINT uk_user_identity_issuer_subject UNIQUE (issuer, subject)
 );
 
+CREATE TABLE profile_field_definition (
+    id UUID PRIMARY KEY,
+    stable_key VARCHAR(100) NOT NULL,
+    origin VARCHAR(16) NOT NULL,
+    system_field_shape VARCHAR(32),
+    custom_field_type VARCHAR(32),
+    label VARCHAR(200) NOT NULL,
+    help_text VARCHAR(1000),
+    display_section VARCHAR(32) NOT NULL,
+    display_order INTEGER NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    user_hideable BOOLEAN NOT NULL,
+    key_locked BOOLEAN NOT NULL,
+    type_locked BOOLEAN NOT NULL,
+    hideability_locked BOOLEAN NOT NULL,
+    deletion_locked BOOLEAN NOT NULL,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT ck_profile_field_definition_origin CHECK (origin IN ('SYSTEM', 'CUSTOM')),
+    CONSTRAINT ck_profile_field_definition_system_shape CHECK (
+        system_field_shape IS NULL OR system_field_shape IN (
+            'SCALAR_TEXT', 'PHOTO', 'TAG_LIST', 'LINK_LIST', 'STRUCTURAL_REFERENCE', 'STRUCTURAL_COLLECTION'
+        )
+    ),
+    CONSTRAINT ck_profile_field_definition_custom_type CHECK (
+        custom_field_type IS NULL OR custom_field_type IN (
+            'SHORT_TEXT', 'LONG_TEXT', 'DECIMAL', 'BOOLEAN', 'DATE', 'URL', 'EMAIL', 'PHONE',
+            'SINGLE_SELECT', 'MULTI_SELECT'
+        )
+    ),
+    CONSTRAINT ck_profile_field_definition_origin_metadata CHECK (
+        (origin = 'SYSTEM' AND system_field_shape IS NOT NULL AND custom_field_type IS NULL)
+        OR (origin = 'CUSTOM' AND system_field_shape IS NULL AND custom_field_type IS NOT NULL)
+    ),
+    CONSTRAINT ck_profile_field_definition_display_order CHECK (display_order >= 0),
+    CONSTRAINT ck_profile_field_definition_row_version CHECK (row_version >= 0)
+);
+
+CREATE UNIQUE INDEX ux_profile_field_definition_stable_key_lower
+    ON profile_field_definition (LOWER(stable_key));
+CREATE UNIQUE INDEX ux_profile_field_definition_active_label_lower
+    ON profile_field_definition (LOWER(label)) WHERE active;
+CREATE INDEX ix_profile_field_definition_active_display_order
+    ON profile_field_definition (display_order, id) WHERE active;
+
+CREATE TABLE profile_field_option (
+    id UUID PRIMARY KEY,
+    definition_id UUID NOT NULL,
+    label VARCHAR(200) NOT NULL,
+    display_order INTEGER NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT fk_profile_field_option_definition
+        FOREIGN KEY (definition_id) REFERENCES profile_field_definition (id),
+    CONSTRAINT ck_profile_field_option_display_order CHECK (display_order >= 0),
+    CONSTRAINT ck_profile_field_option_row_version CHECK (row_version >= 0)
+);
+
+CREATE UNIQUE INDEX ux_profile_field_option_definition_label_lower
+    ON profile_field_option (definition_id, LOWER(label));
+CREATE INDEX ix_profile_field_option_definition_display_order
+    ON profile_field_option (definition_id, display_order, id);
+
+INSERT INTO profile_field_definition (
+    id, stable_key, origin, system_field_shape, label, display_section, display_order,
+    active, user_hideable, key_locked, type_locked, hideability_locked, deletion_locked
+) VALUES
+    ('00000000-0000-0000-0000-000000000001', 'fullName', 'SYSTEM', 'SCALAR_TEXT', 'Full name', 'IDENTITY', 1,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    ('00000000-0000-0000-0000-000000000002', 'preferredName', 'SYSTEM', 'SCALAR_TEXT', 'Preferred name', 'IDENTITY', 2,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000003', 'pronouns', 'SYSTEM', 'SCALAR_TEXT', 'Pronouns', 'IDENTITY', 3,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000004', 'email', 'SYSTEM', 'SCALAR_TEXT', 'Email', 'CONTACT', 4,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000005', 'supplierName', 'SYSTEM', 'SCALAR_TEXT', 'Supplier name', 'EMPLOYMENT', 5,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000006', 'photo', 'SYSTEM', 'PHOTO', 'Photo', 'IDENTITY', 6,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000007', 'location', 'SYSTEM', 'SCALAR_TEXT', 'Location', 'AVAILABILITY', 7,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000008', 'timeZone', 'SYSTEM', 'SCALAR_TEXT', 'Time zone', 'AVAILABILITY', 8,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-000000000009', 'phone', 'SYSTEM', 'SCALAR_TEXT', 'Phone', 'CONTACT', 9,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000a', 'workingPattern', 'SYSTEM', 'SCALAR_TEXT', 'Working pattern', 'AVAILABILITY', 10,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000b', 'responsibilities', 'SYSTEM', 'SCALAR_TEXT', 'Responsibilities', 'PROFILE', 11,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000c', 'skills', 'SYSTEM', 'TAG_LIST', 'Skills', 'PROFILE', 12,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000d', 'expertise', 'SYSTEM', 'TAG_LIST', 'Expertise', 'PROFILE', 13,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000e', 'links', 'SYSTEM', 'LINK_LIST', 'Links', 'PROFILE', 14,
+        TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+    ('00000000-0000-0000-0000-00000000000f', 'jobRole', 'SYSTEM', 'STRUCTURAL_REFERENCE', 'Job role', 'ORGANISATION', 15,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    ('00000000-0000-0000-0000-000000000010', 'team', 'SYSTEM', 'STRUCTURAL_REFERENCE', 'Team', 'ORGANISATION', 16,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    ('00000000-0000-0000-0000-000000000011', 'managerChain', 'SYSTEM', 'STRUCTURAL_COLLECTION', 'Manager chain', 'ORGANISATION', 17,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    ('00000000-0000-0000-0000-000000000012', 'directReports', 'SYSTEM', 'STRUCTURAL_COLLECTION', 'Direct reports', 'ORGANISATION', 18,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    ('00000000-0000-0000-0000-000000000013', 'teamPeers', 'SYSTEM', 'STRUCTURAL_COLLECTION', 'Team peers', 'ORGANISATION', 19,
+        TRUE, FALSE, TRUE, TRUE, TRUE, TRUE);
+
 CREATE TABLE application_setup (
     id INTEGER PRIMARY KEY,
     organisation_revision BIGINT NOT NULL DEFAULT 0,

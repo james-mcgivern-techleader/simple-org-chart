@@ -19,20 +19,27 @@ public class DirectorySearchProjector {
 		jdbc.update("DELETE FROM directory_person_search_chunk WHERE person_id IN (:ids)", Map.of("ids", changed));
 		jdbc.update(CHUNKS, Map.of("ids", changed));
 	}
-	// Oversized tokens are segmented without dropping code points; PostgreSQL ignores lexemes over 2 KiB.
+	// Parse oversized spans with the same analyzer first, preserving compound subwords at segment boundaries.
+	// Only remaining oversized analyzer tokens are segmented; complete original text stays in the header.
 	// 32 KiB end-offset buckets plus a <= 1.5 KiB token bound keep each generated vector below 1 MiB.
 	// Scope-local splitting means hidden values never influence directory ranking or snippet boundaries.
 	private static final String CHUNKS = """
 			INSERT INTO directory_person_search_chunk(person_id,scope,chunk_number,source_text)
-			SELECT person_id,scope,bucket,string_agg(token,' ' ORDER BY ordinal,segment_start)
+			SELECT person_id,scope,bucket,string_agg(token,' ' ORDER BY ordinal,parsed_ordinal,segment_start)
 			FROM (
-				SELECT person_id,scope,token,ordinal,segment_start,
-					(sum(octet_length(token)+1) OVER (PARTITION BY person_id,scope ORDER BY ordinal,segment_start)-1)/32768 AS bucket
+				SELECT person_id,scope,token,ordinal,parsed_ordinal,segment_start,
+					(sum(octet_length(token)+1) OVER (PARTITION BY person_id,scope ORDER BY ordinal,parsed_ordinal,segment_start)-1)/32768 AS bucket
 				FROM directory_person_search d
 				CROSS JOIN LATERAL (VALUES ('DIRECTORY',directory_text),('ADMIN',admin_text)) scoped(scope,text)
 				CROSS JOIN LATERAL regexp_split_to_table(scoped.text,'[[:space:]]+') WITH ORDINALITY words(raw_token,ordinal)
-				CROSS JOIN LATERAL generate_series(1,length(raw_token),CASE WHEN octet_length(raw_token)>1536 THEN 256 ELSE greatest(1,length(raw_token)) END) segment_start
-				CROSS JOIN LATERAL (SELECT substring(raw_token FROM segment_start FOR CASE WHEN octet_length(raw_token)>1536 THEN 256 ELSE length(raw_token) END) AS token) segment
+				CROSS JOIN LATERAL (
+					SELECT raw_token AS analyzed_token,0::bigint AS parsed_ordinal WHERE octet_length(raw_token)<=1536
+					UNION ALL
+					SELECT parsed.token,parsed.ordinality FROM ts_debug('simple',raw_token) WITH ORDINALITY parsed
+					WHERE octet_length(raw_token)>1536 AND cardinality(parsed.lexemes)>0
+				) analyzed
+				CROSS JOIN LATERAL generate_series(1,length(analyzed_token),CASE WHEN octet_length(analyzed_token)>1536 THEN 256 ELSE greatest(1,length(analyzed_token)) END) segment_start
+				CROSS JOIN LATERAL (SELECT substring(analyzed_token FROM segment_start FOR CASE WHEN octet_length(analyzed_token)>1536 THEN 256 ELSE length(analyzed_token) END) AS token) segment
 				WHERE person_id IN (:ids) AND raw_token <> ''
 			) words GROUP BY person_id,scope,bucket
 			""";

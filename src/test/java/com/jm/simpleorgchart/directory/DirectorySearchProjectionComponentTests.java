@@ -181,6 +181,28 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("İpek", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(ids("İPEK", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
     }
+    @Test void analyzerWordsSurviveOversizedTokenBoundariesAndRespectPrivacy() {
+        User person = simplePerson("Boundaryperson");
+        String prose = "a".repeat(250) + "-needle-" + "b".repeat(1300);
+        var profile = profiles.replaceStandard(person.getId(), standard(prose, null), Set.of(), 0);
+        var visible = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("needle", 0, 25));
+        assertThat(visible.items()).extracting(DirectorySearchDocument::personId).containsExactly(person.getId());
+        assertThat(visible.items().getFirst().snippet()).contains("needle");
+        profiles.replaceStandard(person.getId(), standard(prose, null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), profile.version());
+        var hidden = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("needle", 0, 25));
+        assertThat(hidden.items()).isEmpty(); assertThat(hidden.total()).isZero();
+        var admin = search.search(DirectorySearchDocument.Scope.ADMIN, DirectorySearchQuery.of("needle", 0, 25));
+        assertThat(admin.items()).extracting(DirectorySearchDocument::personId).containsExactly(person.getId());
+        assertThat(admin.items().getFirst().snippet()).contains("needle");
+        assertThat(search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("Boundaryperson", 0, 25))
+            .items().getFirst().snippet()).doesNotContain("needle");
+        var hiddenProfile = profiles.getOrCreate(person.getId());
+        String unicode = "漢".repeat(250) + "-uniqueword-" + "語".repeat(1300);
+        profiles.replaceStandard(person.getId(), standard(unicode, null), Set.of(), hiddenProfile.version());
+        assertThat(ids("uniqueword", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
+        assertThat(search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("uniqueword", 0, 25))
+            .items().getFirst().snippet()).contains("uniqueword");
+    }
     @Test void legalLongUnicodeTextIsNotDroppedByPostgresLexemeLimit() {
         User person = simplePerson("Longtokenword");
         profiles.replaceStandard(person.getId(),standard("漢".repeat(2000),null),Set.of(),0);

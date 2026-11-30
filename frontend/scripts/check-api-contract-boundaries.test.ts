@@ -22,6 +22,27 @@ export function decodeTeam(value: unknown) {
     ).toEqual([{ fileName: apiFile, line: 2, construct: "decoder decodeTeam" }]);
   });
 
+  it("keeps directory and profile responses behind generated schemas", () => {
+    expect(
+      findManualApiDecoders(
+        `function decodeDirectoryPerson(body: unknown) { return body; }
+function decodeProfileDefinition(body: unknown) { return body; }`,
+        "app/features/directory/api.ts",
+      ),
+    ).toEqual([
+      {
+        fileName: "app/features/directory/api.ts",
+        line: 1,
+        construct: "decoder decodeDirectoryPerson",
+      },
+      {
+        fileName: "app/features/directory/api.ts",
+        line: 2,
+        construct: "decoder decodeProfileDefinition",
+      },
+    ]);
+  });
+
   it.each([
     "const decodeTeam = (value: unknown) => value;",
     "const decodeTeam = function (value: unknown) { return value; };",

@@ -1,12 +1,10 @@
 import type { OrgChartResponse as GeneratedOrgChartResponse } from "../../api/generated/types.gen";
-import type { LocalRole } from "../../auth/session";
 
 export type PositionOccupant = {
   id: string;
   fullName: string;
   email: string;
   supplierName: string | null;
-  roles: LocalRole[];
 };
 
 type PositionTreeBase = {
@@ -55,8 +53,12 @@ export function projectPositionForest(
       if (report === null) return null;
       reports.push(report);
     }
-    return occupant !== null
-      ? { ...position, reports, occupancy: "OCCUPIED", occupant }
+    const projectedOccupant =
+      occupant !== null
+        ? { ...occupant, email: occupant.email ?? "", supplierName: occupant.supplierName ?? null }
+        : null;
+    return projectedOccupant !== null
+      ? { ...position, reports, occupancy: "OCCUPIED", occupant: projectedOccupant }
       : { ...position, reports, occupancy: "VACANT", occupant: null };
   }
 

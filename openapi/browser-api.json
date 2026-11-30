@@ -13,6 +13,86 @@
       }
     },
     "schemas" : {
+      "AdminPersonProfileRequest" : {
+        "properties" : {
+          "archivedRemovals" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ArchivedProfileValueRemoval"
+            },
+            "type" : "array"
+          },
+          "email" : {
+            "maxLength" : 320,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fullName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "profile" : {
+            "$ref" : "#/components/schemas/ProfileDocumentRequest"
+          },
+          "supplierName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "fullName" ],
+        "type" : "object"
+      },
+      "AdminPersonProfileResponse" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "jobRoleId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "managerPositionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "positionVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profile" : {
+            "$ref" : "#/components/schemas/Profile"
+          },
+          "supplierName" : {
+            "type" : "string"
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "userVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ApiError" : {
         "properties" : {
           "code" : {
@@ -33,6 +113,92 @@
         "required" : [ "code", "message", "path", "status" ],
         "type" : "object"
       },
+      "ArchivedProfileValueRemoval" : {
+        "properties" : {
+          "definitionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "optionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "BooleanValue" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "boolean"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "boolean"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "CalendarDate" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "date",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "Choice" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CsrfResponse" : {
         "properties" : {
           "headerName" : {
@@ -47,6 +213,973 @@
         },
         "required" : [ "headerName", "parameterName", "token" ],
         "type" : "object"
+      },
+      "CustomProfileValue" : {
+        "discriminator" : {
+          "propertyName" : "type"
+        },
+        "oneOf" : [ {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "SHORT_TEXT" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "LONG_TEXT" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "DECIMAL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "pattern" : "^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "BOOLEAN" ],
+              "type" : "string"
+            },
+            "value" : { }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "DATE" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "date",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "HTTPS_URL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "uri",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "EMAIL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "email",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "PHONE" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "SINGLE_SELECT" ],
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "optionId", "type" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionIds" : {
+              "items" : {
+                "format" : "uuid",
+                "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                "type" : "string"
+              }
+            },
+            "type" : {
+              "enum" : [ "MULTI_SELECT" ],
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "optionIds", "type" ],
+          "type" : "object"
+        } ]
+      },
+      "CustomValueRequest" : {
+        "discriminator" : {
+          "propertyName" : "type"
+        },
+        "oneOf" : [ {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "SHORT_TEXT" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "LONG_TEXT" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "DECIMAL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "pattern" : "^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "BOOLEAN" ],
+              "type" : "string"
+            },
+            "value" : { }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "DATE" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "date",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "HTTPS_URL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "uri",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "EMAIL" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "email",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "PHONE" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "SINGLE_SELECT" ],
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "optionId", "type" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionIds" : {
+              "items" : {
+                "format" : "uuid",
+                "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                "type" : "string"
+              }
+            },
+            "type" : {
+              "enum" : [ "MULTI_SELECT" ],
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "optionIds", "type" ],
+          "type" : "object"
+        } ]
+      },
+      "DateValue" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "date",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "Decimal" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "Definition" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "customFieldType" : {
+            "enum" : [ "SHORT_TEXT", "LONG_TEXT", "DECIMAL", "BOOLEAN", "DATE", "HTTPS_URL", "EMAIL", "PHONE", "SINGLE_SELECT", "MULTI_SELECT" ],
+            "type" : "string"
+          },
+          "displayOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "displaySection" : {
+            "type" : "string"
+          },
+          "helpText" : {
+            "type" : "string"
+          },
+          "hiddenFromDirectory" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Option"
+            },
+            "type" : "array"
+          },
+          "origin" : {
+            "enum" : [ "SYSTEM", "CUSTOM" ],
+            "type" : "string"
+          },
+          "stableKey" : {
+            "type" : "string"
+          },
+          "systemFieldShape" : {
+            "enum" : [ "SCALAR_TEXT", "PHOTO", "TAG_LIST", "LINK_LIST", "STRUCTURAL_REFERENCE", "STRUCTURAL_COLLECTION" ],
+            "type" : "string"
+          },
+          "userHideable" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DirectoryFieldValue" : {
+        "discriminator" : {
+          "propertyName" : "type"
+        },
+        "oneOf" : [ {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "text" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "tags" ],
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "values" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "links" ],
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "properties" : {
+                  "id" : {
+                    "format" : "uuid",
+                    "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                    "type" : "string"
+                  },
+                  "label" : {
+                    "type" : "string"
+                  },
+                  "type" : {
+                    "type" : "string"
+                  },
+                  "url" : {
+                    "format" : "uri",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "id", "label", "type", "url" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "values" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "decimal" ],
+              "type" : "string"
+            },
+            "value" : {
+              "pattern" : "^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "boolean" ],
+              "type" : "string"
+            },
+            "value" : { }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "date" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "date",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "url" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "uri",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "email" ],
+              "type" : "string"
+            },
+            "value" : {
+              "format" : "email",
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "phone" ],
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "singleSelect" ],
+              "type" : "string"
+            },
+            "value" : {
+              "properties" : {
+                "id" : {
+                  "format" : "uuid",
+                  "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                  "type" : "string"
+                },
+                "label" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "id", "label" ],
+              "type" : "object"
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "value" ],
+          "type" : "object"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "type" : {
+              "enum" : [ "multiSelect" ],
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "properties" : {
+                  "id" : {
+                    "format" : "uuid",
+                    "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                    "type" : "string"
+                  },
+                  "label" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "id", "label" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : [ "definitionId", "label", "stableKey", "type", "values" ],
+          "type" : "object"
+        } ]
+      },
+      "DirectoryListResponse" : {
+        "properties" : {
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "people" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DirectoryPersonSummary"
+            },
+            "type" : "array"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DirectoryPersonDetail" : {
+        "properties" : {
+          "directReports" : {
+            "$ref" : "#/components/schemas/DirectoryRelationshipPage"
+          },
+          "fields" : {
+            "items" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/BooleanValue"
+              }, {
+                "$ref" : "#/components/schemas/DateValue"
+              }, {
+                "$ref" : "#/components/schemas/Decimal"
+              }, {
+                "$ref" : "#/components/schemas/Email"
+              }, {
+                "$ref" : "#/components/schemas/Links"
+              }, {
+                "$ref" : "#/components/schemas/MultiSelect"
+              }, {
+                "$ref" : "#/components/schemas/Phone"
+              }, {
+                "$ref" : "#/components/schemas/SingleSelect"
+              }, {
+                "$ref" : "#/components/schemas/Tags"
+              }, {
+                "$ref" : "#/components/schemas/Text"
+              }, {
+                "$ref" : "#/components/schemas/Url"
+              } ]
+            },
+            "type" : "array"
+          },
+          "managerChain" : {
+            "$ref" : "#/components/schemas/DirectoryRelationshipPage"
+          },
+          "peers" : {
+            "$ref" : "#/components/schemas/DirectoryRelationshipPage"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/DirectoryPersonSummary"
+          }
+        },
+        "type" : "object"
+      },
+      "DirectoryPersonSummary" : {
+        "properties" : {
+          "friendlyName" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "jobRole" : {
+            "type" : "string"
+          },
+          "personId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "snippet" : {
+            "type" : "string"
+          },
+          "team" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DirectoryRelationshipPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DirectoryPersonSummary"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Email" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "HttpsUrl" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
       },
       "ImportIdempotencyKey" : {
         "format" : "uuid",
@@ -78,6 +1211,139 @@
         "required" : [ "id", "name" ],
         "type" : "object"
       },
+      "JsonNode" : { },
+      "Link" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "SLACK", "TEAMS", "LINKEDIN", "INTERNAL", "OTHER" ],
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Links" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "$ref" : "#/components/schemas/Link"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "LongText" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "MultiSelect" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionIds" : {
+              "items" : {
+                "format" : "uuid",
+                "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                "type" : "string"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "$ref" : "#/components/schemas/Choice"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "Option" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "displayOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "OrgChartJobRoleSummary" : {
         "properties" : {
           "id" : {
@@ -105,18 +1371,11 @@
             "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
             "type" : "string"
           },
-          "roles" : {
-            "items" : {
-              "enum" : [ "USER", "ADMIN" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          },
           "supplierName" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
-        "required" : [ "email", "fullName", "id", "roles", "supplierName" ],
+        "required" : [ "fullName", "id" ],
         "type" : "object"
       },
       "OrgChartResponse" : {
@@ -1168,6 +2427,46 @@
         "required" : [ "kind" ],
         "type" : "object"
       },
+      "Phone" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "digits" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
       "PositionOccupant" : {
         "properties" : {
           "email" : {
@@ -1194,6 +2493,25 @@
           }
         },
         "required" : [ "userId" ],
+        "type" : "object"
+      },
+      "PositionOptionResponse" : {
+        "properties" : {
+          "fullName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "jobRole" : {
+            "type" : "string"
+          },
+          "team" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "PositionRequest" : {
@@ -1248,6 +2566,265 @@
           }
         },
         "required" : [ "id", "jobRoleId", "managerPositionId", "occupant", "teamId" ],
+        "type" : "object"
+      },
+      "Profile" : {
+        "properties" : {
+          "customValues" : {
+            "items" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/BooleanValue"
+              }, {
+                "$ref" : "#/components/schemas/CalendarDate"
+              }, {
+                "$ref" : "#/components/schemas/Decimal"
+              }, {
+                "$ref" : "#/components/schemas/Email"
+              }, {
+                "$ref" : "#/components/schemas/HttpsUrl"
+              }, {
+                "$ref" : "#/components/schemas/LongText"
+              }, {
+                "$ref" : "#/components/schemas/MultiSelect"
+              }, {
+                "$ref" : "#/components/schemas/Phone"
+              }, {
+                "$ref" : "#/components/schemas/ShortText"
+              }, {
+                "$ref" : "#/components/schemas/SingleSelect"
+              } ]
+            },
+            "type" : "array"
+          },
+          "definitions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Definition"
+            },
+            "type" : "array"
+          },
+          "hiddenDefinitionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "standard" : {
+            "$ref" : "#/components/schemas/StandardProfileCommand"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfileDocumentRequest" : {
+        "properties" : {
+          "customValues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomValueRequest"
+            },
+            "type" : "array"
+          },
+          "hiddenDefinitionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "standard" : {
+            "$ref" : "#/components/schemas/StandardProfileCommand"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfileDocumentResponse" : {
+        "properties" : {
+          "customValues" : {
+            "items" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/BooleanValue"
+              }, {
+                "$ref" : "#/components/schemas/CalendarDate"
+              }, {
+                "$ref" : "#/components/schemas/Decimal"
+              }, {
+                "$ref" : "#/components/schemas/Email"
+              }, {
+                "$ref" : "#/components/schemas/HttpsUrl"
+              }, {
+                "$ref" : "#/components/schemas/LongText"
+              }, {
+                "$ref" : "#/components/schemas/MultiSelect"
+              }, {
+                "$ref" : "#/components/schemas/Phone"
+              }, {
+                "$ref" : "#/components/schemas/ShortText"
+              }, {
+                "$ref" : "#/components/schemas/SingleSelect"
+              } ]
+            },
+            "type" : "array"
+          },
+          "definitions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Definition"
+            },
+            "type" : "array"
+          },
+          "hiddenDefinitionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "positionVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "standard" : {
+            "$ref" : "#/components/schemas/StandardProfileCommand"
+          },
+          "userVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfileFieldDefinitionRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "confirmVisibilityChange" : {
+            "type" : "boolean"
+          },
+          "displayOrder" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "displaySection" : {
+            "maxLength" : 32,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "helpText" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "label" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Option"
+            },
+            "type" : "array"
+          },
+          "stableKey" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "SHORT_TEXT", "LONG_TEXT", "DECIMAL", "BOOLEAN", "DATE", "HTTPS_URL", "EMAIL", "PHONE", "SINGLE_SELECT", "MULTI_SELECT" ],
+            "type" : "string"
+          },
+          "userHideable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active", "displaySection", "label", "options", "stableKey", "userHideable" ],
+        "type" : "object"
+      },
+      "ProfileFieldDefinitionResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "customFieldType" : {
+            "enum" : [ "SHORT_TEXT", "LONG_TEXT", "DECIMAL", "BOOLEAN", "DATE", "HTTPS_URL", "EMAIL", "PHONE", "SINGLE_SELECT", "MULTI_SELECT" ],
+            "type" : "string"
+          },
+          "deletionLocked" : {
+            "type" : "boolean"
+          },
+          "displayOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "displaySection" : {
+            "type" : "string"
+          },
+          "etag" : {
+            "type" : "string"
+          },
+          "helpText" : {
+            "type" : "string"
+          },
+          "hideabilityLocked" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "keyLocked" : {
+            "type" : "boolean"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Option"
+            },
+            "type" : "array"
+          },
+          "origin" : {
+            "enum" : [ "SYSTEM", "CUSTOM" ],
+            "type" : "string"
+          },
+          "stableKey" : {
+            "type" : "string"
+          },
+          "systemFieldShape" : {
+            "enum" : [ "SCALAR_TEXT", "PHOTO", "TAG_LIST", "LINK_LIST", "STRUCTURAL_REFERENCE", "STRUCTURAL_COLLECTION" ],
+            "type" : "string"
+          },
+          "typeLocked" : {
+            "type" : "boolean"
+          },
+          "userHideable" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "SessionResponse" : {
@@ -1316,9 +2893,135 @@
         "required" : [ "access" ],
         "type" : "object"
       },
+      "ShortText" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "SingleSelect" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/CustomProfileValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "optionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        }, {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "$ref" : "#/components/schemas/Choice"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "StandardProfileCommand" : {
+        "properties" : {
+          "expertise" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "links" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Link"
+            },
+            "type" : "array"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "preferredName" : {
+            "type" : "string"
+          },
+          "pronouns" : {
+            "type" : "string"
+          },
+          "responsibilities" : {
+            "type" : "string"
+          },
+          "skills" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "timeZone" : {
+            "type" : "string"
+          },
+          "workingPattern" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "StrongEtag" : {
         "pattern" : "^\"[\\x21\\x23-\\x7E\\xA0-\\xFF]*\"(?![\\s\\S])",
         "type" : "string"
+      },
+      "Tags" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "values" : {
+              "items" : {
+                "type" : "string"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        } ]
       },
       "TeamColourConflict" : {
         "properties" : {
@@ -1413,6 +3116,52 @@
         },
         "required" : [ "colour", "id", "name" ],
         "type" : "object"
+      },
+      "Text" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "Url" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/DirectoryFieldValue"
+        }, {
+          "properties" : {
+            "definitionId" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "label" : {
+              "type" : "string"
+            },
+            "stableKey" : {
+              "type" : "string"
+            },
+            "value" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ]
       },
       "UserImportApiError" : {
         "properties" : {
@@ -2057,6 +3806,9 @@
             "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
             "type" : [ "string", "null" ]
           },
+          "profile" : {
+            "$ref" : "#/components/schemas/ProfileDocumentRequest"
+          },
           "supplierName" : {
             "maxLength" : 200,
             "minLength" : 0,
@@ -2098,6 +3850,9 @@
             "format" : "uuid",
             "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
             "type" : [ "string", "null" ]
+          },
+          "profile" : {
+            "$ref" : "#/components/schemas/ProfileDocumentResponse"
           },
           "roles" : {
             "items" : {
@@ -2229,6 +3984,274 @@
           }
         },
         "tags" : [ "csrf-controller" ]
+      }
+    },
+    "/api/directory/people" : {
+      "get" : {
+        "operationId" : "listDirectoryPeople",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 25,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DirectoryListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "directory-controller" ]
+      }
+    },
+    "/api/directory/people/{personId}" : {
+      "get" : {
+        "operationId" : "getDirectoryPerson",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DirectoryPersonDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "directory-controller" ]
+      }
+    },
+    "/api/directory/people/{personId}/direct-reports" : {
+      "get" : {
+        "operationId" : "listDirectoryDirectReports",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 25,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DirectoryListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "directory-controller" ]
+      }
+    },
+    "/api/directory/people/{personId}/peers" : {
+      "get" : {
+        "operationId" : "listDirectoryPeers",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 25,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DirectoryListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "directory-controller" ]
+      }
+    },
+    "/api/directory/people/{personId}/photo" : {
+      "get" : {
+        "operationId" : "getDirectoryPersonPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "directory-controller" ]
       }
     },
     "/api/imports/organisation/drafts" : {
@@ -4530,6 +6553,36 @@
         "tags" : [ "organisation-health-controller" ]
       }
     },
+    "/api/position-options" : {
+      "get" : {
+        "operationId" : "listPositionOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PositionOptionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "position-option-controller" ]
+      }
+    },
     "/api/positions" : {
       "get" : {
         "operationId" : "listPositions",
@@ -4800,7 +6853,14 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
           },
           "400" : {
             "$ref" : "#/components/responses/ApiError"
@@ -4819,6 +6879,14 @@
       },
       "put" : {
         "operationId" : "replaceProfile",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -4838,7 +6906,14 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
           },
           "400" : {
             "$ref" : "#/components/responses/ApiError"
@@ -4854,9 +6929,320 @@
           },
           "409" : {
             "$ref" : "#/components/responses/ApiError"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "428" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "user-profile-controller" ]
+      }
+    },
+    "/api/profile-field-definitions" : {
+      "get" : {
+        "operationId" : "listProfileFieldDefinitions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProfileFieldDefinitionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-field-definition-controller" ]
+      },
+      "post" : {
+        "operationId" : "createProfileFieldDefinition",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileFieldDefinitionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileFieldDefinitionResponse"
+                }
+              }
+            },
+            "description" : "Created",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-field-definition-controller" ]
+      }
+    },
+    "/api/profile-field-definitions/{definitionId}" : {
+      "delete" : {
+        "operationId" : "deleteProfileFieldDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "428" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-field-definition-controller" ]
+      },
+      "put" : {
+        "operationId" : "replaceProfileFieldDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileFieldDefinitionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileFieldDefinitionResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "428" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-field-definition-controller" ]
+      }
+    },
+    "/api/profile/photo" : {
+      "delete" : {
+        "operationId" : "deleteProfilePhoto",
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
+      },
+      "get" : {
+        "operationId" : "getProfilePhoto",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
+      },
+      "put" : {
+        "operationId" : "replaceProfilePhoto",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "photo" : {
+                    "format" : "binary",
+                    "maxLength" : 5242880,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "photo" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "413" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
       }
     },
     "/api/session" : {
@@ -5570,6 +7956,270 @@
           }
         },
         "tags" : [ "user-controller" ]
+      }
+    },
+    "/api/users/{id}/profile/photo" : {
+      "delete" : {
+        "operationId" : "deleteUserProfilePhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
+      },
+      "get" : {
+        "operationId" : "getUserProfilePhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "304" : {
+            "description" : "Not modified",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
+      },
+      "put" : {
+        "operationId" : "replaceUserProfilePhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "photo" : {
+                    "format" : "binary",
+                    "maxLength" : 5242880,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "photo" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "413" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "profile-photo-controller" ]
+      }
+    },
+    "/api/users/{personId}/profile" : {
+      "get" : {
+        "operationId" : "getAdminPersonProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminPersonProfileResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "admin-person-profile-controller" ]
+      },
+      "put" : {
+        "operationId" : "replaceAdminPersonProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "personId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/StrongEtag"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdminPersonProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminPersonProfileResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrongEtag"
+                }
+              }
+            }
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "428" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "admin-person-profile-controller" ]
       }
     }
   },

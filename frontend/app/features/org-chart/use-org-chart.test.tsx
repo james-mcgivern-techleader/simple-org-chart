@@ -20,7 +20,6 @@ const root = {
     fullName: "Grace Hopper",
     email: "grace@example.com",
     supplierName: "External Partners Ltd",
-    roles: ["USER"],
   },
   managerPositionId: null,
   team: { id: "00000000-0000-7000-8000-000000000011", name: "Platform", colour: "#123456" },

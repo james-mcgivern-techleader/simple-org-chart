@@ -31,9 +31,16 @@ const occupied = {
     fullName: "Ada Lovelace",
     email: "ada@example.com",
     supplierName: null,
-    roles: ["USER" as const],
   },
   reportCount: 0,
+};
+const transportOccupied = {
+  ...occupied,
+  occupant: {
+    id: occupied.occupant.id,
+    fullName: occupied.occupant.fullName,
+    email: occupied.occupant.email,
+  },
 };
 describe("position chart contract", () => {
   it("atomically rejects a mixed batch that reuses an existing occupant", () => {
@@ -91,16 +98,18 @@ describe("position chart contract", () => {
   });
 
   it("projects a vacant manager and occupied report without losing position identities", () => {
-    const roots = [{ ...vacancy, reports: [occupied] }];
-    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(roots), null)).toEqual(roots);
-    expect(projectDirectReports(zListOrgChartReportsResponse.parse([occupied]), rootId)).toEqual([
-      occupied,
+    const roots = [{ ...vacancy, reports: [transportOccupied] }];
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(roots), null)).toEqual([
+      { ...vacancy, reports: [occupied] },
     ]);
+    expect(
+      projectDirectReports(zListOrgChartReportsResponse.parse([transportOccupied]), rootId),
+    ).toEqual([occupied]);
   });
   it.each([
     { ...vacancy, occupancy: "OCCUPIED" },
-    { ...vacancy, occupant: occupied.occupant },
-    { ...vacancy, reports: [{ ...occupied, id: rootId }] },
+    { ...vacancy, occupant: transportOccupied.occupant },
+    { ...vacancy, reports: [{ ...transportOccupied, id: rootId }] },
   ])("rejects an unrepresentable vacancy after transport parsing", (node) => {
     const parsed = zGetDefaultOrgChartResponse.safeParse([node]);
     expect(parsed.success).toBe(true);

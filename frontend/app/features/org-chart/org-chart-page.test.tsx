@@ -85,7 +85,6 @@ const orgChart: PositionTreeNode[] = [
       fullName: "Grace Hopper",
       email: "grace@example.com",
       supplierName: "External Partners Ltd",
-      roles: ["USER"],
     },
     managerPositionId: null,
     team: { id: "0199aabb-5678-7abc-8def-012345678017", name: "Platform", colour: "#123456" },
@@ -100,7 +99,6 @@ const orgChart: PositionTreeNode[] = [
           fullName: "Margaret Hamilton",
           email: "margaret@example.com",
           supplierName: null,
-          roles: ["USER"],
         },
         managerPositionId: "00000000-0000-7000-8000-000000000014",
         team: null,
@@ -115,7 +113,6 @@ const orgChart: PositionTreeNode[] = [
               fullName: "Katherine Johnson",
               email: "katherine@example.com",
               supplierName: null,
-              roles: ["USER"],
             },
             managerPositionId: "00000000-0000-7000-8000-000000000004",
             team: null,
@@ -135,7 +132,6 @@ const orgChart: PositionTreeNode[] = [
       fullName: "Dorothy Vaughan",
       email: "dorothy@example.com",
       supplierName: null,
-      roles: ["USER", "ADMIN"],
     },
     managerPositionId: null,
     team: null,
@@ -145,8 +141,18 @@ const orgChart: PositionTreeNode[] = [
   },
 ];
 
+function browserPayload(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(browserPayload);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, item]) =>
+      key === "supplierName" && item === null ? [] : [[key, browserPayload(item)]],
+    ),
+  );
+}
+
 function jsonResponse(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
+  return new Response(JSON.stringify(browserPayload(payload)), {
     status,
     headers: { "Content-Type": "application/json" },
   });
@@ -547,7 +553,7 @@ describe("OrgChartPage", () => {
     );
   });
 
-  it("passes validated team colours, roles, and emails to the graph model", async () => {
+  it("passes validated team colours and emails to the graph model", async () => {
     renderOrgChart(jsonResponse(orgChart));
     await screen.findByRole("region", { name: "Organisation reporting forest" });
 
@@ -555,7 +561,6 @@ describe("OrgChartPage", () => {
     expect(graphBoundary.roots[0]?.[0]).toMatchObject({
       occupant: {
         email: "grace@example.com",
-        roles: ["USER"],
       },
       team: { colour: "#123456" },
       jobRole: { name: "Director" },
@@ -1127,7 +1132,6 @@ const teamForest: PositionTreeNode[] = [
       fullName: "Alice Example",
       email: "alice@example.com",
       supplierName: null,
-      roles: ["USER"],
     },
     managerPositionId: null,
     team: teamSearchOption,
@@ -1143,7 +1147,6 @@ const teamForest: PositionTreeNode[] = [
       fullName: "Carol Example",
       email: "carol@example.com",
       supplierName: null,
-      roles: ["USER"],
     },
     managerPositionId: "00000000-0000-7000-8000-000000000002",
     team: teamSearchOption,

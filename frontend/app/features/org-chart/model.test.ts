@@ -6,7 +6,6 @@ import {
   zGetFocusedTeamOrgChartResponse,
   zListOrgChartReportsResponse,
 } from "../../api/generated/zod.gen";
-import type { LocalRole } from "../../auth/session";
 
 import {
   ORG_CHART_SYNTHETIC_ROOT_ID,
@@ -31,7 +30,6 @@ function employee(
       fullName: overrides.fullName,
       email: overrides.email ?? `${overrides.id}@example.com`,
       supplierName: overrides.supplierName ?? null,
-      roles: overrides.roles ?? ["USER"],
     },
     managerPositionId: overrides.managerPositionId ?? null,
     team: overrides.team ?? null,
@@ -384,8 +382,6 @@ const report: OrgChartResponse = {
     id: "20000000-0000-7000-8000-000000000002",
     fullName: "Margaret Hamilton",
     email: "margaret@example.com",
-    supplierName: null,
-    roles: ["USER", "ADMIN"],
   },
   team: null,
   jobRole: { id: "30000000-0000-7000-8000-000000000001", name: "Engineer" },
@@ -401,14 +397,55 @@ const root: OrgChartResponse = {
   reports: [report],
 };
 
+function projectedPosition(position: OrgChartResponse): PositionTreeNode {
+  if (position.occupancy === "VACANT") {
+    return {
+      ...position,
+      occupancy: "VACANT",
+      occupant: null,
+      reports: position.reports.map(projectedPosition),
+    };
+  }
+  return {
+    ...position,
+    occupancy: "OCCUPIED",
+    occupant: {
+      ...position.occupant!,
+      email: position.occupant!.email ?? "",
+      supplierName: position.occupant!.supplierName ?? null,
+    },
+    reports: position.reports.map(projectedPosition),
+  };
+}
+
 describe("projectPositionForest", () => {
-  it("projects parsed reporting trees with local role types and unloaded descendants", () => {
+  it("normalizes an omitted supplier name while projecting parsed reporting trees", () => {
     const payload = [{ ...root, reports: [{ ...report, reportCount: 2 }] }];
-    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toEqual(
-      payload,
-    );
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toEqual([
+      {
+        ...payload[0],
+        occupant: { ...payload[0].occupant!, supplierName: null },
+        reports: [
+          {
+            ...payload[0].reports[0],
+            occupant: { ...payload[0].reports[0].occupant!, supplierName: null },
+          },
+        ],
+      },
+    ]);
     expect(projectPositionForest(zGetDefaultOrgChartResponse.parse([]), null)).toEqual([]);
-    expectTypeOf<PositionOccupant["roles"]>().toEqualTypeOf<LocalRole[]>();
+    expectTypeOf<PositionOccupant["supplierName"]>().toEqualTypeOf<string | null>();
+  });
+
+  it("normalizes an omitted email so existing chart consumers keep a string", () => {
+    const occupantWithoutEmail = Object.fromEntries(
+      Object.entries(root.occupant!).filter(([key]) => key !== "email"),
+    );
+    const payload = [{ ...root, occupant: occupantWithoutEmail }];
+
+    expect(projectPositionForest(zGetDefaultOrgChartResponse.parse(payload), null)).toMatchObject([
+      { occupant: { email: "" } },
+    ]);
   });
 
   it.each([
@@ -470,7 +507,7 @@ describe("projectPositionForest", () => {
     const payload = [{ ...root, managerPositionId: externalManagerId }];
     expect(
       projectPositionForest(zGetFocusedTeamOrgChartResponse.parse(payload), undefined),
-    ).toEqual(payload);
+    ).toEqual(payload.map(projectedPosition));
   });
 
   it("still rejects broken descendants within a focused team forest", () => {
@@ -489,7 +526,9 @@ describe("projectPositionForest", () => {
 
 describe("projectFocusedPosition", () => {
   it("projects a parsed focused root and its descendants", () => {
-    expect(projectFocusedPosition(zGetFocusedPositionOrgChartResponse.parse(root))).toEqual(root);
+    expect(projectFocusedPosition(zGetFocusedPositionOrgChartResponse.parse(root))).toEqual(
+      projectedPosition(root),
+    );
   });
 
   it.each([
@@ -509,7 +548,7 @@ describe("projectDirectReports", () => {
   it("projects shallow reports with unloaded descendants", () => {
     const payload = [{ ...report, reportCount: 2 }];
     expect(projectDirectReports(zListOrgChartReportsResponse.parse(payload), rootId)).toEqual(
-      payload,
+      payload.map(projectedPosition),
     );
     expect(projectDirectReports(zListOrgChartReportsResponse.parse([]), rootId)).toEqual([]);
   });

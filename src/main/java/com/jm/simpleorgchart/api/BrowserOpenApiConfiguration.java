@@ -30,9 +30,12 @@ import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.Discriminator;
 import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
@@ -40,6 +43,8 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 @Configuration(proxyBeanMethods = false)
 @Profile("openapi")
 public class BrowserOpenApiConfiguration {
+	private static final int PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+	private static final String DECIMAL_PATTERN = "^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$";
 
 	@Bean
 	OpenAPI browserApiDescription() {
@@ -79,6 +84,7 @@ public class BrowserOpenApiConfiguration {
 					"UserImportConfirmationResponse");
 			register(components, com.jm.simpleorgchart.orgimport.OrganisationImportConfirmationResponse.class,
 					"OrganisationImportConfirmationResponse");
+			registerProfileSchemas(components);
 			components.getSchemas().keySet().removeIf(name -> name.startsWith("ImportWorkflowResponse"));
 			components.getSchemas().values().forEach(BrowserOpenApiConfiguration::normalizeTransportSchemas);
 			// Mapping fields may be omitted on input; responses always serialize all keys.
@@ -97,6 +103,7 @@ public class BrowserOpenApiConfiguration {
 							.description("URI of the created resource").required(true).schema(new StringSchema()));
 				}
 				describeErrors(path, operation);
+				describeProfileProtocol(path, operation);
 			}));
 		};
 	}
@@ -162,6 +169,211 @@ public class BrowserOpenApiConfiguration {
 							new Schema<>().anyOf(List.of(ref("OrganisationExportError"),
 									ref("OrganisationExportLimitError")))))));
 		}
+	}
+
+	private static void describeProfileProtocol(String path, Operation operation) {
+		switch (operation.getOperationId()) {
+			case "getProfile", "getAdminPersonProfile" -> responseEtag(operation, "200");
+			case "replaceProfile", "replaceAdminPersonProfile" -> {
+				requireStrongEtag(operation);
+				responseEtag(operation, "200");
+				apiError(operation, "412", "428");
+			}
+			case "getProfilePhoto", "getUserProfilePhoto", "getDirectoryPersonPhoto" -> describePhotoRead(operation);
+			case "replaceProfilePhoto", "replaceUserProfilePhoto" -> describePhotoUpload(operation);
+			case "deleteProfilePhoto", "deleteUserProfilePhoto" -> noContent(operation);
+			case "createProfileFieldDefinition" -> {
+				moveResponse(operation, "200", "201", "Created");
+				responseEtag(operation, "201");
+			}
+			case "replaceProfileFieldDefinition" -> {
+				requireStrongEtag(operation);
+				responseEtag(operation, "200");
+				apiError(operation, "412", "428");
+			}
+			case "deleteProfileFieldDefinition" -> {
+				requireStrongEtag(operation);
+				noContent(operation);
+				apiError(operation, "412", "428");
+			}
+			default -> { }
+		}
+		if (path.startsWith("/api/directory/people/")) {
+			apiError(operation, "404");
+		}
+	}
+
+	private static void describePhotoRead(Operation operation) {
+		ApiResponse ok = response(operation, "200", "Photo");
+		ok.setContent(new Content().addMediaType("image/jpeg", new MediaType().schema(binarySchema())));
+		responseEtag(operation, "200");
+		ApiResponse unchanged = response(operation, "304", "Not modified");
+		unchanged.setContent(null);
+		unchanged.addHeaderObject("ETag", strongEtagHeader());
+		apiError(operation, "404");
+	}
+
+	private static void describePhotoUpload(Operation operation) {
+		@SuppressWarnings("unchecked")
+		Schema<?> photo = (Schema<?>) operation.getRequestBody().getContent().get("multipart/form-data")
+				.getSchema().getProperties().get("photo");
+		photo.setFormat("binary");
+		photo.setMaxLength(PHOTO_MAX_BYTES);
+		noContent(operation);
+		apiError(operation, "413");
+	}
+
+	private static void requireStrongEtag(Operation operation) {
+		if (operation.getParameters() == null) {
+			operation.setParameters(new java.util.ArrayList<>());
+		}
+		Parameter ifMatch = operation.getParameters().stream()
+				.filter(parameter -> "If-Match".equals(parameter.getName())).findFirst()
+				.orElseGet(() -> {
+					Parameter parameter = new Parameter().in("header").name("If-Match");
+					operation.addParametersItem(parameter);
+					return parameter;
+				});
+		ifMatch.setRequired(true);
+		ifMatch.setSchema(ref("StrongEtag"));
+	}
+
+	private static void responseEtag(Operation operation, String status) {
+		response(operation, status, "OK").addHeaderObject("ETag", strongEtagHeader());
+	}
+
+	private static io.swagger.v3.oas.models.headers.Header strongEtagHeader() {
+		return new io.swagger.v3.oas.models.headers.Header().schema(ref("StrongEtag"));
+	}
+
+	private static void noContent(Operation operation) {
+		ApiResponse noContent = operation.getResponses().remove("200");
+		if (noContent == null) {
+			noContent = operation.getResponses().get("204");
+		}
+		if (noContent == null) {
+			noContent = new ApiResponse();
+		}
+		noContent.setDescription("No content");
+		noContent.setContent(null);
+		operation.getResponses().addApiResponse("204", noContent);
+	}
+
+	private static void moveResponse(Operation operation, String from, String to, String description) {
+		ApiResponse response = operation.getResponses().remove(from);
+		if (response == null) {
+			response = new ApiResponse();
+		}
+		response.setDescription(description);
+		operation.getResponses().addApiResponse(to, response);
+	}
+
+	private static ApiResponse response(Operation operation, String status, String description) {
+		ApiResponse response = operation.getResponses().get(status);
+		if (response == null) {
+			response = new ApiResponse().description(description);
+			operation.getResponses().addApiResponse(status, response);
+		}
+		return response;
+	}
+
+	private static void registerProfileSchemas(Components components) {
+		components.addSchemas("CustomValueRequest", customValueRequestSchema());
+		components.addSchemas("CustomProfileValue", customProfileValueSchema());
+		components.addSchemas("DirectoryFieldValue", directoryFieldValueSchema());
+	}
+
+	private static Schema<?> customValueRequestSchema() {
+		return discriminated("type", List.of(
+				customValueRequest("SHORT_TEXT", new StringSchema()), customValueRequest("LONG_TEXT", new StringSchema()),
+				customValueRequest("DECIMAL", new StringSchema().pattern(DECIMAL_PATTERN)),
+				customValueRequest("BOOLEAN", new Schema<>().type("boolean")),
+				customValueRequest("DATE", new StringSchema().format("date")), customValueRequest("HTTPS_URL", new StringSchema().format("uri")),
+				customValueRequest("EMAIL", new StringSchema().format("email")), customValueRequest("PHONE", new StringSchema()),
+				selectRequest("SINGLE_SELECT", "optionId", uuidSchema()),
+				selectRequest("MULTI_SELECT", "optionIds", array(uuidSchema()))));
+	}
+
+	private static Schema<?> customProfileValueSchema() {
+		return discriminated("type", List.of(
+				customProfileValue("SHORT_TEXT", new StringSchema()), customProfileValue("LONG_TEXT", new StringSchema()),
+				customProfileValue("DECIMAL", new StringSchema().pattern(DECIMAL_PATTERN)),
+				customProfileValue("BOOLEAN", new Schema<>().type("boolean")),
+				customProfileValue("DATE", new StringSchema().format("date")), customProfileValue("HTTPS_URL", new StringSchema().format("uri")),
+				customProfileValue("EMAIL", new StringSchema().format("email")), customProfileValue("PHONE", new StringSchema()),
+				selectValue("SINGLE_SELECT", "optionId", uuidSchema()),
+				selectValue("MULTI_SELECT", "optionIds", array(uuidSchema()))));
+	}
+
+	private static Schema<?> customValueRequest(String type, Schema<?> value) {
+		return typedObject(type).addProperty("value", value).required(List.of("definitionId", "type", "value"));
+	}
+
+	private static Schema<?> selectRequest(String type, String name, Schema<?> value) {
+		return typedObject(type).addProperty(name, value).required(List.of("definitionId", "type", name));
+	}
+
+	private static Schema<?> customProfileValue(String type, Schema<?> value) {
+		return typedObject(type).addProperty("value", value).required(List.of("definitionId", "type", "value"));
+	}
+
+	private static Schema<?> selectValue(String type, String name, Schema<?> value) {
+		return typedObject(type).addProperty(name, value).required(List.of("definitionId", "type", name));
+	}
+
+	private static Schema<?> directoryFieldValueSchema() {
+		Schema<?> choice = new ObjectSchema().addProperty("id", uuidSchema()).addProperty("label", new StringSchema())
+				.required(List.of("id", "label"));
+		Schema<?> link = new ObjectSchema().addProperty("id", uuidSchema()).addProperty("type", new StringSchema())
+				.addProperty("label", new StringSchema()).addProperty("url", new StringSchema().format("uri"))
+				.required(List.of("id", "type", "label", "url"));
+		return discriminated("type", List.of(
+				directoryValue("text", new StringSchema()), directoryValues("tags", array(new StringSchema())),
+				directoryValues("links", array(link)), directoryValue("decimal", new StringSchema().pattern(DECIMAL_PATTERN)),
+				directoryValue("boolean", new Schema<>().type("boolean")), directoryValue("date", new StringSchema().format("date")),
+				directoryValue("url", new StringSchema().format("uri")), directoryValue("email", new StringSchema().format("email")),
+				directoryValue("phone", new StringSchema()), directoryValue("singleSelect", choice),
+				directoryValues("multiSelect", array(choice))));
+	}
+
+	private static Schema<?> directoryValue(String type, Schema<?> value) {
+		return typedDirectoryObject(type).addProperty("value", value).required(List.of("definitionId", "stableKey", "label", "type", "value"));
+	}
+
+	private static Schema<?> directoryValues(String type, Schema<?> values) {
+		return typedDirectoryObject(type).addProperty("values", values).required(List.of("definitionId", "stableKey", "label", "type", "values"));
+	}
+
+	private static ObjectSchema typedObject(String type) {
+		ObjectSchema schema = new ObjectSchema();
+		schema.addProperty("definitionId", uuidSchema());
+		schema.addProperty("type", new StringSchema()._enum(List.of(type)));
+		return schema;
+	}
+
+	private static ObjectSchema typedDirectoryObject(String type) {
+		ObjectSchema schema = typedObject(type);
+		schema.addProperty("stableKey", new StringSchema());
+		schema.addProperty("label", new StringSchema());
+		return schema;
+	}
+
+	private static Schema<?> discriminated(String property, List<Schema<?>> variants) {
+		@SuppressWarnings({"rawtypes", "unchecked"})
+		List<Schema> rawVariants = (List) variants;
+		return new Schema<>().oneOf(rawVariants).discriminator(new Discriminator().propertyName(property));
+	}
+
+	private static Schema<?> uuidSchema() {
+		return new StringSchema().format("uuid");
+	}
+
+	private static Schema<?> binarySchema() {
+		return new StringSchema().format("binary");
+	}
+
+	private static Schema<?> array(Schema<?> items) {
+		return new Schema<>().type("array").items(items);
 	}
 
 	private static void importError(Operation operation, String prefix, String... statuses) {

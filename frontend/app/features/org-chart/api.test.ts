@@ -27,7 +27,6 @@ const orgChart = [
       fullName: "Grace Hopper",
       email: "grace@example.com",
       supplierName: "External Partners Ltd",
-      roles: ["USER"],
     },
     managerPositionId: null,
     team: { id: "00000000-0000-7000-8000-000000000015", name: "Platform", colour: "#123456" },
@@ -41,8 +40,6 @@ const orgChart = [
           id: "00000000-0000-7000-8000-000000000001",
           fullName: "Margaret Hamilton",
           email: "margaret@example.com",
-          supplierName: null,
-          roles: ["USER", "ADMIN"],
         },
         managerPositionId: "00000000-0000-7000-8000-000000000011",
         team: null,
@@ -53,6 +50,18 @@ const orgChart = [
     ],
   },
 ] as const;
+
+const projectedOrgChart = [
+  {
+    ...orgChart[0],
+    reports: [
+      {
+        ...orgChart[0].reports[0],
+        occupant: { ...orgChart[0].reports[0].occupant, supplierName: null },
+      },
+    ],
+  },
+];
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
@@ -74,26 +83,12 @@ describe("org chart transport schemas", () => {
     ["non-array forest", { roots: orgChart }],
     ["non-object node", [null]],
     [
-      "missing supplier name",
-      [{ ...orgChart[0], occupant: { ...orgChart[0].occupant, supplierName: undefined } }],
+      "null supplier name",
+      [{ ...orgChart[0], occupant: { ...orgChart[0].occupant, supplierName: null } }],
     ],
     [
       "malformed supplier name",
       [{ ...orgChart[0], occupant: { ...orgChart[0].occupant, supplierName: 42 } }],
-    ],
-    [
-      "missing nested supplier name",
-      [
-        {
-          ...orgChart[0],
-          reports: [
-            {
-              ...orgChart[0].reports[0],
-              occupant: { ...orgChart[0].reports[0].occupant, supplierName: undefined },
-            },
-          ],
-        },
-      ],
     ],
     [
       "missing nested identity",
@@ -120,20 +115,6 @@ describe("org chart transport schemas", () => {
           ...orgChart[0],
           reports: [
             { ...orgChart[0].reports[0], jobRole: { id: "00000000-0000-7000-8000-000000000008" } },
-          ],
-        },
-      ],
-    ],
-    [
-      "unknown role",
-      [
-        {
-          ...orgChart[0],
-          reports: [
-            {
-              ...orgChart[0].reports[0],
-              occupant: { ...orgChart[0].reports[0].occupant, roles: ["OWNER"] },
-            },
           ],
         },
       ],
@@ -165,12 +146,11 @@ describe("org chart transport schemas", () => {
     },
   );
 
-  it("accepts documented role arrays and uppercase team colours", () => {
+  it("accepts an omitted supplier name and uppercase team colours", () => {
     const value = [
       {
         ...orgChart[0],
         team: { ...orgChart[0].team, colour: "#ABCDEF" },
-        occupant: { ...orgChart[0].occupant, roles: [] },
       },
     ];
     expect(zGetDefaultOrgChartResponse.parse(value)).toEqual(value);
@@ -192,42 +172,42 @@ describe("org chart API", () => {
       schema: zGetDefaultOrgChartResponse,
       load: loadOrgChart,
       payload: [extendedRoot],
-      roots: orgChart,
+      roots: projectedOrgChart,
     },
     {
       name: "full",
       schema: zGetFullOrgChartResponse,
       load: loadFullOrgChart,
       payload: [extendedRoot],
-      roots: orgChart,
+      roots: projectedOrgChart,
     },
     {
       name: "focused user",
       schema: zGetFocusedUserOrgChartResponse,
       load: (request: ApiRequest) => loadFocusedUserOrgChart(request, orgChart[0].occupant.id),
       payload: extendedRoot,
-      roots: orgChart,
+      roots: projectedOrgChart,
     },
     {
       name: "focused position",
       schema: zGetFocusedPositionOrgChartResponse,
       load: (request: ApiRequest) => loadFocusedPositionOrgChart(request, orgChart[0].id),
       payload: extendedRoot,
-      roots: orgChart,
+      roots: projectedOrgChart,
     },
     {
       name: "focused team",
       schema: zGetFocusedTeamOrgChartResponse,
       load: (request: ApiRequest) => loadFocusedTeamOrgChart(request, orgChart[0].team.id),
       payload: [extendedRoot],
-      roots: orgChart,
+      roots: projectedOrgChart,
     },
     {
       name: "direct reports",
       schema: zListOrgChartReportsResponse,
       load: (request: ApiRequest) => loadReportsByPositionId(request, orgChart[0].id),
       payload: extendedRoot.reports,
-      roots: orgChart[0].reports,
+      roots: projectedOrgChart[0].reports,
     },
   ];
 
@@ -269,7 +249,7 @@ describe("org chart API", () => {
 
     await expect(loadFullOrgChart(request)).resolves.toEqual({
       status: "success",
-      roots: orgChart,
+      roots: projectedOrgChart,
     });
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/org-chart", { method: "GET" });
@@ -304,7 +284,7 @@ describe("org chart API", () => {
 
     await expect(loadOrgChart(request)).resolves.toEqual({
       status: "success",
-      roots: orgChart,
+      roots: projectedOrgChart,
     });
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/org-chart/default", { method: "GET" });
@@ -349,7 +329,7 @@ describe("org chart API", () => {
       loadReportsByPositionId(request, "00000000-0000-7000-8000-000000000006", controller.signal),
     ).resolves.toEqual({
       status: "success",
-      roots: reports,
+      roots: [{ ...reports[0], occupant: { ...reports[0].occupant, supplierName: null } }],
     });
     expect(request).toHaveBeenCalledWith(
       "/api/org-chart/positions/00000000-0000-7000-8000-000000000006/reports",
@@ -397,7 +377,7 @@ describe("org chart API", () => {
 
     await expect(loadFocusedUserOrgChart(request, "user/id ?")).resolves.toEqual({
       status: "success",
-      roots: [orgChart[0]],
+      roots: [projectedOrgChart[0]],
     });
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/org-chart/focused-user/user%2Fid%20%3F", {
@@ -411,7 +391,17 @@ describe("org chart API", () => {
 
     await expect(loadFocusedTeamOrgChart(request, "team/id ?")).resolves.toEqual({
       status: "success",
-      roots: forest,
+      roots: [
+        {
+          ...forest[0],
+          reports: [
+            {
+              ...forest[0].reports[0],
+              occupant: { ...forest[0].reports[0].occupant, supplierName: null },
+            },
+          ],
+        },
+      ],
     });
     expect(request).toHaveBeenCalledWith("/api/org-chart/focused-team/team%2Fid%20%3F", {
       method: "GET",

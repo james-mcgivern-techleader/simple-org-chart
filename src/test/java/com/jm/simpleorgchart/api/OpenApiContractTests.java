@@ -44,12 +44,23 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 			"/api/teams/search",
 			"/api/teams/{id}",
 			"/api/positions",
+			"/api/position-options",
 			"/api/positions/{id}",
 			"/api/positions/{id}/occupant",
+			"/api/directory/people",
+			"/api/directory/people/{personId}",
+			"/api/directory/people/{personId}/direct-reports",
+			"/api/directory/people/{personId}/peers",
+			"/api/directory/people/{personId}/photo",
 			"/api/users",
 			"/api/users/search",
 			"/api/users/{id}",
 			"/api/profile",
+			"/api/profile/photo",
+			"/api/users/{personId}/profile",
+			"/api/users/{id}/profile/photo",
+			"/api/profile-field-definitions",
+			"/api/profile-field-definitions/{definitionId}",
 			"/api/setup/job-role",
 			"/api/setup/team",
 			"/api/setup/team/skip",
@@ -242,6 +253,62 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(paths.path("/api/imports/users/previews/{previewId}").at("/get/responses/304").has("content")).isFalse();
 		assertThat(paths.path("/api/organisation-export").at("/get/responses/200/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/OrganisationDocumentV1");
 		assertThat(paths.path("/api/imports/users/drafts/{draftId}/previews").at("/post/responses/422/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/UserImportApiError");
+		assertPhotoRead(paths.path("/api/profile/photo").path("get"));
+		assertPhotoRead(paths.path("/api/users/{id}/profile/photo").path("get"));
+		assertPhotoRead(paths.path("/api/directory/people/{personId}/photo").path("get"));
+		for (String photoPath : List.of("/api/profile/photo", "/api/users/{id}/profile/photo")) {
+			JsonNode photoUpload = paths.path(photoPath).path("put");
+			assertThat(photoUpload.at("/requestBody/content/multipart~1form-data/schema/required"))
+					.anyMatch(value -> value.asString().equals("photo"));
+			assertThat(photoUpload.at("/requestBody/content/multipart~1form-data/schema/properties/photo/format").asString())
+					.isEqualTo("binary");
+			assertThat(photoUpload.at("/requestBody/content/multipart~1form-data/schema/properties/photo/maxLength").asInt())
+					.isEqualTo(5 * 1024 * 1024);
+		}
+		assertEtagPrecondition(paths.path("/api/profile").path("get"), paths.path("/api/profile").path("put"));
+		assertEtagPrecondition(paths.path("/api/users/{personId}/profile").path("get"), paths.path("/api/users/{personId}/profile").path("put"));
+		for (String operation : List.of("put", "delete")) {
+			JsonNode definitionMutation = paths.path("/api/profile-field-definitions/{definitionId}").path(operation);
+			assertThat(definitionMutation.path("parameters").findValuesAsString("name")).contains("If-Match");
+			assertThat(definitionMutation.at("/responses/412/$ref").asString()).isEqualTo("#/components/responses/ApiError");
+			assertThat(definitionMutation.at("/responses/428/$ref").asString()).isEqualTo("#/components/responses/ApiError");
+		}
+	}
+
+	@Test
+	void describesDirectoryAndProfileTransportSchemasWithoutLeakingAdministrativeFields() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		assertThat(schemas.propertyNames()).contains("DirectoryListResponse", "DirectoryPersonSummary",
+				"DirectoryPersonDetail", "DirectoryFieldValue", "CustomValueRequest", "CustomProfileValue",
+				"ProfileDocumentResponse", "AdminPersonProfileResponse", "ProfileFieldDefinitionResponse");
+		JsonNode directoryPerson = schemas.path("DirectoryPersonSummary").path("properties");
+		assertThat(directoryPerson.propertyNames()).contains("personId", "positionId", "fullName", "friendlyName",
+				"jobRole", "team", "snippet", "photoUrl");
+		assertThat(directoryPerson.propertyNames()).doesNotContain("email", "roles", "supplierName", "userVersion",
+				"positionVersion", "hiddenDefinitionIds");
+		assertThat(schemas.at("/DirectoryFieldValue/discriminator/propertyName").asString()).isEqualTo("type");
+		assertThat(schemas.at("/CustomValueRequest/discriminator/propertyName").asString()).isEqualTo("type");
+		assertThat(schemas.at("/CustomProfileValue/discriminator/propertyName").asString()).isEqualTo("type");
+		assertThat(schemas.at("/CustomValueRequest/oneOf").size()).isEqualTo(10);
+		assertThat(schemas.at("/CustomProfileValue/oneOf").size()).isEqualTo(10);
+		assertThat(schemas.at("/CustomValueRequest/oneOf/2/properties/value/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/CustomValueRequest/oneOf/2/properties/value/pattern").asString())
+				.isEqualTo("^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$");
+		assertThat(schemas.at("/CustomProfileValue/oneOf/9/properties/optionIds/items/format").asString()).isEqualTo("uuid");
+	}
+
+	private static void assertPhotoRead(JsonNode operation) {
+		assertThat(operation.at("/responses/200/content/image~1jpeg/schema/format").asString()).isEqualTo("binary");
+		assertThat(operation.at("/responses/200/headers/ETag/schema/$ref").asString()).isEqualTo("#/components/schemas/StrongEtag");
+		assertThat(operation.at("/responses/304/headers/ETag/schema/$ref").asString()).isEqualTo("#/components/schemas/StrongEtag");
+		assertThat(operation.at("/responses/304").has("content")).isFalse();
+	}
+
+	private static void assertEtagPrecondition(JsonNode read, JsonNode mutation) {
+		assertThat(read.at("/responses/200/headers/ETag/schema/$ref").asString()).isEqualTo("#/components/schemas/StrongEtag");
+		assertThat(mutation.path("parameters").findValuesAsString("name")).contains("If-Match");
+		assertThat(mutation.at("/responses/412/$ref").asString()).isEqualTo("#/components/responses/ApiError");
+		assertThat(mutation.at("/responses/428/$ref").asString()).isEqualTo("#/components/responses/ApiError");
 	}
 
 	@Test

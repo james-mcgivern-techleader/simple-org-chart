@@ -2,7 +2,11 @@ import { zUserProfileResponse } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { describe, expect, it } from "vitest";
 
-const profile = {
+import type { OwnerProfileResponse, UserProfileResponse } from "../../api/generated/types.gen";
+import { canonicalDecimal, toProfileDraft } from "./model";
+import { populatedProfileDocument, profileIds } from "./test-profile-document";
+
+const profile: UserProfileResponse = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
   fullName: "Ada Lovelace",
   email: "ada@example.com",
@@ -50,3 +54,45 @@ it.each([{ roles: [] }, { roles: ["ADMIN"] }, { roles: ["USER", "USER"] }])(
     });
   },
 );
+
+describe("editable profile draft", () => {
+  it("keeps only custom values backed by active editable definitions", () => {
+    const ownerProfile: OwnerProfileResponse = {
+      ...profile,
+      profile: {
+        ...populatedProfileDocument,
+        customValues: [
+          ...populatedProfileDocument.customValues,
+          {
+            definitionId: "40000000-0000-0000-0000-000000000001",
+            type: "SHORT_TEXT" as const,
+            value: "Archived value",
+          },
+        ],
+      },
+    };
+
+    const draft = toProfileDraft(ownerProfile, '"profile-current"');
+
+    expect(draft.etag).toBe('"profile-current"');
+    expect(draft.profile.customValues).toHaveLength(10);
+    expect(draft.profile.customValues.map((value) => value.definitionId)).not.toContain(
+      "40000000-0000-0000-0000-000000000001",
+    );
+    expect(draft.profile.hiddenDefinitionIds).toEqual([profileIds.shortText]);
+  });
+
+  it.each([
+    ["001.2300", "1.23"],
+    ["+000", "0"],
+    ["-0.000", "0"],
+    [".5", "0.5"],
+    ["-00012.3400", "-12.34"],
+  ])("canonicalizes decimal %s as %s without binary conversion", (input, expected) => {
+    expect(canonicalDecimal(input)).toBe(expected);
+  });
+
+  it.each(["", "1e3", "1.", "--1", "NaN"])("rejects non-canonicalizable decimal %s", (input) => {
+    expect(canonicalDecimal(input)).toBeNull();
+  });
+});

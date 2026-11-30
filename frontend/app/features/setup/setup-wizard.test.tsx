@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { renderWithTheme } from "../../test/render";
+import { emptyProfileDocument } from "../profile/test-profile-document";
 import { SetupWizard } from "./setup-wizard";
 
 const jobRoleId = "018f09e0-7c21-7a12-9c4e-1f41d80e147b";
@@ -16,6 +17,7 @@ const completeProfile = vi.fn();
 const loadedProfileState = {
   status: "loaded" as const,
   saveStatus: "idle" as const,
+  etag: '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
   profile: {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
     fullName: "Setup Admin",
@@ -26,6 +28,7 @@ const loadedProfileState = {
     jobRoleId: null,
     supplierName: null,
     roles: ["USER", "ADMIN"] as const,
+    profile: emptyProfileDocument,
   },
 };
 
@@ -38,6 +41,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 const useProfileHook = vi.fn(() => ({
   state: loadedProfileState,
+  reload: vi.fn().mockResolvedValue(true),
 }));
 const useTeamsHook = vi.fn(() => ({
   state: {

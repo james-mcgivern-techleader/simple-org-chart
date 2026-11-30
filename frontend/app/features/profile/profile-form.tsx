@@ -1,37 +1,172 @@
-import { Alert, Button, Paper, Stack, TextField } from "@mui/material";
+import { Button, Paper, Stack } from "@mui/material";
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
 
-import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
-import { JobRolePicker } from "../job-roles/job-role-picker";
+import type {
+  CustomValueRequest,
+  OwnerProfileDefinition,
+  StandardProfileCommand,
+} from "../../api/generated/types.gen";
 import type { JobRoleLoadState } from "../job-roles/use-job-roles";
-import { TeamPicker } from "../teams/team-picker";
+import type { PositionOptionsState } from "../positions/position-picker";
 import type { TeamLoadState } from "../teams/use-teams";
-import { PositionPicker, type PositionOptionsState } from "../positions/position-picker";
-import type { Profile, ProfileInput } from "./model";
+import {
+  CustomProfileFields,
+  DirectoryStandardFields,
+  OrganisationProfileFields,
+  PhotoPrivacy,
+  ProfileResultAlerts,
+} from "./profile-form-sections";
+import { definitionForStableKey, toProfileDraft, type Profile, type ProfileDraft } from "./model";
 import type { ProfileSaveStatus } from "./use-profile";
 
 export type ProfileFormProps = {
+  etag: string;
   profile: Profile;
   saveStatus: ProfileSaveStatus;
-  save: (input: ProfileInput) => Promise<boolean>;
+  save: (input: ProfileDraft) => Promise<boolean>;
+  reload: () => Promise<boolean>;
   teamsState: TeamLoadState;
   jobRolesState: JobRoleLoadState;
   positionsState: PositionOptionsState;
-  initialInput?: Partial<ProfileInput>;
+  initialInput?: Partial<
+    Pick<ProfileDraft, "fullName" | "managerPositionId" | "teamId" | "jobRoleId" | "supplierName">
+  >;
   submitLabel?: string;
   successMessage?: string;
 };
 
-function toInput(profile: Profile, initialInput?: Partial<ProfileInput>): ProfileInput {
-  const { fullName, managerPositionId, teamId, jobRoleId, supplierName } = profile;
-  return { fullName, managerPositionId, teamId, jobRoleId, supplierName, ...initialInput };
+function initialDraft(
+  profile: Profile,
+  etag: string,
+  initialInput?: ProfileFormProps["initialInput"],
+): ProfileDraft {
+  return { ...toProfileDraft(profile, etag), ...initialInput };
 }
 
-// eslint-disable-next-line complexity -- legacy complexity debt
+function populatedText(value: string | null | undefined): boolean {
+  return Boolean(value?.trim());
+}
+
+function populatedStandardValue(value: unknown): boolean {
+  return Array.isArray(value)
+    ? value.length > 0
+    : typeof value === "string" && populatedText(value);
+}
+
+function useDraftController(
+  profile: Profile,
+  etag: string,
+  initialInput?: ProfileFormProps["initialInput"],
+) {
+  const definitions = profile.profile.definitions;
+  const [draftState, setDraftState] = useState(() => ({
+    sourceProfile: profile,
+    sourceEtag: etag,
+    input: initialDraft(profile, etag, initialInput),
+  }));
+  const [dirty, setDirty] = useState(false);
+  const [editedSinceResult, setEditedSinceResult] = useState(false);
+  if (draftState.sourceProfile !== profile || draftState.sourceEtag !== etag) {
+    setDraftState((current) => ({
+      sourceProfile: profile,
+      sourceEtag: etag,
+      input: dirty ? { ...current.input, etag } : initialDraft(profile, etag, initialInput),
+    }));
+  }
+
+  function mutate(update: (current: ProfileDraft) => ProfileDraft): void {
+    setDraftState((current) => ({ ...current, input: update(current.input) }));
+    setDirty(true);
+    setEditedSinceResult(true);
+  }
+
+  function updateStructure(field: keyof ProfileDraft, value: string | null): void {
+    mutate((current) => {
+      const definition =
+        field === "supplierName" ? definitionForStableKey(definitions, "supplierName") : undefined;
+      return {
+        ...current,
+        [field]: value,
+        profile:
+          definition && !populatedText(value)
+            ? {
+                ...current.profile,
+                hiddenDefinitionIds: current.profile.hiddenDefinitionIds.filter(
+                  (id) => id !== definition.id,
+                ),
+              }
+            : current.profile,
+      };
+    });
+  }
+
+  function updateStandard(field: keyof StandardProfileCommand, value: unknown): void {
+    mutate((current) => {
+      const definition = definitionForStableKey(definitions, field);
+      return {
+        ...current,
+        profile: {
+          ...current.profile,
+          standard: { ...current.profile.standard, [field]: value },
+          hiddenDefinitionIds:
+            definition && !populatedStandardValue(value)
+              ? current.profile.hiddenDefinitionIds.filter((id) => id !== definition.id)
+              : current.profile.hiddenDefinitionIds,
+        },
+      };
+    });
+  }
+
+  function updateCustom(definitionId: string, value: CustomValueRequest | null): void {
+    mutate((current) => {
+      const customValues = current.profile.customValues.filter(
+        (candidate) => candidate.definitionId !== definitionId,
+      );
+      if (value) customValues.push(value);
+      return {
+        ...current,
+        profile: {
+          ...current.profile,
+          customValues,
+          hiddenDefinitionIds: value
+            ? current.profile.hiddenDefinitionIds
+            : current.profile.hiddenDefinitionIds.filter((id) => id !== definitionId),
+        },
+      };
+    });
+  }
+
+  function updateHidden(definitionId: string, hidden: boolean): void {
+    mutate((current) => ({
+      ...current,
+      profile: {
+        ...current.profile,
+        hiddenDefinitionIds: hidden
+          ? [...new Set([...current.profile.hiddenDefinitionIds, definitionId])]
+          : current.profile.hiddenDefinitionIds.filter((id) => id !== definitionId),
+      },
+    }));
+  }
+
+  return {
+    draft: draftState.input,
+    editedSinceResult,
+    finishSave: (success: boolean) => success && setDirty(false),
+    startSave: () => setEditedSinceResult(false),
+    updateCustom,
+    updateHidden,
+    updateStandard,
+    updateStructure,
+  };
+}
+
+// eslint-disable-next-line complexity -- catalogue readiness is intentionally explicit
 export function ProfileForm({
   profile,
+  etag,
   saveStatus,
   save,
+  reload,
   teamsState,
   jobRolesState,
   positionsState,
@@ -39,15 +174,9 @@ export function ProfileForm({
   submitLabel = "Save profile",
   successMessage = "Your profile has been updated.",
 }: ProfileFormProps): ReactElement {
-  const [draftState, setDraftState] = useState(() => ({
-    source: profile,
-    input: toInput(profile, initialInput),
-  }));
-  const [editedSinceResult, setEditedSinceResult] = useState(false);
-  if (draftState.source !== profile) {
-    setDraftState({ source: profile, input: toInput(profile, initialInput) });
-  }
-  const draft = draftState.input;
+  const controller = useDraftController(profile, etag, initialInput);
+  const { draft } = controller;
+  const definitions: OwnerProfileDefinition[] = profile.profile.definitions;
   const saving = saveStatus === "saving";
   const cataloguesReady =
     teamsState.status === "loaded" &&
@@ -83,19 +212,11 @@ export function ProfileForm({
     draft.fullName.trim().length > 0 &&
     !saving;
 
-  function updateProfile(field: keyof ProfileInput, value: string | null): void {
-    setDraftState((current) => ({
-      ...current,
-      input: { ...current.input, [field]: value },
-    }));
-    setEditedSinceResult(true);
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (!canSubmit) return;
-    setEditedSinceResult(false);
-    await save(draft);
+    controller.startSave();
+    controller.finishSave(await save(draft));
   }
 
   return (
@@ -105,63 +226,45 @@ export function ProfileForm({
       onSubmit={(event) => void submit(event)}
       sx={{ border: "1px solid", borderColor: "divider", p: { xs: 2.5, sm: 4 } }}
     >
-      <Stack spacing={2.5}>
-        {!editedSinceResult && saveStatus === "saved" && (
-          <Alert severity="success">{successMessage}</Alert>
-        )}
-        {!editedSinceResult && saveStatus === "error" && (
-          <Alert severity="error">We couldn’t save your profile. Please try again.</Alert>
-        )}
-        {!editedSinceResult && saveStatus === "reporting-cycle" && (
-          <Alert severity="error">{REPORTING_CYCLE_MESSAGE}</Alert>
-        )}
-        {positionsState.status === "loaded" && !currentPositionReady && (
-          <Alert severity="error">We couldn’t resolve your position. Reload the page.</Alert>
-        )}
-        <TextField
-          disabled={saving}
-          fullWidth
-          label="Full name"
-          onChange={(event) => updateProfile("fullName", event.target.value)}
-          required
-          slotProps={{ htmlInput: { maxLength: 200 } }}
-          value={draft.fullName}
+      <Stack spacing={3}>
+        <ProfileResultAlerts
+          editedSinceResult={controller.editedSinceResult}
+          reload={reload}
+          saveStatus={saveStatus}
+          successMessage={successMessage}
         />
-        <TextField
-          fullWidth
-          helperText="Your email is managed by your identity provider."
-          label="Email"
-          slotProps={{ htmlInput: { readOnly: true } }}
-          value={profile.email}
-        />
-        <TextField
-          disabled={saving}
-          fullWidth
-          label="Supplier name"
-          onChange={(event) => updateProfile("supplierName", event.target.value)}
-          slotProps={{ htmlInput: { maxLength: 200 } }}
-          value={draft.supplierName ?? ""}
-        />
-        <PositionPicker
-          currentPositionId={profile.positionId}
-          disabled={saving}
-          label="Manager position"
-          mode="manager"
-          onPositionIdChange={(value) => updateProfile("managerPositionId", value)}
-          positionId={draft.managerPositionId}
-          positionsState={positionsState}
-        />
-        <TeamPicker
-          disabled={saving}
-          onTeamIdChange={(value) => updateProfile("teamId", value)}
-          teamId={draft.teamId}
-          teamsState={teamsState}
-        />
-        <JobRolePicker
-          disabled={saving}
-          jobRoleId={draft.jobRoleId}
+        <OrganisationProfileFields
+          currentPositionReady={currentPositionReady}
+          definitions={definitions}
+          draft={draft}
           jobRolesState={jobRolesState}
-          onJobRoleIdChange={(value) => updateProfile("jobRoleId", value)}
+          positionsState={positionsState}
+          profile={profile}
+          saving={saving}
+          teamsState={teamsState}
+          updateHidden={controller.updateHidden}
+          updateStructure={controller.updateStructure}
+        />
+        <DirectoryStandardFields
+          definitions={definitions}
+          draft={draft}
+          saving={saving}
+          updateHidden={controller.updateHidden}
+          updateStandard={controller.updateStandard}
+        />
+        <CustomProfileFields
+          definitions={definitions}
+          draft={draft}
+          saving={saving}
+          updateCustom={controller.updateCustom}
+          updateHidden={controller.updateHidden}
+        />
+        <PhotoPrivacy
+          definitions={definitions}
+          draft={draft}
+          photoUrl={profile.profile.photoUrl}
+          saving={saving}
+          updateHidden={controller.updateHidden}
         />
         <Button
           disabled={!canSubmit}

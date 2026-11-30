@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionProvider, useSession } from "../../auth/session-context";
-import type { Profile } from "./model";
+import { toProfileDraft, type Profile } from "./model";
 import { emptyProfileDocument } from "./test-profile-document";
 import { useProfile } from "./use-profile";
 
@@ -19,10 +19,11 @@ const profile: Profile = {
   roles: ["USER"],
   profile: emptyProfileDocument,
 };
+const etag = '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
 
 function jsonResponse(payload: unknown): Response {
   const response = new Response(JSON.stringify(payload), {
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ETag: etag },
   });
   // Keep body delivery inside the controlled promise queue, independent of
   // Node's Response stream scheduling under parallel-suite load.
@@ -97,27 +98,30 @@ describe("useProfile with SessionProvider", () => {
       expect(result.current?.profile.state).toEqual({
         status: "loaded",
         profile,
+        etag,
         saveStatus: "idle",
       }),
     );
 
     await act(async () => {
-      expect(await result.current.profile.save(savedProfile)).toBe(true);
+      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toBe(true);
     });
     expect(result.current.session.csrf?.token).toBe("csrf-2");
     expect(result.current.profile.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saved",
     });
 
     await act(async () => {
-      expect(await result.current.profile.save(savedProfile)).toBe(true);
+      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toBe(true);
     });
     expect(updateTokens).toEqual(["csrf-1", "csrf-2"]);
     expect(result.current.profile.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saved",
     });
 
@@ -127,6 +131,7 @@ describe("useProfile with SessionProvider", () => {
       expect(result.current.profile.state).toEqual({
         status: "loaded",
         profile: serverProfile,
+        etag,
         saveStatus: "idle",
       }),
     );

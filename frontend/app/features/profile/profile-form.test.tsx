@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { renderWithTheme } from "../../test/render";
 import { ProfileForm } from "./profile-form";
-import type { Profile, ProfileInput } from "./model";
+import type { Profile, ProfileDraft } from "./model";
 import type { ProfileSaveStatus } from "./use-profile";
+import { emptyProfileDocument } from "./test-profile-document";
 
 const profile: Profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
@@ -18,6 +19,7 @@ const profile: Profile = {
   jobRoleId: null,
   supplierName: null,
   roles: ["USER", "ADMIN"],
+  profile: emptyProfileDocument,
 };
 
 const catalogueProps = {
@@ -37,6 +39,8 @@ const catalogueProps = {
     ],
   },
   positionsState: { status: "loaded" as const, positions: [] },
+  etag: '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
+  reload: vi.fn().mockResolvedValue(true),
 };
 
 describe("ProfileForm", () => {
@@ -92,6 +96,8 @@ describe("ProfileForm", () => {
         submitLabel="Complete setup"
         teamsState={catalogueProps.teamsState}
         positionsState={catalogueProps.positionsState}
+        etag={catalogueProps.etag}
+        reload={catalogueProps.reload}
       />,
     );
 
@@ -131,7 +137,7 @@ describe("ProfileForm", () => {
 
     function Harness() {
       const [saveStatus, setSaveStatus] = useState<ProfileSaveStatus>("idle");
-      async function submit(input: ProfileInput): Promise<boolean> {
+      async function submit(input: ProfileDraft): Promise<boolean> {
         await save(input);
         setSaveStatus("reporting-cycle");
         return false;

@@ -7,6 +7,7 @@ import { useJobRoles } from "../job-roles/use-job-roles";
 import { useTeams } from "../teams/use-teams";
 import { usePositionOptions } from "../positions/position-picker";
 import { ProfileForm } from "./profile-form";
+import { ProfilePhotoEditor } from "./profile-photo-editor";
 import { useProfile } from "./use-profile";
 
 export function ProfilePage(): ReactElement {
@@ -17,7 +18,7 @@ export function ProfilePage(): ReactElement {
   const { state: positionsState } = usePositionOptions(request);
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 720, mx: "auto" }}>
+    <Stack spacing={3} sx={{ maxWidth: 880, mx: "auto" }}>
       <Box>
         <MuiLink component={RouterLink} to="/" underline="hover">
           Back to home
@@ -41,14 +42,24 @@ export function ProfilePage(): ReactElement {
       )}
 
       {profile.state.status === "loaded" && (
-        <ProfileForm
-          jobRolesState={jobRolesState}
-          profile={profile.state.profile}
-          positionsState={positionsState}
-          save={profile.save}
-          saveStatus={profile.state.saveStatus}
-          teamsState={teamsState}
-        />
+        <>
+          <ProfilePhotoEditor
+            fullName={profile.state.profile.fullName}
+            onRemove={profile.removePhoto}
+            onUpload={profile.uploadPhoto}
+            photoUrl={profile.state.profile.profile.photoUrl}
+          />
+          <ProfileForm
+            etag={profile.state.etag}
+            jobRolesState={jobRolesState}
+            profile={profile.state.profile}
+            positionsState={positionsState}
+            reload={profile.reload}
+            save={profile.save}
+            saveStatus={profile.state.saveStatus}
+            teamsState={teamsState}
+          />
+        </>
       )}
     </Stack>
   );

@@ -43,7 +43,10 @@ const positionOptions = [
 function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ETag: '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
+    },
   });
 }
 
@@ -138,6 +141,11 @@ describe("ProfilePage position structure", () => {
         teamId: ids.team,
         jobRoleId: ids.role,
         supplierName: null,
+        profile: {
+          standard: { skills: [], expertise: [], links: [] },
+          customValues: [],
+          hiddenDefinitionIds: [],
+        },
       }),
     );
   });
@@ -164,5 +172,33 @@ describe("ProfilePage position structure", () => {
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t resolve your position");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+  });
+
+  it("keeps the text draft when a separate photo upload fails", async () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = vi.fn(() => "blob:preview");
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const fetchMock = standardFetch((input) => {
+      if (path(input) === "/api/profile/photo") {
+        return json({ code: "INVALID_PHOTO", message: "detail", status: 400 }, 400);
+      }
+      return undefined;
+    });
+    renderPage(fetchMock);
+    const fullName = await screen.findByRole("textbox", { name: "Full name" });
+    fireEvent.change(fullName, { target: { value: "Unsaved Ada" } });
+    fireEvent.change(screen.getByLabelText("Choose profile photo"), {
+      target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload selected photo" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t upload your photo. Please choose a valid JPEG or PNG and try again.",
+    );
+    expect(fullName).toHaveValue("Unsaved Ada");
   });
 });

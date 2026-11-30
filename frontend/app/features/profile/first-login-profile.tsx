@@ -46,9 +46,11 @@ export function FirstLoginProfile(): ReactElement {
 
       {profile.state.status === "loaded" && (
         <ProfileForm
+          etag={profile.state.etag}
           jobRolesState={jobRolesState}
           profile={profile.state.profile}
           positionsState={positionsState}
+          reload={profile.reload}
           save={profile.save}
           saveStatus={profile.state.saveStatus}
           submitLabel="Complete profile"

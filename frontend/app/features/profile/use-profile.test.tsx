@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import type { Profile, ProfileInput } from "./model";
+import type { Profile, ProfileDraft } from "./model";
 import { emptyProfileDocument } from "./test-profile-document";
 import { useProfile } from "./use-profile";
 
@@ -31,13 +31,14 @@ const profile: Profile = {
   roles: ["USER"],
   profile: emptyProfileDocument,
 };
+const etag = '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {
   return {
     kind: "success",
     response: new Response(JSON.stringify(payload), {
       status,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ETag: etag },
     }),
   };
 }
@@ -50,13 +51,15 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
-function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
+function input(overrides: Partial<ProfileDraft> = {}): ProfileDraft {
   return {
     fullName: profile.fullName,
     managerPositionId: profile.managerPositionId,
     teamId: profile.teamId,
     jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147e",
     supplierName: profile.supplierName,
+    etag,
+    profile: { standard: {}, customValues: [], hiddenDefinitionIds: [] },
     ...overrides,
   };
 }
@@ -79,6 +82,7 @@ describe("useProfile", () => {
       expect(result.current.state).toEqual({
         status: "loaded",
         profile,
+        etag,
         saveStatus: "idle",
       }),
     );
@@ -123,6 +127,7 @@ describe("useProfile", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saving",
     });
 
@@ -133,6 +138,7 @@ describe("useProfile", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saved",
     });
   });
@@ -165,6 +171,7 @@ describe("useProfile", () => {
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saving",
     });
 
@@ -186,6 +193,7 @@ describe("useProfile", () => {
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
       profile: savedProfile,
+      etag,
       saveStatus: "saved",
     });
     await act(async () => {
@@ -194,6 +202,7 @@ describe("useProfile", () => {
     expect(rendered.result.current.state).toEqual({
       status: "loaded",
       profile: refreshedProfile,
+      etag,
       saveStatus: "saved",
     });
   });
@@ -212,7 +221,33 @@ describe("useProfile", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       profile,
+      etag,
       saveStatus: "error",
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("classifies a stale save without replacing the profile or refreshing the session", async () => {
+    request
+      .mockResolvedValueOnce(jsonResult(profile))
+      .mockResolvedValueOnce(
+        jsonResult(
+          { code: "PROFILE_STALE", message: "detail", path: "/api/profile", status: 412 },
+          412,
+        ),
+      );
+    const { result } = renderHook(() => useProfile());
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    await act(async () => {
+      expect(await result.current.save(input({ fullName: "Unsaved Ada" }))).toBe(false);
+    });
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      profile,
+      etag,
+      saveStatus: "stale",
     });
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -235,6 +270,7 @@ describe("useProfile", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       profile,
+      etag,
       saveStatus: "saving",
     });
 
@@ -251,6 +287,7 @@ describe("useProfile", () => {
     expect(result.current.state).toEqual({
       status: "loaded",
       profile,
+      etag,
       saveStatus: "reporting-cycle",
     });
     expect(refresh).not.toHaveBeenCalled();

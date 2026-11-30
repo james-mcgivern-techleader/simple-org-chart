@@ -16,7 +16,7 @@ import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
 import { REPORTING_CYCLE_MESSAGE } from "../../reporting-cycle";
 import { ProfileForm } from "../profile/profile-form";
-import type { ProfileInput } from "../profile/model";
+import type { ProfileDraft } from "../profile/model";
 import { useProfile } from "../profile/use-profile";
 import { useJobRoles } from "../job-roles/use-job-roles";
 import { useTeams } from "../teams/use-teams";
@@ -30,7 +30,7 @@ const labels = ["Create a job role", "Add a team", "Complete your profile"];
 type SetupProfileStepProps = {
   setup: SetupOwnerState;
   request: ApiRequest;
-  save: (input: ProfileInput) => Promise<boolean>;
+  save: (input: ProfileDraft) => Promise<boolean>;
 };
 
 function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): ReactElement {
@@ -52,9 +52,11 @@ function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): Reac
   return (
     <ProfileForm
       initialInput={{ jobRoleId: setup.jobRoleId ?? null, teamId: setup.teamId ?? null }}
+      etag={profile.state.etag}
       jobRolesState={jobRolesState}
       profile={profile.state.profile}
       positionsState={positionsState}
+      reload={profile.reload}
       save={save}
       saveStatus="idle"
       submitLabel="Complete setup"
@@ -110,7 +112,7 @@ export function SetupWizard({ setup: initialSetup }: { setup: SetupOwnerState })
     }
   }
 
-  async function complete(input: ProfileInput): Promise<boolean> {
+  async function complete(input: ProfileDraft): Promise<boolean> {
     setError(null);
     const result = await completeSetupProfile(request, input);
     if (result.status !== "success") {

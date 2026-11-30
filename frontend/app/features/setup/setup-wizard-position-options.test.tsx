@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequestResult } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
+import { emptyProfileDocument } from "../profile/test-profile-document";
 
 const request = vi.hoisted(() => vi.fn());
 const roleId = "018f09e0-7c21-7a12-9c4e-1f41d80e147b";
@@ -12,9 +13,11 @@ vi.mock("../../auth/session-context", () => ({
 }));
 vi.mock("../profile/use-profile", () => ({
   useProfile: () => ({
+    reload: vi.fn().mockResolvedValue(true),
     state: {
       status: "loaded",
       saveStatus: "idle",
+      etag: '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
       profile: {
         id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
         fullName: "Setup Admin",
@@ -25,6 +28,7 @@ vi.mock("../profile/use-profile", () => ({
         jobRoleId: null,
         supplierName: null,
         roles: ["USER", "ADMIN"],
+        profile: emptyProfileDocument,
       },
     },
   }),

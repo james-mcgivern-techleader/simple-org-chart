@@ -16,7 +16,13 @@ import {
   PhotoPrivacy,
   ProfileResultAlerts,
 } from "./profile-form-sections";
-import { definitionForStableKey, toProfileDraft, type Profile, type ProfileDraft } from "./model";
+import {
+  definitionForStableKey,
+  populatedStandardValue,
+  toProfileDraft,
+  type Profile,
+  type ProfileDraft,
+} from "./model";
 import type { ProfileSaveStatus } from "./use-profile";
 
 export type ProfileFormProps = {
@@ -28,6 +34,7 @@ export type ProfileFormProps = {
   teamsState: TeamLoadState;
   jobRolesState: JobRoleLoadState;
   positionsState: PositionOptionsState;
+  photoRevision?: number;
   initialInput?: Partial<
     Pick<ProfileDraft, "fullName" | "managerPositionId" | "teamId" | "jobRoleId" | "supplierName">
   >;
@@ -47,30 +54,65 @@ function populatedText(value: string | null | undefined): boolean {
   return Boolean(value?.trim());
 }
 
-function populatedStandardValue(value: unknown): boolean {
-  return Array.isArray(value)
-    ? value.length > 0
-    : typeof value === "string" && populatedText(value);
+function photoDefinitionId(profile: Profile): string | undefined {
+  return definitionForStableKey(profile.profile.definitions, "photo")?.id;
+}
+
+function reconcilePhotoPrivacy(
+  draft: ProfileDraft,
+  previousProfile: Profile,
+  nextProfile: Profile,
+  etag: string,
+): ProfileDraft {
+  const previousPhotoId = photoDefinitionId(previousProfile);
+  const nextPhotoId = photoDefinitionId(nextProfile);
+  const photoIds = new Set(
+    [previousPhotoId, nextPhotoId].filter((id): id is string => Boolean(id)),
+  );
+  const hiddenDefinitionIds = draft.profile.hiddenDefinitionIds.filter((id) => !photoIds.has(id));
+  if (
+    nextPhotoId &&
+    nextProfile.profile.photoUrl !== null &&
+    nextProfile.profile.hiddenDefinitionIds.includes(nextPhotoId)
+  ) {
+    hiddenDefinitionIds.push(nextPhotoId);
+  }
+  return {
+    ...draft,
+    etag,
+    profile: { ...draft.profile, hiddenDefinitionIds },
+  };
 }
 
 function useDraftController(
   profile: Profile,
   etag: string,
+  photoRevision: number,
   initialInput?: ProfileFormProps["initialInput"],
 ) {
   const definitions = profile.profile.definitions;
   const [draftState, setDraftState] = useState(() => ({
     sourceProfile: profile,
     sourceEtag: etag,
+    sourcePhotoRevision: photoRevision,
     input: initialDraft(profile, etag, initialInput),
   }));
   const [dirty, setDirty] = useState(false);
   const [editedSinceResult, setEditedSinceResult] = useState(false);
-  if (draftState.sourceProfile !== profile || draftState.sourceEtag !== etag) {
+  if (
+    draftState.sourceProfile !== profile ||
+    draftState.sourceEtag !== etag ||
+    draftState.sourcePhotoRevision !== photoRevision
+  ) {
     setDraftState((current) => ({
       sourceProfile: profile,
       sourceEtag: etag,
-      input: dirty ? { ...current.input, etag } : initialDraft(profile, etag, initialInput),
+      sourcePhotoRevision: photoRevision,
+      input: dirty
+        ? current.sourcePhotoRevision === photoRevision
+          ? current.input
+          : reconcilePhotoPrivacy(current.input, current.sourceProfile, profile, etag)
+        : initialDraft(profile, etag, initialInput),
     }));
   }
 
@@ -109,7 +151,7 @@ function useDraftController(
           ...current.profile,
           standard: { ...current.profile.standard, [field]: value },
           hiddenDefinitionIds:
-            definition && !populatedStandardValue(value)
+            definition && !populatedStandardValue(field, value)
               ? current.profile.hiddenDefinitionIds.filter((id) => id !== definition.id)
               : current.profile.hiddenDefinitionIds,
         },
@@ -148,8 +190,20 @@ function useDraftController(
     }));
   }
 
+  function discardDraft(): void {
+    setDraftState({
+      sourceProfile: profile,
+      sourceEtag: etag,
+      sourcePhotoRevision: photoRevision,
+      input: initialDraft(profile, etag, initialInput),
+    });
+    setDirty(false);
+    setEditedSinceResult(false);
+  }
+
   return {
     draft: draftState.input,
+    discardDraft,
     editedSinceResult,
     finishSave: (success: boolean) => success && setDirty(false),
     startSave: () => setEditedSinceResult(false),
@@ -170,11 +224,12 @@ export function ProfileForm({
   teamsState,
   jobRolesState,
   positionsState,
+  photoRevision = 0,
   initialInput,
   submitLabel = "Save profile",
   successMessage = "Your profile has been updated.",
 }: ProfileFormProps): ReactElement {
-  const controller = useDraftController(profile, etag, initialInput);
+  const controller = useDraftController(profile, etag, photoRevision, initialInput);
   const { draft } = controller;
   const definitions: OwnerProfileDefinition[] = profile.profile.definitions;
   const saving = saveStatus === "saving";
@@ -210,7 +265,13 @@ export function ProfileForm({
     currentPositionReady &&
     managerReady &&
     draft.fullName.trim().length > 0 &&
+    saveStatus !== "stale" &&
     !saving;
+
+  async function discardStaleDraftAndReload(): Promise<boolean> {
+    controller.discardDraft();
+    return reload();
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -229,7 +290,7 @@ export function ProfileForm({
       <Stack spacing={3}>
         <ProfileResultAlerts
           editedSinceResult={controller.editedSinceResult}
-          reload={reload}
+          reload={discardStaleDraftAndReload}
           saveStatus={saveStatus}
           successMessage={successMessage}
         />

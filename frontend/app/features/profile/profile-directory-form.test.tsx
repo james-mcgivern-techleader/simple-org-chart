@@ -14,6 +14,7 @@ import {
 } from "./test-profile-document";
 
 const etag = '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
+const latestEtag = '"profile-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"';
 const profile: OwnerProfileResponse = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   fullName: "Ada Lovelace",
@@ -55,7 +56,65 @@ describe("ProfileForm directory privacy", () => {
     expect(
       screen.getByRole("switch", { name: "Hide Short text from employee directory" }),
     ).toBeChecked();
-    expect(screen.getByText("Always visible")).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name: Always visible")).toHaveTextContent("Always visible");
+  });
+
+  it("shows specific always-visible notices for populated locked structural fields", () => {
+    const positionId = "018f09e0-7c21-7a12-9c4e-1f41d80e1480";
+    const managerPositionId = "018f09e0-7c21-7a12-9c4e-1f41d80e1481";
+    const teamId = "018f09e0-7c21-7a12-9c4e-1f41d80e1482";
+    renderWithTheme(
+      <ProfileForm
+        etag={etag}
+        jobRolesState={catalogues.jobRolesState}
+        positionsState={{
+          status: "loaded",
+          positions: [
+            { id: positionId, fullName: "Ada Lovelace", jobRole: "Engineer", team: "Platform" },
+            {
+              id: managerPositionId,
+              fullName: "Grace Hopper",
+              jobRole: "Director",
+              team: "Platform",
+            },
+          ],
+        }}
+        profile={{ ...profile, positionId, managerPositionId, teamId }}
+        reload={vi.fn().mockResolvedValue(true)}
+        save={vi.fn().mockResolvedValue(true)}
+        saveStatus="idle"
+        teamsState={{
+          status: "loaded",
+          teams: [{ id: teamId, name: "Platform", colour: "#123456", teamSize: 2 }],
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("Job role: Always visible")).toHaveTextContent("Always visible");
+    expect(screen.getByLabelText("Team: Always visible")).toHaveTextContent("Always visible");
+    expect(screen.getByLabelText("Manager chain: Always visible")).toHaveTextContent(
+      "Always visible",
+    );
+  });
+
+  it("does not show link privacy for a newly added entirely blank link", () => {
+    renderWithTheme(
+      <ProfileForm
+        {...catalogues}
+        etag={etag}
+        profile={{
+          ...profile,
+          profile: { ...profile.profile, standard: { ...profile.profile.standard, links: [] } },
+        }}
+        reload={vi.fn().mockResolvedValue(true)}
+        save={vi.fn().mockResolvedValue(true)}
+        saveStatus="idle"
+      />,
+    );
+
+    expect(screen.queryByRole("switch", { name: "Hide Links from employee directory" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+    expect(screen.queryByRole("switch", { name: "Hide Links from employee directory" })).toBeNull();
   });
 
   it("adds values visibly by default and removes illegal privacy controls when cleared", () => {
@@ -97,23 +156,13 @@ describe("ProfileForm directory privacy", () => {
   });
 
   it("removes a standard field's hidden override when its value is cleared", async () => {
-    const locationId = "10000000-0000-0000-0000-000000000003";
+    const locationId = profileIds.location;
     const save = vi.fn().mockResolvedValue(true);
     const profileWithHiddenLocation = {
       ...profile,
       profile: {
         ...profile.profile,
         standard: { ...profile.profile.standard, location: "London" },
-        definitions: [
-          ...profile.profile.definitions,
-          {
-            ...profile.profile.definitions[0]!,
-            id: locationId,
-            stableKey: "location",
-            label: "Location",
-            userHideable: true,
-          },
-        ],
         hiddenDefinitionIds: [...profile.profile.hiddenDefinitionIds, locationId],
       },
     };
@@ -177,21 +226,28 @@ describe("ProfileForm directory privacy", () => {
     );
   });
 
-  it("keeps a stale draft, offers reload, and never retries the overwrite automatically", async () => {
+  it("discards a stale draft before adopting the latest profile and ETag", async () => {
     const save = vi.fn().mockResolvedValue(false);
-    const reload = vi.fn().mockResolvedValue(true);
     function Harness() {
       const [status, setStatus] = useState<ProfileSaveStatus>("idle");
+      const [currentProfile, setCurrentProfile] = useState(profile);
+      const [currentEtag, setCurrentEtag] = useState(etag);
       return (
         <ProfileForm
           {...catalogues}
-          etag={etag}
-          profile={profile}
-          reload={reload}
+          etag={currentEtag}
+          profile={currentProfile}
+          reload={async () => {
+            setCurrentProfile({ ...profile, fullName: "Latest Ada" });
+            setCurrentEtag(latestEtag);
+            setStatus("idle");
+            return true;
+          }}
           save={async (draft) => {
             await save(draft);
-            setStatus("stale");
-            return false;
+            const stale = save.mock.calls.length === 1;
+            setStatus(stale ? "stale" : "saved");
+            return !stale;
           }}
           saveStatus={status}
         />
@@ -203,13 +259,21 @@ describe("ProfileForm directory privacy", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This profile changed elsewhere. Your draft has been kept.",
+      "This profile changed elsewhere. To continue, discard your draft and load the latest profile.",
     );
     expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Unsaved Ada");
     expect(save).toHaveBeenCalledOnce();
-    expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Reload current profile" }));
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft and reload" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Latest Ada"),
+    );
     expect(save).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({ etag: latestEtag, fullName: "Latest Ada" }),
+    );
   });
 });

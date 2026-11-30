@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
 import { ProfilePage } from "./profile-page";
-import { emptyProfileDocument } from "./test-profile-document";
+import { emptyProfileDocument, profileDefinitions, profileIds } from "./test-profile-document";
 
 const ids = {
   user: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -200,5 +200,59 @@ describe("ProfilePage position structure", () => {
       "We couldn’t upload your photo. Please choose a valid JPEG or PNG and try again.",
     );
     expect(fullName).toHaveValue("Unsaved Ada");
+  });
+
+  it("keeps dirty text but removes stale photo privacy after a successful photo removal", async () => {
+    const withHiddenPhoto = {
+      ...profile,
+      profile: {
+        ...emptyProfileDocument,
+        definitions: profileDefinitions,
+        hiddenDefinitionIds: [profileIds.photo],
+        photoUrl: "/api/profile/photo",
+      },
+    };
+    const withoutPhoto = {
+      ...withHiddenPhoto,
+      profile: {
+        ...withHiddenPhoto.profile,
+        hiddenDefinitionIds: [],
+        photoUrl: null,
+      },
+    };
+    let photoRemoved = false;
+    let savedBody: { fullName?: string; profile?: { hiddenDefinitionIds?: string[] } } | undefined;
+    const fetchMock = standardFetch(async (input, init) => {
+      const requestMethod = input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (path(input) === "/api/profile/photo" && requestMethod === "DELETE") {
+        photoRemoved = true;
+        return new Response(null, { status: 204 });
+      }
+      if (path(input) === "/api/profile" && requestMethod === "GET") {
+        return json(photoRemoved ? withoutPhoto : withHiddenPhoto);
+      }
+      if (path(input) === "/api/profile" && requestMethod === "PUT") {
+        savedBody =
+          input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
+        return json({ ...withoutPhoto, fullName: savedBody?.fullName ?? withoutPhoto.fullName });
+      }
+      return undefined;
+    });
+    renderPage(fetchMock);
+
+    const fullName = await screen.findByRole("textbox", { name: "Full name" });
+    expect(
+      screen.getByRole("switch", { name: "Hide Photo from employee directory" }),
+    ).toBeChecked();
+    fireEvent.change(fullName, { target: { value: "Unsaved Ada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull());
+
+    expect(fullName).toHaveValue("Unsaved Ada");
+    expect(screen.queryByRole("switch", { name: "Hide Photo from employee directory" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(savedBody).toBeDefined());
+    expect(savedBody?.fullName).toBe("Unsaved Ada");
+    expect(savedBody?.profile?.hiddenDefinitionIds).not.toContain(profileIds.photo);
   });
 });

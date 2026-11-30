@@ -19,7 +19,12 @@ export function ProfileVisibilityControl({
   if (!populated) return null;
   if (!definition.userHideable) {
     return (
-      <Typography color="text.secondary" sx={{ fontWeight: 600 }} variant="body2">
+      <Typography
+        aria-label={`${definition.label}: Always visible`}
+        color="text.secondary"
+        sx={{ fontWeight: 600 }}
+        variant="body2"
+      >
         Always visible
       </Typography>
     );

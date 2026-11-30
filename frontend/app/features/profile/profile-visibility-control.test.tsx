@@ -3,13 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
 import { ProfileVisibilityControl } from "./profile-visibility-control";
-import { profileDefinitions } from "./test-profile-document";
+import { profileDefinitions, profileIds } from "./test-profile-document";
+
+const fullNameDefinition = profileDefinitions.find(({ id }) => id === profileIds.fullName)!;
+const shortTextDefinition = profileDefinitions.find(({ id }) => id === profileIds.shortText)!;
 
 describe("ProfileVisibilityControl", () => {
   it("does not offer privacy for an empty value", () => {
     renderWithTheme(
       <ProfileVisibilityControl
-        definition={profileDefinitions[2]}
+        definition={shortTextDefinition}
         hidden={false}
         onHiddenChange={vi.fn()}
         populated={false}
@@ -22,7 +25,7 @@ describe("ProfileVisibilityControl", () => {
   it("shows Always visible for a populated locked field", () => {
     renderWithTheme(
       <ProfileVisibilityControl
-        definition={profileDefinitions[0]}
+        definition={fullNameDefinition}
         hidden={false}
         onHiddenChange={vi.fn()}
         populated
@@ -36,7 +39,7 @@ describe("ProfileVisibilityControl", () => {
     const onHiddenChange = vi.fn();
     renderWithTheme(
       <ProfileVisibilityControl
-        definition={profileDefinitions[2]}
+        definition={shortTextDefinition}
         hidden={false}
         onHiddenChange={onHiddenChange}
         populated

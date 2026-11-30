@@ -110,6 +110,23 @@ export function populatedCustomValue(value: CustomValueRequest | undefined): boo
   return value.type === "MULTI_SELECT" ? value.optionIds.length > 0 : true;
 }
 
+export function populatedStandardValue(
+  field: keyof StandardProfileCommand,
+  value: unknown,
+): boolean {
+  if (field === "links" && Array.isArray(value)) {
+    return value.some(
+      (link) =>
+        typeof link === "object" &&
+        link !== null &&
+        (("label" in link && typeof link.label === "string" && Boolean(link.label.trim())) ||
+          ("url" in link && typeof link.url === "string" && Boolean(link.url.trim()))),
+    );
+  }
+  if (Array.isArray(value)) return value.length > 0;
+  return typeof value === "string" && Boolean(value.trim());
+}
+
 export function definitionForStableKey(
   definitions: readonly OwnerProfileDefinition[],
   stableKey: string,

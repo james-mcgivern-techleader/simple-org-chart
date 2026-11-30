@@ -1,5 +1,5 @@
 import { Alert, Box, CircularProgress, Link as MuiLink, Stack, Typography } from "@mui/material";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router";
 
 import { useSession } from "../../auth/session-context";
@@ -16,6 +16,19 @@ export function ProfilePage(): ReactElement {
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
   const { state: positionsState } = usePositionOptions(request);
+  const [photoRevision, setPhotoRevision] = useState(0);
+
+  async function uploadPhoto(file: File): Promise<boolean> {
+    const success = await profile.uploadPhoto(file);
+    if (success) setPhotoRevision((current) => current + 1);
+    return success;
+  }
+
+  async function removePhoto(): Promise<boolean> {
+    const success = await profile.removePhoto();
+    if (success) setPhotoRevision((current) => current + 1);
+    return success;
+  }
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 880, mx: "auto" }}>
@@ -45,8 +58,8 @@ export function ProfilePage(): ReactElement {
         <>
           <ProfilePhotoEditor
             fullName={profile.state.profile.fullName}
-            onRemove={profile.removePhoto}
-            onUpload={profile.uploadPhoto}
+            onRemove={removePhoto}
+            onUpload={uploadPhoto}
             photoUrl={profile.state.profile.profile.photoUrl}
           />
           <ProfileForm
@@ -54,6 +67,7 @@ export function ProfilePage(): ReactElement {
             jobRolesState={jobRolesState}
             profile={profile.state.profile}
             positionsState={positionsState}
+            photoRevision={photoRevision}
             reload={profile.reload}
             save={profile.save}
             saveStatus={profile.state.saveStatus}

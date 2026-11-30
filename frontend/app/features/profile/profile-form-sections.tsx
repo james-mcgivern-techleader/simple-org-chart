@@ -18,6 +18,7 @@ import { ProfileVisibilityControl } from "./profile-visibility-control";
 import {
   definitionForStableKey,
   populatedCustomValue,
+  populatedStandardValue,
   type Profile,
   type ProfileDraft,
 } from "./model";
@@ -101,12 +102,12 @@ export function ProfileResultAlerts({
       <Alert
         action={
           <Button color="inherit" onClick={() => void reload()} size="small">
-            Reload current profile
+            Discard draft and reload
           </Button>
         }
         severity="warning"
       >
-        This profile changed elsewhere. Your draft has been kept.
+        This profile changed elsewhere. To continue, discard your draft and load the latest profile.
       </Alert>
     );
   }
@@ -184,27 +185,33 @@ export function OrganisationProfileFields({
           value={draft.supplierName ?? ""}
         />
       </FieldBlock>
-      <PositionPicker
-        currentPositionId={profile.positionId}
-        disabled={saving}
-        label="Manager position"
-        mode="manager"
-        onPositionIdChange={(value) => updateStructure("managerPositionId", value)}
-        positionId={draft.managerPositionId}
-        positionsState={positionsState}
-      />
-      <TeamPicker
-        disabled={saving}
-        onTeamIdChange={(value) => updateStructure("teamId", value)}
-        teamId={draft.teamId}
-        teamsState={teamsState}
-      />
-      <JobRolePicker
-        disabled={saving}
-        jobRoleId={draft.jobRoleId}
-        jobRolesState={jobRolesState}
-        onJobRoleIdChange={(value) => updateStructure("jobRoleId", value)}
-      />
+      <FieldBlock privacy={privacyFor("managerChain", draft.managerPositionId !== null)}>
+        <PositionPicker
+          currentPositionId={profile.positionId}
+          disabled={saving}
+          label="Manager position"
+          mode="manager"
+          onPositionIdChange={(value) => updateStructure("managerPositionId", value)}
+          positionId={draft.managerPositionId}
+          positionsState={positionsState}
+        />
+      </FieldBlock>
+      <FieldBlock privacy={privacyFor("team", draft.teamId !== null)}>
+        <TeamPicker
+          disabled={saving}
+          onTeamIdChange={(value) => updateStructure("teamId", value)}
+          teamId={draft.teamId}
+          teamsState={teamsState}
+        />
+      </FieldBlock>
+      <FieldBlock privacy={privacyFor("jobRole", draft.jobRoleId !== null)}>
+        <JobRolePicker
+          disabled={saving}
+          jobRoleId={draft.jobRoleId}
+          jobRolesState={jobRolesState}
+          onJobRoleIdChange={(value) => updateStructure("jobRoleId", value)}
+        />
+      </FieldBlock>
     </>
   );
 }
@@ -379,7 +386,7 @@ function ProfileLinks({
         </Button>
         {visibility(
           definition,
-          value.length > 0,
+          populatedStandardValue("links", value),
           draft.profile.hiddenDefinitionIds,
           saving,
           (hidden) => definition && updateHidden(definition.id, hidden),

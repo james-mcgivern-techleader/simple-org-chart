@@ -452,3 +452,10 @@ CREATE TABLE directory_person_search_chunk (
 CREATE INDEX directory_person_search_directory_document_gin ON directory_person_search_chunk USING gin(document) WHERE scope='DIRECTORY';
 CREATE INDEX directory_person_search_admin_document_gin ON directory_person_search_chunk USING gin(document) WHERE scope='ADMIN';
 CREATE INDEX ix_person_field_visibility_definition ON person_field_visibility(field_definition_id, person_id);
+
+-- Processed 512x512 JPEG only; originals and metadata never enter persistence.
+CREATE TABLE person_photo (
+    person_id UUID PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
+    image_bytes BYTEA NOT NULL CHECK (octet_length(image_bytes) BETWEEN 1 AND 196608),
+    digest VARCHAR(64) NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$')
+);

@@ -11,7 +11,14 @@ import io.swagger.v3.oas.annotations.Operation;
 @PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
 public class DirectoryController {
 	private final DirectoryService service;
-	public DirectoryController(DirectoryService service) { this.service = service; }
+    private final com.jm.simpleorgchart.personprofile.ProfilePhotoService photos;
+	public DirectoryController(DirectoryService service, com.jm.simpleorgchart.personprofile.ProfilePhotoService photos) { this.service = service; this.photos = photos; }
+
+    @GetMapping(value="/{personId}/photo",produces=MediaType.IMAGE_JPEG_VALUE)
+    @Operation(operationId="getDirectoryPersonPhoto")
+    public org.springframework.http.ResponseEntity<byte[]> photo(@PathVariable UUID personId, org.springframework.web.context.request.WebRequest request) {
+        return com.jm.simpleorgchart.personprofile.ProfilePhotoController.response(photos.directory(personId),request);
+    }
 
 	@GetMapping
 	@Operation(operationId = "listDirectoryPeople")

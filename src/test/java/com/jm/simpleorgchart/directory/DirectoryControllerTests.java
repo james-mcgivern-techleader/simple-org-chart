@@ -12,7 +12,7 @@ class DirectoryControllerTests {
 	@Test void unexpectedStorageFailureReturnsOnlySafeBoundedError() throws Exception {
 		var service = mock(DirectoryService.class);
 		when(service.search(any())).thenThrow(new IllegalStateException("secret-person@example.test hidden-value"));
-		var mvc = MockMvcBuilders.standaloneSetup(new DirectoryController(service))
+		var mvc = MockMvcBuilders.standaloneSetup(new DirectoryController(service, mock(com.jm.simpleorgchart.personprofile.ProfilePhotoService.class)))
 			.setControllerAdvice(new DirectoryApiExceptionHandler()).build();
 		String body = mvc.perform(get("/api/directory/people"))
 			.andExpect(status().isServiceUnavailable())

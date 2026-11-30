@@ -6,6 +6,7 @@ import java.util.List;
 public record DirectoryPersonDetail(DirectoryPersonSummary summary, List<DirectoryFieldValue> fields,
 		DirectoryRelationshipPage managerChain, DirectoryRelationshipPage directReports, DirectoryRelationshipPage peers) {
 	public DirectoryPersonDetail { fields = List.copyOf(fields); }
+	public String photoUrl() { return summary.photoUrl(); }
 	public String fullName() { return summary.fullName(); }
 	public String friendlyName() { return summary.friendlyName(); }
 	public long managerCount() { return managerChain.total(); }

@@ -34,6 +34,7 @@ import com.jm.simpleorgchart.user.UserRole;
 class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 
 	@Autowired private PersonProfileRepository profiles;
+	@Autowired private PersonPhotoRepository photos;
 	@Autowired private PersonFieldVisibilityRepository visibility;
 	@Autowired private UserRepository users;
 	@Autowired private EntityManager entityManager;
@@ -123,7 +124,7 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 	void replacesNullIdLinkWithANewIdentityAndDeletesTheOldRow() {
 		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
 		PersonProfileService service = new PersonProfileService(profiles, visibility,
-				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh);
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos);
 		User user = users.saveAndFlush(User.provision("Jamie", EmailAddress.of("jamie@example.test"), java.util.Set.of(UserRole.USER)));
 
 		PersonProfileSnapshot first = service.replaceStandard(user.getId(), commandWithLinks(List.of(
@@ -156,7 +157,7 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 	void reordersMultipleRetainedLinksThroughTheService() {
 		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
 		PersonProfileService service = new PersonProfileService(profiles, visibility,
-				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh);
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos);
 		User user = users.saveAndFlush(User.provision("Taylor", EmailAddress.of("taylor@example.test"), Set.of(UserRole.USER)));
 		PersonProfileSnapshot initial = service.replaceStandard(user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "First", "https://example.test/first"),

@@ -26,6 +26,7 @@ public class PersonProfileService {
 	private final DirectorySearchRefreshService searchRefresh;
 
 	private final PersonProfileRepository profiles;
+	private final PersonPhotoRepository photos;
 	private final PersonFieldVisibilityRepository visibility;
 	private final ProfileFieldCatalogue catalogue;
 	private final UserRepository users;
@@ -37,7 +38,8 @@ public class PersonProfileService {
 			ProfileFieldCatalogue catalogue,
 			UserRepository users,
 			OrganisationWriteGuard organisationWriteGuard,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh, PersonPhotoRepository photos) {
+		this.photos = photos;
 		this.searchRefresh = searchRefresh;
 		this.profiles = Objects.requireNonNull(profiles, "Person profile repository is required");
 		this.visibility = Objects.requireNonNull(visibility, "Person field visibility repository is required");
@@ -121,6 +123,7 @@ public class PersonProfileService {
 	private void validateHiddenDefinitionIds(
 			Set<UUID> requestedHidden, PersonProfile profile, StandardProfileCommand command, User user, Set<UUID> customIds, String supplierName) {
 		Set<SystemProfileField> populatedFields = profile.prospectivePopulatedFields(command);
+		if (photos.existsById(user.getId())) populatedFields.add(SystemProfileField.PHOTO);
 		for (UUID definitionId : requestedHidden) {
 			ProfileFieldDefinition definition = catalogue.require(Objects.requireNonNull(definitionId,
 					"Profile field definition ID is required"));
@@ -137,7 +140,7 @@ public class PersonProfileService {
 		return SystemProfileField.fromId(definitionId).map(field -> switch (field) {
 			case EMAIL -> user.getEmail() != null;
 			case SUPPLIER_NAME -> user.getSupplierName() != null;
-			case FULL_NAME, PHOTO, JOB_ROLE, TEAM, MANAGER_CHAIN, DIRECT_REPORTS, TEAM_PEERS -> false;
+			case FULL_NAME, JOB_ROLE, TEAM, MANAGER_CHAIN, DIRECT_REPORTS, TEAM_PEERS -> false;
 			default -> populatedFields.contains(field);
 		}).orElse(false);
 	}

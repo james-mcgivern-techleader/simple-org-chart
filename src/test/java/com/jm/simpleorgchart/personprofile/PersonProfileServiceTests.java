@@ -38,6 +38,7 @@ import com.jm.simpleorgchart.user.UserRole;
 class PersonProfileServiceTests {
 
 	@Mock private PersonProfileRepository profiles;
+	@Mock private PersonPhotoRepository photos;
 	@Mock private PersonFieldVisibilityRepository visibility;
 	@Mock private ProfileFieldCatalogue catalogue;
 	@Mock private UserRepository users;
@@ -49,7 +50,7 @@ class PersonProfileServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, refresh);
+		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, refresh, photos);
 		lenient().when(writeGuard.lock()).thenReturn(write);
 	}
 

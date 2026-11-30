@@ -25,7 +25,10 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 	private static final String ELIGIBLE_SELECTED = "selected.position_id IS NOT NULL AND selected.onboarding_state IN ('COMPLETE','PROFILE_PENDING')";
 	private static final String SUMMARY_COLUMNS = "u.id AS person_id,p.id AS position_id,u.full_name,"
 			+ "CASE WHEN preferred_visibility.id IS NULL THEN pp.preferred_name END AS preferred_name,"
-			+ "jr.name AS job_role,t.name AS team";
+			+ "jr.name AS job_role,t.name AS team,EXISTS (SELECT 1 FROM person_photo photo "
+            + "JOIN profile_field_definition photo_definition ON photo_definition.stable_key='photo' AND photo_definition.active "
+            + "WHERE photo.person_id=u.id AND NOT EXISTS (SELECT 1 FROM person_field_visibility photo_visibility "
+            + "WHERE photo_visibility.person_id=u.id AND photo_visibility.field_definition_id=photo_definition.id)) AS has_photo";
 	private static final String PREFERRED_VISIBILITY_JOIN = " LEFT JOIN person_field_visibility preferred_visibility ON preferred_visibility.person_id=u.id "
 			+ "AND preferred_visibility.field_definition_id='00000000-0000-0000-0000-000000000002' ";
 	private static final String SUMMARY_JOINS = " FROM app_user u JOIN org_position p ON p.id=u.position_id "
@@ -144,7 +147,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 	private DirectoryPersonSummary summary(Map<String,Object> row) { return summary(row, null); }
 	private DirectoryPersonSummary summary(Map<String,Object> row, String snippet) {
 		return new DirectoryPersonSummary((UUID) row.get("person_id"), (UUID) row.get("position_id"), (String) row.get("full_name"),
-				(String) row.get("preferred_name"), (String) row.get("job_role"), (String) row.get("team"), snippet);
+				(String) row.get("preferred_name"), (String) row.get("job_role"), (String) row.get("team"), snippet, Boolean.TRUE.equals(row.get("has_photo")) ? "/api/directory/people/" + row.get("person_id") + "/photo" : null);
 	}
 	private static DirectoryRelationshipPage empty() { return new DirectoryRelationshipPage(List.of(), 0); }
 	private static DirectoryRelationshipPage preview(DirectoryRelationshipPage page) {

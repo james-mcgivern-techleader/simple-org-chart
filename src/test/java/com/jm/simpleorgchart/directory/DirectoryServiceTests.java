@@ -14,7 +14,7 @@ class DirectoryServiceTests {
 	void rejectsAChainThatRepeatsOrContainsAInconsistentManager() {
 		UUID person = UUID.randomUUID();
 		UUID position = UUID.randomUUID();
-		DirectoryPersonSummary summary = new DirectoryPersonSummary(person, position, "Person", "Person", "Role", "Team", null);
+		DirectoryPersonSummary summary = new DirectoryPersonSummary(person, position, "Person", "Person", "Role", "Team", null, null);
 		DirectoryRepository repository = new DirectoryRepository() {
 			@Override public Optional<DirectoryPersonDetail> get(UUID id) { return Optional.of(new DirectoryPersonDetail(summary, List.of(), page(), page(), page())); }
 			@Override public DirectoryRelationshipPage search(DirectoryPageRequest request) { return page(); }

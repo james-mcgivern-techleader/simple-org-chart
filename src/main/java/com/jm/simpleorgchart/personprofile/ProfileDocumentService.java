@@ -20,11 +20,13 @@ import com.jm.simpleorgchart.user.User;
 @Transactional(readOnly = true)
 public class ProfileDocumentService {
 	private final PersonProfileService profiles;
+	private final PersonPhotoRepository photos;
 	private final CustomProfileValueService custom;
 	private final ProfileFieldCatalogue catalogue;
 	private final ProfileFieldOptionRepository options;
 	public ProfileDocumentService(PersonProfileService profiles, CustomProfileValueService custom,
-			ProfileFieldCatalogue catalogue, ProfileFieldOptionRepository options) {
+			ProfileFieldCatalogue catalogue, ProfileFieldOptionRepository options, PersonPhotoRepository photos) {
+		this.photos = photos;
 		this.profiles = profiles;
 		this.custom = custom;
 		this.catalogue = catalogue;
@@ -59,7 +61,7 @@ public class ProfileDocumentService {
 				profile.workingPattern(),profile.responsibilities(),profile.skills(),profile.expertise(),profile.links().stream()
 				.map(link -> new StandardProfileCommand.Link(link.id(),link.type(),link.label(),link.url())).toList());
 		return new ProfileDocumentResponse(standard,List.copyOf(values),List.copyOf(definitions),profile.hiddenDefinitionIds().stream().sorted().toList(),
-				profile.version(),user.getVersion(),position == null ? null : position.getVersion());
+				profile.version(),user.getVersion(),position == null ? null : position.getVersion(), photos.existsById(user.getId()) ? "/api/profile/photo" : null);
 	}
 	public List<CustomProfileValueCommand> validate(UUID personId, ProfileDocumentRequest request, String supplierName) {
 		var commands=request.customValues().stream().map(CustomValueRequest::toCommand).toList();

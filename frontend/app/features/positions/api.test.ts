@@ -6,6 +6,7 @@ import {
   createPosition,
   deletePosition,
   getPosition,
+  listPositionOptions,
   listPositions,
   replacePosition,
 } from "./api";
@@ -30,6 +31,30 @@ function result(payload: unknown, status = 200): ApiRequestResult {
 }
 
 describe("positions API", () => {
+  it("loads privacy-safe structural position options from the employee endpoint", async () => {
+    const options = [
+      {
+        id: position.id,
+        fullName: "Ada Lovelace",
+        jobRole: "Engineering Director",
+        team: null,
+      },
+      {
+        id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
+        fullName: null,
+        jobRole: "Principal Engineer",
+        team: "Platform",
+      },
+    ];
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result(options));
+
+    await expect(listPositionOptions(request)).resolves.toEqual({
+      status: "success",
+      positions: options,
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith("/api/position-options", { method: "GET" });
+  });
+
   it("loads positions whose imported identity and manager use unrestricted UUID bits", async () => {
     const imported = {
       ...position,

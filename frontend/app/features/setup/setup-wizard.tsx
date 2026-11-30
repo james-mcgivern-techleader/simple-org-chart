@@ -36,7 +36,7 @@ function SetupProfileStep({ setup, request, save }: SetupProfileStepProps): Reac
   const profile = useProfile();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
-  const { state: positionsState } = usePositionOptions(request, jobRolesState, teamsState);
+  const { state: positionsState } = usePositionOptions(request);
 
   if (profile.state.status === "loading") {
     return (

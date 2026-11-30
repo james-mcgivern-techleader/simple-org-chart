@@ -138,7 +138,9 @@ describe("PositionsPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Fill Director" }));
     fireEvent.click(screen.getByRole("button", { name: "Create a person" }));
-    expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue("Vacant — Director");
+    expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
+      "Vacant — Director — Position 0e1481",
+    );
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: person.fullName },
     });

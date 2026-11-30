@@ -3,20 +3,23 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest } from "../../auth/session";
+import type { DirectoryPersonSummary } from "../../api/generated/types.gen";
 import { renderWithTheme } from "../../test/render";
 import type { TeamSearchOption } from "../teams/model";
-import type { UserSearchOption } from "../users/model";
 import {
   OrgChartSearch,
   type OrgChartSearchMode,
   type OrgChartSearchSelection,
 } from "./org-chart-search";
 
-const option: UserSearchOption = {
-  id: "10000000-0000-7000-8000-000000000001",
+const option: DirectoryPersonSummary = {
+  personId: "10000000-0000-7000-8000-000000000001",
   positionId: "20000000-0000-7000-8000-000000000001",
+  friendlyName: "Margaret Hamilton",
   fullName: "Margaret Hamilton",
-  email: "margaret@example.com",
+  jobRole: "Engineering Lead",
+  team: "Platform",
+  snippet: null,
 };
 const teamOption: TeamSearchOption = {
   id: "0199aabb-5678-7abc-8def-0123456789ab",
@@ -34,7 +37,11 @@ function renderSearch(
   const request = vi.fn<ApiRequest>().mockImplementation(async (input) => ({
     kind: "success",
     response: new Response(
-      JSON.stringify(String(input).startsWith("/api/teams/search") ? [teamOption] : [option]),
+      JSON.stringify(
+        String(input).startsWith("/api/teams/search")
+          ? [teamOption]
+          : { page: 0, people: [option], size: 20, totalElements: 1, totalPages: 1 },
+      ),
     ),
   }));
   function ControlledSearch() {
@@ -42,6 +49,7 @@ function renderSearch(
     const [mode, setMode] = useState(initialMode);
     return (
       <OrgChartSearch
+        contextKey="test"
         disabled={disabled}
         mode={mode}
         onModeChange={(nextMode) => {
@@ -61,7 +69,9 @@ function renderSearch(
 
 async function selectOption() {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
-  fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
+  fireEvent.click(
+    await screen.findByRole("option", { name: /Margaret Hamilton.*Engineering Lead.*Platform/i }),
+  );
 }
 
 describe("OrgChartSearch", () => {
@@ -71,7 +81,11 @@ describe("OrgChartSearch", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(onSearch).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: /Margaret Hamilton.*Engineering Lead.*Platform/i,
+      }),
+    );
     expect(onSearch).toHaveBeenCalledExactlyOnceWith({ kind: "user", option });
   });
 
@@ -120,7 +134,12 @@ describe("OrgChartSearch", () => {
   it("preserves free text, clears selection, and immediately searches the new domain when mode changes", async () => {
     const { onModeChange, onSearch, request } = renderSearch();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mar" } });
-    await screen.findByRole("option", { name: /margaret@example.com/i });
+    await screen.findByRole("option", { name: /Margaret Hamilton.*Engineering Lead.*Platform/i });
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(
+      "/api/directory/people?query=Mar&page=0&size=20",
+      expect.anything(),
+    );
     request.mockClear();
 
     fireEvent.click(screen.getByRole("radio", { name: "Team" }));

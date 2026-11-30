@@ -65,6 +65,17 @@ const roles = [
 ];
 const teams = [{ id: ids.team, name: "Platform", colour: "#123456", teamSize: 1 }];
 
+function positionOptions(source: Position[] = positions) {
+  const roleNames = new Map<string, string>(roles.map((role) => [role.id, role.name]));
+  const teamNames = new Map<string, string>(teams.map((team) => [team.id, team.name]));
+  return source.map((position) => ({
+    id: position.id,
+    fullName: position.occupant?.fullName ?? null,
+    jobRole: roleNames.get(position.jobRoleId)!,
+    team: position.teamId === null ? null : teamNames.get(position.teamId)!,
+  }));
+}
+
 function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -118,6 +129,8 @@ describe("UsersPage position occupancy", () => {
             return json(page([user]));
           case "/api/positions":
             return json(positions);
+          case "/api/position-options":
+            return json(positionOptions());
           case "/api/job-roles":
             return json(roles);
           case "/api/teams":
@@ -133,6 +146,33 @@ describe("UsersPage position occupancy", () => {
     expect(row).toHaveTextContent("Engineer");
     expect(row).toHaveTextContent("Platform");
     expect(row).toHaveTextContent("Grace Hopper — Director");
+  });
+
+  it("surfaces a failure from the administrator position catalogue", async () => {
+    renderPage(
+      vi.fn(async (input: RequestInfo | URL) => {
+        switch (path(input)) {
+          case "/api/session":
+            return json(session);
+          case "/api/csrf":
+            return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
+          case "/api/users":
+            return json(page([user]));
+          case "/api/positions":
+            return json({}, 500);
+          case "/api/position-options":
+            return json(positionOptions());
+          case "/api/job-roles":
+            return json(roles);
+          case "/api/teams":
+            return json(teams);
+          default:
+            return json({}, 404);
+        }
+      }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t load positions");
   });
 
   it("selects full-name and email sorting and reverses the active direction", async () => {
@@ -153,6 +193,8 @@ describe("UsersPage position occupancy", () => {
             return json(page([user]));
           case "/api/positions":
             return json(positions);
+          case "/api/position-options":
+            return json(positionOptions());
           case "/api/job-roles":
             return json(roles);
           case "/api/teams":
@@ -195,6 +237,7 @@ describe("UsersPage position occupancy", () => {
         positionReads++;
         return json(storedPositions);
       }
+      if (requestPath === "/api/position-options") return json(positionOptions(storedPositions));
       if (requestPath === "/api/users" && method === "GET") return json(page([storedUser]));
       if (requestPath === `/api/users/${ids.user}` && method === "PUT") {
         const body =
@@ -224,7 +267,7 @@ describe("UsersPage position occupancy", () => {
     fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Position" }));
     fireEvent.click(
       screen.getByRole("option", {
-        name: "Vacant — Director — Team: Platform — Manager: Grace Hopper — Director",
+        name: "Vacant — Director — Team: Platform — Position 0e147d",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -258,6 +301,7 @@ describe("UsersPage position occupancy", () => {
           return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
         if (requestPath === "/api/users") return json(page([user]));
         if (requestPath === "/api/positions") return json(positions);
+        if (requestPath === "/api/position-options") return json(positionOptions());
         if (requestPath === "/api/job-roles") return json(roles);
         if (requestPath === "/api/teams") return json(teams);
         if (requestPath === `/api/users/${ids.user}` && method === "DELETE")
@@ -294,6 +338,7 @@ describe("UsersPage position occupancy", () => {
           positionReads++;
           return json(storedPositions);
         }
+        if (requestPath === "/api/position-options") return json(positionOptions(storedPositions));
         if (requestPath === "/api/users" && method === "GET") return json(page(storedUsers));
         if (requestPath === `/api/users/${ids.user}` && method === "DELETE") {
           storedUsers = [];

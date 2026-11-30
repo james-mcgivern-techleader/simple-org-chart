@@ -24,49 +24,36 @@ const ada: User = {
 const positions: PositionOption[] = [
   {
     id: ids.current,
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: ids.role,
-    jobRoleName: "Engineer",
-    teamName: null,
-    occupant: { id: ids.user, fullName: ada.fullName, email: ada.email },
+    fullName: ada.fullName,
+    jobRole: "Engineer",
+    team: null,
   },
   {
     id: ids.vacant,
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: ids.role,
-    jobRoleName: "Principal Engineer",
-    teamName: null,
-    occupant: null,
+    fullName: null,
+    jobRole: "Principal Engineer",
+    team: null,
   },
   {
     id: ids.occupied,
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: ids.role,
-    jobRoleName: "Director",
-    teamName: null,
-    occupant: { id: ids.occupied, fullName: "Grace Hopper", email: "grace@example.com" },
+    fullName: "Grace Hopper",
+    jobRole: "Director",
+    team: null,
   },
 ];
 const positionsState = { status: "loaded" as const, positions };
 
 describe("UserDialog", () => {
-  it("submits the intended same-role vacancy using its team and manager context", async () => {
+  it("submits the intended same-role vacancy using team and stable position identity", async () => {
     const onSubmit = vi.fn().mockResolvedValue("success");
     const platform = {
       ...positions[1],
-      teamId: ids.user,
-      teamName: "Platform",
-      managerPositionId: positions[0].id,
+      team: "Platform",
     };
     const finance = {
       ...platform,
       id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
-      teamId: ids.occupied,
-      teamName: "Finance",
-      managerPositionId: positions[2].id,
+      team: "Finance",
     };
     renderWithTheme(
       <UserDialog
@@ -88,11 +75,11 @@ describe("UserDialog", () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
     fireEvent.click(
       screen.getByRole("option", {
-        name: /Vacant — Principal Engineer.*Team: Finance.*Manager: Grace Hopper/,
+        name: /Vacant — Principal Engineer.*Team: Finance.*Position 0e1480/,
       }),
     );
     expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-      "Vacant — Principal Engineer — Team: Finance — Manager: Grace Hopper — Director",
+      "Vacant — Principal Engineer — Team: Finance — Position 0e1480",
     );
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
@@ -124,11 +111,14 @@ describe("UserDialog", () => {
     });
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
-    expect(screen.getByRole("option", { name: "Grace Hopper — Director" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    expect(
+      screen.getByRole("option", { name: "Grace Hopper — Director — Position 0e147e" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(
+      screen.getByRole("option", {
+        name: "Vacant — Principal Engineer — Position 0e147d",
+      }),
     );
-    fireEvent.click(screen.getByRole("option", { name: "Vacant — Principal Engineer" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith({
@@ -153,7 +143,7 @@ describe("UserDialog", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-      "Ada Lovelace — Engineer",
+      "Ada Lovelace — Engineer — Position 0e147c",
     );
     expect(screen.queryByRole("combobox", { name: "Manager name" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
@@ -173,7 +163,11 @@ describe("UserDialog", () => {
       />,
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
-    fireEvent.click(screen.getByRole("option", { name: "Vacant — Principal Engineer" }));
+    fireEvent.click(
+      screen.getByRole("option", {
+        name: "Vacant — Principal Engineer — Position 0e147d",
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(onSubmit).not.toHaveBeenCalled();
     const confirmation = screen.getByRole("dialog", { name: "Move user to vacant position?" });

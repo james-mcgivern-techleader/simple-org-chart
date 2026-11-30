@@ -41,6 +41,7 @@ type OrgChartGraphProps = {
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
   onEditPosition?: (positionId: string) => void;
+  onViewProfile?: (personId: string) => void;
   onRenderError: () => void;
   onReportsLoaded?: (reports: PositionTreeNode[], managerPositionId: string) => void;
 };
@@ -61,6 +62,7 @@ export function OrgChartGraph({
   initialExpansion = "progressive",
   loadReports,
   onEditPosition,
+  onViewProfile,
   onRenderError,
   onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
@@ -321,6 +323,7 @@ export function OrgChartGraph({
         node: {
           type: (datum) =>
             datum.id === ORG_CHART_SYNTHETIC_ROOT_ID ? "rect" : ORG_CHART_EMPLOYEE_NODE_TYPE,
+          // eslint-disable-next-line complexity -- discriminated chart states map to G6 shape styles
           style: (datum) => {
             const node = datum as unknown as OrgChartGraphNode;
             const data = employeeData(node);
@@ -337,11 +340,12 @@ export function OrgChartGraph({
             return {
               ...ORG_CHART_EMPLOYEE_NODE_STYLE,
               employeeId: node.id,
+              personId: data.kind === "employee" ? data.id : undefined,
               vacant: data.kind === "vacant",
               fullName: data.kind === "employee" ? data.fullName : "Vacant",
-              email: data.kind === "employee" ? data.email : "",
+              email: data.kind === "employee" ? (data.email ?? "") : "",
               supplierName: data.kind === "employee" ? (data.supplierName ?? "") : "",
-              contractor: data.kind === "employee" && data.supplierName !== null,
+              contractor: data.kind === "employee" && Boolean(data.supplierName),
               jobRoleName: data.jobRoleName ?? "",
               reportCount: data.reportCount,
               textColour: data.textColour,
@@ -351,6 +355,10 @@ export function OrgChartGraph({
               detailed: false,
               selected: false,
               onEditPosition: onEditPosition ? () => onEditPosition(node.id) : undefined,
+              onViewProfile:
+                data.kind === "employee" && onViewProfile
+                  ? () => onViewProfile(data.id)
+                  : undefined,
               lineDash: data.kind === "vacant" ? [6, 4] : undefined,
               onToggleReports: toggleReports,
             };
@@ -506,6 +514,7 @@ export function OrgChartGraph({
     onEditPosition,
     onRenderError,
     onReportsLoaded,
+    onViewProfile,
     roots,
   ]);
 

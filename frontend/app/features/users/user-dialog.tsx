@@ -76,7 +76,7 @@ export function UserDialog({
       : null;
   const selectedAvailable =
     selectedPosition !== null &&
-    (selectedPosition.occupant === null || selectedPosition.id === initialUser?.positionId);
+    (selectedPosition.fullName === null || selectedPosition.id === initialUser?.positionId);
   const canSave = !saving && draft.positionId !== null && selectedAvailable;
   const preventsSelfDemotion =
     mode === "edit" &&

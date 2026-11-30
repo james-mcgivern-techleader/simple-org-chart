@@ -12,6 +12,7 @@ const graphBoundary = vi.hoisted(() => ({
   roots: [] as PositionTreeNode[][],
   focusedPositionIds: [] as (string | undefined)[],
   onEditPositions: [] as (((id: string) => void) | undefined)[],
+  onViewProfiles: [] as (((id: string) => void) | undefined)[],
   focusedUserIds: [] as (string | undefined)[],
   initialExpansion: [] as ("progressive" | "all" | undefined)[],
   loadReports: [] as (
@@ -30,6 +31,7 @@ vi.mock("./graph", () => ({
     focusedUserId,
     focusedPositionId,
     onEditPosition,
+    onViewProfile,
     initialExpansion,
     loadReports,
     onEditUser,
@@ -40,6 +42,7 @@ vi.mock("./graph", () => ({
     focusedUserId?: string;
     focusedPositionId?: string;
     onEditPosition?: (id: string) => void;
+    onViewProfile?: (id: string) => void;
     initialExpansion?: "progressive" | "all";
     loadReports?: (managerPositionId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
     onEditUser?: (userId: string) => void;
@@ -48,6 +51,7 @@ vi.mock("./graph", () => ({
     graphBoundary.roots.push(roots);
     graphBoundary.focusedPositionIds.push(focusedPositionId);
     graphBoundary.onEditPositions.push(onEditPosition);
+    graphBoundary.onViewProfiles.push(onViewProfile);
     graphBoundary.focusedUserIds.push(focusedUserId);
     graphBoundary.initialExpansion.push(initialExpansion);
     graphBoundary.loadReports.push(loadReports);
@@ -224,6 +228,7 @@ describe("OrgChartPage", () => {
     graphBoundary.focusedUserIds.length = 0;
     graphBoundary.focusedPositionIds.length = 0;
     graphBoundary.onEditPositions.length = 0;
+    graphBoundary.onViewProfiles.length = 0;
     graphBoundary.initialExpansion.length = 0;
     graphBoundary.loadReports.length = 0;
     graphBoundary.onEditUsers.length = 0;
@@ -372,6 +377,28 @@ describe("OrgChartPage", () => {
     expect(screen.getByLabelText("Current URL")).not.toHaveTextContent(occupantId);
   });
 
+  it("navigates the selected occupied chart node to its directory profile by person ID", async () => {
+    const occupantId = "40000000-0000-7000-8000-000000000001";
+    const positionId = "10000000-0000-7000-8000-000000000001";
+    const occupied: PositionTreeNode = {
+      ...orgChart[0],
+      id: positionId,
+      reports: [],
+      reportCount: 0,
+      occupancy: "OCCUPIED",
+      occupant: { ...orgChart[0].occupant!, id: occupantId },
+    };
+    renderOrgChart(jsonResponse([occupied]));
+    await screen.findByRole("region", { name: "Organisation reporting forest" });
+
+    act(() => graphBoundary.onViewProfiles.at(-1)?.(occupantId));
+
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(
+      `/directory/people/${occupantId}`,
+    );
+    expect(screen.getByLabelText("Current URL")).not.toHaveTextContent(positionId);
+  });
+
   it("wires the authenticated direct-report loader only for the default chart", async () => {
     const fetchMock = renderOrgChart((path) =>
       path === "/api/org-chart/default" ? jsonResponse(orgChart) : jsonResponse([]),
@@ -515,6 +542,26 @@ describe("OrgChartPage", () => {
     expect(grace).toContainElement(margaret);
     expect(margaret).toContainElement(katherine);
     expect(grace).not.toContainElement(dorothy);
+    expect(
+      within(grace).getByRole("link", { name: "View profile for Grace Hopper" }),
+    ).toHaveAttribute("href", `/directory/people/${orgChart[0].occupant!.id}`);
+    expect(
+      within(margaret).getByRole("link", { name: "View profile for Margaret Hamilton" }),
+    ).toHaveAttribute("href", `/directory/people/${orgChart[0].reports[0].occupant!.id}`);
+  });
+
+  it("does not expose a directory profile link for a vacant accessible-tree node", async () => {
+    const vacant: PositionTreeNode = {
+      ...orgChart[0],
+      occupancy: "VACANT",
+      occupant: null,
+      reports: [],
+      reportCount: 0,
+    };
+    renderOrgChart(jsonResponse([vacant]));
+
+    const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    expect(within(hierarchy).queryByRole("link", { name: /View profile/ })).toBeNull();
   });
 
   it("keeps the complete accessible hierarchy when graph rendering fails", async () => {
@@ -779,7 +826,7 @@ describe("OrgChartPage", () => {
 
   it("pushes autocomplete selection into history while preserving other parameters and reloads Back and Forward views", async () => {
     const fetchMock = renderOrgChart((path) => {
-      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
       return jsonResponse(path === "/api/org-chart/default" ? orgChart : orgChart[0]);
     }, "/org-chart?view=compact");
     await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
@@ -838,7 +885,7 @@ describe("OrgChartPage", () => {
       const retry = deferredResponse();
       let focusedRequests = 0;
       const fetchMock = renderOrgChart((path) => {
-        if (path === "/api/users/search") return jsonResponse([searchOption]);
+        if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
         if (path === "/api/org-chart/default") return jsonResponse(orgChart);
         if (++focusedRequests === 1)
           return jsonResponse(
@@ -885,7 +932,7 @@ describe("OrgChartPage", () => {
     const freshFull = deferredResponse();
     let fullRequests = 0;
     const fetchMock = renderOrgChart((path) => {
-      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
       if (path === "/api/org-chart/default")
         return ++fullRequests === 1 ? jsonResponse(orgChart) : freshFull.promise;
       return jsonResponse({}, 500);
@@ -944,7 +991,7 @@ describe("OrgChartPage", () => {
     const reset = deferredResponse();
     let fullRequests = 0;
     renderOrgChart((path) => {
-      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
       if (path === "/api/org-chart/default")
         return ++fullRequests === 1 ? jsonResponse(orgChart) : reset.promise;
       return focused.promise;
@@ -970,7 +1017,7 @@ describe("OrgChartPage", () => {
     const reset = deferredResponse();
     let fullRequests = 0;
     const fetchMock = renderOrgChart((path) => {
-      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
       if (path === "/api/teams/search") return jsonResponse([]);
       if (path === "/api/org-chart/default")
         return ++fullRequests === 1 ? jsonResponse(orgChart) : reset.promise;
@@ -990,7 +1037,7 @@ describe("OrgChartPage", () => {
       ).toHaveLength(1),
     );
     expect(
-      fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/users/search"),
+      fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/directory/people"),
     ).toHaveLength(1);
     await act(async () => reset.resolve(jsonResponse([orgChart[1]])));
     await act(async () => focused.resolve(jsonResponse(orgChart[0])));
@@ -1002,7 +1049,7 @@ describe("OrgChartPage", () => {
 
   it("restores the radio mode across full, user, and team Back/Forward states", async () => {
     renderOrgChart((path) => {
-      if (path === "/api/users/search") return jsonResponse([searchOption]);
+      if (path === "/api/directory/people") return jsonResponse(directorySearchPage);
       if (path === "/api/teams/search") return jsonResponse([teamSearchOption]);
       if (path === "/api/teams/0199aabb-5678-7abc-8def-012345678017")
         return jsonResponse(teamSearchOption);
@@ -1111,10 +1158,20 @@ describe("OrgChartPage", () => {
 });
 
 const searchOption = {
-  id: "00000000-0000-7000-8000-000000000004",
+  personId: "00000000-0000-7000-8000-000000000004",
+  friendlyName: "Margaret Hamilton",
   fullName: "Margaret Hamilton",
-  email: "margaret@example.com",
+  jobRole: "Engineering Lead",
+  team: "Platform",
   positionId: "00000000-0000-7000-8000-000000000004",
+  snippet: null,
+};
+const directorySearchPage = {
+  page: 0,
+  people: [searchOption],
+  size: 20,
+  totalElements: 1,
+  totalPages: 1,
 };
 
 const teamSearchOption = {
@@ -1158,7 +1215,9 @@ const teamForest: PositionTreeNode[] = [
 
 async function chooseMargaret() {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Marg" } });
-  fireEvent.click(await screen.findByRole("option", { name: /margaret@example.com/i }));
+  fireEvent.click(
+    await screen.findByRole("option", { name: /Margaret Hamilton.*Engineering Lead.*Platform/i }),
+  );
 }
 
 async function choosePlatform() {

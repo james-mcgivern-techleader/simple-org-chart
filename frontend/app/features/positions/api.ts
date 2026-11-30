@@ -1,6 +1,7 @@
 import type { PositionRequest, PositionOccupantRequest } from "../../api/generated/types.gen";
 import {
   zListPositionsResponse,
+  zListPositionOptionsResponse,
   zGetPositionResponse,
   zCreatePositionResponse,
   zReplacePositionResponse,
@@ -9,10 +10,12 @@ import {
 import { parseApiResponse } from "../../api/parse-response";
 import { parseApiError } from "../../conflict-response";
 import type { ApiRequest } from "../../auth/session";
-import { type Position, type PositionInput } from "./model";
+import { type Position, type PositionInput, type PositionOption } from "./model";
 
 export type PositionListResult =
   { status: "success"; positions: Position[] } | { status: "failure" };
+export type PositionOptionListResult =
+  { status: "success"; positions: PositionOption[] } | { status: "failure" };
 
 export type PositionMutationResult =
   { status: "success"; position: Position } | { status: "failure" };
@@ -24,6 +27,17 @@ export async function listPositions(request: ApiRequest): Promise<PositionListRe
     const result = await request("/api/positions", { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
     const positions = parseApiResponse(zListPositionsResponse, await result.response.json());
+    return positions === null ? { status: "failure" } : { status: "success", positions };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function listPositionOptions(request: ApiRequest): Promise<PositionOptionListResult> {
+  try {
+    const result = await request("/api/position-options", { method: "GET" });
+    if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
+    const positions = parseApiResponse(zListPositionOptionsResponse, await result.response.json());
     return positions === null ? { status: "failure" } : { status: "success", positions };
   } catch {
     return { status: "failure" };

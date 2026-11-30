@@ -7,6 +7,7 @@ import { PageHeader } from "../../components/page-header";
 import { useTeams } from "../teams/use-teams";
 import { useJobRoles } from "../job-roles/use-job-roles";
 import { usePositionOptions } from "../positions/position-picker";
+import { useAdminPositionOptions } from "../positions/use-positions";
 import { useUsers } from "./use-users";
 import { getUserDetails } from "./api";
 import { UserDeleteDialog } from "./user-delete-dialog";
@@ -30,7 +31,8 @@ function UsersContent(): ReactElement {
   const { request, session } = useSession();
   const { state: teamsState } = useTeams("api");
   const { state: jobRolesState } = useJobRoles("api");
-  const positions = usePositionOptions(request, jobRolesState, teamsState);
+  const positions = usePositionOptions(request);
+  const adminPositions = useAdminPositionOptions(request, jobRolesState, teamsState);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState<25 | 50 | 100>(25);
   const [sortField, setSortField] = useState<SortField>("fullName");
@@ -166,6 +168,7 @@ function UsersContent(): ReactElement {
     const result = await remove(userId);
     if (result === "deleted") {
       positions.reload();
+      adminPositions.reload();
       if (mounted.current && currentEditUserId.current === userId) closeEditDialog();
     }
     return result;
@@ -173,13 +176,19 @@ function UsersContent(): ReactElement {
 
   async function createUser(input: Parameters<typeof create>[0]) {
     const status = await create(input);
-    if (status === "success") positions.reload();
+    if (status === "success") {
+      positions.reload();
+      adminPositions.reload();
+    }
     return status;
   }
 
   async function updateUser(userId: string, input: Parameters<typeof update>[1]) {
     const status = await update(userId, input);
-    if (status === "success") positions.reload();
+    if (status === "success") {
+      positions.reload();
+      adminPositions.reload();
+    }
     return status;
   }
 
@@ -220,7 +229,7 @@ function UsersContent(): ReactElement {
       {jobRolesState.status === "error" && (
         <Alert severity="error">We couldn’t load job roles. Please try again.</Alert>
       )}
-      {positions.state.status === "error" &&
+      {(positions.state.status === "error" || adminPositions.state.status === "error") &&
         teamsState.status !== "error" &&
         jobRolesState.status !== "error" && (
           <Alert severity="error">We couldn’t load positions. Please try again.</Alert>
@@ -257,7 +266,7 @@ function UsersContent(): ReactElement {
       {state.status === "loaded" && (
         <UsersTable
           users={state.page.users}
-          positions={positions.state.status === "loaded" ? positions.state.positions : []}
+          positions={adminPositions.state.status === "loaded" ? adminPositions.state.positions : []}
           sortField={sortField}
           sortDirection={sortDirection}
           searchField={searchField}

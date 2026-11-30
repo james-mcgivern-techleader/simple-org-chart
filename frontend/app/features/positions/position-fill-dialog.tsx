@@ -12,9 +12,9 @@ import { useEffect, useRef, useState } from "react";
 import { useSession } from "../../auth/session-context";
 import type { UserSearchOption } from "../users/model";
 import { UserSearchAutocomplete } from "../users/user-search-autocomplete";
-import type { PositionOption } from "./model";
+import type { AdminPositionOption } from "./model";
 type Props = {
-  position: PositionOption;
+  position: AdminPositionOption;
   onAssign: (userId: string) => Promise<boolean>;
   onCreatePerson: () => void;
   onClose: () => void;

@@ -10,12 +10,12 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { PositionOption } from "./model";
+import type { AdminPositionOption } from "./model";
 type Props = {
-  positions: PositionOption[];
-  onEdit: (position: PositionOption) => void;
-  onFill: (position: PositionOption) => void;
-  onDelete: (position: PositionOption) => void;
+  positions: AdminPositionOption[];
+  onEdit: (position: AdminPositionOption) => void;
+  onFill: (position: AdminPositionOption) => void;
+  onDelete: (position: AdminPositionOption) => void;
 };
 export function PositionsTable({ positions, onEdit, onFill, onDelete }: Props) {
   const byId = new Map(positions.map((position) => [position.id, position]));

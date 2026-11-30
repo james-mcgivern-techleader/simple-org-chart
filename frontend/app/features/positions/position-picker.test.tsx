@@ -9,25 +9,15 @@ import type { PositionOption } from "./model";
 const options: PositionOption[] = [
   {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
-    jobRoleName: "Engineering Director",
-    teamName: null,
-    occupant: {
-      id: "018f09e0-7c21-7a12-9c4e-1f41d80e147e",
-      fullName: "Ada Lovelace",
-      email: "ada@example.com",
-    },
+    fullName: "Ada Lovelace",
+    jobRole: "Engineering Director",
+    team: "Leadership",
   },
   {
     id: "018f09e0-7c21-7a12-9c4e-1f41d80e147c",
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
-    jobRoleName: "Principal Engineer",
-    teamName: null,
-    occupant: null,
+    fullName: null,
+    jobRole: "Principal Engineer",
+    team: null,
   },
 ];
 
@@ -43,94 +33,11 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const jobRolesState = {
-  status: "loaded" as const,
-  jobRoles: options.map((option) => ({ id: option.jobRoleId, name: option.jobRoleName })),
-};
-const teamsState = { status: "loaded" as const, teams: [] };
-
 describe("PositionPicker", () => {
-  it.each(["assignment", "manager"] as const)(
-    "distinguishes same-role vacancies by team and manager in %s mode",
-    (mode) => {
-      const otherManager = {
-        ...options[0],
-        id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
-        occupant: {
-          ...options[0].occupant!,
-          id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481",
-          fullName: "Grace Hopper",
-          email: "grace@example.com",
-        },
-      };
-      const vacancies = [
-        {
-          ...options[1],
-          teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
-          teamName: "Platform",
-          managerPositionId: options[0].id,
-        },
-        {
-          ...options[1],
-          id: "018f09e0-7c21-7a12-9c4e-1f41d80e1483",
-          teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e1484",
-          teamName: "Finance",
-          managerPositionId: otherManager.id,
-        },
-        {
-          ...options[1],
-          id: "018f09e0-7c21-7a12-9c4e-1f41d80e1485",
-          teamId: "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
-          teamName: "Platform",
-          managerPositionId: otherManager.id,
-        },
-      ];
-      const onChange = vi.fn();
-      const props = {
-        disabled: false,
-        label: "Position",
-        mode,
-        allowVacantManagers: true,
-        onPositionIdChange: onChange,
-        positionsState: {
-          status: "loaded" as const,
-          positions: [options[0], otherManager, ...vacancies],
-        },
-      };
-      const { rerender } = renderWithTheme(<PositionPicker {...props} positionId={null} />);
-      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
-      expect(
-        screen.getByRole("option", {
-          name: /Vacant — Principal Engineer.*Team: Platform.*Manager: Ada Lovelace/,
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("option", {
-          name: /Vacant — Principal Engineer.*Team: Finance.*Manager: Grace Hopper/,
-        }),
-      ).toBeInTheDocument();
-      fireEvent.click(
-        screen.getByRole("option", {
-          name: /Vacant — Principal Engineer.*Team: Platform.*Manager: Grace Hopper/,
-        }),
-      );
-      expect(onChange).toHaveBeenCalledWith(vacancies[2].id);
-      rerender(<PositionPicker {...props} positionId={vacancies[2].id} />);
-      expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-        "Vacant — Principal Engineer — Team: Platform — Manager: Grace Hopper — Engineering Director",
-      );
-    },
-  );
-
-  it("distinguishes same-name occupied managers by email and keeps exact selection identity", () => {
+  it("distinguishes same-name managers without email and keeps exact position identity", () => {
     const duplicate = {
       ...options[0],
       id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480",
-      occupant: {
-        ...options[0].occupant!,
-        id: "018f09e0-7c21-7a12-9c4e-1f41d80e1481",
-        email: "other.ada@example.com",
-      },
     };
     const onChange = vi.fn();
     renderWithTheme(
@@ -144,10 +51,17 @@ describe("PositionPicker", () => {
       />,
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("option", { name: /Ada Lovelace.*\(ada@example.com\)/ }),
+      screen.getByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e147b",
+      }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("option", { name: /Ada Lovelace.*other.ada@example.com/ }));
+    fireEvent.click(
+      screen.getByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e1480",
+      }),
+    );
     expect(onChange).toHaveBeenCalledWith(duplicate.id);
   });
 
@@ -169,7 +83,7 @@ describe("PositionPicker", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-      "Vacant — Principal Engineer — Position 2",
+      "Vacant — Principal Engineer — Position 0e1480",
     );
     rerender(
       <PositionPicker
@@ -179,7 +93,7 @@ describe("PositionPicker", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-      "Vacant — Principal Engineer — Position 2",
+      "Vacant — Principal Engineer — Position 0e1480",
     );
     rerender(
       <PositionPicker
@@ -191,7 +105,7 @@ describe("PositionPicker", () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
     fireEvent.click(
-      screen.getByRole("option", { name: "Vacant — Principal Engineer — Position 2" }),
+      screen.getByRole("option", { name: "Vacant — Principal Engineer — Position 0e1480" }),
     );
     expect(onChange).toHaveBeenCalledWith(duplicate.id);
   });
@@ -201,18 +115,8 @@ describe("PositionPicker", () => {
     const request = vi
       .fn<ApiRequest>()
       .mockReturnValueOnce(stale.promise)
-      .mockResolvedValueOnce(
-        json(
-          options.map(({ id, managerPositionId, teamId, jobRoleId, occupant }) => ({
-            id,
-            managerPositionId,
-            teamId,
-            jobRoleId,
-            occupant,
-          })),
-        ),
-      );
-    const hook = renderHook(() => usePositionOptions(request, jobRolesState, teamsState));
+      .mockResolvedValueOnce(json(options));
+    const hook = renderHook(() => usePositionOptions(request));
     expect(hook.result.current.state).toEqual({ status: "loading" });
     const staleSignal = request.mock.calls[0][1]?.signal;
 
@@ -227,18 +131,16 @@ describe("PositionPicker", () => {
     expect(hook.result.current.state).toEqual({ status: "loaded", positions: options });
   });
 
-  it("fails the catalogue atomically when a position reference cannot be resolved", async () => {
+  it("fails the catalogue atomically when a structural option is malformed", async () => {
     const request = vi.fn<ApiRequest>().mockResolvedValue(
       json([
         {
           ...options[0],
-          jobRoleName: undefined,
-          teamName: undefined,
-          jobRoleId: "098f09e0-7c21-7a12-9c4e-1f41d80e147f",
+          jobRole: undefined,
         },
       ]),
     );
-    const { result } = renderHook(() => usePositionOptions(request, jobRolesState, teamsState));
+    const { result } = renderHook(() => usePositionOptions(request));
     await waitFor(() => expect(result.current.state).toEqual({ status: "error" }));
   });
 
@@ -257,9 +159,13 @@ describe("PositionPicker", () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Position" }));
     expect(
-      screen.getByRole("option", { name: "Ada Lovelace — Engineering Director" }),
+      screen.getByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e147b",
+      }),
     ).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(screen.getByRole("option", { name: "Vacant — Principal Engineer" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "Vacant — Principal Engineer — Position 0e147c" }),
+    );
     expect(onChange).toHaveBeenCalledWith(options[1].id);
   });
 
@@ -276,7 +182,9 @@ describe("PositionPicker", () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
     expect(
-      screen.getByRole("option", { name: "Ada Lovelace — Engineering Director" }),
+      screen.getByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e147b",
+      }),
     ).toBeEnabled();
     expect(screen.queryByRole("option", { name: /Vacant/ })).toBeNull();
   });
@@ -295,7 +203,9 @@ describe("PositionPicker", () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
     expect(
-      screen.queryByRole("option", { name: "Ada Lovelace — Engineering Director" }),
+      screen.queryByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e147b",
+      }),
     ).toBeNull();
   });
 
@@ -313,7 +223,7 @@ describe("PositionPicker", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue(
-      "Ada Lovelace — Engineering Director",
+      "Ada Lovelace — Engineering Director — Team: Leadership — Position 0e147b",
     );
     rerender(
       <PositionPicker

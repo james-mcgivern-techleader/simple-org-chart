@@ -430,6 +430,7 @@ describe("OrgChartGraph", () => {
       textColour: "#ffffff",
     });
     expect(style.onEditUser).toBeUndefined();
+    expect(style.onViewProfile).toBeUndefined();
     (style.onEditPosition as () => void)();
     expect(onEditPosition).toHaveBeenCalledWith(vacant.id);
     toggleReports(graph, vacant.id);
@@ -450,11 +451,13 @@ describe("OrgChartGraph", () => {
       occupant: { ...roots[0].occupant!, id: occupantId },
     };
     const onEditPosition = vi.fn();
+    const onViewProfile = vi.fn();
     render(
       <OrgChartGraph
         roots={[position]}
         focusedUserId={occupantId}
         onEditPosition={onEditPosition}
+        onViewProfile={onViewProfile}
         onRenderError={vi.fn()}
       />,
     );
@@ -464,12 +467,15 @@ describe("OrgChartGraph", () => {
       graph.options.node as {
         style: (node: Record<string, unknown>) => {
           onEditPosition?: () => void;
+          onViewProfile?: () => void;
           onEditUser?: unknown;
         };
       }
     ).style(graphData(graph).nodes[1]);
     style.onEditPosition?.();
+    style.onViewProfile?.();
     expect(onEditPosition).toHaveBeenCalledWith(positionId);
+    expect(onViewProfile).toHaveBeenCalledWith(occupantId);
     expect(style.onEditUser).toBeUndefined();
     expect(graphData(graph).nodes[1].id).toBe(positionId);
     expect(graph.setElementState).toHaveBeenCalledWith(

@@ -66,7 +66,7 @@ describe("FirstLoginProfile", () => {
           );
         }
         if (path === "/api/profile") return Promise.resolve(json(profile));
-        if (path === "/api/positions") return Promise.resolve(json([]));
+        if (path === "/api/position-options") return Promise.resolve(json([]));
         if (path === "/api/teams") return Promise.resolve(json([]));
         if (path === "/api/job-roles") {
           return Promise.resolve(
@@ -116,7 +116,7 @@ describe("FirstLoginProfile", () => {
             ? Promise.resolve(json({ detail: "private" }, 500))
             : new Promise<Response>(() => undefined);
         }
-        if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions")
+        if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/position-options")
           return Promise.resolve(json([]));
         return Promise.resolve(json({}, 404));
       }),
@@ -153,7 +153,7 @@ describe("FirstLoginProfile", () => {
       if (path === "/api/profile" && request.method === "PUT")
         return Promise.resolve(json({}, 500));
       if (path === "/api/profile") return Promise.resolve(json(profile));
-      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions")
+      if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/position-options")
         return Promise.resolve(json([], 500));
       return Promise.resolve(json({}, 404));
     });
@@ -189,7 +189,7 @@ describe("FirstLoginProfile", () => {
         if (path === "/api/profile" && request.method === "PUT")
           return Promise.resolve(json({}, 500));
         if (path === "/api/profile") return Promise.resolve(json(profile));
-        if (path === "/api/positions") return Promise.resolve(json([]));
+        if (path === "/api/position-options") return Promise.resolve(json([]));
         if (path === "/api/teams") return Promise.resolve(json([]));
         if (path === "/api/job-roles") {
           return Promise.resolve(

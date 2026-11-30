@@ -13,9 +13,11 @@ export type ReportAffordanceEvent = {
 export type ToggleReports = (id: string, event: ReportAffordanceEvent) => void;
 
 export type EditPosition = (id: string, event: ReportAffordanceEvent) => void;
+export type ViewProfile = (id: string, event: ReportAffordanceEvent) => void;
 
 type EmployeeNodeAttributes = Required<RectStyleProps> & {
   employeeId: string;
+  personId?: string;
   vacant?: boolean;
   fullName: string;
   email: string;
@@ -29,6 +31,7 @@ type EmployeeNodeAttributes = Required<RectStyleProps> & {
   selected?: boolean;
   onEditPosition?: EditPosition;
   onToggleReports?: ToggleReports;
+  onViewProfile?: ViewProfile;
 };
 
 function truncate(value: string, maximumLength = ORG_CHART_TEXT_MAX_LENGTH): string {
@@ -48,6 +51,7 @@ function displayName(employee: EmployeeNodeAttributes): string {
 
 const reportClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
 const editClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
+const profileClickListeners = new WeakMap<object, (event: FederatedPointerEvent) => void>();
 
 export class OrgChartEmployeeNode extends Rect {
   private handleEditClick(event: FederatedPointerEvent): void {
@@ -61,10 +65,19 @@ export class OrgChartEmployeeNode extends Rect {
     attributes.onToggleReports?.(attributes.employeeId, event);
   }
 
+  private handleProfileClick(event: FederatedPointerEvent): void {
+    event.stopPropagation();
+    const attributes = this.parsedAttributes as EmployeeNodeAttributes;
+    if (attributes.personId) attributes.onViewProfile?.(attributes.personId, event);
+  }
+
   // eslint-disable-next-line max-lines-per-function, complexity -- legacy complexity debt
   override render(attributes: Required<RectStyleProps>, container: Group): void {
     const employee = attributes as EmployeeNodeAttributes;
     const editable = Boolean(employee.selected && employee.onEditPosition);
+    const profileEnabled = Boolean(
+      employee.selected && !employee.vacant && employee.personId && employee.onViewProfile,
+    );
     super.render(attributes, container);
 
     this.upsert(
@@ -231,6 +244,58 @@ export class OrgChartEmployeeNode extends Rect {
           }
         },
       },
+    );
+
+    this.upsert(
+      "profile-hit-area",
+      CanvasRect,
+      profileEnabled
+        ? {
+            x: 20,
+            y: 42,
+            width: 108,
+            height: 28,
+            radius: 6,
+            fill: "rgba(255, 255, 255, 0.001)",
+            cursor: "pointer",
+            pointerEvents: "all",
+          }
+        : false,
+      container,
+      {
+        afterCreate: (shape) => {
+          const listener = (event: FederatedPointerEvent): void => this.handleProfileClick(event);
+          profileClickListeners.set(shape, listener);
+          shape.addEventListener("click", listener);
+        },
+        beforeDestroy: (shape) => {
+          const listener = profileClickListeners.get(shape);
+          if (listener) {
+            shape.removeEventListener("click", listener);
+            profileClickListeners.delete(shape);
+          }
+        },
+      },
+    );
+
+    this.upsert(
+      "profile-label",
+      Text,
+      profileEnabled
+        ? {
+            x: ORG_CHART_NODE_WIDTH / 2 - 16,
+            y: 56,
+            text: "View profile",
+            fill: employee.textColour,
+            fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+            fontSize: 12,
+            fontWeight: 700,
+            textAlign: "right",
+            textBaseline: "middle",
+            pointerEvents: "none",
+          }
+        : false,
+      container,
     );
   }
 }

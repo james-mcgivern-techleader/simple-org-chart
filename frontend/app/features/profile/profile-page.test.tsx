@@ -29,27 +29,14 @@ const profile = {
   supplierName: null,
   profile: emptyProfileDocument,
 };
-const positions = [
-  {
-    id: ids.position,
-    managerPositionId: ids.manager,
-    teamId: ids.team,
-    jobRoleId: ids.role,
-    occupant: { id: ids.user, fullName: "Ada Lovelace", email: "ada@example.com" },
-  },
-  {
-    id: ids.manager,
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: ids.managerRole,
-    occupant: { id: ids.manager, fullName: "Grace Hopper", email: "grace@example.com" },
-  },
+const positionOptions = [
+  { id: ids.position, fullName: "Ada Lovelace", jobRole: "Engineer", team: "Platform" },
+  { id: ids.manager, fullName: "Grace Hopper", jobRole: "Director", team: null },
   {
     id: "038f09e0-7c21-7a12-9c4e-1f41d80e147f",
-    managerPositionId: null,
-    teamId: null,
-    jobRoleId: ids.managerRole,
-    occupant: null,
+    fullName: null,
+    jobRole: "Director",
+    team: null,
   },
 ];
 
@@ -92,8 +79,8 @@ function standardFetch(
         return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
       case "/api/profile":
         return json(profile);
-      case "/api/positions":
-        return json(positions);
+      case "/api/position-options":
+        return json(positionOptions);
       case "/api/teams":
         return json([{ id: ids.team, name: "Platform", colour: "#123456", teamSize: 1 }]);
       case "/api/job-roles":
@@ -117,7 +104,7 @@ describe("ProfilePage position structure", () => {
     renderPage(standardFetch());
     expect(await screen.findByRole("textbox", { name: "Full name" })).toHaveValue("Ada Lovelace");
     expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue(
-      "Grace Hopper — Director",
+      "Grace Hopper — Director — Position 0e147d",
     );
     expect(screen.getByRole("combobox", { name: "Team" })).toHaveValue("Platform");
     expect(screen.getByRole("combobox", { name: "Job role" })).toHaveValue("Engineer");
@@ -139,7 +126,9 @@ describe("ProfilePage position structure", () => {
     renderPage(fetchMock);
     const picker = await screen.findByRole("combobox", { name: "Manager position" });
     fireEvent.mouseDown(picker);
-    expect(screen.getByRole("option", { name: "Grace Hopper — Director" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Grace Hopper — Director — Position 0e147d" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Vacant/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() =>
@@ -156,8 +145,8 @@ describe("ProfilePage position structure", () => {
   it("fails safely when position catalogue data is malformed", async () => {
     renderPage(
       standardFetch((input) =>
-        path(input) === "/api/positions"
-          ? json([{ ...positions[0], managerPositionId: "bad" }])
+        path(input) === "/api/position-options"
+          ? json([{ ...positionOptions[0], id: "bad" }])
           : undefined,
       ),
     );
@@ -168,8 +157,8 @@ describe("ProfilePage position structure", () => {
   it("blocks saving when the profile's position is missing from the catalogue", async () => {
     renderPage(
       standardFetch((input) =>
-        path(input) === "/api/positions"
-          ? json(positions.filter((position) => position.id !== ids.position))
+        path(input) === "/api/position-options"
+          ? json(positionOptions.filter((position) => position.id !== ids.position))
           : undefined,
       ),
     );

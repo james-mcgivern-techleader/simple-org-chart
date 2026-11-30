@@ -1,8 +1,13 @@
-import { zPositionResponse, zListPositionsResponse } from "../../api/generated/zod.gen";
+import {
+  zListPositionOptionsResponse,
+  zListPositionsResponse,
+  zPositionOptionResponse,
+  zPositionResponse,
+} from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { describe, expect, it } from "vitest";
 
-import { isUuid, toPositionOption } from "./model";
+import { isUuid } from "./model";
 
 const ids = {
   position: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -21,6 +26,33 @@ const occupied = {
 };
 
 describe("position model", () => {
+  it("decodes required structural picker identity with nullable person and team labels", () => {
+    const occupiedOption = {
+      id: ids.position,
+      fullName: "Ada Lovelace",
+      jobRole: "Engineering Director",
+      team: null,
+    };
+    const vacantOption = {
+      id: ids.manager,
+      fullName: null,
+      jobRole: "Principal Engineer",
+      team: "Platform",
+    };
+
+    expect(parseApiResponse(zPositionOptionResponse, occupiedOption)).toEqual(occupiedOption);
+    expect(parseApiResponse(zListPositionOptionsResponse, [occupiedOption, vacantOption])).toEqual([
+      occupiedOption,
+      vacantOption,
+    ]);
+    expect(
+      parseApiResponse(zPositionOptionResponse, { ...occupiedOption, id: undefined }),
+    ).toBeNull();
+    expect(
+      parseApiResponse(zPositionOptionResponse, { ...occupiedOption, jobRole: undefined }),
+    ).toBeNull();
+  });
+
   it("decodes occupied and vacant position contracts", () => {
     expect(parseApiResponse(zPositionResponse, occupied)).toEqual(occupied);
     expect(
@@ -57,15 +89,6 @@ describe("position model", () => {
       ]),
     ).toBeNull();
     expect(parseApiResponse(zListPositionsResponse, { positions: [occupied] })).toBeNull();
-  });
-
-  it("creates resolved picker options", () => {
-    const option = toPositionOption(occupied, "Engineering Director", "Platform");
-    expect(option).toEqual({
-      ...occupied,
-      jobRoleName: "Engineering Director",
-      teamName: "Platform",
-    });
   });
 });
 

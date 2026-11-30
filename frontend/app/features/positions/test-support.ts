@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Position, PositionOption } from "./model";
+import type { AdminPositionOption, Position, PositionOption } from "./model";
 export const ids = {
   vacant: "018f09e0-7c21-7a12-9c4e-1f41d80e1481",
   occupied: "018f09e0-7c21-7a12-9c4e-1f41d80e1482",
@@ -40,9 +40,13 @@ export const teamsState = {
   status: "loaded" as const,
   teams: [{ id: ids.team, name: "Platform", colour: "#123456", teamSize: 1 }],
 };
-export const options: PositionOption[] = [
+export const options: AdminPositionOption[] = [
   { ...positions[0], jobRoleName: "Director", teamName: null },
   { ...positions[1], jobRoleName: "Engineer", teamName: "Platform" },
+];
+export const pickerOptions: PositionOption[] = [
+  { id: ids.vacant, fullName: null, jobRole: "Director", team: null },
+  { id: ids.occupied, fullName: person.fullName, jobRole: "Engineer", team: "Platform" },
 ];
 export const session = {
   authenticated: true,
@@ -66,6 +70,7 @@ export function mockFetch(
   handle?: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined,
   admin = true,
 ) {
+  // eslint-disable-next-line complexity -- shared fixture routes intentionally stay explicit
   const fetch = vi.fn((path: string, init?: RequestInit) => {
     if (path === "/api/session")
       return Promise.resolve(
@@ -89,6 +94,8 @@ export function mockFetch(
     if (custom !== undefined) return Promise.resolve(custom);
     if (path === "/api/positions" && (init?.method ?? "GET") === "GET")
       return Promise.resolve(json(positions));
+    if (path === "/api/position-options" && (init?.method ?? "GET") === "GET")
+      return Promise.resolve(json(pickerOptions));
     if (path === "/api/job-roles") return Promise.resolve(json(jobRolesState.jobRoles));
     if (path === "/api/teams") return Promise.resolve(json(teamsState.teams));
     throw new Error(`Unexpected request ${init?.method} ${path}`);

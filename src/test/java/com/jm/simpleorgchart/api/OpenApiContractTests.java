@@ -221,6 +221,12 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(strings(schemas.at("/SetupResponse/required"))).containsExactly("access");
 		assertThat(strings(schemas.at("/PositionResponse/required"))).contains("managerPositionId", "occupant");
 		assertThat(strings(schemas.at("/PositionResponse/properties/managerPositionId/type"))).contains("string", "null");
+		assertThat(strings(schemas.at("/PositionOptionResponse/required")))
+				.containsExactlyInAnyOrder("id", "fullName", "jobRole", "team");
+		assertThat(strings(schemas.at("/PositionOptionResponse/properties/fullName/type")))
+				.containsExactlyInAnyOrder("string", "null");
+		assertThat(strings(schemas.at("/PositionOptionResponse/properties/team/type")))
+				.containsExactlyInAnyOrder("string", "null");
 		assertThat(strings(schemas.at("/UserImportWorkflowResponse/required"))).containsExactly("kind");
 		assertThat(schemas.at("/UserImportWorkflowResponse/properties/draft/$ref").asString()).isEqualTo("#/components/schemas/UserImportDraftResponse");
 		assertThat(strings(schemas.at("/UserImportPreviewValues/required"))).contains("managerEmail");

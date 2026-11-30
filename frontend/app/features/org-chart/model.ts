@@ -54,9 +54,9 @@ export function projectPositionForest(
       reports.push(report);
     }
     const projectedOccupant =
-      occupant !== null
-        ? { ...occupant, email: occupant.email ?? "", supplierName: occupant.supplierName ?? null }
-        : null;
+      occupant === null
+        ? null
+        : { ...occupant, email: occupant.email ?? "", supplierName: occupant.supplierName ?? null };
     return projectedOccupant !== null
       ? { ...position, reports, occupancy: "OCCUPIED", occupant: projectedOccupant }
       : { ...position, reports, occupancy: "VACANT", occupant: null };

@@ -238,6 +238,78 @@ describe("OrgChartEmployeeNode", () => {
     expect(onEditPosition).toHaveBeenCalledTimes(2);
   });
 
+  it("shows View profile only for a selected occupied node and stops graph propagation", () => {
+    const onViewProfile = vi.fn();
+    const attributes = {
+      employeeId: "position-1",
+      personId: "person-1",
+      vacant: false,
+      fullName: "Ada Lovelace",
+      email: "",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: false,
+      onViewProfile,
+    };
+    const renderNode = (overrides: Partial<typeof attributes> = {}): void => {
+      new (
+        OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode
+      )({ ...attributes, ...overrides });
+    };
+
+    renderNode();
+    expect(g6.shapes["profile-hit-area"]).toBeUndefined();
+    expect(g6.shapes["profile-label"]).toBeUndefined();
+
+    renderNode({ selected: true });
+    expect(g6.shapes["profile-hit-area"]).toMatchObject({
+      cursor: "pointer",
+      pointerEvents: "all",
+    });
+    expect(g6.shapes["profile-label"]).toMatchObject({
+      text: "View profile",
+      pointerEvents: "none",
+    });
+    const event = { stopPropagation: vi.fn() };
+    g6.click("profile-hit-area", event);
+    expect(event.stopPropagation).toHaveBeenCalledOnce();
+    expect(onViewProfile).toHaveBeenCalledExactlyOnceWith("person-1", event);
+
+    renderNode({ selected: true, vacant: true });
+    expect(g6.shapes["profile-hit-area"]).toBeUndefined();
+    expect(g6.shapes["profile-label"]).toBeUndefined();
+  });
+
+  it("removes the profile listener when its selected-node hit area is destroyed", () => {
+    const attributes = {
+      employeeId: "position-1",
+      personId: "person-1",
+      fullName: "Ada Lovelace",
+      email: "",
+      supplierName: "",
+      contractor: false,
+      jobRoleName: "Engineer",
+      textColour: "#000000",
+      reportCount: 0,
+      collapsed: false,
+      detailed: true,
+      selected: true,
+      onViewProfile: vi.fn(),
+    };
+    new (OrgChartEmployeeNode as unknown as new (value: typeof attributes) => OrgChartEmployeeNode)(
+      attributes,
+    );
+
+    expect(g6.hasListener("profile-hit-area")).toBe(true);
+    g6.destroy("profile-hit-area");
+    expect(g6.hasListener("profile-hit-area")).toBe(false);
+  });
+
   it("reserves name space for the selected edit control", () => {
     const attributes = {
       employeeId: "employee-1",

@@ -158,6 +158,28 @@ describe("org chart transport schemas", () => {
 });
 
 describe("org chart API", () => {
+  it("does not require optional personal fields in the employee chart projection", async () => {
+    const narrow = [
+      {
+        ...orgChart[0],
+        occupant: { id: orgChart[0].occupant.id, fullName: orgChart[0].occupant.fullName },
+        reports: [],
+        reportCount: 0,
+      },
+    ];
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(narrow));
+
+    await expect(loadOrgChart(request)).resolves.toEqual({
+      status: "success",
+      roots: [
+        {
+          ...narrow[0],
+          occupant: { ...narrow[0].occupant, email: "", supplierName: null },
+        },
+      ],
+    });
+  });
+
   const extendedRoot = {
     ...orgChart[0],
     serverAnnotation: "additional root field",

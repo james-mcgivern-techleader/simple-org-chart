@@ -2,21 +2,18 @@ import { Alert, Autocomplete, TextField } from "@mui/material";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import type { ApiRequest } from "../../auth/session";
-import type { JobRoleLoadState } from "../job-roles/use-job-roles";
-import type { TeamLoadState } from "../teams/use-teams";
-import { listPositions } from "./api";
-import { toPositionOption, type Position, type PositionOption } from "./model";
+import { listPositionOptions } from "./api";
+import type { PositionOption } from "./model";
 
 export type PositionOptionsState =
   { status: "loading" } | { status: "loaded"; positions: PositionOption[] } | { status: "error" };
 
-export function usePositionOptions(
-  request: ApiRequest,
-  jobRolesState: JobRoleLoadState,
-  teamsState: TeamLoadState,
-): { state: PositionOptionsState; reload: () => void } {
+export function usePositionOptions(request: ApiRequest): {
+  state: PositionOptionsState;
+  reload: () => void;
+} {
   const [rawState, setRawState] = useState<
-    | { generation: number; status: "loaded"; positions: Position[] }
+    | { generation: number; status: "loaded"; positions: PositionOption[] }
     | { generation: number; status: "error" }
   >({ generation: -1, status: "error" });
   const [generation, setGeneration] = useState(0);
@@ -25,7 +22,7 @@ export function usePositionOptions(
     const controller = new AbortController();
     const abortable: ApiRequest = (input, init = {}) =>
       request(input, { ...init, signal: controller.signal });
-    void listPositions(abortable).then((result) => {
+    void listPositionOptions(abortable).then((result) => {
       if (controller.signal.aborted) return;
       setRawState(
         result.status === "success"
@@ -40,29 +37,10 @@ export function usePositionOptions(
   if (rawState.generation !== generation) {
     state = { status: "loading" };
   } else {
-    if (
-      rawState.status === "error" ||
-      jobRolesState.status === "error" ||
-      teamsState.status === "error"
-    ) {
+    if (rawState.status === "error") {
       state = { status: "error" };
-    } else if (jobRolesState.status !== "loaded" || teamsState.status !== "loaded") {
-      state = { status: "loading" };
     } else {
-      const roleNames = new Map(jobRolesState.jobRoles.map((role) => [role.id, role.name]));
-      const teamNames = new Map(teamsState.teams.map((team) => [team.id, team.name]));
-      const options: PositionOption[] = [];
-      let malformedReference = false;
-      for (const position of rawState.positions) {
-        const roleName = roleNames.get(position.jobRoleId);
-        const teamName = position.teamId === null ? null : teamNames.get(position.teamId);
-        if (roleName === undefined || (position.teamId !== null && teamName === undefined)) {
-          malformedReference = true;
-          break;
-        }
-        options.push(toPositionOption(position, roleName, teamName ?? null));
-      }
-      state = malformedReference ? { status: "error" } : { status: "loaded", positions: options };
+      state = { status: "loaded", positions: rawState.positions };
     }
   }
 
@@ -83,40 +61,14 @@ type PositionPickerProps = {
 };
 
 function positionLabels(positions: PositionOption[]): Map<string, string> {
-  const nameCounts = new Map<string, number>();
-  for (const { occupant } of positions) {
-    if (occupant !== null) {
-      nameCounts.set(occupant.fullName, (nameCounts.get(occupant.fullName) ?? 0) + 1);
-    }
-  }
-  const summaries = new Map(
+  return new Map(
     positions.map((position) => {
-      const occupant = position.occupant;
-      const name = occupant === null ? "Vacant" : occupant.fullName;
-      const email =
-        occupant !== null && (nameCounts.get(name) ?? 0) > 1 ? ` (${occupant.email})` : "";
-      const team = position.teamName === null ? "" : ` — Team: ${position.teamName}`;
-      return [position.id, `${name}${email} — ${position.jobRoleName}${team}`];
+      const name = position.fullName ?? "Vacant";
+      const team = position.team === null ? "" : ` — Team: ${position.team}`;
+      const shortId = position.id.slice(-6);
+      return [position.id, `${name} — ${position.jobRole}${team} — Position ${shortId}`];
     }),
   );
-  const labels = new Map<string, string>();
-  const matchingLabels = new Map<string, string[]>();
-  for (const position of positions) {
-    const manager =
-      position.managerPositionId === null ? undefined : summaries.get(position.managerPositionId);
-    const label = `${summaries.get(position.id)}${manager === undefined ? "" : ` — Manager: ${manager}`}`;
-    labels.set(position.id, label);
-    const matches = matchingLabels.get(label) ?? [];
-    matches.push(position.id);
-    matchingLabels.set(label, matches);
-  }
-  // Identical human context is possible. Number only those collisions, using
-  // opaque identity for deterministic order across filtering/catalogue reorders.
-  for (const [label, ids] of matchingLabels) {
-    if (ids.length < 2) continue;
-    ids.sort().forEach((id, index) => labels.set(id, `${label} — Position ${index + 1}`));
-  }
-  return labels;
 }
 
 export function PositionPicker({
@@ -137,7 +89,7 @@ export function PositionPicker({
       ? positions.filter(
           (position) =>
             position.id !== currentPositionId &&
-            (allowVacantManagers || position.occupant !== null),
+            (allowVacantManagers || position.fullName !== null),
         )
       : positions;
   const selected = positions.find((position) => position.id === positionId) ?? null;
@@ -149,7 +101,7 @@ export function PositionPicker({
         disabled={disabled || positionsState.status !== "loaded"}
         disableClearable={required}
         getOptionDisabled={(option) =>
-          mode === "assignment" && option.occupant !== null && option.id !== currentPositionId
+          mode === "assignment" && option.fullName !== null && option.id !== currentPositionId
         }
         getOptionKey={(option) => option.id}
         getOptionLabel={(option) => labels.get(option.id) ?? ""}

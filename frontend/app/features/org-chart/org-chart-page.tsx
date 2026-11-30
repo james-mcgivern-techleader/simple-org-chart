@@ -17,10 +17,10 @@ import {
 } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router";
 
+import type { DirectoryPersonSummary } from "../../api/generated/types.gen";
 import { useSession } from "../../auth/session-context";
 import { getTeam } from "../teams/api";
 import type { Team } from "../teams/model";
-import type { UserSearchOption } from "../users/model";
 import { loadReportsByPositionId } from "./api";
 import { OrgChartGraph } from "./graph";
 import type { OrgChartFocus, PositionTreeNode } from "./model";
@@ -45,18 +45,28 @@ const screenReaderOnlyStyle: CSSProperties = {
 };
 
 function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
+  const occupant = user.occupant;
   return (
     <li>
       <span>
-        {user.occupancy === "VACANT" ? "Vacant" : user.occupant.fullName}
-        {user.occupancy === "OCCUPIED" && user.occupant.supplierName !== null
-          ? `, contractor, supplier ${user.occupant.supplierName}`
-          : ""}
+        {occupant === null ? "Vacant" : occupant.fullName}
+        {occupant?.supplierName ? `, contractor, supplier ${occupant.supplierName}` : ""}
         {user.jobRole ? `, ${user.jobRole.name}` : ""}
-        {user.occupancy === "OCCUPIED"
-          ? `, ${user.occupant.email}`
+        {occupant !== null
+          ? occupant.email
+            ? `, ${occupant.email}`
+            : ""
           : `${user.team ? `, ${user.team.name}` : ""}, ${user.reportCount} ${user.reportCount === 1 ? "report" : "reports"}`}
       </span>
+      {occupant !== null && (
+        <MuiLink
+          aria-label={`View profile for ${occupant.fullName}`}
+          component={RouterLink}
+          to={`/directory/people/${encodeURIComponent(occupant.id)}`}
+        >
+          View profile
+        </MuiLink>
+      )}
       {user.reports.length > 0 && (
         <ul>
           {user.reports.map((report) => (
@@ -104,7 +114,7 @@ function mergeTeamKeyItems(...teamLists: TeamKeyItem[][]): TeamKeyItem[] {
 function focusedOption(
   roots: PositionTreeNode[] | null,
   userId: string | null,
-): UserSearchOption | null {
+): DirectoryPersonSummary | null {
   if (roots === null || userId === null) return null;
   const matches: PositionTreeNode[] = [];
   const remaining = [...roots];
@@ -117,10 +127,13 @@ function focusedOption(
   const user = matches[0];
   return user.occupant
     ? {
-        id: user.occupant.id,
+        personId: user.occupant.id,
+        friendlyName: user.occupant.fullName,
         fullName: user.occupant.fullName,
-        email: user.occupant.email,
+        jobRole: user.jobRole.name,
         positionId: user.id,
+        snippet: null,
+        team: user.team?.name ?? null,
       }
     : null;
 }
@@ -254,7 +267,11 @@ export function OrgChartPage(): ReactElement {
     const selectionKey =
       selection.value === null || selection.value === undefined
         ? null
-        : `${selection.value.kind}:${selection.value.option.id}`;
+        : `${selection.value.kind}:${
+            selection.value.kind === "user"
+              ? selection.value.option.personId
+              : selection.value.option.id
+          }`;
     setSelection({ focusKey, value: selectionKey === focusKey ? selection.value : undefined });
   }
   const selectedOption =
@@ -296,6 +313,12 @@ export function OrgChartPage(): ReactElement {
   const handleEditPosition = useCallback(
     (editedPositionId: string): void => {
       navigate(`/positions?editPositionId=${encodeURIComponent(editedPositionId)}`);
+    },
+    [navigate],
+  );
+  const handleViewProfile = useCallback(
+    (personId: string): void => {
+      navigate(`/directory/people/${encodeURIComponent(personId)}`);
     },
     [navigate],
   );
@@ -345,6 +368,7 @@ export function OrgChartPage(): ReactElement {
       </Stack>
 
       <OrgChartSearch
+        contextKey={focusKey}
         disabled={loadState.status === "loading"}
         mode={mode}
         onModeChange={(nextMode) => {
@@ -357,7 +381,9 @@ export function OrgChartPage(): ReactElement {
           setSearchParams(nextParams, { state: { orgChartSearchMode: nextMode } });
         }}
         onSearch={(nextSelection) => {
-          const nextFocusKey = `${nextSelection.kind}:${nextSelection.option.id}`;
+          const nextFocusKey = `${nextSelection.kind}:${
+            nextSelection.kind === "user" ? nextSelection.option.personId : nextSelection.option.id
+          }`;
           // Keep the selected label through the render that precedes the URL
           // navigation; the focus-key reconciliation retains it once the new
           // parameter becomes current.
@@ -371,7 +397,7 @@ export function OrgChartPage(): ReactElement {
           nextParams.delete("positionId");
           nextParams.set(
             nextSelection.kind === "user" ? "userId" : "teamId",
-            nextSelection.option.id,
+            nextSelection.kind === "user" ? nextSelection.option.personId : nextSelection.option.id,
           );
           setSearchParams(nextParams, { state: { orgChartSearchMode: nextSelection.kind } });
         }}
@@ -426,6 +452,7 @@ export function OrgChartPage(): ReactElement {
                 initialExpansion={focus?.kind === "team" ? "all" : "progressive"}
                 loadReports={focus === null ? handleLoadReports : undefined}
                 onEditPosition={isAdmin ? handleEditPosition : undefined}
+                onViewProfile={handleViewProfile}
                 onRenderError={handleGraphRenderError}
                 onReportsLoaded={handleReportsLoaded}
               />

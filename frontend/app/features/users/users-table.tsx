@@ -21,7 +21,7 @@ import {
 } from "@mui/material";
 import type { ReactElement } from "react";
 
-import type { PositionOption } from "../positions/model";
+import type { AdminPositionOption } from "../positions/model";
 import type { User } from "./model";
 
 export type SortField = "fullName" | "email" | "team" | "jobRole" | "supplierName";
@@ -38,7 +38,7 @@ const columns: { field: SortField; label: string }[] = [
 
 export type UsersTableProps = {
   users: User[];
-  positions: PositionOption[];
+  positions: AdminPositionOption[];
   sortField: SortField;
   sortDirection: SortDirection;
   searchField: SearchField;

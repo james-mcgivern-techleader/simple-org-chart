@@ -2413,7 +2413,7 @@
       "PositionOptionResponse" : {
         "properties" : {
           "fullName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "id" : {
             "format" : "uuid",
@@ -2424,9 +2424,10 @@
             "type" : "string"
           },
           "team" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "fullName", "id", "jobRole", "team" ],
         "type" : "object"
       },
       "PositionRequest" : {

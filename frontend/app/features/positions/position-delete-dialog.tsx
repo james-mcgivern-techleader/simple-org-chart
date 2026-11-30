@@ -10,9 +10,9 @@ import {
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import type { DeletePositionResult } from "./api";
-import type { PositionOption } from "./model";
+import type { AdminPositionOption } from "./model";
 type Props = {
-  position: PositionOption;
+  position: AdminPositionOption;
   hasReports: boolean;
   onDelete: (id: string) => Promise<DeletePositionResult>;
   onClose: () => void;

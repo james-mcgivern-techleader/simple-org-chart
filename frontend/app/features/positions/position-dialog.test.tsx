@@ -2,28 +2,23 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTheme } from "../../test/render";
 import { PositionDialog } from "./position-dialog";
-import { deferred, ids, jobRolesState, options, teamsState } from "./test-support";
+import { deferred, ids, jobRolesState, options, pickerOptions, teamsState } from "./test-support";
 const base = {
-  positionsState: { status: "loaded" as const, positions: options },
+  positionsState: { status: "loaded" as const, positions: pickerOptions },
   jobRolesState,
   teamsState,
 };
 describe("PositionDialog", () => {
-  it("submits the intended same-name manager using the occupant email", async () => {
+  it("submits the intended same-name manager using stable position identity without email", async () => {
     const submit = vi.fn().mockResolvedValue(true);
     const duplicate = {
-      ...options[1],
+      ...pickerOptions[1],
       id: "018f09e0-7c21-7a12-9c4e-1f41d80e1490",
-      occupant: {
-        ...options[1].occupant!,
-        id: "018f09e0-7c21-7a12-9c4e-1f41d80e1491",
-        email: "other.ada@example.com",
-      },
     };
     renderWithTheme(
       <PositionDialog
         {...base}
-        positionsState={{ status: "loaded", positions: [...options, duplicate] }}
+        positionsState={{ status: "loaded", positions: [...pickerOptions, duplicate] }}
         onSubmit={submit}
         onClose={vi.fn()}
       />,
@@ -31,9 +26,9 @@ describe("PositionDialog", () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Job role" }));
     fireEvent.click(screen.getByRole("option", { name: "Engineer" }));
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
-    fireEvent.click(screen.getByRole("option", { name: /Ada Lovelace.*other.ada@example.com/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Ada Lovelace.*Position 0e1490/ }));
     expect(screen.getByRole("combobox", { name: "Manager position" })).toHaveValue(
-      "Ada Lovelace (other.ada@example.com) — Engineer — Team: Platform — Manager: Vacant — Director",
+      "Ada Lovelace — Engineer — Team: Platform — Position 0e1490",
     );
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
@@ -54,7 +49,7 @@ describe("PositionDialog", () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Team" }));
     fireEvent.click(screen.getByRole("option", { name: "Platform" }));
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
-    fireEvent.click(screen.getByRole("option", { name: "Vacant — Director" }));
+    fireEvent.click(screen.getByRole("option", { name: "Vacant — Director — Position 0e1481" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(submit).toHaveBeenCalledWith({
@@ -69,8 +64,14 @@ describe("PositionDialog", () => {
       <PositionDialog {...base} position={options[1]} onSubmit={vi.fn()} onClose={vi.fn()} />,
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
-    expect(screen.getByRole("option", { name: "Vacant — Director" })).toBeEnabled();
-    expect(screen.queryByRole("option", { name: "Ada Lovelace — Engineer" })).toBeNull();
+    expect(
+      screen.getByRole("option", { name: "Vacant — Director — Position 0e1481" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("option", {
+        name: "Ada Lovelace — Engineer — Team: Platform — Position 0e1482",
+      }),
+    ).toBeNull();
   });
   it("retains the draft on failure and disables repeat submissions and dismissal while saving", async () => {
     const pending = deferred<boolean>();

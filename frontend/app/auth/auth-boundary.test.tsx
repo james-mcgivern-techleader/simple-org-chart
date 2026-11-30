@@ -231,7 +231,11 @@ describe("AuthBoundary", () => {
             }),
           );
         }
-        if (path === "/api/teams" || path === "/api/job-roles" || path === "/api/positions") {
+        if (
+          path === "/api/teams" ||
+          path === "/api/job-roles" ||
+          path === "/api/position-options"
+        ) {
           return Promise.resolve(jsonResponse([]));
         }
         return Promise.resolve(jsonResponse({}, 404));
@@ -304,7 +308,7 @@ describe("AuthBoundary", () => {
           );
         }
         if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-        if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/position-options") return Promise.resolve(jsonResponse([]));
         if (path === "/api/job-roles") {
           return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
         }
@@ -363,7 +367,7 @@ describe("AuthBoundary", () => {
           );
         }
         if (path === "/api/teams") return Promise.resolve(jsonResponse([]));
-        if (path === "/api/positions") return Promise.resolve(jsonResponse([]));
+        if (path === "/api/position-options") return Promise.resolve(jsonResponse([]));
         if (path === "/api/job-roles") {
           return Promise.resolve(jsonResponse([{ id: jobRoleId, name: "Engineer" }]));
         }

@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { UserDialog } from "../users/user-dialog";
-import { isUuid, type PositionOption } from "./model";
+import { isUuid, type AdminPositionOption } from "./model";
 import { PositionDeleteDialog } from "./position-delete-dialog";
 import { PositionDialog } from "./position-dialog";
 import { PositionFillDialog } from "./position-fill-dialog";
@@ -13,7 +13,7 @@ import { PositionsTable } from "./positions-table";
 import { usePositions } from "./use-positions";
 
 type Action =
-  { mode: "create" } | { mode: "fill" | "create-person" | "delete"; position: PositionOption };
+  { mode: "create" } | { mode: "fill" | "create-person" | "delete"; position: AdminPositionOption };
 
 // Keep a draft mounted while a different, previously submitted edit refreshes the catalogue.
 // The parent keys this component by the requested position UUID.
@@ -73,7 +73,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
     );
   }
 
-  function openEdit(position: PositionOption) {
+  function openEdit(position: AdminPositionOption) {
     setAction(null);
     setParams(
       (current) => {
@@ -145,7 +145,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
         <PositionDialog
           jobRolesState={positions.jobRolesState}
           teamsState={positions.teamsState}
-          positionsState={positions.state}
+          positionsState={positions.positionOptionsState}
           onSubmit={async (input) => {
             const success = await positions.create(input);
             if (success) setAction(null);
@@ -160,7 +160,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
           position={editedPosition}
           jobRolesState={positions.jobRolesState}
           teamsState={positions.teamsState}
-          positionsState={positions.state}
+          positionsState={positions.positionOptionsState}
           onSubmit={async (input) => {
             const submittedGeneration = editGeneration.current;
             const success = await positions.update(editId, input);
@@ -206,7 +206,7 @@ function AdminPositionsContent({ onRetry }: { onRetry: () => void }) {
           key={action.position.id}
           mode="create"
           initialPositionId={action.position.id}
-          positionsState={positions.state}
+          positionsState={positions.positionOptionsState}
           onSubmit={async (input) => {
             const result = await positions.createPerson(input);
             if (result === "success") setAction(null);

@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithTheme } from "../../test/render";
-import type { PositionOption } from "../positions/model";
+import type { AdminPositionOption } from "../positions/model";
 import type { User } from "./model";
 import { UsersTable } from "./users-table";
 
@@ -15,7 +15,7 @@ const user: User = {
   roles: ["USER"],
 };
 const managerId = "018f09e0-7c21-7a12-9c4e-1f41d80e147d";
-const positions: PositionOption[] = [
+const positions: AdminPositionOption[] = [
   {
     id: user.positionId!,
     managerPositionId: managerId,

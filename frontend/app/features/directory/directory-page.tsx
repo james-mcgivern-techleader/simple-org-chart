@@ -1,10 +1,11 @@
 import { Alert, Box, Button, CircularProgress, Pagination, Stack, Typography } from "@mui/material";
 import { useEffect, type ReactElement } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { PageHeader } from "../../components/page-header";
 import { PeopleSearch } from "./people-search";
-import { PersonCard } from "./person-card";
+import { PersonDetail } from "./person-detail";
+import { consumeDirectoryFocusTarget, PersonCard } from "./person-card";
 import { useDirectorySearch } from "./use-directory-search";
 
 const PAGE_SIZE = 25;
@@ -15,8 +16,9 @@ function readPage(value: string | null): number {
   return Number.isSafeInteger(page) ? page : 0;
 }
 
-export function DirectoryPage(): ReactElement {
+export function DirectoryPage({ personId }: { personId?: string } = {}): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const query = searchParams.get("query") ?? "";
   const page = readPage(searchParams.get("page"));
   const { state, retry } = useDirectorySearch({ query, page, size: PAGE_SIZE });
@@ -31,6 +33,13 @@ export function DirectoryPage(): ReactElement {
     else next.set("page", String(correctedPage));
     setSearchParams(next, { replace: true });
   }, [page, searchParams, setSearchParams, state]);
+
+  useEffect(() => {
+    if (personId !== undefined || state.status !== "loaded") return;
+    const target = consumeDirectoryFocusTarget();
+    if (target === null) return;
+    document.querySelector<HTMLElement>(`[data-directory-person-id="${target}"]`)?.focus();
+  }, [personId, state]);
 
   function changeQuery(nextQuery: string): void {
     const next = new URLSearchParams(searchParams);
@@ -47,7 +56,7 @@ export function DirectoryPage(): ReactElement {
     setSearchParams(next);
   }
 
-  return (
+  const directory = (
     <Stack spacing={3.5}>
       <PageHeader
         description="Find colleagues by name, team, skills, location and other visible profile details."
@@ -117,5 +126,35 @@ export function DirectoryPage(): ReactElement {
         </Stack>
       )}
     </Stack>
+  );
+
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gap: 3,
+        gridTemplateColumns:
+          personId === undefined
+            ? "minmax(0, 1fr)"
+            : { xs: "1fr", md: "minmax(0, 1fr) minmax(360px, 0.75fr)" },
+      }}
+    >
+      <Box
+        sx={{
+          display: personId === undefined ? "block" : { xs: "none", md: "block" },
+          minWidth: 0,
+        }}
+      >
+        {directory}
+      </Box>
+      {personId !== undefined && (
+        <PersonDetail
+          onClose={() =>
+            navigate({ pathname: "/directory", search: searchParams.toString() }, { replace: true })
+          }
+          personId={personId}
+        />
+      )}
+    </Box>
   );
 }

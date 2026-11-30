@@ -1,11 +1,24 @@
 import { Avatar, Card, CardActionArea, CardContent, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
-import { Link as RouterLink } from "react-router";
+import { Link as RouterLink, useLocation } from "react-router";
 
 import type { DirectoryPersonSummary } from "../../api/generated/types.gen";
 import { directoryDisplayName, directoryInitials } from "./model";
 
+let pendingFocusPersonId: string | null = null;
+
+export function rememberDirectoryFocusTarget(personId: string): void {
+  pendingFocusPersonId = personId;
+}
+
+export function consumeDirectoryFocusTarget(): string | null {
+  const personId = pendingFocusPersonId;
+  pendingFocusPersonId = null;
+  return personId;
+}
+
 export function PersonCard({ person }: { person: DirectoryPersonSummary }): ReactElement {
+  const location = useLocation();
   const displayName = directoryDisplayName(person);
   const hasPhoto = person.photoUrl !== undefined && person.photoUrl.length > 0;
 
@@ -13,8 +26,13 @@ export function PersonCard({ person }: { person: DirectoryPersonSummary }): Reac
     <Card sx={{ height: "100%" }} variant="outlined">
       <CardActionArea
         component={RouterLink}
+        data-directory-person-id={person.personId}
+        onClick={() => rememberDirectoryFocusTarget(person.personId)}
         sx={{ alignItems: "stretch", display: "flex", height: "100%" }}
-        to={`/directory/people/${encodeURIComponent(person.personId)}`}
+        to={{
+          pathname: `/directory/people/${encodeURIComponent(person.personId)}`,
+          search: location.search,
+        }}
       >
         <CardContent sx={{ width: "100%" }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>

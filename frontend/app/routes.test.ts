@@ -29,6 +29,10 @@ describe("application routes", () => {
     expect(routes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ file: "routes/directory.tsx", path: "directory" }),
+        expect.objectContaining({
+          file: "routes/directory-person.tsx",
+          path: "directory/people/:personId",
+        }),
         expect.objectContaining({ file: "routes/users.tsx", path: "users" }),
       ]),
     );

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import { listDirectoryPeople } from "./api";
+import { getDirectoryPerson, listDirectoryPeople, listDirectoryRelationships } from "./api";
 
 const person = {
   friendlyName: "Ada",
@@ -68,6 +68,84 @@ describe("listDirectoryPeople", () => {
     ).resolves.toEqual({ status: "failure" });
     await expect(
       listDirectoryPeople(transportFailure, { query: "Ada", page: 0, size: 25 }),
+    ).resolves.toEqual({ status: "failure" });
+  });
+});
+
+describe("getDirectoryPerson", () => {
+  it("encodes the person ID and parses the generated detail contract", async () => {
+    const detail = {
+      summary: person,
+      fields: [],
+      managerChain: { items: [], total: 0 },
+      directReports: { items: [], total: 0 },
+      peers: { items: [], total: 0 },
+    };
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(detail));
+
+    await expect(getDirectoryPerson(request, person.personId)).resolves.toEqual({
+      status: "success",
+      detail,
+    });
+    expect(request).toHaveBeenCalledWith(`/api/directory/people/${person.personId}`, {
+      method: "GET",
+    });
+  });
+
+  it("distinguishes an unavailable person and fails closed on malformed detail", async () => {
+    const unavailable = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({}, 404));
+    const malformed = vi.fn<ApiRequest>().mockResolvedValue(
+      jsonResult({
+        summary: person,
+        fields: [
+          {
+            definitionId: person.personId,
+            stableKey: "unsafe",
+            label: "Unsafe",
+            type: "script",
+            value: "alert(1)",
+          },
+        ],
+        managerChain: { items: [], total: 0 },
+        directReports: { items: [], total: 0 },
+        peers: { items: [], total: 0 },
+      }),
+    );
+
+    await expect(getDirectoryPerson(unavailable, person.personId)).resolves.toEqual({
+      status: "unavailable",
+    });
+    await expect(getDirectoryPerson(malformed, person.personId)).resolves.toEqual({
+      status: "failure",
+    });
+  });
+});
+
+describe("listDirectoryRelationships", () => {
+  it("loads and validates a bounded relationship page", async () => {
+    const page = {
+      people: [person],
+      page: 2,
+      size: 10,
+      totalElements: 23,
+      totalPages: 3,
+    };
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult(page));
+
+    await expect(
+      listDirectoryRelationships(request, "direct-reports", person.personId, 2, 10),
+    ).resolves.toEqual({ status: "success", page });
+    expect(request).toHaveBeenCalledWith(
+      `/api/directory/people/${person.personId}/direct-reports?page=2&size=10`,
+      { method: "GET" },
+    );
+  });
+
+  it("fails closed without affecting the already-loaded person", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(jsonResult({ people: [] }));
+
+    await expect(
+      listDirectoryRelationships(request, "peers", person.personId, 1, 10),
     ).resolves.toEqual({ status: "failure" });
   });
 });

@@ -1,6 +1,6 @@
 import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { Link as RouterLink, useLocation, useSearchParams } from "react-router";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
@@ -198,13 +198,18 @@ function UsersContent(): ReactElement {
         title="Manage users"
         description="View the people currently stored in the organisation."
         primaryAction={
-          <Button
-            disabled={state.status !== "loaded" || positions.state.status !== "loaded"}
-            onClick={() => setCreateDialogOpen(true)}
-            variant="contained"
-          >
-            Create user
-          </Button>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+            <Button component={RouterLink} to="/directory-fields" variant="outlined">
+              Manage directory fields
+            </Button>
+            <Button
+              disabled={state.status !== "loaded" || positions.state.status !== "loaded"}
+              onClick={() => setCreateDialogOpen(true)}
+              variant="contained"
+            >
+              Create user
+            </Button>
+          </Stack>
         }
       />
       {state.status === "loading" && (
@@ -312,6 +317,7 @@ function UsersContent(): ReactElement {
           onSubmit={(input) => updateUser(editedUser.id, input)}
           onDelete={() => setDeleteTarget(editedUser)}
           onClose={closeEditDialog}
+          profileRequest={request}
         />
       )}
       <UserDeleteDialog

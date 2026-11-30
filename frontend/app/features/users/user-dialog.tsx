@@ -18,7 +18,9 @@ import {
 } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
+import type { ApiRequest } from "../../auth/session";
 import { PositionPicker, type PositionOptionsState } from "../positions/position-picker";
+import { AdminPersonProfile } from "./admin-person-profile";
 import {
   ADMINISTRATOR_REQUIRED_MESSAGE,
   SELF_ADMIN_CHANGE_NOT_ALLOWED_MESSAGE,
@@ -31,6 +33,7 @@ type UserDialogProps = {
   currentUserId?: string;
   onSubmit: (input: UserInput) => Promise<SaveUserResult["status"]>;
   onClose: () => void;
+  profileRequest?: ApiRequest;
 } & (
   | { mode: "create"; initialUser?: never; initialPositionId?: string; onDelete?: never }
   | { mode: "edit"; initialUser: User; initialPositionId?: never; onDelete: () => void }
@@ -46,6 +49,7 @@ export function UserDialog({
   onSubmit,
   onDelete,
   onClose,
+  profileRequest,
 }: UserDialogProps): ReactElement {
   const mounted = useRef(true);
   const [draft, setDraft] = useState<UserDraft>(() =>
@@ -124,7 +128,7 @@ export function UserDialog({
 
   return (
     <>
-      <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="sm" onClose={close} open>
+      <Dialog aria-labelledby="user-dialog-title" fullWidth maxWidth="md" onClose={close} open>
         <DialogTitle id="user-dialog-title">
           {mode === "create" ? "Create user" : "Edit user"}
         </DialogTitle>
@@ -212,6 +216,9 @@ export function UserDialog({
                   <FormHelperText>You cannot remove your own administrator access.</FormHelperText>
                 )}
               </FormControl>
+              {mode === "edit" && profileRequest && (
+                <AdminPersonProfile personId={initialUser.id} request={profileRequest} />
+              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>

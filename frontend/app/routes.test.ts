@@ -37,4 +37,12 @@ describe("application routes", () => {
       ]),
     );
   });
+
+  it("registers administrator directory-field management as a separate route", () => {
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: "routes/profile-fields.tsx", path: "directory-fields" }),
+      ]),
+    );
+  });
 });

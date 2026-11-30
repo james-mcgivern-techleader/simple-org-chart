@@ -142,6 +142,10 @@ describe("UsersPage position occupancy", () => {
     );
 
     const row = await screen.findByRole("row", { name: /Ada Lovelace/ });
+    expect(screen.getByRole("link", { name: "Manage directory fields" })).toHaveAttribute(
+      "href",
+      "/directory-fields",
+    );
     expect(row).toHaveTextContent(ids.oldPosition);
     expect(row).toHaveTextContent("Engineer");
     expect(row).toHaveTextContent("Platform");

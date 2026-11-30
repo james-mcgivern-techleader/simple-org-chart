@@ -1,10 +1,17 @@
-import type { UserRequest } from "../../api/generated/types.gen";
+import type {
+  AdminPersonProfileRequest,
+  AdminPersonProfileResponse,
+  UserRequest,
+} from "../../api/generated/types.gen";
 import {
+  zGetAdminPersonProfileResponse,
   zListUsersResponse,
   zGetUserResponse,
   zCreateUserResponse,
   zReplaceUserResponse,
   zSearchUsersResponse,
+  zReplaceAdminPersonProfileResponse,
+  zStrongEtag,
 } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
 import { parseApiError } from "../../conflict-response";
@@ -177,5 +184,102 @@ export async function searchUsers(request: ApiRequest, query: string): Promise<U
     return users === null ? { status: "failure" } : { status: "success", users };
   } catch {
     return { status: "failure" };
+  }
+}
+
+export type AdminProfileResource = { profile: AdminPersonProfileResponse; etag: string };
+export type GetAdminProfileResult =
+  { status: "success"; resource: AdminProfileResource } | { status: "unavailable" | "failure" };
+export type SaveAdminProfileResult =
+  | { status: "success"; resource: AdminProfileResource }
+  | { status: "stale" | "precondition-required" | "failure" };
+
+function adminProfileResource(
+  response: Response,
+  profile: AdminPersonProfileResponse | null,
+): AdminProfileResource | null {
+  const parsedTag = zStrongEtag.safeParse(response.headers.get("ETag"));
+  return profile === null || !parsedTag.success ? null : { profile, etag: parsedTag.data };
+}
+
+export async function getAdminPersonProfile(
+  request: ApiRequest,
+  personId: string,
+): Promise<GetAdminProfileResult> {
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(personId)}/profile`, {
+      method: "GET",
+    });
+    if (result.kind !== "success") return { status: "failure" };
+    if (result.response.status === 404) return { status: "unavailable" };
+    if (!result.response.ok) return { status: "failure" };
+    const profile = parseApiResponse(zGetAdminPersonProfileResponse, await result.response.json());
+    const resource = adminProfileResource(result.response, profile);
+    return resource === null ? { status: "failure" } : { status: "success", resource };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function replaceAdminPersonProfile(
+  request: ApiRequest,
+  personId: string,
+  etag: string,
+  input: AdminPersonProfileRequest,
+): Promise<SaveAdminProfileResult> {
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(personId)}/profile`, {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "If-Match": etag,
+      },
+      body: JSON.stringify(input),
+    });
+    if (result.kind !== "success") return { status: "failure" };
+    if (result.response.status === 412) return { status: "stale" };
+    if (result.response.status === 428) return { status: "precondition-required" };
+    if (!result.response.ok) return { status: "failure" };
+    const profile = parseApiResponse(
+      zReplaceAdminPersonProfileResponse,
+      await result.response.json(),
+    );
+    const resource = adminProfileResource(result.response, profile);
+    return resource === null ? { status: "failure" } : { status: "success", resource };
+  } catch {
+    return { status: "failure" };
+  }
+}
+
+export async function replaceAdminProfilePhoto(
+  request: ApiRequest,
+  personId: string,
+  photo: File,
+): Promise<boolean> {
+  const body = new FormData();
+  body.append("photo", photo);
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(personId)}/profile/photo`, {
+      method: "PUT",
+      body,
+    });
+    return result.kind === "success" && result.response.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteAdminProfilePhoto(
+  request: ApiRequest,
+  personId: string,
+): Promise<boolean> {
+  try {
+    const result = await request(`/api/users/${encodeURIComponent(personId)}/profile/photo`, {
+      method: "DELETE",
+    });
+    return result.kind === "success" && result.response.status === 204;
+  } catch {
+    return false;
   }
 }

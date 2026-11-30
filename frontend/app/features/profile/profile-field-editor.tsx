@@ -1,14 +1,29 @@
 import { FormControl, InputLabel, MenuItem, NativeSelect, TextField } from "@mui/material";
 import type { ChangeEvent, ReactElement } from "react";
 
-import type {
-  CustomProfileValue,
-  CustomValueRequest,
-  OwnerProfileDefinition,
-} from "../../api/generated/types.gen";
+import type { CustomProfileValue, CustomValueRequest } from "../../api/generated/types.gen";
+
+export type EditableProfileDefinition = {
+  id: string;
+  customFieldType:
+    | "SHORT_TEXT"
+    | "LONG_TEXT"
+    | "DECIMAL"
+    | "BOOLEAN"
+    | "DATE"
+    | "HTTPS_URL"
+    | "EMAIL"
+    | "PHONE"
+    | "SINGLE_SELECT"
+    | "MULTI_SELECT"
+    | null;
+  label: string;
+  helpText: string | null;
+  options: Array<{ id: string; label: string }>;
+};
 
 type Props = {
-  definition: OwnerProfileDefinition;
+  definition: EditableProfileDefinition;
   disabled?: boolean;
   onChange: (value: CustomValueRequest | null) => void;
   value?: CustomProfileValue | CustomValueRequest;
@@ -19,7 +34,7 @@ function textValue(value: Props["value"]): string {
 }
 
 function textEditor(
-  definition: OwnerProfileDefinition,
+  definition: EditableProfileDefinition,
   value: Props["value"],
   onChange: Props["onChange"],
   disabled: boolean,

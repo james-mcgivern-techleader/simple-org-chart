@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
 import { FirstLoginProfile } from "./first-login-profile";
+import { emptyProfileDocument } from "./test-profile-document";
 
 const session = {
   authenticated: true,
@@ -23,6 +24,7 @@ const profile = {
   teamId: null,
   jobRoleId: null,
   supplierName: null,
+  profile: emptyProfileDocument,
 };
 
 function json(payload: unknown, status = 200): Response {

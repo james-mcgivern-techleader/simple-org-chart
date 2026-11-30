@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import type { Profile, ProfileInput } from "./model";
+import { emptyProfileDocument } from "./test-profile-document";
 import { useProfile } from "./use-profile";
 
 const { refresh, request, session } = vi.hoisted(() => {
@@ -28,6 +29,7 @@ const profile: Profile = {
   jobRoleId: null,
   supplierName: "External Partners Ltd",
   roles: ["USER"],
+  profile: emptyProfileDocument,
 };
 
 function jsonResult(payload: unknown, status = 200): ApiRequestResult {

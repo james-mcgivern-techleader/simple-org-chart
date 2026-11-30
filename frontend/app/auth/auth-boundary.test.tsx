@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthBoundary } from "./auth-boundary";
 import { SessionProvider, useSession } from "./session-context";
 import { renderWithTheme } from "../test/render";
+import { emptyProfileDocument } from "../features/profile/test-profile-document";
 
 const authenticatedPayload = {
   authenticated: true,
@@ -226,6 +227,7 @@ describe("AuthBoundary", () => {
               teamId: null,
               jobRoleId: null,
               supplierName: null,
+              profile: emptyProfileDocument,
             }),
           );
         }
@@ -297,6 +299,7 @@ describe("AuthBoundary", () => {
               teamId: null,
               jobRoleId: null,
               supplierName: null,
+              profile: emptyProfileDocument,
             }),
           );
         }
@@ -355,6 +358,7 @@ describe("AuthBoundary", () => {
               teamId: null,
               jobRoleId: null,
               supplierName: null,
+              profile: emptyProfileDocument,
             }),
           );
         }

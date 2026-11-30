@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../../auth/session-context";
 import { renderWithTheme } from "../../test/render";
 import { ProfilePage } from "./profile-page";
+import { emptyProfileDocument } from "./test-profile-document";
 
 const ids = {
   user: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -26,6 +27,7 @@ const profile = {
   teamId: ids.team,
   jobRoleId: ids.role,
   supplierName: null,
+  profile: emptyProfileDocument,
 };
 const positions = [
   {

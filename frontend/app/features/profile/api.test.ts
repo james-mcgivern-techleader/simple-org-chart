@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
 import { loadProfile, saveProfile } from "./api";
 import type { UserProfileRequest } from "../../api/generated/types.gen";
+import { emptyProfileDocument } from "./test-profile-document";
 
 const profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147b",
@@ -14,6 +15,7 @@ const profile = {
   jobRoleId: "018f09e0-7c21-7a12-9c4e-1f41d80e147f",
   supplierName: "External Partners Ltd",
   roles: ["USER"],
+  profile: emptyProfileDocument,
 } as const;
 const input = {
   fullName: profile.fullName,

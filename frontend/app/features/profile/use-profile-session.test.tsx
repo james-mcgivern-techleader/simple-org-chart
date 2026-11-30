@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionProvider, useSession } from "../../auth/session-context";
 import type { Profile } from "./model";
+import { emptyProfileDocument } from "./test-profile-document";
 import { useProfile } from "./use-profile";
 
 const profile: Profile = {
@@ -16,6 +17,7 @@ const profile: Profile = {
   jobRoleId: null,
   supplierName: "External Partners Ltd",
   roles: ["USER"],
+  profile: emptyProfileDocument,
 };
 
 function jsonResponse(payload: unknown): Response {

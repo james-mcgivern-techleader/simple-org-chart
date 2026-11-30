@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.api;
 import java.lang.reflect.Type;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -33,7 +34,10 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.ArraySchema;
+import io.swagger.v3.oas.models.media.BooleanSchema;
 import io.swagger.v3.oas.models.media.Discriminator;
+import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
@@ -45,6 +49,11 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 public class BrowserOpenApiConfiguration {
 	private static final int PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 	private static final String DECIMAL_PATTERN = "^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$";
+	private static final List<String> CUSTOM_FIELD_TYPES = List.of("SHORT_TEXT", "LONG_TEXT", "DECIMAL",
+			"BOOLEAN", "DATE", "HTTPS_URL", "EMAIL", "PHONE", "SINGLE_SELECT", "MULTI_SELECT");
+	private static final List<String> SYSTEM_FIELD_SHAPES = List.of("SCALAR_TEXT", "PHOTO", "TAG_LIST",
+			"LINK_LIST", "STRUCTURAL_REFERENCE", "STRUCTURAL_COLLECTION");
+	private static final List<String> PROFILE_FIELD_ORIGINS = List.of("SYSTEM", "CUSTOM");
 
 	@Bean
 	OpenAPI browserApiDescription() {
@@ -173,8 +182,18 @@ public class BrowserOpenApiConfiguration {
 
 	private static void describeProfileProtocol(String path, Operation operation) {
 		switch (operation.getOperationId()) {
-			case "getProfile", "getAdminPersonProfile" -> responseEtag(operation, "200");
-			case "replaceProfile", "replaceAdminPersonProfile" -> {
+			case "getProfile" -> {
+				profileResponse(operation, "200");
+				responseEtag(operation, "200");
+			}
+			case "getAdminPersonProfile" -> responseEtag(operation, "200");
+			case "replaceProfile" -> {
+				requireStrongEtag(operation);
+				profileResponse(operation, "200");
+				responseEtag(operation, "200");
+				apiError(operation, "412", "428");
+			}
+			case "replaceAdminPersonProfile" -> {
 				requireStrongEtag(operation);
 				responseEtag(operation, "200");
 				apiError(operation, "412", "428");
@@ -201,6 +220,10 @@ public class BrowserOpenApiConfiguration {
 		if (path.startsWith("/api/directory/people/")) {
 			apiError(operation, "404");
 		}
+	}
+
+	private static void profileResponse(Operation operation, String status) {
+		response(operation, status, "OK").getContent().get("application/json").setSchema(ref("OwnerProfileResponse"));
 	}
 
 	private static void describePhotoRead(Operation operation) {
@@ -279,30 +302,22 @@ public class BrowserOpenApiConfiguration {
 
 	private static void registerProfileSchemas(Components components) {
 		components.addSchemas("CustomValueRequest", customValueRequestSchema());
-		components.addSchemas("CustomProfileValue", customProfileValueSchema());
-		components.addSchemas("DirectoryFieldValue", directoryFieldValueSchema());
+		registerCustomProfileValueSchemas(components);
+		registerDirectoryFieldValueSchemas(components);
+		registerProfileDefinitionSchemas(components);
+		registerProfileResponseSchemas(components);
+		removeShadowedProfileSchemas(components);
 	}
 
 	private static Schema<?> customValueRequestSchema() {
 		return discriminated("type", List.of(
 				customValueRequest("SHORT_TEXT", new StringSchema()), customValueRequest("LONG_TEXT", new StringSchema()),
 				customValueRequest("DECIMAL", new StringSchema().pattern(DECIMAL_PATTERN)),
-				customValueRequest("BOOLEAN", new Schema<>().type("boolean")),
+				customValueRequest("BOOLEAN", new BooleanSchema()),
 				customValueRequest("DATE", new StringSchema().format("date")), customValueRequest("HTTPS_URL", new StringSchema().format("uri")),
 				customValueRequest("EMAIL", new StringSchema().format("email")), customValueRequest("PHONE", new StringSchema()),
 				selectRequest("SINGLE_SELECT", "optionId", uuidSchema()),
 				selectRequest("MULTI_SELECT", "optionIds", array(uuidSchema()))));
-	}
-
-	private static Schema<?> customProfileValueSchema() {
-		return discriminated("type", List.of(
-				customProfileValue("SHORT_TEXT", new StringSchema()), customProfileValue("LONG_TEXT", new StringSchema()),
-				customProfileValue("DECIMAL", new StringSchema().pattern(DECIMAL_PATTERN)),
-				customProfileValue("BOOLEAN", new Schema<>().type("boolean")),
-				customProfileValue("DATE", new StringSchema().format("date")), customProfileValue("HTTPS_URL", new StringSchema().format("uri")),
-				customProfileValue("EMAIL", new StringSchema().format("email")), customProfileValue("PHONE", new StringSchema()),
-				selectValue("SINGLE_SELECT", "optionId", uuidSchema()),
-				selectValue("MULTI_SELECT", "optionIds", array(uuidSchema()))));
 	}
 
 	private static Schema<?> customValueRequest(String type, Schema<?> value) {
@@ -313,27 +328,74 @@ public class BrowserOpenApiConfiguration {
 		return typedObject(type).addProperty(name, value).required(List.of("definitionId", "type", name));
 	}
 
-	private static Schema<?> customProfileValue(String type, Schema<?> value) {
+	private static void registerCustomProfileValueSchemas(Components components) {
+		LinkedHashMap<String, Schema<?>> variants = new LinkedHashMap<>();
+		variants.put("ShortText", responseValue("SHORT_TEXT", new StringSchema()));
+		variants.put("LongText", responseValue("LONG_TEXT", new StringSchema()));
+		variants.put("Decimal", responseValue("DECIMAL", new StringSchema().pattern(DECIMAL_PATTERN)));
+		variants.put("Boolean", responseValue("BOOLEAN", new BooleanSchema()));
+		variants.put("Date", responseValue("DATE", new StringSchema().format("date")));
+		variants.put("HttpsUrl", responseValue("HTTPS_URL", new StringSchema().format("uri")));
+		variants.put("Email", responseValue("EMAIL", new StringSchema().format("email")));
+		variants.put("Phone", typedObject("PHONE").addProperty("value", new StringSchema())
+				.addProperty("digits", new StringSchema()).required(List.of("definitionId", "type", "value", "digits")));
+		variants.put("SingleSelect", responseSelect("SINGLE_SELECT", "optionId", uuidSchema()));
+		variants.put("MultiSelect", responseSelect("MULTI_SELECT", "optionIds", array(uuidSchema())));
+		variants.forEach((suffix, schema) -> components.addSchemas("CustomProfileValue" + suffix, schema));
+		LinkedHashMap<String, String> mapping = new LinkedHashMap<>();
+		mapping.put("SHORT_TEXT", "ShortText");
+		mapping.put("LONG_TEXT", "LongText");
+		mapping.put("DECIMAL", "Decimal");
+		mapping.put("BOOLEAN", "Boolean");
+		mapping.put("DATE", "Date");
+		mapping.put("HTTPS_URL", "HttpsUrl");
+		mapping.put("EMAIL", "Email");
+		mapping.put("PHONE", "Phone");
+		mapping.put("SINGLE_SELECT", "SingleSelect");
+		mapping.put("MULTI_SELECT", "MultiSelect");
+		components.addSchemas("CustomProfileValue", discriminatedRefs("type", "CustomProfileValue", mapping));
+	}
+
+	private static Schema<?> responseValue(String type, Schema<?> value) {
 		return typedObject(type).addProperty("value", value).required(List.of("definitionId", "type", "value"));
 	}
 
-	private static Schema<?> selectValue(String type, String name, Schema<?> value) {
+	private static Schema<?> responseSelect(String type, String name, Schema<?> value) {
 		return typedObject(type).addProperty(name, value).required(List.of("definitionId", "type", name));
 	}
 
-	private static Schema<?> directoryFieldValueSchema() {
+	private static void registerDirectoryFieldValueSchemas(Components components) {
 		Schema<?> choice = new ObjectSchema().addProperty("id", uuidSchema()).addProperty("label", new StringSchema())
 				.required(List.of("id", "label"));
 		Schema<?> link = new ObjectSchema().addProperty("id", uuidSchema()).addProperty("type", new StringSchema())
 				.addProperty("label", new StringSchema()).addProperty("url", new StringSchema().format("uri"))
 				.required(List.of("id", "type", "label", "url"));
-		return discriminated("type", List.of(
-				directoryValue("text", new StringSchema()), directoryValues("tags", array(new StringSchema())),
-				directoryValues("links", array(link)), directoryValue("decimal", new StringSchema().pattern(DECIMAL_PATTERN)),
-				directoryValue("boolean", new Schema<>().type("boolean")), directoryValue("date", new StringSchema().format("date")),
-				directoryValue("url", new StringSchema().format("uri")), directoryValue("email", new StringSchema().format("email")),
-				directoryValue("phone", new StringSchema()), directoryValue("singleSelect", choice),
-				directoryValues("multiSelect", array(choice))));
+		LinkedHashMap<String, Schema<?>> variants = new LinkedHashMap<>();
+		variants.put("Text", directoryValue("text", new StringSchema()));
+		variants.put("Tags", directoryValues("tags", array(new StringSchema())));
+		variants.put("Links", directoryValues("links", array(link)));
+		variants.put("Decimal", directoryValue("decimal", new StringSchema().pattern(DECIMAL_PATTERN)));
+		variants.put("Boolean", directoryValue("boolean", new BooleanSchema()));
+		variants.put("Date", directoryValue("date", new StringSchema().format("date")));
+		variants.put("Url", directoryValue("url", new StringSchema().format("uri")));
+		variants.put("Email", directoryValue("email", new StringSchema().format("email")));
+		variants.put("Phone", directoryValue("phone", new StringSchema()));
+		variants.put("SingleSelect", directoryValue("singleSelect", choice));
+		variants.put("MultiSelect", directoryValues("multiSelect", array(choice)));
+		variants.forEach((suffix, schema) -> components.addSchemas("DirectoryFieldValue" + suffix, schema));
+		LinkedHashMap<String, String> mapping = new LinkedHashMap<>();
+		mapping.put("text", "Text");
+		mapping.put("tags", "Tags");
+		mapping.put("links", "Links");
+		mapping.put("decimal", "Decimal");
+		mapping.put("boolean", "Boolean");
+		mapping.put("date", "Date");
+		mapping.put("url", "Url");
+		mapping.put("email", "Email");
+		mapping.put("phone", "Phone");
+		mapping.put("singleSelect", "SingleSelect");
+		mapping.put("multiSelect", "MultiSelect");
+		components.addSchemas("DirectoryFieldValue", discriminatedRefs("type", "DirectoryFieldValue", mapping));
 	}
 
 	private static Schema<?> directoryValue(String type, Schema<?> value) {
@@ -342,6 +404,221 @@ public class BrowserOpenApiConfiguration {
 
 	private static Schema<?> directoryValues(String type, Schema<?> values) {
 		return typedDirectoryObject(type).addProperty("values", values).required(List.of("definitionId", "stableKey", "label", "type", "values"));
+	}
+
+	private static void registerProfileDefinitionSchemas(Components components) {
+		components.addSchemas("OwnerProfileDefinitionOption", responseOption(false));
+		components.addSchemas("ProfileFieldDefinitionRequestOption", requestOption());
+		components.addSchemas("ProfileFieldDefinitionResponseOption", responseOption(true));
+		components.addSchemas("OwnerProfileDefinition", ownerDefinitionSchema());
+		components.addSchemas("AdminProfileDefinition", adminDefinitionSchema());
+
+		Schema<?> request = components.getSchemas().get("ProfileFieldDefinitionRequest");
+		request.addProperty("options", array(ref("ProfileFieldDefinitionRequestOption")));
+		Schema<?> response = profileFieldDefinitionResponseSchema();
+		components.addSchemas("ProfileFieldDefinitionResponse", response);
+	}
+
+	private static Schema<?> requestOption() {
+		return new ObjectSchema()
+				.addProperty("id", nullableUuidSchema())
+				.addProperty("label", new StringSchema().minLength(1).maxLength(200))
+				.addProperty("displayOrder", new IntegerSchema().format("int32").minimum(java.math.BigDecimal.ZERO))
+				.addProperty("active", new BooleanSchema())
+				.required(List.of("label", "displayOrder", "active"));
+	}
+
+	private static Schema<?> responseOption(boolean active) {
+		ObjectSchema schema = new ObjectSchema();
+		schema.addProperty("id", uuidSchema());
+		schema.addProperty("label", new StringSchema());
+		schema.addProperty("displayOrder", new IntegerSchema().format("int32"));
+		if (active) {
+			schema.addProperty("active", new BooleanSchema());
+		}
+		schema.addProperty("version", new IntegerSchema().format("int64"));
+		List<String> required = new java.util.ArrayList<>(List.of("id", "label", "displayOrder"));
+		if (active) {
+			required.add("active");
+		}
+		required.add("version");
+		return schema.required(required);
+	}
+
+	private static Schema<?> ownerDefinitionSchema() {
+		return definitionSchema(false)
+				.addProperty("hidden", new BooleanSchema())
+				.addProperty("options", array(ref("OwnerProfileDefinitionOption")))
+				.required(List.of("id", "stableKey", "label", "helpText", "displaySection", "displayOrder", "origin",
+						"systemFieldShape", "customFieldType", "userHideable", "hidden", "version", "options"));
+	}
+
+	private static Schema<?> adminDefinitionSchema() {
+		return definitionSchema(true)
+				.addProperty("hiddenFromDirectory", new BooleanSchema())
+				.addProperty("options", array(ref("ProfileFieldDefinitionResponseOption")))
+				.required(List.of("id", "stableKey", "label", "helpText", "displaySection", "displayOrder", "origin",
+						"systemFieldShape", "customFieldType", "active", "userHideable", "hiddenFromDirectory", "version", "options"));
+	}
+
+	private static ObjectSchema definitionSchema(boolean active) {
+		ObjectSchema schema = new ObjectSchema();
+		schema.addProperty("id", uuidSchema());
+		schema.addProperty("stableKey", new StringSchema());
+		schema.addProperty("label", new StringSchema());
+		schema.addProperty("helpText", nullableStringSchema());
+		schema.addProperty("displaySection", new StringSchema());
+		schema.addProperty("displayOrder", new IntegerSchema().format("int32"));
+		schema.addProperty("origin", enumSchema(PROFILE_FIELD_ORIGINS));
+		schema.addProperty("systemFieldShape", nullableEnumSchema(SYSTEM_FIELD_SHAPES));
+		schema.addProperty("customFieldType", nullableEnumSchema(CUSTOM_FIELD_TYPES));
+		if (active) {
+			schema.addProperty("active", new BooleanSchema());
+		}
+		schema.addProperty("userHideable", new BooleanSchema());
+		schema.addProperty("version", new IntegerSchema().format("int64"));
+		return schema;
+	}
+
+	private static Schema<?> profileFieldDefinitionResponseSchema() {
+		ObjectSchema schema = definitionSchema(true);
+		schema.addProperty("keyLocked", new BooleanSchema());
+		schema.addProperty("typeLocked", new BooleanSchema());
+		schema.addProperty("hideabilityLocked", new BooleanSchema());
+		schema.addProperty("deletionLocked", new BooleanSchema());
+		schema.addProperty("etag", new StringSchema());
+		schema.addProperty("options", array(ref("ProfileFieldDefinitionResponseOption")));
+		return schema.required(List.of("id", "stableKey", "origin", "systemFieldShape", "customFieldType", "label",
+				"helpText", "displaySection", "displayOrder", "active", "userHideable", "keyLocked", "typeLocked",
+				"hideabilityLocked", "deletionLocked", "version", "etag", "options"));
+	}
+
+	private static void registerProfileResponseSchemas(Components components) {
+		components.addSchemas("ProfileStandardLink", profileStandardLinkSchema());
+		components.addSchemas("ProfileStandardValues", profileStandardValuesSchema());
+		components.addSchemas("AdminProfileDocument", adminProfileDocumentSchema());
+		components.addSchemas("ProfileDocumentResponse", profileDocumentResponseSchema());
+		components.addSchemas("OwnerProfileResponse", ownerProfileResponseSchema());
+		components.addSchemas("AdminPersonProfileResponse", adminPersonProfileResponseSchema());
+		components.addSchemas("DirectoryPersonSummary", directoryPersonSummarySchema());
+		components.addSchemas("DirectoryRelationshipPage", directoryRelationshipPageSchema());
+		components.addSchemas("DirectoryListResponse", directoryListResponseSchema());
+		components.addSchemas("DirectoryPersonDetail", directoryPersonDetailSchema());
+
+	}
+
+	private static Schema<?> profileStandardLinkSchema() {
+		return new ObjectSchema().addProperty("id", uuidSchema())
+				.addProperty("type", enumSchema(List.of("SLACK", "TEAMS", "LINKEDIN", "INTERNAL", "OTHER")))
+				.addProperty("label", new StringSchema()).addProperty("url", new StringSchema())
+				.required(List.of("id", "type", "label", "url"));
+	}
+
+	private static Schema<?> profileStandardValuesSchema() {
+		return new ObjectSchema()
+				.addProperty("preferredName", nullableStringSchema())
+				.addProperty("pronouns", nullableStringSchema())
+				.addProperty("location", nullableStringSchema())
+				.addProperty("timeZone", nullableStringSchema())
+				.addProperty("phone", nullableStringSchema())
+				.addProperty("workingPattern", nullableStringSchema())
+				.addProperty("responsibilities", nullableStringSchema())
+				.addProperty("skills", array(new StringSchema()))
+				.addProperty("expertise", array(new StringSchema()))
+				.addProperty("links", array(ref("ProfileStandardLink")))
+				.required(List.of("preferredName", "pronouns", "location", "timeZone", "phone", "workingPattern",
+						"responsibilities", "skills", "expertise", "links"));
+	}
+
+	private static Schema<?> profileDocumentResponseSchema() {
+		return new ObjectSchema()
+				.addProperty("standard", ref("ProfileStandardValues"))
+				.addProperty("customValues", array(ref("CustomProfileValue")))
+				.addProperty("definitions", array(ref("OwnerProfileDefinition")))
+				.addProperty("hiddenDefinitionIds", array(uuidSchema()))
+				.addProperty("version", new IntegerSchema().format("int64"))
+				.addProperty("userVersion", new IntegerSchema().format("int64"))
+				.addProperty("positionVersion", nullableIntegerSchema("int64"))
+				.addProperty("photoUrl", nullableStringSchema())
+				.required(List.of("standard", "customValues", "definitions", "hiddenDefinitionIds", "version",
+						"userVersion", "positionVersion", "photoUrl"));
+	}
+
+	private static Schema<?> adminProfileDocumentSchema() {
+		return new ObjectSchema()
+				.addProperty("standard", ref("ProfileStandardValues"))
+				.addProperty("customValues", array(ref("CustomProfileValue")))
+				.addProperty("definitions", array(ref("AdminProfileDefinition")))
+				.addProperty("hiddenDefinitionIds", array(uuidSchema()))
+				.addProperty("version", new IntegerSchema().format("int64"))
+				.addProperty("photoUrl", nullableStringSchema())
+				.required(List.of("standard", "customValues", "definitions", "hiddenDefinitionIds", "version", "photoUrl"));
+	}
+
+	private static Schema<?> ownerProfileResponseSchema() {
+		return new ObjectSchema()
+				.addProperty("id", uuidSchema()).addProperty("fullName", new StringSchema())
+				.addProperty("email", new StringSchema()).addProperty("positionId", nullableUuidSchema())
+				.addProperty("managerPositionId", nullableUuidSchema()).addProperty("teamId", nullableUuidSchema())
+				.addProperty("jobRoleId", nullableUuidSchema())
+				.addProperty("roles", array(enumSchema(List.of("USER", "ADMIN"))))
+				.addProperty("supplierName", nullableStringSchema())
+				.addProperty("profile", ref("ProfileDocumentResponse"))
+				.required(List.of("id", "fullName", "email", "positionId", "managerPositionId", "teamId", "jobRoleId",
+						"roles", "supplierName", "profile"));
+	}
+
+	private static Schema<?> adminPersonProfileResponseSchema() {
+		return new ObjectSchema()
+				.addProperty("id", uuidSchema()).addProperty("fullName", new StringSchema())
+				.addProperty("email", new StringSchema()).addProperty("supplierName", nullableStringSchema())
+				.addProperty("positionId", nullableUuidSchema()).addProperty("managerPositionId", nullableUuidSchema())
+				.addProperty("teamId", nullableUuidSchema()).addProperty("jobRoleId", nullableUuidSchema())
+				.addProperty("userVersion", new IntegerSchema().format("int64"))
+				.addProperty("positionVersion", nullableIntegerSchema("int64"))
+				.addProperty("profile", ref("AdminProfileDocument"))
+				.required(List.of("id", "fullName", "email", "supplierName", "positionId", "managerPositionId",
+						"teamId", "jobRoleId", "userVersion", "positionVersion", "profile"));
+	}
+
+	private static Schema<?> directoryPersonSummarySchema() {
+		return new ObjectSchema()
+				.addProperty("personId", uuidSchema()).addProperty("positionId", uuidSchema())
+				.addProperty("fullName", new StringSchema()).addProperty("friendlyName", new StringSchema())
+				.addProperty("jobRole", new StringSchema()).addProperty("team", nullableStringSchema())
+				.addProperty("snippet", nullableStringSchema()).addProperty("photoUrl", new StringSchema())
+				.required(List.of("personId", "positionId", "fullName", "friendlyName", "jobRole", "team", "snippet"));
+	}
+
+	private static Schema<?> directoryRelationshipPageSchema() {
+		return new ObjectSchema().addProperty("items", array(ref("DirectoryPersonSummary")))
+				.addProperty("total", new IntegerSchema().format("int64").minimum(java.math.BigDecimal.ZERO))
+				.required(List.of("items", "total"));
+	}
+
+	private static Schema<?> directoryListResponseSchema() {
+		return new ObjectSchema().addProperty("people", array(ref("DirectoryPersonSummary")))
+				.addProperty("page", new IntegerSchema().format("int32"))
+				.addProperty("size", new IntegerSchema().format("int32"))
+				.addProperty("totalElements", new IntegerSchema().format("int64"))
+				.addProperty("totalPages", new IntegerSchema().format("int64"))
+				.required(List.of("people", "page", "size", "totalElements", "totalPages"));
+	}
+
+	private static Schema<?> directoryPersonDetailSchema() {
+		return new ObjectSchema().addProperty("summary", ref("DirectoryPersonSummary"))
+				.addProperty("fields", array(ref("DirectoryFieldValue")))
+				.addProperty("managerChain", ref("DirectoryRelationshipPage"))
+				.addProperty("directReports", ref("DirectoryRelationshipPage"))
+				.addProperty("peers", ref("DirectoryRelationshipPage"))
+				.required(List.of("summary", "fields", "managerChain", "directReports", "peers"));
+	}
+
+	private static void removeShadowedProfileSchemas(Components components) {
+		Set<String> shadowed = Set.of("BooleanValue", "CalendarDate", "Choice", "DateValue", "Decimal", "Definition",
+				"Email", "HttpsUrl", "Links", "LongText", "MultiSelect", "Option", "Phone", "Profile",
+				"ShortText", "SingleSelect", "Tags", "Text", "Url");
+		components.getSchemas().keySet().removeIf(shadowed::contains);
 	}
 
 	private static ObjectSchema typedObject(String type) {
@@ -358,6 +635,19 @@ public class BrowserOpenApiConfiguration {
 		return schema;
 	}
 
+	private static Schema<?> discriminatedRefs(String property, String prefix, LinkedHashMap<String, String> mapping) {
+		List<Schema<?>> variants = new java.util.ArrayList<>();
+		LinkedHashMap<String, String> references = new LinkedHashMap<>();
+		mapping.forEach((value, suffix) -> {
+			variants.add(ref(prefix + suffix));
+			references.put(value, "#/components/schemas/" + prefix + suffix);
+		});
+		@SuppressWarnings({"rawtypes", "unchecked"})
+		List<Schema> rawVariants = (List) variants;
+		return new Schema<>().oneOf(rawVariants)
+				.discriminator(new Discriminator().propertyName(property).mapping(references));
+	}
+
 	private static Schema<?> discriminated(String property, List<Schema<?>> variants) {
 		@SuppressWarnings({"rawtypes", "unchecked"})
 		List<Schema> rawVariants = (List) variants;
@@ -368,12 +658,48 @@ public class BrowserOpenApiConfiguration {
 		return new StringSchema().format("uuid");
 	}
 
+	private static Schema<?> nullableUuidSchema() {
+		StringSchema schema = new StringSchema();
+		schema.setFormat("uuid");
+		schema.setTypes(nullableTypes("string"));
+		return schema;
+	}
+
+	private static Schema<?> nullableStringSchema() {
+		StringSchema schema = new StringSchema();
+		schema.setTypes(nullableTypes("string"));
+		return schema;
+	}
+
+	private static Schema<?> nullableIntegerSchema(String format) {
+		IntegerSchema schema = new IntegerSchema();
+		schema.setFormat(format);
+		schema.setTypes(nullableTypes("integer"));
+		return schema;
+	}
+
+	private static Set<String> nullableTypes(String valueType) {
+		return new LinkedHashSet<>(List.of(valueType, "null"));
+	}
+
+	private static Schema<?> enumSchema(List<String> values) {
+		return new StringSchema()._enum(values);
+	}
+
+	private static Schema<?> nullableEnumSchema(List<String> values) {
+		StringSchema schema = new StringSchema();
+		schema.setTypes(nullableTypes("string"));
+		schema.setEnum(new java.util.ArrayList<>(values));
+		schema.addEnumItemObject(null);
+		return schema;
+	}
+
 	private static Schema<?> binarySchema() {
 		return new StringSchema().format("binary");
 	}
 
 	private static Schema<?> array(Schema<?> items) {
-		return new Schema<>().type("array").items(items);
+		return new ArraySchema().items(items);
 	}
 
 	private static void importError(Operation operation, String prefix, String... statuses) {

@@ -294,7 +294,92 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(schemas.at("/CustomValueRequest/oneOf/2/properties/value/type").asString()).isEqualTo("string");
 		assertThat(schemas.at("/CustomValueRequest/oneOf/2/properties/value/pattern").asString())
 				.isEqualTo("^[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$");
-		assertThat(schemas.at("/CustomProfileValue/oneOf/9/properties/optionIds/items/format").asString()).isEqualTo("uuid");
+		assertThat(schemas.at("/CustomProfileValueMultiSelect/properties/optionIds/items/format").asString()).isEqualTo("uuid");
+	}
+
+	@Test
+	void publishesCollisionFreeTypedValueComponentsWithPrimitiveAndArrayConstraints() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+
+		assertThat(schemas.at("/ProfileDocumentResponse/properties/customValues/items/$ref").asString())
+				.isEqualTo("#/components/schemas/CustomProfileValue");
+		assertThat(schemas.at("/AdminProfileDocument/properties/customValues/items/$ref").asString())
+				.isEqualTo("#/components/schemas/CustomProfileValue");
+		assertThat(schemas.at("/DirectoryPersonDetail/properties/fields/items/$ref").asString())
+				.isEqualTo("#/components/schemas/DirectoryFieldValue");
+
+		assertThat(schemas.at("/CustomProfileValue/oneOf").findValuesAsString("$ref")).allSatisfy(reference ->
+				assertThat(reference).startsWith("#/components/schemas/CustomProfileValue"));
+		assertThat(schemas.at("/DirectoryFieldValue/oneOf").findValuesAsString("$ref")).allSatisfy(reference ->
+				assertThat(reference).startsWith("#/components/schemas/DirectoryFieldValue"));
+		assertThat(schemas.propertyNames()).doesNotContain("BooleanValue", "Definition", "Option", "Profile");
+
+		assertThat(schemas.at("/CustomValueRequest/oneOf/3/properties/value/type").asString())
+				.isEqualTo("boolean");
+		assertThat(schemas.at("/CustomValueRequest/oneOf/9/properties/optionIds/type").asString())
+				.isEqualTo("array");
+		assertThat(schemas.at("/CustomProfileValueBoolean/properties/value/type").asString())
+				.isEqualTo("boolean");
+		assertThat(schemas.at("/CustomProfileValueMultiSelect/properties/optionIds/type").asString())
+				.isEqualTo("array");
+		assertThat(schemas.at("/DirectoryFieldValueBoolean/properties/value/type").asString())
+				.isEqualTo("boolean");
+		assertThat(schemas.at("/DirectoryFieldValueMultiSelect/properties/values/type").asString())
+				.isEqualTo("array");
+	}
+
+	@Test
+	void publishesRequiredNullableResponseShapesAndDistinctDefinitionOptions() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+
+		assertThat(strings(schemas.at("/DirectoryPersonSummary/required"))).contains(
+				"personId", "positionId", "fullName", "friendlyName", "jobRole", "team", "snippet");
+		assertThat(strings(schemas.at("/DirectoryPersonSummary/properties/team/type"))).containsExactlyInAnyOrder("string", "null");
+		assertThat(strings(schemas.at("/DirectoryPersonSummary/properties/snippet/type"))).containsExactlyInAnyOrder("string", "null");
+		assertThat(strings(schemas.at("/DirectoryPersonDetail/required"))).containsExactlyInAnyOrder(
+				"summary", "fields", "managerChain", "directReports", "peers");
+
+		assertThat(strings(schemas.at("/ProfileDocumentResponse/required"))).contains(
+				"standard", "customValues", "definitions", "hiddenDefinitionIds", "version", "userVersion",
+				"positionVersion", "photoUrl");
+		assertThat(strings(schemas.at("/ProfileDocumentResponse/properties/positionVersion/type")))
+				.containsExactlyInAnyOrder("integer", "null");
+		assertThat(strings(schemas.at("/ProfileDocumentResponse/properties/photoUrl/type")))
+				.containsExactlyInAnyOrder("string", "null");
+		assertThat(strings(schemas.at("/OwnerProfileResponse/required"))).contains("profile");
+		assertThat(openApiDocument().at("/paths/~1api~1profile/get/responses/200/content/application~1json/schema/$ref").asString())
+				.isEqualTo("#/components/schemas/OwnerProfileResponse");
+		assertThat(strings(schemas.at("/AdminPersonProfileResponse/required"))).contains(
+				"id", "fullName", "email", "supplierName", "positionId", "managerPositionId", "teamId",
+				"jobRoleId", "userVersion", "positionVersion", "profile");
+		assertThat(strings(schemas.at("/AdminProfileDocument/required"))).contains(
+				"standard", "customValues", "definitions", "hiddenDefinitionIds", "version", "photoUrl");
+
+		assertThat(schemas.at("/ProfileDocumentResponse/properties/definitions/items/$ref").asString())
+				.isEqualTo("#/components/schemas/OwnerProfileDefinition");
+		assertThat(schemas.at("/AdminProfileDocument/properties/definitions/items/$ref").asString())
+				.isEqualTo("#/components/schemas/AdminProfileDefinition");
+		assertThat(schemas.at("/OwnerProfileDefinition/properties/options/items/$ref").asString())
+				.isEqualTo("#/components/schemas/OwnerProfileDefinitionOption");
+		assertThat(schemas.at("/AdminProfileDefinition/properties/options/items/$ref").asString())
+				.isEqualTo("#/components/schemas/ProfileFieldDefinitionResponseOption");
+		assertThat(strings(schemas.at("/OwnerProfileDefinition/required"))).contains("hidden", "customFieldType");
+		assertThat(strings(schemas.at("/AdminProfileDefinition/required"))).contains("hiddenFromDirectory", "customFieldType");
+		assertThat(strings(schemas.at("/ProfileFieldDefinitionResponse/required"))).contains("customFieldType");
+		assertThat(strings(schemas.at("/ProfileFieldDefinitionResponse/properties/customFieldType/type")))
+				.contains("null");
+
+		assertThat(schemas.at("/ProfileFieldDefinitionRequest/properties/options/items/$ref").asString())
+				.isEqualTo("#/components/schemas/ProfileFieldDefinitionRequestOption");
+		assertThat(schemas.at("/ProfileFieldDefinitionResponse/properties/options/items/$ref").asString())
+				.isEqualTo("#/components/schemas/ProfileFieldDefinitionResponseOption");
+		assertThat(schemas.at("/ProfileFieldDefinitionRequestOption/properties/label/maxLength").asInt()).isEqualTo(200);
+		assertThat(schemas.at("/ProfileFieldDefinitionRequestOption/properties/displayOrder/minimum").asInt()).isZero();
+		assertThat(strings(schemas.at("/ProfileFieldDefinitionRequestOption/required")))
+				.contains("label", "displayOrder", "active");
+		assertThat(schemas.at("/ProfileFieldDefinitionRequestOption/properties").has("version")).isFalse();
+		assertThat(schemas.at("/ProfileFieldDefinitionResponseOption/properties/version/type").asString())
+				.isEqualTo("integer");
 	}
 
 	private static void assertPhotoRead(JsonNode operation) {

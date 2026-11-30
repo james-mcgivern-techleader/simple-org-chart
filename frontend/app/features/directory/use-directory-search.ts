@@ -44,7 +44,7 @@ export function useDirectorySearch({
     activeQuery === null ? null : JSON.stringify([activeQuery, page, size, retryVersion]);
 
   useEffect(() => {
-    if (activeQuery === null || requestKey === null) return;
+    if (activeQuery === null || requestKey === null || activeQuery !== query) return;
     const controller = new AbortController();
     activeController.current = controller;
     const requestGeneration = ++generation.current;
@@ -66,7 +66,7 @@ export function useDirectorySearch({
       controller.abort();
       if (activeController.current === controller) activeController.current = null;
     };
-  }, [activeQuery, page, request, requestKey, retryVersion, size]);
+  }, [activeQuery, page, query, request, requestKey, retryVersion, size]);
 
   const retry = useCallback(() => {
     activeController.current?.abort();

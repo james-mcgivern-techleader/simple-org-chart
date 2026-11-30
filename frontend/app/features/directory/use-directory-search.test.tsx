@@ -75,6 +75,26 @@ describe("useDirectorySearch", () => {
     expect(session.request.mock.calls[0][0]).toContain("query=Ada+Lovelace");
   });
 
+  it("does not request the old query when a query change also resets the page", async () => {
+    session.request.mockResolvedValue(jsonResult({ ...emptyPage, page: 3 }));
+    const rendered = renderHook(
+      ({ query, page }) => useDirectorySearch({ query, page, size: 25 }),
+      { initialProps: { query: "Ada", page: 3 } },
+    );
+
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(session.request).toHaveBeenCalledOnce();
+    expect(session.request.mock.calls[0][0]).toContain("query=Ada&page=3");
+
+    rendered.rerender({ query: "Grace", page: 0 });
+    expect(session.request).toHaveBeenCalledOnce();
+    await act(async () => vi.advanceTimersByTimeAsync(299));
+    expect(session.request).toHaveBeenCalledOnce();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(session.request).toHaveBeenCalledTimes(2);
+    expect(session.request.mock.calls[1][0]).toContain("query=Grace&page=0");
+  });
+
   it("aborts superseded work and never replaces newer data with an older response", async () => {
     const older = deferred<ApiRequestResult>();
     const newer = deferred<ApiRequestResult>();

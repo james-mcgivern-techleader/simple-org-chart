@@ -28,7 +28,7 @@ class CustomProfileValueServiceTests {
 
 	@Test
 	void rejectsNonCanonicalDecimalBeforePersistingAValue() {
-		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard);
+		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("budget", "Budget", CustomFieldType.DECIMAL, true);
 		org.mockito.Mockito.when(users.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(true);
 		org.mockito.Mockito.when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
@@ -55,7 +55,7 @@ class CustomProfileValueServiceTests {
 	}
 
 	private CustomProfileValueService decimalService() {
-		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard);
+		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		org.mockito.Mockito.when(users.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(true);
 		org.mockito.Mockito.when(values.findAllByPersonIdOrderByDefinitionId(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 		org.mockito.Mockito.when(writeGuard.lock()).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));

@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.profilefield.CustomFieldType;
 import com.jm.simpleorgchart.profilefield.ProfileFieldDefinition;
 import com.jm.simpleorgchart.profilefield.ProfileFieldDefinitionRepository;
@@ -29,6 +30,8 @@ import com.jm.simpleorgchart.user.UserRepository;
 @Service
 @Transactional(readOnly = true)
 public class CustomProfileValueService {
+
+	private final DirectorySearchRefreshService searchRefresh;
 	private static final int MAX_MULTI_SELECT_OPTIONS = 50;
 	private final PersonCustomFieldValueRepository values;
 	private final ProfileFieldDefinitionRepository definitions;
@@ -39,7 +42,9 @@ public class CustomProfileValueService {
 
 	public CustomProfileValueService(PersonCustomFieldValueRepository values, ProfileFieldDefinitionRepository definitions,
 			ProfileFieldOptionRepository options,
-			PersonFieldVisibilityRepository visibility, UserRepository users, OrganisationWriteGuard writeGuard) {
+			PersonFieldVisibilityRepository visibility, UserRepository users, OrganisationWriteGuard writeGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.values = Objects.requireNonNull(values); this.definitions = Objects.requireNonNull(definitions);
 		this.options = Objects.requireNonNull(options);
 		this.visibility = Objects.requireNonNull(visibility); this.users = Objects.requireNonNull(users);
@@ -99,6 +104,7 @@ public class CustomProfileValueService {
 		values.flush();
 		if (changed) {
 			cleanupIllegalOverrides(personId);
+			searchRefresh.refreshPerson(personId);
 			write.markChanged();
 		}
 		return listAllValues(personId);

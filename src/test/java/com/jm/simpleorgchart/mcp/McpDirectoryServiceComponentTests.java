@@ -45,7 +45,8 @@ import com.jm.simpleorgchart.team.TeamRepository;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Import({ McpDirectoryService.class, McpDirectoryRepositoryImpl.class, McpServerConfiguration.class,
-		ApplicationSetupService.class, OrganisationWriteGuard.class, OrganisationDataSnapshotReader.class, TeamService.class })
+		ApplicationSetupService.class, OrganisationWriteGuard.class, OrganisationDataSnapshotReader.class, TeamService.class,
+        com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class, com.jm.simpleorgchart.directory.DirectorySearchProjector.class })
 @ConfiguredApplicationTest
 class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 

@@ -48,7 +48,7 @@ class TeamServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new TeamService(repository, positionRepository, organisationWriteGuard);
+		service = new TeamService(repository, positionRepository, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
@@ -88,8 +88,8 @@ class TeamServiceTests {
 		assertThat(renamed.getName()).isEqualTo("PLATFORM");
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
 		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
 		writeOrder.verify(repository).findById(team.getId());
+		writeOrder.verify(organisationWrite).markChanged();
 	}
 
 	@Test

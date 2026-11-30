@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.position.PositionOccupiedException;
 import com.jm.simpleorgchart.position.PositionService;
@@ -17,6 +18,8 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 @Transactional(readOnly = true)
 public class UserService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final UserRepository repository;
 	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
@@ -24,7 +27,9 @@ public class UserService {
 	public UserService(
 			UserRepository repository,
 			PositionService positionService,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.repository = repository;
 		this.positionService = positionService;
 		this.organisationWriteGuard = organisationWriteGuard;
@@ -42,6 +47,7 @@ public class UserService {
 		User saved = repository.save(User.create(
 				command.fullName(), email, command.positionId(), command.supplierName(), command.roles()));
 		write.markChanged();
+		searchRefresh.refreshPersonAndReports(saved.getId(), null);
 		return saved;
 	}
 
@@ -65,6 +71,7 @@ public class UserService {
 	public User replace(UUID actorId, UUID targetId, UserCommand command) {
 		OrganisationWrite write = organisationWriteGuard.lock();
 		User user = get(targetId);
+		UUID oldPositionId = user.getPositionId();
 		if (removesAdministrator(user, command)) {
 			if (actorId.equals(targetId)) {
 				throw new SelfAdminChangeNotAllowedException();
@@ -84,6 +91,7 @@ public class UserService {
 		user.replaceDetails(
 				command.fullName(), email, command.positionId(), command.supplierName(), command.roles());
 		write.markChanged();
+		searchRefresh.refreshPersonAndReports(user.getId(), oldPositionId);
 		return user;
 	}
 
@@ -91,6 +99,7 @@ public class UserService {
 	public User assignPosition(UUID userId, UUID positionId) {
 		OrganisationWrite write = organisationWriteGuard.lock();
 		User user = get(userId);
+		UUID oldPositionId = user.getPositionId();
 		positionService.get(positionId);
 		if (positionId.equals(user.getPositionId())) {
 			return user;
@@ -98,6 +107,7 @@ public class UserService {
 		requireVacant(positionId, userId);
 		user.assignPosition(positionId);
 		write.markChanged();
+		searchRefresh.refreshPersonAndReports(user.getId(), oldPositionId);
 		return user;
 	}
 
@@ -105,6 +115,7 @@ public class UserService {
 	public void delete(UUID actorId, UUID targetId) {
 		OrganisationWrite write = organisationWriteGuard.lock();
 		User user = get(targetId);
+		UUID oldPositionId = user.getPositionId();
 		if (actorId.equals(targetId)) {
 			throw new SelfAdminChangeNotAllowedException();
 		}
@@ -113,6 +124,7 @@ public class UserService {
 		}
 		repository.delete(user);
 		repository.flush();
+		searchRefresh.refreshPersonAndReports(targetId, oldPositionId);
 		write.markChanged();
 	}
 

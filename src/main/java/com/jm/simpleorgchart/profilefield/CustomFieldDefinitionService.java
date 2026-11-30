@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.personprofile.PersonCustomFieldValue;
 import com.jm.simpleorgchart.personprofile.PersonCustomFieldValueRepository;
 import com.jm.simpleorgchart.personprofile.PersonFieldVisibilityRepository;
@@ -21,6 +22,8 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 @Service
 @Transactional(readOnly = true)
 public class CustomFieldDefinitionService {
+
+	private final DirectorySearchRefreshService searchRefresh;
 	private static final int MAX_ACTIVE_FIELDS = 100;
 	private static final int MAX_ACTIVE_OPTIONS = 100;
 	private final ProfileFieldDefinitionRepository definitions;
@@ -30,7 +33,9 @@ public class CustomFieldDefinitionService {
 	private final OrganisationWriteGuard writeGuard;
 
 	public CustomFieldDefinitionService(ProfileFieldDefinitionRepository definitions, ProfileFieldOptionRepository options,
-			PersonCustomFieldValueRepository values, PersonFieldVisibilityRepository visibility, OrganisationWriteGuard writeGuard) {
+			PersonCustomFieldValueRepository values, PersonFieldVisibilityRepository visibility, OrganisationWriteGuard writeGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.definitions = Objects.requireNonNull(definitions); this.options = Objects.requireNonNull(options);
 		this.values = Objects.requireNonNull(values); this.visibility = Objects.requireNonNull(visibility);
 		this.writeGuard = Objects.requireNonNull(writeGuard);
@@ -79,6 +84,7 @@ public class CustomFieldDefinitionService {
 		options.flush();
 		if (!definition.isActive() || !definition.isUserHideable()) visibility.deleteByFieldDefinitionId(definitionId);
 		cleanupRetiredOptionOverrides(definition, existing);
+		searchRefresh.refreshDefinition(definitionId);
 		write.markChanged();
 		return definition;
 	}

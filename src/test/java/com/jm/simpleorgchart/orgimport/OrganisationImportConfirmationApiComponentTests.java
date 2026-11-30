@@ -40,6 +40,8 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 			.andExpect(jsonPath("$.summary.createdPositions").value(1)).andExpect(jsonPath("$.summary.updatedPositions").value(0)).andExpect(jsonPath("$.summary.vacantPositions").value(0))
 			.andExpect(jsonPath("$.summary.createdJobRoles").value(1)).andExpect(jsonPath("$.organisationRevision").value(1)).andReturn();
 		assertThat(mapper.readTree(initial.getResponse().getContentAsString()).size()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT person_id) FROM directory_person_search_chunk WHERE scope='DIRECTORY' AND document @@ to_tsquery('simple', 'new@example.com:*')", Integer.class)).isEqualTo(1);
+
 		mvc.perform(get(preview.location()).session(session).with(login(admin))).andExpect(jsonPath("$.preview.confirmed").value(true));
 		var before=database();
 		mvc.perform(confirm(preview,new MockHttpSession())).andExpect(status().isOk()).andExpect(content().string(initial.getResponse().getContentAsString()));
@@ -72,6 +74,7 @@ class OrganisationImportConfirmationApiComponentTests extends OrganisationConfir
 			var response=mvc.perform(confirm(preview,session)).andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("IMPORT_CONFIRMATION_FAILED"))
 				.andExpect(jsonPath("$.message").value("Organisation import confirmation failed")).andReturn().getResponse().getContentAsString();
 			assertThat(response).doesNotContain("private@example.com","#aabbcc","private-source");assertThat(database()).isEqualTo(before);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM directory_person_search", Integer.class)).isZero();
 			assertThat(logs.list).allSatisfy(event -> {
 				assertThat(event.getFormattedMessage()).doesNotContain("private@example.com","#aabbcc","private-source",key.value().toString(),admin.getId().toString());
 				assertThat(event.getThrowableProxy()).isNull();

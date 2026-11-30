@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.position.PositionRepository;
@@ -15,6 +16,8 @@ import com.jm.simpleorgchart.position.PositionRepository;
 @Transactional(readOnly = true)
 public class JobRoleService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final JobRoleRepository repository;
 	private final PositionRepository positionRepository;
 	private final OrganisationWriteGuard organisationWriteGuard;
@@ -22,7 +25,9 @@ public class JobRoleService {
 	public JobRoleService(
 			JobRoleRepository repository,
 			PositionRepository positionRepository,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.repository = repository;
 		this.positionRepository = positionRepository;
 		this.organisationWriteGuard = organisationWriteGuard;
@@ -48,13 +53,17 @@ public class JobRoleService {
 
 	@Transactional
 	public JobRole replace(UUID id, String name) {
-		organisationWriteGuard.lock().markChanged();
+		var write = organisationWriteGuard.lock();
 		JobRole role = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
 			throw new DuplicateJobRoleNameException(normalizedName);
 		}
+		boolean nameChanged = !role.getName().equals(normalizedName);
+		if (!nameChanged) return role;
+		write.markChanged();
 		role.updateDetails(normalizedName);
+		searchRefresh.refreshJobRole(id);
 		return role;
 	}
 

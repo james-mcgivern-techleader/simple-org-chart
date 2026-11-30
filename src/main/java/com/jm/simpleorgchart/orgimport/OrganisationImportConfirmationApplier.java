@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.orgimport;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
 import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
@@ -32,6 +33,8 @@ import com.jm.simpleorgchart.user.UserRepository;
 @Service
 public class OrganisationImportConfirmationApplier {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final OrganisationWriteGuard guard;
 	private final OrganisationImportConfirmationReceiptRepository receipts;
 	private final UserRepository users;
@@ -46,7 +49,9 @@ public class OrganisationImportConfirmationApplier {
 
 	public OrganisationImportConfirmationApplier(OrganisationWriteGuard guard,
 			OrganisationImportConfirmationReceiptRepository receipts, UserRepository users, TeamRepository teams,
-			JobRoleRepository roles, PositionRepository positions, OrganisationDataSnapshotReader snapshots, EntityManager entityManager, Clock clock) {
+			JobRoleRepository roles, PositionRepository positions, OrganisationDataSnapshotReader snapshots, EntityManager entityManager, Clock clock,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.guard = guard;
 		this.receipts = receipts;
 		this.users = users;
@@ -93,6 +98,8 @@ public class OrganisationImportConfirmationApplier {
 				preview.existingEmailStrategy(), preview.teamColourDecisions(), preview.snapshot());
 		if (!accepted.equals(evaluated)) throw new IllegalStateException("Organisation import proposal is invalid");
 
+		var searchPositions = new java.util.HashSet<UUID>();
+		var searchPeople = new java.util.HashSet<UUID>();
 		var teamIds = new HashMap<OrganisationImportReference, UUID>();
 		for (var proposed : proposal.newTeams()) {
 			teamIds.put(proposed.reference(), teams.save(Team.create(proposed.name(), proposed.colour())).getId());
@@ -117,8 +124,10 @@ public class OrganisationImportConfirmationApplier {
 		entityManager.flush();
 		for (var proposed : proposal.expectedState().positions()) {
 			var position = positionEntities.get(proposed.id());
-			if (!position.hasEffectiveDetails(proposed.managerPositionId(), resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds)))
+			if (!position.hasEffectiveDetails(proposed.managerPositionId(), resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds))) {
+				searchPositions.add(position.getId());
 				position.replaceDetails(proposed.managerPositionId(), resolve(proposed.team(), teamIds), role(proposed.jobRole(), roleIds));
+			}
 		}
 		entityManager.flush();
 		var assignments = new HashMap<OrganisationImportReference, UUID>();
@@ -130,6 +139,8 @@ public class OrganisationImportConfirmationApplier {
 			var user = users.save(User.create(proposed.fullName(), proposed.email(), assignments.get(proposed.reference()),
 				proposed.supplierName(), proposed.roles()));
 			peopleIds.put(proposed.reference(), user.getId());
+			searchPeople.add(user.getId());
+			searchPositions.add(user.getPositionId());
 		}
 		var existingUsers = new HashMap<UUID, User>();
 		users.findAllForImportSnapshot().forEach(u -> existingUsers.put(u.getId(), u));
@@ -138,6 +149,9 @@ public class OrganisationImportConfirmationApplier {
 			var user = existingUsers.get(ref.id());
 			UUID assignment = assignments.get(proposed.reference());
 			if (!java.util.Objects.equals(user.getPositionId(), assignment)) {
+				searchPeople.add(user.getId());
+				if (user.getPositionId() != null) searchPositions.add(user.getPositionId());
+				if (assignment != null) searchPositions.add(assignment);
 				if (assignment == null) user.vacateProvisionedPosition();
 				else user.assignPosition(assignment);
 			}
@@ -145,6 +159,8 @@ public class OrganisationImportConfirmationApplier {
 		for (var proposed : proposal.replacements()) {
 			var user = existingUsers.get(((OrganisationImportReference.Existing) proposed.reference()).id());
 			user.replacePersonDetails(proposed.fullName(), proposed.email(), proposed.supplierName(), proposed.roles());
+			searchPeople.add(user.getId());
+			if (user.getPositionId() != null) searchPositions.add(user.getPositionId());
 		}
 		int updated = proposal.replacements().size();
 		entityManager.flush();
@@ -162,6 +178,8 @@ public class OrganisationImportConfirmationApplier {
 		int createdRoles = proposal.newJobRoles().size();
 		if (createdPeople + updated + createdTeams + recolouredTeams + createdRoles + proposal.newPositions().size() + proposal.updatedPositions().size() > 0) write.markChanged();
 		entityManager.flush();
+		searchRefresh.refreshPeople(searchPeople);
+		searchRefresh.refreshPositions(searchPositions);
 		var result = new OrganisationImportConfirmationResult(preview.id(), createdPeople, updated,
 				createdTeams, recolouredTeams, createdRoles, proposal.newPositions().size(), proposal.updatedPositions().size(),
 				(int) proposal.expectedState().positions().stream().filter(p -> p.occupant() == null).count(), write.currentRevision());

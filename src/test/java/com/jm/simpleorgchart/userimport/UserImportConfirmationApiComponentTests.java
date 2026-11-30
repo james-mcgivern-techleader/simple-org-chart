@@ -147,6 +147,9 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andReturn();
 		assertConfirmationBody(confirmation, preview.id(), 3, 1, 1, 1, 1);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(DISTINCT person_id) FROM directory_person_search_chunk WHERE scope='DIRECTORY' AND document @@ to_tsquery('simple', 'platform:* & principal:*')", Integer.class)).isEqualTo(4);
+        assertThat(jdbcTemplate.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?", String.class, existing.getId())).contains("Updated Existing", "Lead");
+
 
 		assertThat(userGraph()).containsExactly(
 				new UserGraphRow("API Administrator", "api-admin@example.com", null,

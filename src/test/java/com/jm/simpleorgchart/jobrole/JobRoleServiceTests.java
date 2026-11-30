@@ -43,7 +43,7 @@ class JobRoleServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new JobRoleService(repository, positionRepository, organisationWriteGuard);
+		service = new JobRoleService(repository, positionRepository, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
@@ -103,8 +103,8 @@ class JobRoleServiceTests {
 		assertThat(renamed.getName()).isEqualTo("ENGINEER");
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
 		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
 		writeOrder.verify(repository).findById(role.getId());
+		writeOrder.verify(organisationWrite).markChanged();
 	}
 
 	@Test

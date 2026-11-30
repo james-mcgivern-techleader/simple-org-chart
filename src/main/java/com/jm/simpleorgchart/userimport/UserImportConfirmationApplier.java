@@ -1,5 +1,6 @@
 package com.jm.simpleorgchart.userimport;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
 import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
@@ -38,6 +39,8 @@ import com.jm.simpleorgchart.user.UserRepository;
 @Service
 public class UserImportConfirmationApplier {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final OrganisationWriteGuard organisationWriteGuard;
 	private final UserImportConfirmationReceiptRepository receiptRepository;
 	private final UserRepository userRepository;
@@ -58,7 +61,9 @@ public class UserImportConfirmationApplier {
 			TeamRepository teamRepository,
 			JobRoleRepository jobRoleRepository,
 			EntityManager entityManager,
-			Clock clock) {
+			Clock clock,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.organisationWriteGuard = organisationWriteGuard;
 		this.receiptRepository = receiptRepository;
 		this.userRepository = userRepository;
@@ -93,6 +98,11 @@ public class UserImportConfirmationApplier {
 		integrityValidator.validate(proposal);
 		validateBaseline(proposal);
 
+		Set<UUID> searchPositions = new HashSet<>();
+		Set<UserImportReference> replacedPeople = proposal.replacements().stream().map(ProposedUser::reference).collect(java.util.stream.Collectors.toSet());
+		userRepository.findAllForImportSnapshot().stream()
+			.filter(u -> replacedPeople.contains(new UserImportReference.Existing(u.getId())))
+			.map(User::getPositionId).filter(Objects::nonNull).forEach(searchPositions::add);
 		Map<TeamImportReference, UUID> teamIds = createTeams(proposal);
 		Map<JobRoleImportReference, JobRole> jobRoles = createJobRoles(proposal);
 		Map<PositionImportReference, Position> positions = createPositionsWithoutManagers(proposal, teamIds, jobRoles);
@@ -132,6 +142,10 @@ public class UserImportConfirmationApplier {
 		int createdTeams = proposal.newTeams().size();
 		if (createdUserCount != 0 || updatedUsers != 0 || createdJobRoles != 0 || createdTeams != 0) {
 			write.markChanged();
+			changedPositions.stream().map(ref -> resolvePositionId(ref, positions)).forEach(searchPositions::add);
+			createdUsers.values().stream().map(User::getPositionId).forEach(searchPositions::add);
+			proposal.replacements().stream().map(p -> resolvePositionId(p.position(), positions)).filter(Objects::nonNull).forEach(searchPositions::add);
+			searchRefresh.refreshPositions(searchPositions);
 		}
 		entityManager.flush();
 		UserImportConfirmationResult result = new UserImportConfirmationResult(

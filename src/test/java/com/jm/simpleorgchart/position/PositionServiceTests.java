@@ -60,7 +60,7 @@ class PositionServiceTests {
 				jobRoleService,
 				reportingLineValidator,
 				organisationWriteGuard,
-				userRepository);
+				userRepository, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		lenient().when(repository.save(any(Position.class)))
 				.thenAnswer(invocation -> invocation.getArgument(0));

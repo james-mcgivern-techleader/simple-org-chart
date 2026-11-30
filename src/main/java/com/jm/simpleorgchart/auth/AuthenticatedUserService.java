@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
@@ -16,6 +17,8 @@ import com.jm.simpleorgchart.user.UserRole;
 @Service
 public class AuthenticatedUserService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final UserRepository userRepository;
 	private final UserIdentityRepository identityRepository;
 	private final ApplicationSetupService applicationSetupService;
@@ -25,7 +28,9 @@ public class AuthenticatedUserService {
 			UserRepository userRepository,
 			UserIdentityRepository identityRepository,
 			ApplicationSetupService applicationSetupService,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.userRepository = userRepository;
 		this.identityRepository = identityRepository;
 		this.applicationSetupService = applicationSetupService;
@@ -59,6 +64,7 @@ public class AuthenticatedUserService {
 
 		user = applicationSetupService.claimFirstLogin(user);
 		identityRepository.save(UserIdentity.link(user, claims.issuer(), claims.subject()));
+		searchRefresh.refreshPerson(user.getId());
 		return user;
 	}
 
@@ -75,6 +81,7 @@ public class AuthenticatedUserService {
 		if (userRepository.synchronizeEmail(user.getId(), email) != 1) {
 			throw new IdentityLinkConflictException("the linked local user no longer exists");
 		}
+		searchRefresh.refreshPerson(user.getId());
 		return userRepository.findById(user.getId())
 				.orElseThrow(() -> new IdentityLinkConflictException("the linked local user no longer exists"));
 	}

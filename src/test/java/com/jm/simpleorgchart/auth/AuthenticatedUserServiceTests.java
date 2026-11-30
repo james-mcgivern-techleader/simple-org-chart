@@ -58,7 +58,7 @@ class AuthenticatedUserServiceTests {
 	void setUp() {
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		service = new AuthenticatedUserService(
-				userRepository, identityRepository, applicationSetupService, organisationWriteGuard);
+				userRepository, identityRepository, applicationSetupService, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 	}
 
 	@Test

@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.position.PositionCommand;
 import com.jm.simpleorgchart.position.PositionService;
@@ -15,6 +16,8 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 @Transactional(readOnly = true)
 public class UserProfileService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final UserRepository userRepository;
 	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
@@ -22,7 +25,9 @@ public class UserProfileService {
 	public UserProfileService(
 			UserRepository userRepository,
 			PositionService positionService,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.userRepository = userRepository;
 		this.positionService = positionService;
 		this.organisationWriteGuard = organisationWriteGuard;
@@ -37,6 +42,7 @@ public class UserProfileService {
 	public UserProfileResponse update(UUID userId, UserProfileCommand command) {
 		OrganisationWrite write = organisationWriteGuard.lock();
 		User user = getUser(userId);
+		UUID oldPositionId = user.getPositionId();
 		Position position;
 		if (user.getPositionId() == null) {
 			position = positionService.create(new PositionCommand(
@@ -55,6 +61,7 @@ public class UserProfileService {
 			user.completeProfile();
 			write.markChanged();
 		}
+		if (userChanged || oldPositionId == null) searchRefresh.refreshPersonAndReports(userId, oldPositionId);
 		return UserProfileResponse.from(user, position);
 	}
 

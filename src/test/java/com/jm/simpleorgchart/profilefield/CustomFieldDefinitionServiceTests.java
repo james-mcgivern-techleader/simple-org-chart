@@ -29,7 +29,7 @@ class CustomFieldDefinitionServiceTests {
 
 	@Test
 	void rejectsOptionsForNonSelectDefinitionsBeforeWriting() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard);
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		CustomFieldDefinitionCommand command = new CustomFieldDefinitionCommand("desk", CustomFieldType.SHORT_TEXT,
 				"Desk", null, "CUSTOM", 0, true, true,
 				List.of(new CustomFieldDefinitionCommand.Option(null, "London", 0, true)));
@@ -40,7 +40,7 @@ class CustomFieldDefinitionServiceTests {
 
 	@Test
 	void requiresNewCustomDefinitionsToStartActive() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard);
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		CustomFieldDefinitionCommand command = new CustomFieldDefinitionCommand("desk", CustomFieldType.SHORT_TEXT,
 				"Desk", null, "CUSTOM", 0, false, true, List.of());
 
@@ -50,7 +50,7 @@ class CustomFieldDefinitionServiceTests {
 
 	@Test
 	void omittingAnAlreadyInactiveUsedOptionDoesNotAdvanceTheOrganisationWrite() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard);
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("legacyOffice", "Legacy office", CustomFieldType.SINGLE_SELECT, true);
 		ProfileFieldOption archived = ProfileFieldOption.create(definition, "London", 0, false);
 		when(writeGuard.lock()).thenReturn(write);

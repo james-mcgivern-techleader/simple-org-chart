@@ -34,7 +34,8 @@ import com.jm.simpleorgchart.user.UserRole;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
-@Import({CustomProfileValueService.class, CustomFieldDefinitionService.class, OrganisationWriteGuard.class})
+@Import({CustomProfileValueService.class, CustomFieldDefinitionService.class, OrganisationWriteGuard.class,
+        com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class, com.jm.simpleorgchart.directory.DirectorySearchProjector.class})
 class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 
 	@Autowired private JdbcTemplate jdbc;

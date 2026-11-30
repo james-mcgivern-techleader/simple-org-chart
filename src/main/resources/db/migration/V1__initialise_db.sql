@@ -432,3 +432,23 @@ CREATE TABLE organisation_import_confirmation_receipt (
     CONSTRAINT ck_organisation_import_receipt_recoloured_teams CHECK (recoloured_teams >= 0),
     CONSTRAINT ck_organisation_import_receipt_organisation_revision CHECK (organisation_revision >= 0)
 );
+
+-- One logical document per person; scopes are independently chunked below PostgreSQL's vector ceiling.
+CREATE TABLE directory_person_search (
+    person_id UUID PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
+    display_name_folded TEXT NOT NULL,
+    directory_text TEXT NOT NULL,
+    admin_text TEXT NOT NULL
+);
+CREATE INDEX directory_person_search_display_folded_person_id ON directory_person_search(display_name_folded, person_id);
+CREATE TABLE directory_person_search_chunk (
+    person_id UUID NOT NULL REFERENCES directory_person_search(person_id) ON DELETE CASCADE,
+    scope VARCHAR(9) NOT NULL CHECK (scope IN ('DIRECTORY','ADMIN')),
+    chunk_number BIGINT NOT NULL,
+    source_text TEXT NOT NULL CHECK (octet_length(source_text) <= 34304),
+    document TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', source_text)) STORED,
+    PRIMARY KEY (person_id, scope, chunk_number)
+);
+CREATE INDEX directory_person_search_directory_document_gin ON directory_person_search_chunk USING gin(document) WHERE scope='DIRECTORY';
+CREATE INDEX directory_person_search_admin_document_gin ON directory_person_search_chunk USING gin(document) WHERE scope='ADMIN';
+CREATE INDEX ix_person_field_visibility_definition ON person_field_visibility(field_definition_id, person_id);

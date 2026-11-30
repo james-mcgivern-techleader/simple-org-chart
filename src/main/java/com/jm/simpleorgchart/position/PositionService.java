@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
@@ -20,6 +21,8 @@ import com.jm.simpleorgchart.user.UserRepository;
 @Service
 @Transactional(readOnly = true)
 public class PositionService {
+
+	private final DirectorySearchRefreshService searchRefresh;
 
 	private final PositionRepository repository;
 	private final TeamService teamService;
@@ -34,7 +37,9 @@ public class PositionService {
 			JobRoleService jobRoleService,
 			PositionReportingLineValidator reportingLineValidator,
 			OrganisationWriteGuard organisationWriteGuard,
-			UserRepository userRepository) {
+			UserRepository userRepository,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.repository = repository;
 		this.teamService = teamService;
 		this.jobRoleService = jobRoleService;
@@ -61,6 +66,7 @@ public class PositionService {
 		reportingLineValidator.validate(id, command.managerPositionId());
 		Position saved = repository.save(Position.imported(
 				id, command.managerPositionId(), command.teamId(), jobRole));
+		searchRefresh.refreshPosition(saved.getId());
 		organisationWrite.markChanged();
 		return saved;
 	}
@@ -98,6 +104,7 @@ public class PositionService {
 			return position;
 		}
 		position.replaceDetails(command.managerPositionId(), command.teamId(), jobRole);
+		searchRefresh.refreshPosition(id);
 		organisationWrite.markChanged();
 		return position;
 	}

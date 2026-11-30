@@ -44,7 +44,7 @@ class PersonProfileServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard);
+		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
 		lenient().when(writeGuard.lock()).thenReturn(write);
 	}
 

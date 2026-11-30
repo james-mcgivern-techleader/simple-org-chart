@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.api.DatabaseConstraint;
 import com.jm.simpleorgchart.position.PositionRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
@@ -15,6 +16,8 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 @Transactional(readOnly = true)
 public class TeamService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final TeamRepository repository;
 	private final PositionRepository positionRepository;
 	private final OrganisationWriteGuard organisationWriteGuard;
@@ -22,7 +25,9 @@ public class TeamService {
 	public TeamService(
 			TeamRepository repository,
 			PositionRepository positionRepository,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.repository = repository;
 		this.positionRepository = positionRepository;
 		this.organisationWriteGuard = organisationWriteGuard;
@@ -58,13 +63,17 @@ public class TeamService {
 
 	@Transactional
 	public Team replace(UUID id, String name, String colour) {
-		organisationWriteGuard.lock().markChanged();
+		var write = organisationWriteGuard.lock();
 		Team team = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
 			throw new DuplicateTeamNameException(normalizedName);
 		}
+		boolean nameChanged = !team.getName().equals(normalizedName);
+		if (!nameChanged && team.getColour().equals(colour.toLowerCase(java.util.Locale.ROOT))) return team;
+		write.markChanged();
 		team.updateDetails(normalizedName, colour);
+		if (nameChanged) searchRefresh.refreshTeam(id);
 		return team;
 	}
 

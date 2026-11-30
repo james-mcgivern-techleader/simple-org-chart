@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.profilefield.ProfileFieldCatalogue;
 import com.jm.simpleorgchart.profilefield.ProfileFieldDefinition;
 import com.jm.simpleorgchart.profilefield.SystemProfileField;
@@ -22,6 +23,8 @@ import com.jm.simpleorgchart.user.UserRepository;
 @Transactional(readOnly = true)
 public class PersonProfileService {
 
+	private final DirectorySearchRefreshService searchRefresh;
+
 	private final PersonProfileRepository profiles;
 	private final PersonFieldVisibilityRepository visibility;
 	private final ProfileFieldCatalogue catalogue;
@@ -33,7 +36,9 @@ public class PersonProfileService {
 			PersonFieldVisibilityRepository visibility,
 			ProfileFieldCatalogue catalogue,
 			UserRepository users,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			DirectorySearchRefreshService searchRefresh) {
+		this.searchRefresh = searchRefresh;
 		this.profiles = Objects.requireNonNull(profiles, "Person profile repository is required");
 		this.visibility = Objects.requireNonNull(visibility, "Person field visibility repository is required");
 		this.catalogue = Objects.requireNonNull(catalogue, "Profile field catalogue is required");
@@ -76,6 +81,7 @@ public class PersonProfileService {
 			if (!valuesChanged) profile.touch();
 		}
 		profiles.saveAndFlush(profile);
+		searchRefresh.refreshPerson(personId);
 		write.markChanged();
 		return snapshot(profile, requestedHidden);
 	}

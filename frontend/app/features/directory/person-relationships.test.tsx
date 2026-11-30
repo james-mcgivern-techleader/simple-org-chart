@@ -67,6 +67,36 @@ describe("PersonRelationships", () => {
       "/directory/people/218f09e0-7c21-7a12-9c4e-1f41d80e147b?query=Ada&page=2",
     );
     expect(screen.getByRole("link", { name: "Alan" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Manager chain, 1 person" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Direct reports, 1 person" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Peers, 1 person" })).toBeInTheDocument();
+  });
+
+  it("exposes relationship totals without repeating the visible heading", () => {
+    renderWithTheme(
+      <MemoryRouter initialEntries={[`/directory/people/${personId}`]}>
+        <PersonRelationships
+          directReports={{
+            items: [person("218f09e0-7c21-7a12-9c4e-1f41d80e147b", "Grace")],
+            total: 12,
+          }}
+          managerChain={{
+            items: [person("318f09e0-7c21-7a12-9c4e-1f41d80e147b", "Katherine")],
+            total: 2,
+          }}
+          peers={{ items: [person("418f09e0-7c21-7a12-9c4e-1f41d80e147b", "Alan")], total: 4 }}
+          personId={personId}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Manager chain, 2 people" })).toHaveTextContent(
+      "Manager chain",
+    );
+    expect(screen.getByRole("heading", { name: "Direct reports, 12 people" })).toHaveTextContent(
+      "Direct reports",
+    );
+    expect(screen.getByRole("heading", { name: "Peers, 4 people" })).toHaveTextContent("Peers");
   });
 
   it("keeps the core relationship preview when a later page fails", async () => {

@@ -9,7 +9,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
 
 import type { DirectoryFieldValue } from "../../api/generated/types.gen";
 import { directoryDisplayName, directoryInitials } from "./model";
@@ -59,20 +59,11 @@ function CloseButton({ onClose }: { onClose: () => void }): ReactElement {
   );
 }
 
-type DetailKeyHandler = (event: KeyboardEvent<HTMLElement>) => void;
-
-function LoadingDetail({
-  onClose,
-  onKeyDown,
-}: {
-  onClose: () => void;
-  onKeyDown: DetailKeyHandler;
-}): ReactElement {
+function LoadingDetail({ onClose }: { onClose: () => void }): ReactElement {
   return (
     <Paper
       aria-label="Person profile"
       component="aside"
-      onKeyDown={onKeyDown}
       role="region"
       sx={{ minHeight: 320, p: 3 }}
       variant="outlined"
@@ -88,19 +79,16 @@ function LoadingDetail({
 function UnavailableDetail({
   error,
   onClose,
-  onKeyDown,
   retry,
 }: {
   error: boolean;
   onClose: () => void;
-  onKeyDown: DetailKeyHandler;
   retry: () => void;
 }): ReactElement {
   return (
     <Paper
       aria-label="Person profile"
       component="aside"
-      onKeyDown={onKeyDown}
       role="region"
       sx={{ minHeight: 320, p: 3 }}
       variant="outlined"
@@ -142,6 +130,14 @@ export function PersonDetail({
     if (state.status === "loaded") heading.current?.focus();
   }, [personId, state.status]);
 
+  useEffect(() => {
+    function closeOnEscape(event: globalThis.KeyboardEvent): void {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
   const groupedFields = useMemo(() => {
     if (state.status !== "loaded") return null;
     const fields = state.detail.fields;
@@ -156,33 +152,23 @@ export function PersonDetail({
     };
   }, [state]);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLElement>): void {
-    if (event.key === "Escape") onClose();
-  }
-
   if (state.status === "loading") {
-    return <LoadingDetail onClose={onClose} onKeyDown={handleKeyDown} />;
+    return <LoadingDetail onClose={onClose} />;
   }
 
   if (state.status === "unavailable" || state.status === "error") {
-    return (
-      <UnavailableDetail
-        error={state.status === "error"}
-        onClose={onClose}
-        onKeyDown={handleKeyDown}
-        retry={retry}
-      />
-    );
+    return <UnavailableDetail error={state.status === "error"} onClose={onClose} retry={retry} />;
   }
 
   const { detail } = state;
   const displayName = directoryDisplayName(detail.summary);
   const hasPhoto = Boolean(detail.summary.photoUrl);
+  const hasRelationships =
+    detail.managerChain.total > 0 || detail.directReports.total > 0 || detail.peers.total > 0;
   return (
     <Paper
       aria-label={`${displayName} profile`}
       component="aside"
-      onKeyDown={handleKeyDown}
       role="region"
       sx={{ minWidth: 0, p: { xs: 2, sm: 3 } }}
       variant="outlined"
@@ -237,17 +223,19 @@ export function PersonDetail({
             <FieldSection fields={groupedFields.custom} title="Custom fields" />
           </>
         )}
-        <Stack spacing={1.5}>
-          <Typography component="h3" variant="h6">
-            Organisation
-          </Typography>
-          <PersonRelationships
-            directReports={detail.directReports}
-            managerChain={detail.managerChain}
-            peers={detail.peers}
-            personId={personId}
-          />
-        </Stack>
+        {hasRelationships && (
+          <Stack spacing={1.5}>
+            <Typography component="h3" variant="h6">
+              Organisation
+            </Typography>
+            <PersonRelationships
+              directReports={detail.directReports}
+              managerChain={detail.managerChain}
+              peers={detail.peers}
+              personId={personId}
+            />
+          </Stack>
+        )}
         {groupedFields !== null && <FieldSection fields={groupedFields.links} title="Links" />}
       </Stack>
     </Paper>

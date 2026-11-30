@@ -102,12 +102,12 @@ describe("PersonDetail", () => {
       "Responsibilities",
       "Skills and expertise",
       "Custom fields",
-      "Organisation",
       "Links",
     ]) {
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     }
     expect(screen.queryByRole("heading", { name: "Contact" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Organisation" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveAttribute(
       "rel",
       "noopener noreferrer",
@@ -143,7 +143,28 @@ describe("PersonDetail", () => {
     expect(retry).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Close profile" }));
     expect(close).toHaveBeenCalledOnce();
-    fireEvent.keyDown(screen.getByRole("region", { name: "Person profile" }), { key: "Escape" });
-    expect(close).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["loading", "unavailable", "error", "loaded"] as const)(
+    "closes the active %s detail route on Escape regardless of current focus",
+    (status) => {
+      const close = vi.fn();
+      personHook.useDirectoryPerson.mockReturnValue({
+        state: status === "loaded" ? { status, detail } : { status },
+        retry: vi.fn(),
+      });
+      const rendered = renderWithTheme(
+        <MemoryRouter>
+          <PersonDetail onClose={close} personId={personId} />
+        </MemoryRouter>,
+      );
+
+      document.body.focus();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(close).toHaveBeenCalledOnce();
+      rendered.unmount();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(close).toHaveBeenCalledOnce();
+    },
+  );
 });

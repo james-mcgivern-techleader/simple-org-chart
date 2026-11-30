@@ -13,6 +13,10 @@ import { directoryDisplayName } from "./model";
 
 const RELATIONSHIP_PAGE_SIZE = 10;
 
+function relationshipHeading(label: string, total: number): string {
+  return `${label}, ${total} ${total === 1 ? "person" : "people"}`;
+}
+
 function PersonLinks({ people }: { people: DirectoryPersonSummary[] }): ReactElement {
   const location = useLocation();
   return (
@@ -99,7 +103,11 @@ function RelationshipSection({
 
   return (
     <Stack spacing={1}>
-      <Typography component="h3" variant="subtitle2">
+      <Typography
+        aria-label={relationshipHeading(label, initial.total)}
+        component="h3"
+        variant="subtitle2"
+      >
         {label}
       </Typography>
       <PersonLinks people={state.people} />
@@ -143,7 +151,11 @@ export function PersonRelationships({
     <Stack spacing={2.5}>
       {managerChain.total > 0 && (
         <Stack spacing={1}>
-          <Typography component="h3" variant="subtitle2">
+          <Typography
+            aria-label={relationshipHeading("Manager chain", managerChain.total)}
+            component="h3"
+            variant="subtitle2"
+          >
             Manager chain
           </Typography>
           <PersonLinks people={managerChain.items} />

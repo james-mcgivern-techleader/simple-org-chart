@@ -31,7 +31,7 @@ describe("ProfileFieldDialog", () => {
   it("keeps new global fields active on creation", () => {
     renderWithTheme(
       <ProfileFieldDialog
-        activeDefinitions={1}
+        activeCustomDefinitions={1}
         initialDraft={newDefinitionDraft("SHORT_TEXT", 1)}
         onClose={vi.fn()}
         onDelete={vi.fn()}
@@ -42,10 +42,38 @@ describe("ProfileFieldDialog", () => {
     expect(screen.getByRole("checkbox", { name: "Active" })).toBeDisabled();
   });
 
+  it("allows another active option when archived options take the total to 100", () => {
+    const draft = newDefinitionDraft("SINGLE_SELECT", 1);
+    draft.options = [
+      ...Array.from({ length: 99 }, (_, index) => ({
+        id: null,
+        label: `Active ${index + 1}`,
+        displayOrder: index,
+        active: true,
+      })),
+      {
+        id: "028f09e0-7c21-7a12-9c4e-1f41d80e147b",
+        label: "Archived",
+        displayOrder: 99,
+        active: false,
+      },
+    ];
+    renderWithTheme(
+      <ProfileFieldDialog
+        activeCustomDefinitions={1}
+        initialDraft={draft}
+        onClose={vi.fn()}
+        onDelete={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Add option" })).toBeEnabled();
+  });
+
   it("locks system identity/type/hideability and does not offer deletion", () => {
     renderWithTheme(
       <ProfileFieldDialog
-        activeDefinitions={19}
+        activeCustomDefinitions={0}
         definition={system}
         onClose={vi.fn()}
         onDelete={vi.fn()}
@@ -65,7 +93,7 @@ describe("ProfileFieldDialog", () => {
     const onSave = vi.fn().mockResolvedValue({ status: "success", definition: system });
     renderWithTheme(
       <ProfileFieldDialog
-        activeDefinitions={1}
+        activeCustomDefinitions={1}
         definition={{
           ...system,
           origin: "CUSTOM",
@@ -92,7 +120,7 @@ describe("ProfileFieldDialog", () => {
     const onSave = vi.fn().mockResolvedValue({ status: "stale" });
     renderWithTheme(
       <ProfileFieldDialog
-        activeDefinitions={1}
+        activeCustomDefinitions={1}
         initialDraft={newDefinitionDraft("LONG_TEXT", 2)}
         onClose={vi.fn()}
         onDelete={vi.fn()}

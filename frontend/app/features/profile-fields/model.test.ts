@@ -71,20 +71,43 @@ describe("profile field definition model", () => {
     });
   });
 
-  it("enforces the active-definition and select-option limits before submission", () => {
+  it("enforces the active custom-definition limit without charging system fields", () => {
     const scalar = newDefinitionDraft("SHORT_TEXT", 100);
-    expect(validateDefinitionDraft(scalar, { activeDefinitions: 100, creating: true })).toContain(
-      "100 active fields",
-    );
+    expect(
+      validateDefinitionDraft(scalar, { activeCustomDefinitions: 99, creating: true }),
+    ).not.toContain("100 active fields");
+    expect(
+      validateDefinitionDraft(scalar, { activeCustomDefinitions: 100, creating: true }),
+    ).toContain("100 active fields");
+  });
+
+  it("counts only active select options toward the option limit", () => {
     const select = newDefinitionDraft("SINGLE_SELECT", 0);
-    select.options = Array.from({ length: 101 }, (_, index) => ({
+    select.options = [
+      ...Array.from({ length: 100 }, (_, index) => ({
+        id: null,
+        label: `Active ${index + 1}`,
+        displayOrder: index,
+        active: true,
+      })),
+      ...Array.from({ length: 25 }, (_, index) => ({
+        id: `archived-${index}`,
+        label: `Archived ${index + 1}`,
+        displayOrder: index + 100,
+        active: false,
+      })),
+    ];
+    expect(
+      validateDefinitionDraft(select, { activeCustomDefinitions: 1, creating: true }),
+    ).not.toContain("100 options");
+    select.options.push({
       id: null,
-      label: `Choice ${index + 1}`,
-      displayOrder: index,
+      label: "One too many",
+      displayOrder: 125,
       active: true,
-    }));
-    expect(validateDefinitionDraft(select, { activeDefinitions: 1, creating: true })).toContain(
-      "100 options",
-    );
+    });
+    expect(
+      validateDefinitionDraft(select, { activeCustomDefinitions: 1, creating: true }),
+    ).toContain("100 options");
   });
 });

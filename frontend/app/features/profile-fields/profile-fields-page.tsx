@@ -35,7 +35,9 @@ function ProfileFieldsContent(): ReactElement {
   const [editing, setEditing] = useState<ProfileFieldDefinitionResponse | null | undefined>();
   const [newDraft, setNewDraft] = useState<DefinitionDraft | null>(null);
   const definitions = state.status === "loaded" ? state.definitions : [];
-  const activeDefinitions = definitions.filter((definition) => definition.active).length;
+  const activeCustomDefinitions = definitions.filter(
+    (definition) => definition.active && definition.origin === "CUSTOM",
+  ).length;
 
   return (
     <Stack spacing={3.5}>
@@ -44,7 +46,7 @@ function ProfileFieldsContent(): ReactElement {
         description="Define the global fields available on every person profile and control which populated values employees may hide from the Directory."
         primaryAction={
           <Button
-            disabled={state.status !== "loaded" || activeDefinitions >= 100}
+            disabled={state.status !== "loaded" || activeCustomDefinitions >= 100}
             onClick={() => setNewDraft(newDefinitionDraft("SHORT_TEXT", definitions.length))}
             variant="contained"
           >
@@ -112,7 +114,7 @@ function ProfileFieldsContent(): ReactElement {
       )}
       {(editing !== undefined || newDraft !== null) && (
         <ProfileFieldDialog
-          activeDefinitions={activeDefinitions}
+          activeCustomDefinitions={activeCustomDefinitions}
           {...(editing ? { definition: editing } : {})}
           {...(newDraft ? { initialDraft: newDraft } : {})}
           onClose={() => {

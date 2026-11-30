@@ -93,16 +93,16 @@ export function toDefinitionRequest(
 
 export function validateDefinitionDraft(
   draft: DefinitionDraft,
-  context: { activeDefinitions: number; creating: boolean },
+  context: { activeCustomDefinitions: number; creating: boolean },
 ): string[] {
   const errors: string[] = [];
   if (!draft.stableKey.trim()) errors.push("Stable key is required");
   if (!draft.label.trim()) errors.push("Label is required");
   if (!draft.displaySection.trim()) errors.push("Section is required");
-  if (draft.active && context.creating && context.activeDefinitions >= 100) {
+  if (draft.active && context.creating && context.activeCustomDefinitions >= 100) {
     errors.push("100 active fields");
   }
-  if (draft.options.length > 100) errors.push("100 options");
+  if (draft.options.filter((option) => option.active).length > 100) errors.push("100 options");
   if (draft.options.some((option) => !option.label.trim()))
     errors.push("Option labels are required");
   const select = draft.type === "SINGLE_SELECT" || draft.type === "MULTI_SELECT";

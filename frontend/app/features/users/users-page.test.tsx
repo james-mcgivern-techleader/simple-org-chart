@@ -117,6 +117,25 @@ describe("UsersPage position occupancy", () => {
     vi.unstubAllGlobals();
   });
 
+  it("does not expose complete People profiles to ordinary users", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (path(input) === "/api/session")
+        return json({
+          ...session,
+          user: { ...session.user, roles: ["USER"] },
+        });
+      if (path(input) === "/api/csrf")
+        return json({ parameterName: "_csrf", headerName: "X-XSRF-TOKEN", token: "csrf" });
+      return json({}, 404);
+    });
+    renderPage(fetchMock);
+
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
+    expect(fetchMock.mock.calls.some(([input]) => path(input).startsWith("/api/users"))).toBe(
+      false,
+    );
+  });
+
   it("resolves the People table through position, role, team, and manager catalogues", async () => {
     renderPage(
       vi.fn(async (input: RequestInfo | URL) => {

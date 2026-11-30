@@ -29,7 +29,7 @@ import {
 } from "./model";
 
 type Props = {
-  activeDefinitions: number;
+  activeCustomDefinitions: number;
   definition?: ProfileFieldDefinitionResponse;
   initialDraft?: DefinitionDraft;
   onClose: () => void;
@@ -47,7 +47,7 @@ function confirmationTitle(
 
 // eslint-disable-next-line complexity, max-lines-per-function -- one editor coordinates server locks, option lifecycle, and two explicit confirmations
 export function ProfileFieldDialog({
-  activeDefinitions,
+  activeCustomDefinitions,
   definition,
   initialDraft,
   onClose,
@@ -58,13 +58,13 @@ export function ProfileFieldDialog({
   const [draft, setDraft] = useState<DefinitionDraft>(() =>
     definition
       ? toDefinitionDraft(definition)
-      : (initialDraft ?? newDefinitionDraft("SHORT_TEXT", activeDefinitions)),
+      : (initialDraft ?? newDefinitionDraft("SHORT_TEXT", activeCustomDefinitions)),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const errors = validateDefinitionDraft(draft, { activeDefinitions, creating });
+  const errors = validateDefinitionDraft(draft, { activeCustomDefinitions, creating });
   const select = draft.type === "SINGLE_SELECT" || draft.type === "MULTI_SELECT";
   const consequential =
     definition !== undefined &&
@@ -267,7 +267,7 @@ export function ProfileFieldDialog({
                     </Stack>
                   ))}
                   <Button
-                    disabled={draft.options.length >= 100}
+                    disabled={draft.options.filter((option) => option.active).length >= 100}
                     onClick={() =>
                       update("options", [
                         ...draft.options,

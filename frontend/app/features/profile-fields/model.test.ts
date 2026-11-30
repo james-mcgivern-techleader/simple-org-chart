@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ProfileFieldDefinitionResponse } from "../../api/generated/types.gen";
 import {
+  activeCustomDefinitionCount,
   customFieldTypes,
   newDefinitionDraft,
   toDefinitionDraft,
@@ -74,11 +75,45 @@ describe("profile field definition model", () => {
   it("enforces the active custom-definition limit without charging system fields", () => {
     const scalar = newDefinitionDraft("SHORT_TEXT", 100);
     expect(
-      validateDefinitionDraft(scalar, { activeCustomDefinitions: 99, creating: true }),
+      validateDefinitionDraft(scalar, { activeCustomDefinitions: 99, originalActive: null }),
     ).not.toContain("100 active fields");
     expect(
-      validateDefinitionDraft(scalar, { activeCustomDefinitions: 100, creating: true }),
+      validateDefinitionDraft(scalar, { activeCustomDefinitions: 100, originalActive: null }),
     ).toContain("100 active fields");
+  });
+
+  it("allows an inactive custom definition to reactivate when 99 are active", () => {
+    const draft = toDefinitionDraft({ ...existing, active: false });
+    draft.active = true;
+    expect(
+      validateDefinitionDraft(draft, { activeCustomDefinitions: 99, originalActive: false }),
+    ).not.toContain("100 active fields");
+  });
+
+  it("blocks an inactive custom definition from reactivating when 100 are active", () => {
+    const draft = toDefinitionDraft({ ...existing, active: false });
+    draft.active = true;
+    expect(
+      validateDefinitionDraft(draft, { activeCustomDefinitions: 100, originalActive: false }),
+    ).toContain("100 active fields");
+  });
+
+  it("allows edits to an already-active custom definition when 100 are active", () => {
+    const draft = toDefinitionDraft(existing);
+    draft.label = "Updated languages";
+    expect(
+      validateDefinitionDraft(draft, { activeCustomDefinitions: 100, originalActive: true }),
+    ).not.toContain("100 active fields");
+  });
+
+  it("excludes system and inactive custom definitions from active custom capacity", () => {
+    expect(
+      activeCustomDefinitionCount([
+        existing,
+        { ...existing, id: "system", origin: "SYSTEM", customFieldType: null },
+        { ...existing, id: "inactive", active: false },
+      ]),
+    ).toBe(1);
   });
 
   it("counts only active select options toward the option limit", () => {
@@ -98,7 +133,7 @@ describe("profile field definition model", () => {
       })),
     ];
     expect(
-      validateDefinitionDraft(select, { activeCustomDefinitions: 1, creating: true }),
+      validateDefinitionDraft(select, { activeCustomDefinitions: 1, originalActive: null }),
     ).not.toContain("100 options");
     select.options.push({
       id: null,
@@ -107,7 +142,7 @@ describe("profile field definition model", () => {
       active: true,
     });
     expect(
-      validateDefinitionDraft(select, { activeCustomDefinitions: 1, creating: true }),
+      validateDefinitionDraft(select, { activeCustomDefinitions: 1, originalActive: null }),
     ).toContain("100 options");
   });
 });

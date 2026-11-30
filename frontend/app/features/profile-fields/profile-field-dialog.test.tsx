@@ -70,6 +70,29 @@ describe("ProfileFieldDialog", () => {
     expect(screen.getByRole("button", { name: "Add option" })).toBeEnabled();
   });
 
+  it("blocks reactivating an inactive custom field at active custom capacity", () => {
+    renderWithTheme(
+      <ProfileFieldDialog
+        activeCustomDefinitions={100}
+        definition={{
+          ...system,
+          origin: "CUSTOM",
+          customFieldType: "SHORT_TEXT",
+          active: false,
+          userHideable: true,
+          hideabilityLocked: false,
+          deletionLocked: false,
+        }}
+        onClose={vi.fn()}
+        onDelete={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Active" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("100 active fields");
+    expect(screen.getByRole("button", { name: "Save field" })).toBeDisabled();
+  });
+
   it("locks system identity/type/hideability and does not offer deletion", () => {
     renderWithTheme(
       <ProfileFieldDialog

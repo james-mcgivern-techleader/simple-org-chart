@@ -35,6 +35,13 @@ export type DefinitionDraft = {
   options: DefinitionOptionDraft[];
 };
 
+export function activeCustomDefinitionCount(
+  definitions: readonly ProfileFieldDefinitionResponse[],
+): number {
+  return definitions.filter((definition) => definition.active && definition.origin === "CUSTOM")
+    .length;
+}
+
 export function newDefinitionDraft(type: CustomFieldType, displayOrder: number): DefinitionDraft {
   return {
     stableKey: "",
@@ -93,13 +100,13 @@ export function toDefinitionRequest(
 
 export function validateDefinitionDraft(
   draft: DefinitionDraft,
-  context: { activeCustomDefinitions: number; creating: boolean },
+  context: { activeCustomDefinitions: number; originalActive: boolean | null },
 ): string[] {
   const errors: string[] = [];
   if (!draft.stableKey.trim()) errors.push("Stable key is required");
   if (!draft.label.trim()) errors.push("Label is required");
   if (!draft.displaySection.trim()) errors.push("Section is required");
-  if (draft.active && context.creating && context.activeCustomDefinitions >= 100) {
+  if (draft.active && context.originalActive !== true && context.activeCustomDefinitions >= 100) {
     errors.push("100 active fields");
   }
   if (draft.options.filter((option) => option.active).length > 100) errors.push("100 options");

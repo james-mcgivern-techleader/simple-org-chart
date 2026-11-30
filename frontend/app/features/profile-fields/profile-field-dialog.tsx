@@ -64,7 +64,10 @@ export function ProfileFieldDialog({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const errors = validateDefinitionDraft(draft, { activeCustomDefinitions, creating });
+  const errors = validateDefinitionDraft(draft, {
+    activeCustomDefinitions,
+    originalActive: definition?.active ?? null,
+  });
   const select = draft.type === "SINGLE_SELECT" || draft.type === "MULTI_SELECT";
   const consequential =
     definition !== undefined &&

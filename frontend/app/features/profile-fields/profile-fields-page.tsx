@@ -19,7 +19,12 @@ import type { ProfileFieldDefinitionResponse } from "../../api/generated/types.g
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { ProfileFieldDialog } from "./profile-field-dialog";
-import { definitionTypeLabel, newDefinitionDraft, type DefinitionDraft } from "./model";
+import {
+  activeCustomDefinitionCount,
+  definitionTypeLabel,
+  newDefinitionDraft,
+  type DefinitionDraft,
+} from "./model";
 import { useProfileFields } from "./use-profile-fields";
 
 export function ProfileFieldsPage(): ReactElement {
@@ -35,9 +40,7 @@ function ProfileFieldsContent(): ReactElement {
   const [editing, setEditing] = useState<ProfileFieldDefinitionResponse | null | undefined>();
   const [newDraft, setNewDraft] = useState<DefinitionDraft | null>(null);
   const definitions = state.status === "loaded" ? state.definitions : [];
-  const activeCustomDefinitions = definitions.filter(
-    (definition) => definition.active && definition.origin === "CUSTOM",
-  ).length;
+  const activeCustomDefinitions = activeCustomDefinitionCount(definitions);
 
   return (
     <Stack spacing={3.5}>

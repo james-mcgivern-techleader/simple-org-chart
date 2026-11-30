@@ -19,7 +19,7 @@ public class ProfileApiExceptionHandler {
     }
     @ExceptionHandler(org.springframework.web.multipart.MultipartException.class)
     ResponseEntity<ApiError> invalidMultipart(org.springframework.web.multipart.MultipartException exception,HttpServletRequest request) {
-        if((request.getContextPath()+"/api/profile/photo").equals(request.getRequestURI())) {
+        if(request.getRequestURI().substring(request.getContextPath().length()).matches("/api/(?:profile/photo|users/[^/]+/profile/photo)")) {
             return exception instanceof org.springframework.web.multipart.MaxUploadSizeExceededException ? largePhoto(request) : invalidPhoto(request);
         }
         // Preserve the existing shared multipart error contract for import endpoints.

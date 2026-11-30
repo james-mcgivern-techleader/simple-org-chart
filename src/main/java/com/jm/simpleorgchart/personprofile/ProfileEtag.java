@@ -5,7 +5,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-import com.jm.simpleorgchart.user.UserProfileResponse;
 
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.SerializationFeature;
@@ -17,7 +16,7 @@ public final class ProfileEtag {
 			.enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
 			.enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
 	private ProfileEtag() { }
-	public static String of(UserProfileResponse response) {
+	public static String of(Object response) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsString(response).getBytes(StandardCharsets.UTF_8));
 			return "\"profile-" + HexFormat.of().formatHex(digest) + "\"";

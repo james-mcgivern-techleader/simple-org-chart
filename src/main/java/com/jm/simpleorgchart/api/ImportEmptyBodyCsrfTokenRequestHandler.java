@@ -36,7 +36,7 @@ public final class ImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRe
 		// The photo upload contains exactly one file part. Require header CSRF so authentication
         // and CSRF rejection never trigger servlet multipart parsing through getParameter().
         boolean photoUpload="PUT".equals(request.getMethod())
-                && (request.getContextPath()+"/api/profile/photo").equals(request.getRequestURI());
+                && (request.getRequestURI().substring(request.getContextPath().length()).matches("/api/(?:profile/photo|users/[^/]+/profile/photo)"));
         if (photoUpload || route != null && route.requiresEmptyBody()) {
 			return request.getHeader(csrfToken.getHeaderName());
 		}

@@ -67,6 +67,41 @@ public class CustomProfileValueService {
 		return values.findAllByPersonIdOrderByDefinitionId(personId).stream().map(PersonCustomFieldValue::toValue).toList();
 	}
 
+	/** Explicit administrator removal; inactive values cannot be edited or introduced. */
+	@Transactional
+	public void removeArchivedValues(UUID personId, List<ArchivedProfileValueRemoval> removals) {
+		if (removals.isEmpty()) return;
+		OrganisationWrite write = writeGuard.lock();
+		Map<UUID, PersonCustomFieldValue> stored = new HashMap<>();
+		for (var value : values.findAllByPersonIdOrderByDefinitionId(personId)) stored.put(value.getDefinitionId(), value);
+		Set<UUID> seen = new HashSet<>();
+		for (var removal : removals) {
+			if (removal == null || removal.definitionId() == null || !seen.add(removal.definitionId())) throw new IllegalArgumentException("Invalid archived removal");
+			var value = stored.get(removal.definitionId());
+			if (value == null) throw new IllegalArgumentException("Archived value is unavailable");
+			var definition = definitions.findById(removal.definitionId()).orElseThrow();
+			if (removal.optionIds() == null) {
+				if (definition.isActive() && !hasOnlyArchivedSelection(value, definition)) throw new IllegalArgumentException("Only wholly archived values can be removed");
+			} else {
+				var ids = removal.optionIds();
+				if (ids.isEmpty() || ids.stream().anyMatch(Objects::isNull) || new HashSet<>(ids).size() != ids.size()) throw new IllegalArgumentException("Invalid archived selections");
+				var selected = value.getType() == CustomFieldType.MULTI_SELECT ? value.getSelectedOptionIds()
+						: value.getType() == CustomFieldType.SINGLE_SELECT ? List.of(value.getSingleOptionId()) : List.<UUID>of();
+				if (!selected.containsAll(ids) || (definition.isActive() && !inactiveOptionIds(definition).containsAll(ids))) throw new IllegalArgumentException("Archived selection is unavailable");
+			}
+		}
+		for (var removal : removals) {
+			var value = stored.get(removal.definitionId());
+			if (removal.optionIds() == null || value.getType() == CustomFieldType.SINGLE_SELECT) values.delete(value);
+			else {
+				var retained = value.getSelectedOptionIds().stream().filter(id -> !removal.optionIds().contains(id)).toList();
+				if (retained.isEmpty()) values.delete(value);
+				else value.replaceSelections(retained, false, Set.of());
+			}
+		}
+		values.flush(); searchRefresh.refreshPerson(personId); write.markChanged();
+	}
+
 	private List<CustomProfileValue> replace(UUID personId, List<CustomProfileValueCommand> commands, boolean preserveArchived) {
 		Objects.requireNonNull(personId, "Person ID is required");
 		List<CustomProfileValueCommand> requested = commands == null ? List.of() : List.copyOf(commands);

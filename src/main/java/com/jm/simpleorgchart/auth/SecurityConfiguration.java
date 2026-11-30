@@ -149,7 +149,8 @@ public class SecurityConfiguration {
 				.access((authentication, context) -> new AuthorizationDecision(
 						applicationSetupAuthorization.canMutateNormally(authentication.get())
 						&& localUserAuthorization.hasRole(authentication.get(), UserRole.USER)))
-				.requestMatchers("/api/users", "/api/users/**", "/api/positions", "/api/positions/**")
+				.requestMatchers("/api/users", "/api/users/**", "/api/positions", "/api/positions/**",
+						"/api/profile-field-definitions", "/api/profile-field-definitions/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						applicationSetupAuthorization.canRead(authentication.get())
 						&& localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)

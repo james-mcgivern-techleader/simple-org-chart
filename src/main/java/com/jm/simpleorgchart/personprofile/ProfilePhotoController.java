@@ -24,6 +24,19 @@ public class ProfilePhotoController {
     @Operation(operationId="replaceProfilePhoto")
     public ResponseEntity<Void> replace(Authentication authentication,MultipartHttpServletRequest request,
             @RequestPart("photo") MultipartFile photo) {
+        return upload(owner(authentication),request,photo);
+    }
+    @PutMapping(value="/api/users/{id}/profile/photo",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+    @Operation(operationId="replaceUserProfilePhoto")
+    public ResponseEntity<Void> replaceAdmin(@PathVariable UUID id,MultipartHttpServletRequest request,@RequestPart("photo") MultipartFile photo) {
+        return upload(id,request,photo);
+    }
+    @DeleteMapping("/api/users/{id}/profile/photo")
+    @PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
+    @Operation(operationId="deleteUserProfilePhoto")
+    public ResponseEntity<Void> deleteAdmin(@PathVariable UUID id) {service.delete(id);return ResponseEntity.noContent().build();}
+    private ResponseEntity<Void> upload(UUID id,MultipartHttpServletRequest request,MultipartFile photo) {
         if(request.getContentLengthLong()>ProfilePhotoProcessor.MAX_INPUT || photo.getSize()>ProfilePhotoProcessor.MAX_INPUT) {
             throw new ProfilePhotoProcessor.PhotoTooLarge();
         }
@@ -35,7 +48,7 @@ public class ProfilePhotoController {
             if(!parts.isEmpty() && (parts.size()!=1 || parts.stream().anyMatch(part -> !"photo".equals(part.getName())
                     || part.getSubmittedFileName()==null || part.getSubmittedFileName().isBlank()))) throw invalidMultipart();
             try(var stream=photo.getInputStream()) {
-                service.replace(owner(authentication),processor.process(stream,photo.getContentType(),photo.getSize()));
+                service.replace(id,processor.process(stream,photo.getContentType(),photo.getSize()));
             }
         } catch(IOException | ServletException exception) { throw invalidMultipart(); }
         return ResponseEntity.noContent().build();

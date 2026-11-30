@@ -64,7 +64,7 @@ public class ProfileFieldCatalogue {
 				|| !definition.getDisplaySection().equals(required.displaySection())
 				|| definition.getDisplayOrder() != required.displayOrder()
 				|| !definition.isActive()
-				|| definition.isUserHideable() != required.userHideable()
+				|| (!required.userHideable() && definition.isUserHideable())
 				|| !definition.isKeyLocked()
 				|| !definition.isTypeLocked()
 				|| definition.isHideabilityLocked() != !required.userHideable()

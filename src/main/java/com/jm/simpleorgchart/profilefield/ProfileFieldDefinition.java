@@ -194,6 +194,14 @@ public class ProfileFieldDefinition {
 		this.userHideable = userHideable;
 	}
 
+	/** Only the optional system privacy policy is administrator-owned. */
+	public void replaceSystemHideability(boolean userHideable) {
+		if (origin != ProfileFieldOrigin.SYSTEM || hideabilityLocked) {
+			throw new IllegalArgumentException("System hideability is locked");
+		}
+		this.userHideable = userHideable;
+	}
+
 	public void setActive(boolean active) {
 		if (origin != ProfileFieldOrigin.CUSTOM) throw new IllegalArgumentException("Only custom definitions may be changed");
 		this.active = active;

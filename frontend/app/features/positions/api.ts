@@ -7,6 +7,7 @@ import {
   zReplacePositionResponse,
   zAssignPositionOccupantResponse,
 } from "../../api/generated/zod.gen";
+import { canonicalUuidPattern } from "../../api/canonical-uuid";
 import { parseApiResponse } from "../../api/parse-response";
 import { parseApiError } from "../../conflict-response";
 import type { ApiRequest } from "../../auth/session";
@@ -20,7 +21,7 @@ export type PositionOptionListResult =
 const positionOptionListSchema = z.array(
   z
     .object({
-      id: z.uuid(),
+      id: z.string().regex(canonicalUuidPattern),
       fullName: z.string().nullable(),
       jobRole: z.string(),
       team: z.string().nullable(),

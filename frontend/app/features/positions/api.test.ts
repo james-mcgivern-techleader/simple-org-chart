@@ -56,6 +56,52 @@ describe("positions API", () => {
     expect(request).toHaveBeenCalledExactlyOnceWith("/api/position-options", { method: "GET" });
   });
 
+  it("accepts canonical position option UUIDs without RFC version or variant restrictions", async () => {
+    const options = [
+      {
+        id: "80000000-0000-0000-0000-000000000001",
+        fullName: null,
+        jobRole: "Imported Director",
+        team: null,
+      },
+      {
+        id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        fullName: "Ada Lovelace",
+        jobRole: "Engineering Director",
+        team: "Platform",
+      },
+      {
+        id: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+        fullName: "Grace Hopper",
+        jobRole: "Principal Engineer",
+        team: null,
+      },
+    ];
+    const request = vi.fn<ApiRequest>().mockResolvedValue(result(options));
+
+    await expect(listPositionOptions(request)).resolves.toEqual({
+      status: "success",
+      positions: options,
+    });
+  });
+
+  it.each([
+    "1-1-1-1-1",
+    "80000000000000000000000000000001",
+    "80000000-0000-0000-0000-00000000000g",
+    "80000000-0000-0000-0000-000000000001\n",
+    " 80000000-0000-0000-0000-000000000001",
+    "{80000000-0000-0000-0000-000000000001}",
+  ])("rejects a malformed or noncanonical position option UUID: %s", async (id) => {
+    const request = vi
+      .fn<ApiRequest>()
+      .mockResolvedValue(
+        result([{ id, fullName: null, jobRole: "Imported Director", team: null }]),
+      );
+
+    await expect(listPositionOptions(request)).resolves.toEqual({ status: "failure" });
+  });
+
   it.each([
     ["administrator identity", { email: "ada@example.com" }],
     ["administrator structure", { managerPositionId: position.id }],

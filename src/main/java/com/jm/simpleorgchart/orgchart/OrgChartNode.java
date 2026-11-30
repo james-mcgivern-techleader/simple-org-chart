@@ -8,7 +8,7 @@ import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.user.User;
 
 public record OrgChartNode(UUID id, UUID managerPositionId, User occupant, Team team, JobRole jobRole,
-		long reportCount, List<OrgChartNode> reports) {
+		long reportCount, List<OrgChartNode> reports, String visibleEmail, String visibleSupplierName) {
 
 	public OrgChartNode {
 		reports = List.copyOf(reports);

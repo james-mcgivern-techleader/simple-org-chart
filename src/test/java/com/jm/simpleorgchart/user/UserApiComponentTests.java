@@ -54,6 +54,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	@Autowired MockMvc mockMvc;
 	@Autowired JsonMapper jsonMapper;
 	@Autowired UserRepository users;
+	@Autowired UserService userService;
 	@Autowired PositionRepository positions;
 	@Autowired JobRoleRepository roles;
 
@@ -141,8 +142,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void listAndSearchResponsesAreNarrowAndExposePositionIdWithoutUserOwnedStructure() throws Exception {
 		Position position = vacancy();
-		users.saveAndFlush(User.create(
-				"Search Target", EmailAddress.of("target@example.com"), position.getId(), Set.of(UserRole.USER)));
+		userService.create(new UserCommand("Search Target", "target@example.com", position.getId(), Set.of(UserRole.USER)));
 
 		perform(get("/api/users").queryParam("searchField", "fullName").queryParam("query", "Search Target"))
 				.andExpect(status().isOk())

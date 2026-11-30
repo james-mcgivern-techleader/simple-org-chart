@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
+import com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository;
+import com.jm.simpleorgchart.directory.DirectorySearchDocument;
+import com.jm.simpleorgchart.directory.DirectorySearchQuery;
 import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.position.PositionOccupiedException;
 import com.jm.simpleorgchart.position.PositionService;
@@ -20,6 +23,7 @@ public class UserService {
 
 	private final DirectorySearchRefreshService searchRefresh;
 
+	private final DirectorySearchDocumentRepository searchDocuments;
 	private final UserRepository repository;
 	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
@@ -28,7 +32,9 @@ public class UserService {
 			UserRepository repository,
 			PositionService positionService,
 			OrganisationWriteGuard organisationWriteGuard,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh,
+			DirectorySearchDocumentRepository searchDocuments) {
+		this.searchDocuments = searchDocuments;
 		this.searchRefresh = searchRefresh;
 		this.repository = repository;
 		this.positionService = positionService;
@@ -64,7 +70,17 @@ public class UserService {
 	}
 
 	public List<User> search(UserSearchQuery query) {
-		return repository.searchByFullName(query.escapedLikeValue());
+		return searchPage(query.value(), 0, 100).users();
+	}
+
+	public UserListPage searchPage(String query, int page, int size) {
+		if (page < 0 || size < 1 || size > 100 || (long)page * size > 10_000) throw new IllegalArgumentException("Invalid search page");
+		var result = searchDocuments.search(DirectorySearchDocument.Scope.ADMIN,
+				DirectorySearchQuery.of(query, page * size, size));
+		var found = repository.findAllById(result.items().stream().map(DirectorySearchDocument::personId).toList());
+		var byId = found.stream().collect(java.util.stream.Collectors.toMap(User::getId, java.util.function.Function.identity()));
+		var ordered = result.items().stream().map(item -> byId.get(item.personId())).filter(java.util.Objects::nonNull).toList();
+		return new UserListPage(ordered, page, size, result.total(), Math.toIntExact((result.total() + size - 1) / size));
 	}
 
 	@Transactional

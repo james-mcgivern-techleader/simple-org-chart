@@ -34,7 +34,7 @@ class UserServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository.class));
 		when(guard.lock()).thenReturn(write);
 	}
 

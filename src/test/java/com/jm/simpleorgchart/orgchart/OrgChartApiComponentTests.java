@@ -85,7 +85,8 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$[0].id").value(root.getId().toString()))
 			.andExpect(jsonPath("$[0].managerPositionId").isEmpty())
 			.andExpect(jsonPath("$[0].occupancy").value("OCCUPIED"))
-			.andExpect(jsonPath("$[0].occupant.*", hasSize(5)))
+			.andExpect(jsonPath("$[0].occupant.*", hasSize(4)))
+			.andExpect(jsonPath("$[0].occupant.roles").doesNotExist())
 			.andExpect(jsonPath("$[0].occupant.id").value(reader.getId().toString()))
 			.andExpect(jsonPath("$[0].occupant.supplierName").value("Partner"))
 			.andExpect(jsonPath("$[0].team.*", hasSize(3)))
@@ -97,7 +98,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 			.andExpect(jsonPath("$[0].reports[0].occupant").isEmpty())
 			.andExpect(jsonPath("$[0].reports[0].jobRole.name").value("Engineer"))
 			.andExpect(jsonPath("$[0].reports[0].reports[0].occupant.id").value(report.getId().toString()))
-			.andExpect(jsonPath("$[0].reports[0].reports[0].occupant.supplierName").isEmpty());
+			.andExpect(jsonPath("$[0].reports[0].reports[0].occupant.supplierName").doesNotExist());
 	}
 
 	@Test void defaultAndProgressiveReadOnlyRequestedLevelsUsingPositionIds() throws Exception {

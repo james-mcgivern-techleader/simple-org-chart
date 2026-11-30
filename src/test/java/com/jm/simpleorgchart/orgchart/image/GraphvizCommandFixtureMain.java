@@ -51,10 +51,10 @@ public final class GraphvizCommandFixtureMain {
 
 	static List<OrgChartNode> vacancyForest() {
 		var role = JobRole.create("Lead <R&D>");
-		var leaf = new OrgChartNode(new UUID(0, 13), new UUID(0, 12), null, null, role, 0, List.of());
+		var leaf = new OrgChartNode(new UUID(0, 13), new UUID(0, 12), null, null, role, 0, List.of(), null, null);
 		var manager = new OrgChartNode(new UUID(0, 12), new UUID(0, 11), null,
-				Team.create("Dark", "#123456"), role, 1, List.of(leaf));
-		return List.of(new OrgChartNode(new UUID(0, 11), null, null, null, role, 1, List.of(manager)));
+				Team.create("Dark", "#123456"), role, 1, List.of(leaf), null, null);
+		return List.of(new OrgChartNode(new UUID(0, 11), null, null, null, role, 1, List.of(manager), null, null));
 	}
 
 	private static void prepareStubbornChild(String ready) throws IOException {

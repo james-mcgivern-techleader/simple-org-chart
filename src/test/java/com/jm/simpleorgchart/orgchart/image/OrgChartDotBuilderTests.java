@@ -2,8 +2,6 @@ package com.jm.simpleorgchart.orgchart.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Set;
@@ -25,8 +23,8 @@ class OrgChartDotBuilderTests {
 
 	@Test
 	void mixedTreeUsesPositionIdsEvenWhenOccupiedUserIdsDiffer() {
-		var leaf = new OrgChartNode(new UUID(0, 91), new UUID(0, 90), null, null, JobRole.create("Engineer"), 0, List.of());
-		var occupied = new OrgChartNode(new UUID(0, 90), null, node(1).occupant(), null, JobRole.create("Director"), 1, List.of(leaf));
+		var leaf = new OrgChartNode(new UUID(0, 91), new UUID(0, 90), null, null, JobRole.create("Engineer"), 0, List.of(), null, null);
+		var occupied = new OrgChartNode(new UUID(0, 90), null, node(1).occupant(), null, JobRole.create("Director"), 1, List.of(leaf), node(1).occupant().getEmail().value(), node(1).occupant().getSupplierName());
 		String dot = new OrgChartDotBuilder().build(List.of(occupied));
 		assertThat(dot).contains("position_0000000000000000000000000000005a -> position_0000000000000000000000000000005b",
 				"<B>Person 1</B>", "<B>Vacant</B>", "DASHED");
@@ -92,7 +90,7 @@ class OrgChartDotBuilderTests {
 	@CsvSource({"#000000,#ffffff", "#ffffff,#000000", "#757575,#ffffff", "#767676,#000000", "#00ff00,#000000", "#0000ff,#ffffff"})
 	void derivesTextColourFromRelativeLuminance(String background, String foreground) {
 		var plain = node(1);
-		String dot = new OrgChartDotBuilder().build(List.of(new OrgChartNode(plain.id(), null, plain.occupant(), Team.create("Team", background), null, 0, List.of())));
+		String dot = new OrgChartDotBuilder().build(List.of(new OrgChartNode(plain.id(), null, plain.occupant(), Team.create("Team", background), null, 0, List.of(), plain.occupant().getEmail().value(), plain.occupant().getSupplierName())));
 		assertThat(dot).contains("BGCOLOR=\"" + background + "\"", "<FONT COLOR=\"" + foreground + "\">");
 	}
 
@@ -160,10 +158,8 @@ class OrgChartDotBuilderTests {
 	void escapesEveryDisplayedFieldAndNormalizesNewlinesBeforeWritingHtmlLabels() {
 		String hostile = "É\"\\<>&\r\ni\ni\ri";
 		var employee = node(1, hostile, hostile, JobRole.create(hostile), List.of());
-		// The domain value rejects hostile email syntax; exercise the builder boundary with the same value accessor.
-		EmailAddress email = mock(EmailAddress.class);
-		when(email.value()).thenReturn(hostile);
-		employee.occupant().synchronizeEmail(email);
+		// Exercise the presentation boundary with an explicitly projected hostile string.
+		employee = withVisibleEmail(employee, hostile);
 		String dot = new OrgChartDotBuilder().build(List.of(employee));
 		assertThat(dot).contains("<B>◆ É&quot;&#92;&lt;&gt;&amp; i i i ◆</B>",
 				"<B>É&quot;&#92;&lt;&gt;&amp; i i i</B>", ">É&quot;&#92;&lt;&gt;&amp; i i i</FONT>");
@@ -179,7 +175,7 @@ class OrgChartDotBuilderTests {
 	@Test
 	void rejectsColourAttributeInjectionWithoutIncludingPayloadInFailure() {
 		var employee = node(1);
-		var hostile = new OrgChartNode(employee.id(), null, employee.occupant(), Team.create("Team", "\" href=\"secret"), null, 0, List.of());
+		var hostile = new OrgChartNode(employee.id(), null, employee.occupant(), Team.create("Team", "\" href=\"secret"), null, 0, List.of(), employee.occupant().getEmail().value(), employee.occupant().getSupplierName());
 		assertThatThrownBy(() -> new OrgChartDotBuilder().build(List.of(hostile)))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid team colour");
 	}
@@ -200,9 +196,13 @@ class OrgChartDotBuilderTests {
 		String wide = "W".repeat(34);
 		var employee = node(1, wide, null, JobRole.create(wide), List.of());
 		var contractor = node(2, wide, wide, JobRole.create(wide), List.of());
-		employee.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
-		contractor.occupant().synchronizeEmail(EmailAddress.of("m".repeat(34) + "@example.com"));
-		return List.of(employee, contractor);
+		String email = "m".repeat(34) + "@example.com";
+		return List.of(withVisibleEmail(employee, email), withVisibleEmail(contractor, email));
+	}
+
+	private static OrgChartNode withVisibleEmail(OrgChartNode node, String email) {
+		return new OrgChartNode(node.id(), node.managerPositionId(), node.occupant(), node.team(), node.jobRole(),
+				node.reportCount(), node.reports(), email, node.visibleSupplierName());
 	}
 
 	static OrgChartNode node(int id, String name, String supplier, JobRole role, List<OrgChartNode> reports) {
@@ -212,6 +212,6 @@ class OrgChartDotBuilderTests {
 						Set.of(UserRole.USER));
 		if (role == null && supplier != null) ReflectionTestUtils.setField(user, "supplierName", supplier);
 		ReflectionTestUtils.setField(user, "id", new UUID(0, id));
-		return new OrgChartNode(new UUID(0, id), null, user, null, role, reports.size(), reports);
+		return new OrgChartNode(new UUID(0, id), null, user, null, role, reports.size(), reports, user.getEmail().value(), user.getSupplierName());
 	}
 }

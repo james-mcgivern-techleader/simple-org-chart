@@ -145,6 +145,17 @@ public class SecurityConfiguration {
 				.requestMatchers("/api/setup/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						localUserAuthorization.isKnown(authentication.get())))
+				.requestMatchers("/api/directory/**", "/api/position-options")
+				.access((authentication, context) -> new AuthorizationDecision(
+						applicationSetupAuthorization.canMutateNormally(authentication.get())
+						&& localUserAuthorization.hasRole(authentication.get(), UserRole.USER)))
+				.requestMatchers("/api/users", "/api/users/**", "/api/positions", "/api/positions/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						applicationSetupAuthorization.canRead(authentication.get())
+						&& localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)
+						&& (context.getRequest().getMethod().equals("GET") || context.getRequest().getMethod().equals("HEAD")
+							|| context.getRequest().getMethod().equals("OPTIONS")
+							|| applicationSetupAuthorization.canMutateNormally(authentication.get()))))
 				.requestMatchers(HttpMethod.GET, "/api/**")
 				.access((authentication, context) -> new AuthorizationDecision(
 						applicationSetupAuthorization.canRead(authentication.get())))

@@ -43,21 +43,20 @@ class OrgChartControllerTests {
 	private OrgChartService service;
 
 
-	@Test void returnsExactOccupiedShapeWithSortedRoles() throws Exception {
+	@Test void returnsExactOccupiedShapeWithoutApplicationRoles() throws Exception {
 		JobRole role = JobRole.create("Director");
 		User user = User.create("Reader", EmailAddress.of("reader@example.com"), UUID.randomUUID(), "Partner", Set.of(UserRole.USER, UserRole.ADMIN));
-		when(service.getOrgChart()).thenReturn(List.of(new OrgChartNode(user.getPositionId(), null, user, null, role, 0, List.of())));
+		when(service.getOrgChart()).thenReturn(List.of(new OrgChartNode(user.getPositionId(), null, user, null, role, 0, List.of(), user.getEmail().value(), user.getSupplierName())));
 		mockMvc.perform(get("/api/org-chart").with(oidcLogin().oidcUser(principal(user.getId()))))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].*", hasSize(8)))
 			.andExpect(jsonPath("$[0].occupancy").value("OCCUPIED"))
-			.andExpect(jsonPath("$[0].occupant.*", hasSize(5)))
+			.andExpect(jsonPath("$[0].occupant.*", hasSize(4)))
 			.andExpect(jsonPath("$[0].occupant.id").value(user.getId().toString()))
 			.andExpect(jsonPath("$[0].occupant.fullName").value("Reader"))
 			.andExpect(jsonPath("$[0].occupant.email").value("reader@example.com"))
 			.andExpect(jsonPath("$[0].occupant.supplierName").value("Partner"))
-			.andExpect(jsonPath("$[0].occupant.roles[0]").value("ADMIN"))
-			.andExpect(jsonPath("$[0].occupant.roles[1]").value("USER"));
+			.andExpect(jsonPath("$[0].occupant.roles").doesNotExist());
 	}
 
 	@Test void positionProgressiveRouteReturnsAnArrayAndLegacyRoutesAreAbsent() throws Exception {

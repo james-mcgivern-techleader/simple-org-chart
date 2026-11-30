@@ -26,6 +26,7 @@ import com.jm.simpleorgchart.user.UserNotFoundException;
 
 @ExtendWith(MockitoExtension.class)
 class OrgChartServiceTests {
+	@Mock OrgChartDisclosureRepository disclosure;
 	@Mock PositionRepository positions;
 	@Mock UserRepository users;
 	@Mock TeamService teamService;

@@ -87,7 +87,7 @@ class PositionApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void userReadsAndAdministratorCreatesReplacesAndDeletesWithServerUuidV7() throws Exception {
+	void administratorReadsCreatesReplacesAndDeletesWithServerUuidV7() throws Exception {
 		Team team = teams.saveAndFlush(Team.create("Platform", "#123456"));
 		Position manager = position(null, team.getId(), role);
 		User reader = user("Reader", "reader@example.com", position(null, null, role), Set.of(UserRole.USER));
@@ -108,11 +108,9 @@ class PositionApiComponentTests extends PostgresIntegrationTest {
 		assertThat(created.getResponse().getHeader("Location")).isEqualTo("/api/positions/" + createdId);
 
 		performAs(reader, get("/api/positions/{id}", createdId))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(createdId.toString()));
+				.andExpect(status().isForbidden());
 		performAs(reader, get("/api/positions"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(4)));
+				.andExpect(status().isForbidden());
 
 		performAs(administrator, put("/api/positions/{id}", createdId)
 				.contentType(MediaType.APPLICATION_JSON)

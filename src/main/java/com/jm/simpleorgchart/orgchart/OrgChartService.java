@@ -24,17 +24,20 @@ import com.jm.simpleorgchart.team.TeamService;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.UserOnboardingState;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrgChartService {
+	private final OrgChartDisclosureRepository disclosure;
 	private final PositionRepository positions;
 	private final UserRepository users;
 	private final TeamService teamService;
 	private final JobRoleService jobRoleService;
 
 	public OrgChartService(PositionRepository positions, UserRepository users, TeamService teamService,
-			JobRoleService jobRoleService) {
+			JobRoleService jobRoleService, OrgChartDisclosureRepository disclosure) {
+		this.disclosure = disclosure;
 		this.positions = positions;
 		this.users = users;
 		this.teamService = teamService;
@@ -66,7 +69,7 @@ public class OrgChartService {
 	public OrgChartNode getFocusedOrgChart(UUID userId) {
 		Graph graph = loadGraph();
 		User user = graph.users().get(userId);
-		if (user == null || user.getPositionId() == null) throw new UserNotFoundException(userId);
+		if (user == null || user.getPositionId() == null || user.getOnboardingState() == UserOnboardingState.PROVISIONED) throw new UserNotFoundException(userId);
 		return focusedPosition(graph, user.getPositionId());
 	}
 
@@ -116,11 +119,14 @@ public class OrgChartService {
 	}
 
 	private OrgChartNode enrich(Position position, Graph graph, long count, List<OrgChartNode> reports) {
-		return new OrgChartNode(position.getId(), position.getManagerPositionId(), graph.occupants().get(position.getId()),
-				graph.teams().get(position.getTeamId()), graph.roles().get(position.getJobRole().getId()), count, reports);
+		User occupant = graph.occupants().get(position.getId());
+		OrgChartDisclosureRepository.Fields fields = occupant == null ? null : graph.visible().get(occupant.getId());
+		return new OrgChartNode(position.getId(), position.getManagerPositionId(), occupant,
+				graph.teams().get(position.getTeamId()), graph.roles().get(position.getJobRole().getId()), count, reports,
+				fields == null ? null : fields.email(), fields == null ? null : fields.supplierName());
 	}
 
-	// All four bulk reads share the PostgreSQL repeatable-read snapshot. User roles are join-fetched.
+	// Structural facts and optional-field disclosure share the PostgreSQL repeatable-read snapshot.
 	private Graph loadGraph() {
 		Map<UUID, Position> positionIndex = index(positions.findAllByOrderByIdAsc(), Position::getId);
 		Map<UUID, User> userIndex = index(users.findAllByOrderByIdAsc(), User::getId);
@@ -129,7 +135,7 @@ public class OrgChartService {
 		Map<UUID, User> occupants = new LinkedHashMap<>();
 		for (User user : userIndex.values()) {
 			UUID positionId = user.getPositionId();
-			if (positionId == null) continue;
+			if (positionId == null || user.getOnboardingState() == UserOnboardingState.PROVISIONED) continue;
 			if (!positionIndex.containsKey(positionId)) throw new InvalidOrgChartException("Missing occupied position");
 			if (occupants.putIfAbsent(positionId, user) != null) throw new InvalidOrgChartException("Duplicate position occupant");
 		}
@@ -142,7 +148,7 @@ public class OrgChartService {
 			}
 		}
 		validateReportingGraph(positionIndex);
-		return new Graph(positionIndex, userIndex, occupants, teams, roles, reportsByManager(positionIndex.values().stream().toList()));
+		return new Graph(positionIndex, userIndex, occupants, teams, roles, reportsByManager(positionIndex.values().stream().toList()), disclosure.visibleFields());
 	}
 
 	private <T> Map<UUID, T> index(List<T> values, Function<T, UUID> id) {
@@ -174,5 +180,5 @@ public class OrgChartService {
 	}
 
 	private record Graph(Map<UUID, Position> positions, Map<UUID, User> users, Map<UUID, User> occupants,
-			Map<UUID, Team> teams, Map<UUID, JobRole> roles, Map<UUID, List<Position>> reports) {}
+			Map<UUID, Team> teams, Map<UUID, JobRole> roles, Map<UUID, List<Position>> reports, Map<UUID, OrgChartDisclosureRepository.Fields> visible) {}
 }

@@ -37,14 +37,14 @@ public class PositionController {
 	}
 
 	@GetMapping
-	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "listPositions")
 	public List<PositionResponse> list() {
 		return positionService.listWithOccupants().stream().map(PositionResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")
-	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "getPosition")
 	public PositionResponse get(@PathVariable UUID id) {
 		return response(positionService.get(id));

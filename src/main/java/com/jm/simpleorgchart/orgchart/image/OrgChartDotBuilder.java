@@ -58,17 +58,17 @@ public final class OrgChartDotBuilder {
 		// Colour is an attribute, never free-form HTML; reject invalid persisted data without echoing it.
 		if (background == null || !background.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Invalid team colour");
 		boolean vacant = node.occupant() == null;
-		String name = vacant ? "Vacant" : display(node.occupant().getFullName(), node.occupant().isContractor() ? 30 : 34,
-				48, node.occupant().isContractor() ? CONTRACTOR_MARKER_EM_UNITS : 0);
-		if (!vacant && node.occupant().isContractor()) name = "◆ " + name + " ◆";
+		String name = vacant ? "Vacant" : display(node.occupant().getFullName(), (node.visibleSupplierName() != null) ? 30 : 34,
+				48, (node.visibleSupplierName() != null) ? CONTRACTOR_MARKER_EM_UNITS : 0);
+		if (!vacant && (node.visibleSupplierName() != null)) name = "◆ " + name + " ◆";
 		dot.append("  ").append(id(node)).append(" [class=\"employee-card\", label=<<FONT COLOR=\"")
 				.append(textColour(background)).append("\"><TABLE WIDTH=\"195\" HEIGHT=\"129\" FIXEDSIZE=\"TRUE\"")
 				.append(" STYLE=\"").append(vacant ? "ROUNDED,DASHED" : "ROUNDED").append("\" BORDER=\"1\" COLOR=\"#c5d0f3\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"12\" BGCOLOR=\"")
 				.append(background).append("\"><TR><TD><TABLE BORDER=\"0\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"0\">");
 		appendRow(dot, name, "12", true, false);
 		appendRow(dot, node.jobRole() == null ? null : display(node.jobRole().getName(), 34, 39, 0), "9.75", true, false);
-		appendRow(dot, vacant ? null : display(node.occupant().getEmail().value(), 34, 36, 0), "9", false, false);
-		appendRow(dot, vacant || node.occupant().getSupplierName() == null ? null : display(node.occupant().getSupplierName(), 34, 36, 0), "9", false, true);
+		appendRow(dot, vacant || node.visibleEmail() == null ? null : display(node.visibleEmail(), 34, 36, 0), "9", false, false);
+		appendRow(dot, vacant || node.visibleSupplierName() == null ? null : display(node.visibleSupplierName(), 34, 36, 0), "9", false, true);
 		dot.append("<TR><TD HEIGHT=\"19\"> </TD></TR></TABLE></TD></TR></TABLE></FONT>>];\n");
 	}
 

@@ -1,13 +1,12 @@
 package com.jm.simpleorgchart.orgchart;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
 import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.user.User;
-import com.jm.simpleorgchart.user.UserRole;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -24,21 +23,21 @@ public record OrgChartResponse(
 
 	static OrgChartResponse from(OrgChartNode node) {
 		return new OrgChartResponse(node.id(), node.managerPositionId(),
-				node.occupant() == null ? "VACANT" : "OCCUPIED", Occupant.from(node.occupant()),
+				node.occupant() == null ? "VACANT" : "OCCUPIED", Occupant.from(node),
 				TeamSummary.from(node.team()), JobRoleSummary.from(node.jobRole()), node.reportCount(),
 				node.reports().stream().map(OrgChartResponse::from).toList());
 	}
 
+	@JsonInclude(JsonInclude.Include.NON_NULL)
 	@Schema(name = "OrgChartOccupant")
 	public record Occupant(
 			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String fullName,
-			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String email,
-			@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String supplierName,
-			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UserRole> roles) {
-		static Occupant from(User user) {
-			return user == null ? null : new Occupant(user.getId(), user.getFullName(), user.getEmail().value(),
-					user.getSupplierName(), user.getRoles().stream().sorted(Comparator.comparing(UserRole::name)).toList());
+			String email,
+			String supplierName) {
+		static Occupant from(OrgChartNode node) {
+			User user = node.occupant();
+			return user == null ? null : new Occupant(user.getId(), user.getFullName(), node.visibleEmail(), node.visibleSupplierName());
 		}
 	}
 

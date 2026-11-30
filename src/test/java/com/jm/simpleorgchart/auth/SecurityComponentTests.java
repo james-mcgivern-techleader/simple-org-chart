@@ -143,7 +143,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 				SET step = 'COMPLETE'
 				WHERE id = 1
 				""");
-		mockMvc.perform(get("/api/users").with(localLogin(waiting))).andExpect(status().isOk());
+		mockMvc.perform(get("/api/users").with(localLogin(waiting))).andExpect(status().isForbidden());
 	}
 
 	@Test
@@ -272,7 +272,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		User user = saveUser("reader@example.com", Set.of(UserRole.USER));
 		CsrfExchange csrf = csrfExchange();
 		mockMvc.perform(get("/api/users").with(localLogin(user)))
-				.andExpect(status().isOk());
+				.andExpect(status().isForbidden());
 		mockMvc.perform(post("/api/users").with(localLogin(user))
 				.cookie(csrf.cookie()).header(csrf.response().headerName(), csrf.response().token())
 				.contentType(MediaType.APPLICATION_JSON).content(userJson("blocked@example.com")))
@@ -285,7 +285,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void manageUsersPageRequiresAdminWhileUserReadApiRemainsAvailable() throws Exception {
+	void manageUsersPageAndUserReadApiRequireAdmin() throws Exception {
 		User user = saveUser("page-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("page-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 
@@ -294,7 +294,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get("/users/").with(localLogin(user)).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isForbidden());
 		mockMvc.perform(get("/api/users").with(localLogin(user)))
-				.andExpect(status().isOk());
+				.andExpect(status().isForbidden());
 		mockMvc.perform(get("/users").with(localLogin(admin)).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isOk());
 	}
@@ -330,12 +330,12 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void userSearchRequiresKnownUserButNotAdmin() throws Exception {
+	void userSearchRequiresAdmin() throws Exception {
 		User user = saveUser("search-reader@example.com", Set.of(UserRole.USER));
 		User admin = saveUser("search-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 
 		mockMvc.perform(get("/api/users/search").queryParam("query", "Local").with(localLogin(user)))
-				.andExpect(status().isOk());
+				.andExpect(status().isForbidden());
 		mockMvc.perform(get("/api/users/search").queryParam("query", "Local").with(localLogin(admin)))
 				.andExpect(status().isOk());
 		mockMvc.perform(get("/api/users/search").queryParam("query", "Local"))
@@ -374,6 +374,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		Position position = positionRepository.saveAndFlush(Position.create(null, teamId, role));
 		user.assignPosition(position.getId());
 		userRepository.saveAndFlush(user);
+		jdbcTemplate.update("UPDATE app_user SET onboarding_state='PROFILE_PENDING' WHERE id=?", user.getId());
 
 		for (String route : java.util.List.of("/api/org-chart/focused-position/" + position.getId(),
 				"/api/org-chart/positions/" + position.getId() + "/reports")) {

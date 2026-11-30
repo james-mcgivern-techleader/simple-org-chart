@@ -30,6 +30,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @RestController
 @RequestMapping(value = "/api/users", produces = MediaType.APPLICATION_JSON_VALUE)
+@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 public class UserController {
 
 	private final UserService service;
@@ -54,7 +55,7 @@ public class UserController {
 	}
 
 	@GetMapping("/search")
-	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
+	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "searchUsers")
 	public List<UserSearchResponse> search(@RequestParam String query) {
 		return service.search(UserSearchQuery.of(query)).stream().map(UserSearchResponse::from).toList();
@@ -77,6 +78,10 @@ public class UserController {
 			@RequestParam(required = false) String query,
 			@Parameter(schema = @Schema(allowableValues = {"without-team", "incomplete-profile"}))
 			@RequestParam(required = false) String healthFilter) {
+		if (query != null && !query.isBlank() && searchField == null) {
+			if (healthFilter != null) throw new IllegalArgumentException("Search does not support a health filter");
+			return UserListResponse.from(service.searchPage(query, page, size));
+		}
 		return UserListResponse.from(service.list(UserListQuery.of(
 				page, size, sort, direction, searchField, query, healthFilter)));
 	}

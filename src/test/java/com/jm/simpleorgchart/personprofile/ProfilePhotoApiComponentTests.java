@@ -13,11 +13,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.*;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
@@ -69,13 +72,13 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
         as(owner,get("/api/profile")).andExpect(jsonPath("$.profile.photoUrl").value("/api/profile/photo"))
                 .andExpect(jsonPath("$.profile.hiddenDefinitionIds",org.hamcrest.Matchers.hasItem(SystemProfileField.PHOTO.id().toString())));
         byte[] jpeg=ProfilePhotoProcessorTests.fixture("jpeg");
-        as(owner,put("/api/profile/photo").with(csrf()).contentType("image/jpeg").content(jpeg)).andExpect(status().isNoContent());
+        as(owner,photo(jpeg,"image/jpeg").with(photoCsrf())).andExpect(status().isNoContent());
         assertThat(profiles.read(owner.getId()).hiddenDefinitionIds()).contains(SystemProfileField.PHOTO.id());
-        as(owner,delete("/api/profile/photo").with(csrf())).andExpect(status().isNoContent());
+        as(owner,delete("/api/profile/photo").with(photoCsrf())).andExpect(status().isNoContent());
         assertThat(profiles.read(owner.getId()).hiddenDefinitionIds()).doesNotContain(SystemProfileField.PHOTO.id());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM person_photo",Long.class)).isZero();
         revision=revision();version=profiles.read(owner.getId()).version();
-        as(owner,delete("/api/profile/photo").with(csrf())).andExpect(status().isNoContent());
+        as(owner,delete("/api/profile/photo").with(photoCsrf())).andExpect(status().isNoContent());
         assertThat(revision()).isEqualTo(revision);assertThat(profiles.read(owner.getId()).version()).isEqualTo(version);
     }
     @Test void directoryHidesMissingHiddenExcludedAndPositionlessPhotosEquallyEvenFromOwnerAndAdmin() throws Exception {
@@ -99,7 +102,7 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
     @Test void rejectsUntrustedUploadsWithoutChangingStoragePrivacyRevisionOrLogs(CapturedOutput output) throws Exception {
         upload(owner).andExpect(status().isNoContent());hidePhoto();long revision=revision();
         byte[] before=jdbc.queryForObject("SELECT image_bytes FROM person_photo WHERE person_id=?",byte[].class,owner.getId());
-        as(owner,put("/api/profile/photo").with(csrf()).contentType("image/png").header("Content-Disposition","attachment; filename=private-filename-marker.svg").content("private-photo-marker"))
+        as(owner,multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("photo","private-filename-marker.svg","image/png","private-photo-marker".getBytes())).with(photoCsrf()))
                 .andExpect(status().isBadRequest()).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-"))));
         assertThat(jdbc.queryForObject("SELECT image_bytes FROM person_photo WHERE person_id=?",byte[].class,owner.getId())).isEqualTo(before);
         assertThat(revision()).isEqualTo(revision);assertThat(profiles.read(owner.getId()).hiddenDefinitionIds()).contains(SystemProfileField.PHOTO.id());
@@ -124,20 +127,60 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
         }
     }
     @Test void csrfAndAuthenticationGuardMutationsAndSelfNeverTargetsAnotherPerson() throws Exception {
-        mvc.perform(put("/api/profile/photo").with(csrf()).contentType("image/png").content(image)).andExpect(status().isUnauthorized());
-        as(owner,put("/api/profile/photo").contentType("image/png").content(image)).andExpect(status().isForbidden());
+        mvc.perform(photo(image,"image/png").with(photoCsrf())).andExpect(status().isUnauthorized());
+        as(owner,photo(image,"image/png")).andExpect(status().isForbidden());
         upload(owner).andExpect(status().isNoContent());
         as(owner,delete("/api/profile/photo")).andExpect(status().isForbidden());
-        as(reader,delete("/api/profile/photo").with(csrf()).param("personId",owner.getId().toString())).andExpect(status().isNoContent());
+        as(reader,delete("/api/profile/photo").with(photoCsrf()).param("personId",owner.getId().toString())).andExpect(status().isNoContent());
         as(owner,get("/api/profile/photo")).andExpect(status().isOk());
         as(reader,get("/api/profile/photo")).andExpect(status().isNotFound());
+    }
+    @Test void multipartRequiresOneFileAndRejectsMalformedEnvelopeWithoutLeakingNames(CapturedOutput output) throws Exception {
+        var valid=new MockMultipartFile("photo","private-filename-marker.png","image/png",image);
+        var text=new MockPart("photo","private-filename-marker".getBytes());
+        for(var request:List.of(
+                multipart(HttpMethod.PUT,"/api/profile/photo"),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("wrong","private-filename-marker.png","image/png",image)),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(valid).file(valid),
+                multipart(HttpMethod.PUT,"/api/profile/photo").part(text),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(valid).part(text),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(valid).part(new MockPart("extra","private-filename-marker".getBytes())),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("photo","","image/png",image)),
+                multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("photo","private-filename-marker.jpg","image/jpeg",image)),
+                put("/api/profile/photo").contentType("multipart/form-data; boundary=broken").content("--broken\r\nprivate-filename-marker"),
+                put("/api/profile/photo").contentType("image/png").content(image))) {
+            as(owner,request.with(photoCsrf())).andExpect(status().isBadRequest())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-filename-marker"))));
+        }
+        assertThat(output.getAll()).doesNotContain("private-filename-marker");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM person_photo",Long.class)).isZero();
+    }
+    @Test void multipartRejectsOversizeFileAndEnvelopeWithSafe413(CapturedOutput output) throws Exception {
+        var tooLarge=new byte[5*1024*1024+1];
+        for(var request:List.of(
+                photo(tooLarge,"image/png"),
+                photo(image,"image/png").with(req->{req.setContent(new byte[5*1024*1024+1]);return req;}))) {
+            as(owner,request.with(photoCsrf())).andExpect(status().isContentTooLarge())
+                    .andExpect(jsonPath("$.code").value("PHOTO_TOO_LARGE"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-filename-marker"))));
+        }
+        assertThat(output.getAll()).doesNotContain("private-filename-marker");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM person_photo",Long.class)).isZero();
+    }
+    private org.springframework.test.web.servlet.request.RequestPostProcessor photoCsrf() throws Exception {
+        var response=mvc.perform(get("/api/csrf")).andExpect(status().isOk()).andReturn().getResponse();
+        var cookie=response.getCookie("XSRF-TOKEN");
+        return request->{request.setCookies(cookie);request.addHeader("X-XSRF-TOKEN",cookie.getValue());return request;};
+    }
+    private static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder photo(byte[] bytes,String type) {
+        return multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("photo","private-filename-marker",type,bytes));
     }
     private void hidePhoto(){var p=profiles.read(owner.getId());profiles.replaceStandard(owner.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()),Set.of(SystemProfileField.PHOTO.id()),p.version());}
     private long revision(){return jdbc.queryForObject("SELECT organisation_revision FROM application_setup",Long.class);}
     private String directory(User u){return "/api/directory/people/"+u.getId()+"/photo";}
-    private ResultActions upload(User actor)throws Exception{return as(actor,put("/api/profile/photo").with(csrf()).contentType("image/png").content(image));}
+    private ResultActions upload(User actor)throws Exception{return as(actor,photo(image,"image/png").with(photoCsrf()));}
     private User person(String name,UUID role,Set<UserRole> membership){return users.create(new UserCommand(name,name.toLowerCase()+"@example.test",positions.create(new PositionCommand(null,null,role)).getId(),null,membership));}
-    private ResultActions as(User actor,MockHttpServletRequestBuilder request)throws Exception {
+    private ResultActions as(User actor,AbstractMockHttpServletRequestBuilder<?> request)throws Exception {
         Instant now=Instant.parse("2026-11-30T12:00:00Z");var token=new OidcIdToken("token",now,now.plusSeconds(300),Map.of("iss","https://issuer.example.test","sub",actor.getId().toString()));
         return mvc.perform(request.with(oidcLogin().oidcUser(new LocalOidcUser(actor.getId(),new DefaultOidcUser(Set.of(),token)))));
     }

@@ -25,17 +25,18 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ProfilePhotoProcessor {
-    private static final int MAX_INPUT = 5 * 1024 * 1024;
+    static final int MAX_INPUT = 5 * 1024 * 1024;
     private static final int MAX_OUTPUT = 192 * 1024;
     private static final byte[] PNG_SIGNATURE = {(byte)137,80,78,71,13,10,26,10};
 
     public ProcessedPhoto process(InputStream stream, String contentType, long contentLength) {
-        if (contentLength > MAX_INPUT) throw invalid();
+        if (contentLength > MAX_INPUT) throw new PhotoTooLarge();
         boolean png = "image/png".equalsIgnoreCase(contentType);
         if (!png && !"image/jpeg".equalsIgnoreCase(contentType)) throw invalid();
         try {
             byte[] input = stream.readNBytes(MAX_INPUT + 1);
-            if (input.length == 0 || input.length > MAX_INPUT || (contentLength >= 0 && contentLength != input.length)) throw invalid();
+            if (input.length > MAX_INPUT) throw new PhotoTooLarge();
+            if (input.length == 0 || (contentLength >= 0 && contentLength != input.length)) throw invalid();
             if (png) validatePng(input); else validateJpeg(input);
             BufferedImage decoded;
             try (var imageInput = new MemoryCacheImageInputStream(new ByteArrayInputStream(input))) {
@@ -175,6 +176,9 @@ public class ProfilePhotoProcessor {
         if(width<1 || height<1 || width>4096 || height>4096 || (long)width*height>16_000_000) throw new InvalidPhoto("Photo dimensions are not supported");
     }
     private static InvalidPhoto invalid() { return new InvalidPhoto("Photo is not a supported image"); }
+    public static class PhotoTooLarge extends InvalidPhoto {
+        PhotoTooLarge() { super("Photo upload exceeds the supported limit"); }
+    }
     public static class InvalidPhoto extends RuntimeException {
         InvalidPhoto(String message) { super(message); }
     }

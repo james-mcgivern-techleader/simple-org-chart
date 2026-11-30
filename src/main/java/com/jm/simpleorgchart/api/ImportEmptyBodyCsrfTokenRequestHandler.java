@@ -33,7 +33,11 @@ public final class ImportEmptyBodyCsrfTokenRequestHandler implements CsrfTokenRe
 	@Override
 	public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
 		ImportRoute route = ImportRoute.match(request);
-		if (route != null && route.requiresEmptyBody()) {
+		// The photo upload contains exactly one file part. Require header CSRF so authentication
+        // and CSRF rejection never trigger servlet multipart parsing through getParameter().
+        boolean photoUpload="PUT".equals(request.getMethod())
+                && (request.getContextPath()+"/api/profile/photo").equals(request.getRequestURI());
+        if (photoUpload || route != null && route.requiresEmptyBody()) {
 			return request.getHeader(csrfToken.getHeaderName());
 		}
 		if (StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))) {

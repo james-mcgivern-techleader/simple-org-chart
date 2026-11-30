@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -190,15 +191,39 @@ class DirectoryNonDisclosureTests extends PostgresIntegrationTest {
 						"teamNameTemplate", "supplierNameTemplate", "isAdminColumn", "fixedIsAdmin");
 
 		Class<?> schemas = Class.forName("com.jm.simpleorgchart.mcp.McpToolSchemas");
+		Set<String> schemaVariants = new LinkedHashSet<>();
 		for (var method : schemas.getDeclaredMethods()) {
-			if (!Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 0
+			if (!Modifier.isStatic(method.getModifiers()) || Modifier.isPrivate(method.getModifiers())
 					|| !Map.class.isAssignableFrom(method.getReturnType())) continue;
+			assertThat(method.getParameterTypes()).as(method.getName())
+					.allMatch(parameter -> parameter == boolean.class);
 			method.setAccessible(true);
-			String schema = json.writeValueAsString(method.invoke(null));
-			assertThat(schema).doesNotContain("preferredName", "pronouns", "location", "timeZone", "phone",
-					"workingPattern", "responsibilities", "skills", "expertise", "photo", "profileField",
-					"hiddenDefinition", "customValue");
+			for (Object[] arguments : booleanArguments(method)) {
+				schemaVariants.add(method.getName() + "(" + String.join(", ",
+						Arrays.stream(arguments).map(String::valueOf).toList()) + ")");
+				String schema = json.writeValueAsString(method.invoke(null, arguments)).toLowerCase();
+				assertThat(schema).as(method.getName()).doesNotContain("preferredname", "pronouns", "location",
+						"timezone", "phone", "workingpattern", "responsibilities", "skills", "expertise",
+						"links", "photo", "profile", "visibility", "hiddendefinition", "customvalue");
+			}
 		}
+		assertThat(schemaVariants).containsExactlyInAnyOrder("searchInput()", "exactPersonInput(false)",
+				"exactPersonInput(true)", "personReferenceInput(false)", "personReferenceInput(true)",
+				"teamReferenceInput(false)", "teamReferenceInput(true)", "pageInput()", "personOutput()",
+				"peoplePageOutput()", "jobRolesPageOutput()", "chainOutput()", "teamSizeOutput()");
+	}
+
+	private static List<Object[]> booleanArguments(Method method) {
+		List<Object[]> variants = new java.util.ArrayList<>();
+		int combinations = 1 << method.getParameterCount();
+		for (int mask = 0; mask < combinations; mask++) {
+			Object[] arguments = new Object[method.getParameterCount()];
+			for (int parameter = 0; parameter < arguments.length; parameter++) {
+				arguments[parameter] = (mask & (1 << parameter)) != 0;
+			}
+			variants.add(arguments);
+		}
+		return variants;
 	}
 
 	private User person(String name, String email, Set<UserRole> membership, UUID role) {

@@ -773,7 +773,9 @@
 
 - [ ] **Step 5: Run focused final checks**
 
-  Run: `./mvnw -Dtest='DirectoryScaleComponentTests,DirectoryNonDisclosureTests' test -ntp`
+  Run: `./mvnw -Dtest='DirectoryScaleGateTests,DirectoryScaleComponentTests,DirectoryNonDisclosureTests' test -ntp`
+
+  Run the opt-in latency gate separately: `./mvnw -Ddirectory.scale.enabled=true -Dtest='DirectoryScaleReleaseCheck,DirectoryScaleComponentTests' test -ntp`
 
   Run: `cd frontend && npm run verify && npm run build`
 

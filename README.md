@@ -110,6 +110,18 @@ both visual and accessible chart profile actions. Buttons and icon buttons have 
 touch target. The repeatable evidence and the deliberately pending manual screen-reader checklist
 are recorded in [the employee-directory accessibility acceptance](docs/accessibility/employee-directory.md).
 
+The ordinary `./mvnw test -ntp` suite deliberately skips the machine-sensitive 10,000-person
+latency profile. Run the complete controlled release gate explicitly:
+
+```shell
+./mvnw -Ddirectory.scale.enabled=true -Dtest='DirectoryScaleReleaseCheck,DirectoryScaleComponentTests' test -ntp
+```
+
+The separately selected release check fails if the opt-in property is omitted, preventing a skipped
+profile from being mistaken for a passing gate. The profile uses synthetic data, enforces warm
+search and detail p95 below 300 ms, asserts intended PostgreSQL indexes, and writes only sanitized
+metrics and index names to `target/task16-scale/evidence.txt`.
+
 ## Packaged Compose workflow
 
 Package the application, including its `simple-org-chart:latest` OCI image, then start the application, PostgreSQL, and the local OIDC toolkit:

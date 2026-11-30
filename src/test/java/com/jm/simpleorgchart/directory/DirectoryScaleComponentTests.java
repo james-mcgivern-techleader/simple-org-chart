@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,12 +25,14 @@ import com.jm.simpleorgchart.profilefield.SystemProfileField;
 
 /** Controlled, synthetic-only release profile. Never point this test at a shared database. */
 @SpringBootTest
+@EnabledIfSystemProperty(named = DirectoryScaleComponentTests.OPT_IN_PROPERTY, matches = "true")
 @Sql(statements = {
 		"UPDATE application_setup SET owner_user_id=NULL,job_role_id=NULL,team_id=NULL,step='COMPLETE'",
 		"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
 		"DELETE FROM profile_field_option", "DELETE FROM profile_field_definition WHERE origin='CUSTOM'"
 })
 class DirectoryScaleComponentTests extends PostgresIntegrationTest {
+	static final String OPT_IN_PROPERTY = "directory.scale.enabled";
 	private static final int PEOPLE = 10_000;
 	private static final int DEFINITIONS = 100;
 	private static final int MAXIMUM_OPTIONS = 100;

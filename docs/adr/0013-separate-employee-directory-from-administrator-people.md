@@ -98,8 +98,9 @@ Build server-owned employee and administrator projections over one typed profile
 The feature is adopted through the consolidated fresh-database baseline. Operators must deploy the
 backend and embedded frontend together and recreate unreleased installations rather than backfill or
 repair Flyway checksums. Search acceptance uses a controlled synthetic 10,000-person profile with
-scope-specific index plans and a warm p95 below 300 ms. Photo limits and the 10,000-person storage
-budget are documented in the root README.
+scope-specific index plans and a warm p95 below 300 ms. It is an explicit opt-in release gate rather
+than part of the ordinary hardware-independent test suite; the exact guarded command, photo limits,
+and the 10,000-person storage budget are documented in the root README.
 
 Manual screen-reader acceptance remains an explicit release activity; automated DOM, focus,
 announcement, keyboard, responsive-layout, and touch-target tests do not replace it.

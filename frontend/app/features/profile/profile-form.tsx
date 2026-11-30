@@ -22,6 +22,7 @@ import {
   toProfileDraft,
   type Profile,
   type ProfileDraft,
+  type ProfileResource,
 } from "./model";
 import type { ProfileSaveStatus } from "./use-profile";
 
@@ -29,7 +30,7 @@ export type ProfileFormProps = {
   etag: string;
   profile: Profile;
   saveStatus: ProfileSaveStatus;
-  save: (input: ProfileDraft) => Promise<boolean>;
+  save: (input: ProfileDraft) => Promise<ProfileResource | boolean>;
   reload: () => Promise<boolean>;
   teamsState: TeamLoadState;
   jobRolesState: JobRoleLoadState;
@@ -201,11 +202,24 @@ function useDraftController(
     setEditedSinceResult(false);
   }
 
+  function finishSave(result: ProfileResource | boolean): void {
+    if (!result) return;
+    if (typeof result === "object") {
+      setDraftState({
+        sourceProfile: result.profile,
+        sourceEtag: result.etag,
+        sourcePhotoRevision: photoRevision,
+        input: initialDraft(result.profile, result.etag, initialInput),
+      });
+    }
+    setDirty(false);
+  }
+
   return {
     draft: draftState.input,
     discardDraft,
     editedSinceResult,
-    finishSave: (success: boolean) => success && setDirty(false),
+    finishSave,
     startSave: () => setEditedSinceResult(false),
     updateCustom,
     updateHidden,

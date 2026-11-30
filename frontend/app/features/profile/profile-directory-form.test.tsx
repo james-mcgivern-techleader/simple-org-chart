@@ -265,6 +265,13 @@ describe("ProfileForm directory privacy", () => {
     expect(save).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
 
+    fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), {
+      target: { value: "Still unsaved Ada" },
+    });
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Still unsaved Ada");
+    expect(screen.getByRole("button", { name: "Discard draft and reload" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+
     fireEvent.click(screen.getByRole("button", { name: "Discard draft and reload" }));
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue("Latest Ada"),

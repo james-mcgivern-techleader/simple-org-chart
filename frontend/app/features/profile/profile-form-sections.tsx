@@ -89,14 +89,6 @@ export function ProfileResultAlerts({
   saveStatus: ProfileSaveStatus;
   successMessage: string;
 }): ReactElement | null {
-  if (editedSinceResult || saveStatus === "idle" || saveStatus === "saving") return null;
-  if (saveStatus === "saved") return <Alert severity="success">{successMessage}</Alert>;
-  if (saveStatus === "reporting-cycle") {
-    return <Alert severity="error">{REPORTING_CYCLE_MESSAGE}</Alert>;
-  }
-  if (saveStatus === "precondition-required") {
-    return <Alert severity="error">Reload your profile before saving again.</Alert>;
-  }
   if (saveStatus === "stale") {
     return (
       <Alert
@@ -110,6 +102,14 @@ export function ProfileResultAlerts({
         This profile changed elsewhere. To continue, discard your draft and load the latest profile.
       </Alert>
     );
+  }
+  if (editedSinceResult || saveStatus === "idle" || saveStatus === "saving") return null;
+  if (saveStatus === "saved") return <Alert severity="success">{successMessage}</Alert>;
+  if (saveStatus === "reporting-cycle") {
+    return <Alert severity="error">{REPORTING_CYCLE_MESSAGE}</Alert>;
+  }
+  if (saveStatus === "precondition-required") {
+    return <Alert severity="error">Reload your profile before saving again.</Alert>;
   }
   return <Alert severity="error">We couldn’t save your profile. Please try again.</Alert>;
 }

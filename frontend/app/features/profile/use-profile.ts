@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiRequest } from "../../auth/session";
 import { useSession } from "../../auth/session-context";
 import { loadProfile, removeProfilePhoto, saveProfile, uploadProfilePhoto } from "./api";
-import type { Profile, ProfileDraft } from "./model";
+import type { Profile, ProfileDraft, ProfileResource } from "./model";
 
 export type ProfileSaveStatus =
   "idle" | "saving" | "saved" | "stale" | "precondition-required" | "reporting-cycle" | "error";
@@ -15,7 +15,7 @@ export type ProfileLoadState =
 
 type UseProfileResult = {
   state: ProfileLoadState;
-  save: (input: ProfileDraft) => Promise<boolean>;
+  save: (input: ProfileDraft) => Promise<ProfileResource | false>;
   reload: () => Promise<boolean>;
   uploadPhoto: (photo: File) => Promise<boolean>;
   removePhoto: () => Promise<boolean>;
@@ -79,7 +79,7 @@ export function useProfile(): UseProfileResult {
   const reload = useCallback(() => runLoad(false), [runLoad]);
 
   const save = useCallback(
-    async (input: ProfileDraft): Promise<boolean> => {
+    async (input: ProfileDraft): Promise<ProfileResource | false> => {
       loadAbort.current?.abort();
       loadVersion.current += 1;
       saveInFlight.current = true;
@@ -141,7 +141,7 @@ export function useProfile(): UseProfileResult {
           saveStatus: "saved",
         });
       }
-      return true;
+      return result.resource;
     },
     [refresh, request],
   );

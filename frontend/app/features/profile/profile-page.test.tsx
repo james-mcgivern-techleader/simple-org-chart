@@ -40,12 +40,16 @@ const positionOptions = [
   },
 ];
 
-function json(payload: unknown, status = 200): Response {
+const initialEtag = '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
+const secondEtag = '"profile-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"';
+const thirdEtag = '"profile-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"';
+
+function json(payload: unknown, status = 200, etag = initialEtag): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json",
-      ETag: '"profile-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"',
+      ETag: etag,
     },
   });
 }
@@ -53,6 +57,14 @@ function json(payload: unknown, status = 200): Response {
 function path(input: RequestInfo | URL): string {
   return new URL(input instanceof Request ? input.url : input.toString(), window.location.href)
     .pathname;
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
 }
 
 function renderPage(fetchMock: ReturnType<typeof vi.fn>) {
@@ -146,6 +158,68 @@ describe("ProfilePage position structure", () => {
           customValues: [],
           hiddenDefinitionIds: [],
         },
+      }),
+    );
+  });
+
+  it("uses the saved profile and new ETag as the baseline for a consecutive save", async () => {
+    const requests: Array<{ body: Record<string, unknown>; etag: string | null }> = [];
+    const sessionRefresh = deferred<Response>();
+    let sessionLoads = 0;
+    const firstSavedProfile = {
+      ...profile,
+      profile: {
+        ...emptyProfileDocument,
+        standard: { ...emptyProfileDocument.standard, preferredName: "Ada" },
+      },
+    };
+    const fetchMock = standardFetch(async (input, init) => {
+      if (path(input) === "/api/session") {
+        sessionLoads += 1;
+        return sessionLoads === 1 ? json(session) : sessionRefresh.promise;
+      }
+      const requestMethod = input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (path(input) !== "/api/profile" || requestMethod !== "PUT") return undefined;
+      const headers = input instanceof Request ? input.headers : new Headers(init?.headers);
+      const body =
+        input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
+      requests.push({ body, etag: headers.get("If-Match") });
+      if (requests.length === 1) return json(firstSavedProfile, 200, secondEtag);
+      return json(
+        {
+          ...firstSavedProfile,
+          profile: {
+            ...firstSavedProfile.profile,
+            standard: { ...firstSavedProfile.profile.standard, location: "London" },
+          },
+        },
+        200,
+        thirdEtag,
+      );
+    });
+    renderPage(fetchMock);
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Preferred name" }), {
+      target: { value: "Ada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    sessionRefresh.resolve(json(session));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your profile has been updated.");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Location" }), {
+      target: { value: "London" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+
+    expect(requests[0]?.etag).toBe(initialEtag);
+    expect(requests[1]?.etag).toBe(secondEtag);
+    expect(requests[1]?.body).toEqual(
+      expect.objectContaining({
+        profile: expect.objectContaining({
+          standard: expect.objectContaining({ preferredName: "Ada", location: "London" }),
+        }),
       }),
     );
   });

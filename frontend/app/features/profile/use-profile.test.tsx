@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiRequest, ApiRequestResult } from "../../auth/session";
-import type { Profile, ProfileDraft } from "./model";
+import type { Profile, ProfileDraft, ProfileResource } from "./model";
 import { emptyProfileDocument } from "./test-profile-document";
 import { useProfile } from "./use-profile";
 
@@ -118,7 +118,7 @@ describe("useProfile", () => {
     const { result } = renderHook(() => useProfile());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
-    let saveResult!: Promise<boolean>;
+    let saveResult!: Promise<ProfileResource | false>;
     act(() => {
       saveResult = result.current.save(input({ fullName: savedProfile.fullName }));
     });
@@ -133,7 +133,7 @@ describe("useProfile", () => {
 
     await act(async () => {
       refreshCompletion.resolve();
-      expect(await saveResult).toBe(true);
+      expect(await saveResult).toEqual({ profile: savedProfile, etag });
     });
     expect(result.current.state).toEqual({
       status: "loaded",
@@ -160,7 +160,7 @@ describe("useProfile", () => {
     rendered.rerender();
     await waitFor(() => expect(requestDuringSave).toHaveBeenCalledOnce());
 
-    let saveResult!: Promise<boolean>;
+    let saveResult!: Promise<ProfileResource | false>;
     act(() => {
       saveResult = rendered.result.current.save(input({ fullName: savedProfile.fullName }));
     });
@@ -177,7 +177,7 @@ describe("useProfile", () => {
 
     await act(async () => {
       refreshCompletion.resolve();
-      expect(await saveResult).toBe(true);
+      expect(await saveResult).toEqual({ profile: savedProfile, etag });
     });
 
     const refreshedProfile = { ...savedProfile, supplierName: "Updated supplier" };
@@ -258,7 +258,7 @@ describe("useProfile", () => {
     const { result } = renderHook(() => useProfile());
     await waitFor(() => expect(result.current.state.status).toBe("loaded"));
 
-    let saveResult!: Promise<boolean>;
+    let saveResult!: Promise<ProfileResource | false>;
     act(() => {
       saveResult = result.current.save(
         input({

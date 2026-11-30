@@ -104,7 +104,10 @@ describe("useProfile with SessionProvider", () => {
     );
 
     await act(async () => {
-      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toBe(true);
+      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toEqual({
+        profile: savedProfile,
+        etag,
+      });
     });
     expect(result.current.session.csrf?.token).toBe("csrf-2");
     expect(result.current.profile.state).toEqual({
@@ -115,7 +118,10 @@ describe("useProfile with SessionProvider", () => {
     });
 
     await act(async () => {
-      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toBe(true);
+      expect(await result.current.profile.save(toProfileDraft(savedProfile, etag))).toEqual({
+        profile: savedProfile,
+        etag,
+      });
     });
     expect(updateTokens).toEqual(["csrf-1", "csrf-2"]);
     expect(result.current.profile.state).toEqual({

@@ -15,4 +15,6 @@ public interface ProfileFieldDefinitionRepository extends JpaRepository<ProfileF
 			ORDER BY definition.displayOrder, definition.id
 			""")
 	List<ProfileFieldDefinition> findAllActiveOrderByDisplayOrder();
+
+	long countByOriginAndActive(ProfileFieldOrigin origin, boolean active);
 }

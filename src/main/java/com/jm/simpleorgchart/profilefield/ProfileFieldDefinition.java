@@ -172,6 +172,30 @@ public class ProfileFieldDefinition {
 	public boolean isDeletionLocked() { return deletionLocked; }
 	public long getVersion() { return version; }
 
+	public void replaceCustomPresentation(
+			String stableKey, CustomFieldType customFieldType, String label, String helpText,
+			String displaySection, int displayOrder, boolean active, boolean userHideable) {
+		if (origin != ProfileFieldOrigin.CUSTOM) throw new IllegalArgumentException("Only custom definitions may be changed");
+		if (!this.stableKey.equals(requireText(stableKey, "Profile field stable key is required"))) {
+			throw new IllegalArgumentException("Custom profile field key is immutable");
+		}
+		if (this.customFieldType != Objects.requireNonNull(customFieldType, "Custom field type is required")) {
+			throw new IllegalArgumentException("Custom profile field type is immutable");
+		}
+		this.label = requireText(label, "Profile field label is required");
+		this.helpText = normaliseOptional(helpText);
+		this.displaySection = requireText(displaySection, "Profile field display section is required");
+		if (displayOrder < 0) throw new IllegalArgumentException("Profile field display order must not be negative");
+		this.displayOrder = displayOrder;
+		this.active = active;
+		this.userHideable = userHideable;
+	}
+
+	public void setActive(boolean active) {
+		if (origin != ProfileFieldOrigin.CUSTOM) throw new IllegalArgumentException("Only custom definitions may be changed");
+		this.active = active;
+	}
+
 	private void validateOriginMetadata() {
 		if (origin == ProfileFieldOrigin.SYSTEM && (systemFieldShape == null || customFieldType != null)) {
 			throw new IllegalArgumentException("System definitions require only a system field shape");

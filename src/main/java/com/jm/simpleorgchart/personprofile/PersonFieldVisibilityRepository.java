@@ -12,4 +12,8 @@ public interface PersonFieldVisibilityRepository extends JpaRepository<PersonFie
 	void deleteByPersonId(UUID personId);
 
 	void deleteByFieldDefinitionId(UUID fieldDefinitionId);
+
+	void deleteByPersonIdAndFieldDefinitionId(UUID personId, UUID fieldDefinitionId);
+
+	boolean existsByFieldDefinitionId(UUID fieldDefinitionId);
 }

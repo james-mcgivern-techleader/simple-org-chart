@@ -116,6 +116,8 @@ CREATE TABLE profile_field_definition (
 
 CREATE UNIQUE INDEX ux_profile_field_definition_stable_key_lower
     ON profile_field_definition (LOWER(stable_key));
+ALTER TABLE profile_field_definition
+    ADD CONSTRAINT ux_profile_field_definition_id_custom_type UNIQUE (id, custom_field_type);
 CREATE UNIQUE INDEX ux_profile_field_definition_active_label_lower
     ON profile_field_definition (LOWER(label)) WHERE active;
 CREATE INDEX ix_profile_field_definition_active_display_order
@@ -135,7 +137,9 @@ CREATE TABLE profile_field_option (
 );
 
 CREATE UNIQUE INDEX ux_profile_field_option_definition_label_lower
-    ON profile_field_option (definition_id, LOWER(label));
+    ON profile_field_option (definition_id, LOWER(label)) WHERE active;
+ALTER TABLE profile_field_option
+    ADD CONSTRAINT ux_profile_field_option_id_definition UNIQUE (id, definition_id);
 CREATE INDEX ix_profile_field_option_definition_display_order
     ON profile_field_option (definition_id, display_order, id);
 
@@ -213,6 +217,98 @@ CREATE TABLE person_field_visibility (
     CONSTRAINT ux_person_field_visibility_person_definition UNIQUE (person_id, field_definition_id)
 );
 CREATE INDEX ix_person_field_visibility_person ON person_field_visibility (person_id, field_definition_id);
+
+CREATE TABLE person_custom_field_value (
+    id UUID PRIMARY KEY,
+    person_id UUID NOT NULL,
+    definition_id UUID NOT NULL,
+    custom_value_type VARCHAR(32) NOT NULL,
+    short_text_value VARCHAR(200),
+    long_text_value VARCHAR(2000),
+    decimal_value NUMERIC(30,10),
+    boolean_value BOOLEAN,
+    date_value DATE,
+    https_url_value VARCHAR(2000),
+    email_value VARCHAR(320),
+    phone_value VARCHAR(50),
+    phone_digits VARCHAR(30),
+    single_option_id UUID,
+    row_version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT fk_person_custom_field_value_person
+        FOREIGN KEY (person_id) REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_person_custom_field_value_definition_type
+        FOREIGN KEY (definition_id, custom_value_type)
+        REFERENCES profile_field_definition (id, custom_field_type),
+    CONSTRAINT fk_person_custom_field_value_single_option_definition
+        FOREIGN KEY (single_option_id, definition_id)
+        REFERENCES profile_field_option (id, definition_id),
+    CONSTRAINT ux_person_custom_field_value_person_definition UNIQUE (person_id, definition_id),
+    CONSTRAINT ux_person_custom_field_value_id_definition UNIQUE (id, definition_id),
+    CONSTRAINT ck_person_custom_field_value_type CHECK (custom_value_type IN (
+        'SHORT_TEXT', 'LONG_TEXT', 'DECIMAL', 'BOOLEAN', 'DATE', 'HTTPS_URL', 'EMAIL', 'PHONE',
+        'SINGLE_SELECT', 'MULTI_SELECT'
+    )),
+    CONSTRAINT ck_person_custom_field_value_phone_digits
+        CHECK (phone_digits IS NULL OR phone_digits ~ '^[0-9]{3,30}$'),
+    CONSTRAINT ck_person_custom_field_value_exactly_one CHECK (
+        (custom_value_type = 'SHORT_TEXT' AND short_text_value IS NOT NULL
+            AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL AND date_value IS NULL
+            AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'LONG_TEXT' AND long_text_value IS NOT NULL
+            AND short_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL AND date_value IS NULL
+            AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'DECIMAL' AND decimal_value IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND boolean_value IS NULL AND date_value IS NULL
+            AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'BOOLEAN' AND boolean_value IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND date_value IS NULL
+            AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'DATE' AND date_value IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'HTTPS_URL' AND https_url_value IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND date_value IS NULL AND email_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'EMAIL' AND email_value IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND date_value IS NULL AND https_url_value IS NULL AND phone_value IS NULL AND phone_digits IS NULL
+            AND single_option_id IS NULL)
+        OR (custom_value_type = 'PHONE' AND phone_value IS NOT NULL AND phone_digits IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND date_value IS NULL AND https_url_value IS NULL AND email_value IS NULL AND single_option_id IS NULL)
+        OR (custom_value_type = 'SINGLE_SELECT' AND single_option_id IS NOT NULL
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND date_value IS NULL AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL
+            AND phone_digits IS NULL)
+        OR (custom_value_type = 'MULTI_SELECT'
+            AND short_text_value IS NULL AND long_text_value IS NULL AND decimal_value IS NULL AND boolean_value IS NULL
+            AND date_value IS NULL AND https_url_value IS NULL AND email_value IS NULL AND phone_value IS NULL
+            AND phone_digits IS NULL AND single_option_id IS NULL)
+    ),
+    CONSTRAINT ck_person_custom_field_value_row_version CHECK (row_version >= 0)
+);
+CREATE INDEX ix_person_custom_field_value_definition ON person_custom_field_value (definition_id, person_id);
+
+CREATE TABLE person_custom_field_value_option (
+    id UUID PRIMARY KEY,
+    value_id UUID NOT NULL,
+    definition_id UUID NOT NULL,
+    option_id UUID NOT NULL,
+    CONSTRAINT fk_person_custom_field_value_option_value
+        FOREIGN KEY (value_id, definition_id)
+        REFERENCES person_custom_field_value (id, definition_id) ON DELETE CASCADE,
+    CONSTRAINT fk_person_custom_field_value_option_option
+        FOREIGN KEY (option_id, definition_id)
+        REFERENCES profile_field_option (id, definition_id),
+    CONSTRAINT ux_person_custom_field_value_option UNIQUE (value_id, option_id)
+);
+CREATE INDEX ix_person_custom_field_value_option_option ON person_custom_field_value_option (option_id, value_id);
 
 INSERT INTO profile_field_definition (
     id, stable_key, origin, system_field_shape, label, display_section, display_order,

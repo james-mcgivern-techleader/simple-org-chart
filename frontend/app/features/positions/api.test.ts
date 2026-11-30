@@ -7,6 +7,7 @@ import {
   deletePosition,
   getPosition,
   listPositionOptions,
+  listSetupPositionOptions,
   listPositions,
   replacePosition,
 } from "./api";
@@ -53,6 +54,42 @@ describe("positions API", () => {
       positions: options,
     });
     expect(request).toHaveBeenCalledExactlyOnceWith("/api/position-options", { method: "GET" });
+  });
+
+  it.each([
+    ["administrator identity", { email: "ada@example.com" }],
+    ["administrator structure", { managerPositionId: position.id }],
+  ])("fails the entire option list when one item includes %s", async (_label, unexpected) => {
+    const valid = {
+      id: position.id,
+      fullName: null,
+      jobRole: "Engineering Director",
+      team: null,
+    };
+    const request = vi
+      .fn<ApiRequest>()
+      .mockResolvedValue(result([valid, { ...valid, ...unexpected }]));
+
+    await expect(listPositionOptions(request)).resolves.toEqual({ status: "failure" });
+  });
+
+  it("applies the same strict decoder to setup-owner options", async () => {
+    const request = vi.fn<ApiRequest>().mockResolvedValue(
+      result([
+        {
+          id: position.id,
+          fullName: "Ada Lovelace",
+          jobRole: "Engineering Director",
+          team: null,
+          email: "ada@example.com",
+        },
+      ]),
+    );
+
+    await expect(listSetupPositionOptions(request)).resolves.toEqual({ status: "failure" });
+    expect(request).toHaveBeenCalledExactlyOnceWith("/api/setup/position-options", {
+      method: "GET",
+    });
   });
 
   it("loads positions whose imported identity and manager use unrestricted UUID bits", async () => {

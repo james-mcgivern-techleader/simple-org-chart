@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -548,6 +549,31 @@ describe("OrgChartPage", () => {
     expect(
       within(margaret).getByRole("link", { name: "View profile for Margaret Hamilton" }),
     ).toHaveAttribute("href", `/directory/people/${orgChart[0].reports[0].occupant!.id}`);
+  });
+
+  it("reveals the accessible hierarchy when Tab reaches a profile link and activates it with Enter", async () => {
+    const user = userEvent.setup();
+    renderOrgChart(jsonResponse(orgChart));
+    const hierarchy = await screen.findByRole("list", { name: "Organisation reporting hierarchy" });
+    const profileLink = within(hierarchy).getByRole("link", {
+      name: "View profile for Grace Hopper",
+    });
+
+    for (let step = 0; step < 20 && document.activeElement !== profileLink; step += 1) {
+      await user.tab();
+    }
+
+    expect(profileLink).toHaveFocus();
+    expect(hierarchy).toHaveStyle({
+      position: "relative",
+      width: "auto",
+      height: "auto",
+      clip: "auto",
+    });
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(
+      `/directory/people/${orgChart[0].occupant!.id}`,
+    );
   });
 
   it("does not expose a directory profile link for a vacant accessible-tree node", async () => {

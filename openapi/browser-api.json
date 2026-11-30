@@ -7133,6 +7133,39 @@
         "tags" : [ "setup-controller" ]
       }
     },
+    "/api/setup/position-options" : {
+      "get" : {
+        "operationId" : "listSetupPositionOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PositionOptionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/ApiError"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "position-option-controller" ]
+      }
+    },
     "/api/setup/profile" : {
       "put" : {
         "operationId" : "completeSetupProfile",

@@ -1,8 +1,10 @@
 package com.jm.simpleorgchart.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -117,6 +119,38 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("PROFILE"));
 		assertThat(revision()).isEqualTo(++expectedRevision);
 		assertThat(setupRepository.findSingleton().orElseThrow().getTeamId()).isNotNull();
+	}
+
+	@Test
+	void setupOwnerCanReadOnlyPrivacySafeManagerOptionsWhileOrdinaryEndpointStaysClosed() throws Exception {
+		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/api/setup/team/skip").with(localLogin(owner.getId())).with(csrf()))
+				.andExpect(status().isOk());
+
+		JobRole managerRole = jobRoleRepository.saveAndFlush(JobRole.create("Director"));
+		Position managerPosition = positionRepository.saveAndFlush(Position.create(null, null, managerRole));
+		userRepository.saveAndFlush(User.create(
+				"Manager Name", EmailAddress.of("private-manager@example.com"), managerPosition.getId(),
+				Set.of(UserRole.USER)));
+		User waiting = userRepository.saveAndFlush(User.provision(
+				"Waiting", EmailAddress.of("waiting@example.com"), Set.of(UserRole.USER)));
+
+		mockMvc.perform(get("/api/setup/position-options").with(localLogin(owner.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].*", hasSize(4)))
+				.andExpect(jsonPath("$[0].id").value(managerPosition.getId().toString()))
+				.andExpect(jsonPath("$[0].fullName").value("Manager Name"))
+				.andExpect(jsonPath("$[0].jobRole").value("Director"))
+				.andExpect(jsonPath("$[0].team").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$[0].email").doesNotExist())
+				.andExpect(jsonPath("$[0].managerPositionId").doesNotExist());
+		mockMvc.perform(get("/api/setup/position-options").with(localLogin(waiting.getId())))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/position-options").with(localLogin(owner.getId())))
+				.andExpect(status().isForbidden());
 	}
 
 	@Test

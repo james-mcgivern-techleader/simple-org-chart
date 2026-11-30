@@ -1,7 +1,7 @@
 import type { PositionRequest, PositionOccupantRequest } from "../../api/generated/types.gen";
+import { z } from "zod";
 import {
   zListPositionsResponse,
-  zListPositionOptionsResponse,
   zGetPositionResponse,
   zCreatePositionResponse,
   zReplacePositionResponse,
@@ -16,6 +16,17 @@ export type PositionListResult =
   { status: "success"; positions: Position[] } | { status: "failure" };
 export type PositionOptionListResult =
   { status: "success"; positions: PositionOption[] } | { status: "failure" };
+
+const positionOptionListSchema = z.array(
+  z
+    .object({
+      id: z.uuid(),
+      fullName: z.string().nullable(),
+      jobRole: z.string(),
+      team: z.string().nullable(),
+    })
+    .strict(),
+);
 
 export type PositionMutationResult =
   { status: "success"; position: Position } | { status: "failure" };
@@ -33,15 +44,26 @@ export async function listPositions(request: ApiRequest): Promise<PositionListRe
   }
 }
 
-export async function listPositionOptions(request: ApiRequest): Promise<PositionOptionListResult> {
+async function loadPositionOptions(
+  request: ApiRequest,
+  path: "/api/position-options" | "/api/setup/position-options",
+): Promise<PositionOptionListResult> {
   try {
-    const result = await request("/api/position-options", { method: "GET" });
+    const result = await request(path, { method: "GET" });
     if (result.kind !== "success" || !result.response.ok) return { status: "failure" };
-    const positions = parseApiResponse(zListPositionOptionsResponse, await result.response.json());
+    const positions = parseApiResponse(positionOptionListSchema, await result.response.json());
     return positions === null ? { status: "failure" } : { status: "success", positions };
   } catch {
     return { status: "failure" };
   }
+}
+
+export function listPositionOptions(request: ApiRequest): Promise<PositionOptionListResult> {
+  return loadPositionOptions(request, "/api/position-options");
+}
+
+export function listSetupPositionOptions(request: ApiRequest): Promise<PositionOptionListResult> {
+  return loadPositionOptions(request, "/api/setup/position-options");
 }
 
 export async function getPosition(

@@ -1,4 +1,5 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import hierarchy, { type CompactBoxOptions, type HierarchyData } from "@antv/hierarchy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -771,6 +772,42 @@ describe("OrgChartGraph", () => {
         false,
       ),
     );
+  });
+
+  it.each([
+    ["Enter", "{Enter}"],
+    ["Space", " "],
+  ])("tabs to the visible selected-person action and activates it with %s", async (_label, key) => {
+    const onViewProfile = vi.fn();
+    const occupiedRoots: PositionTreeNode[] = [
+      {
+        ...roots[0]!,
+        occupancy: "OCCUPIED",
+        occupant: { ...roots[0]!.occupant!, id: "person-root-1" },
+        reports: [],
+        reportCount: 0,
+      },
+    ];
+    const user = userEvent.setup();
+    render(
+      <OrgChartGraph onRenderError={vi.fn()} onViewProfile={onViewProfile} roots={occupiedRoots} />,
+    );
+    const graph = latestGraph();
+    await waitFor(() => expect(graph.render).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "View profile for Grace Hopper" })).toBeNull();
+
+    act(() => graph.emit("node:click", { target: { id: "root-1" } }));
+    const action = await screen.findByRole("button", { name: "View profile for Grace Hopper" });
+    expect(action).toBeVisible();
+
+    await user.tab();
+    expect(action).toHaveFocus();
+    await user.keyboard(key);
+
+    expect(onViewProfile).toHaveBeenCalledExactlyOnceWith("person-root-1");
+    expect(graph.setElementState.mock.calls.at(-1)?.[0]).toMatchObject({
+      "root-1": ["selected", "detailed"],
+    });
   });
 
   it("forwards edit requests for the current position only when editing is enabled", async () => {

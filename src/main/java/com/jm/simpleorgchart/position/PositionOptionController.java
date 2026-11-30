@@ -15,4 +15,8 @@ public class PositionOptionController {
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).USER)")
 	@Operation(operationId = "listPositionOptions")
 	public List<PositionOptionResponse> list() { return repository.list(); }
+	@GetMapping(value = "/api/setup/position-options", produces = MediaType.APPLICATION_JSON_VALUE)
+	@PreAuthorize("@applicationSetupAuthorization.canRunSetup(authentication)")
+	@Operation(operationId = "listSetupPositionOptions")
+	public List<PositionOptionResponse> listForSetupOwner() { return repository.list(); }
 }

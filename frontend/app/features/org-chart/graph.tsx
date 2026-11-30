@@ -1,4 +1,4 @@
-import { Paper, Typography } from "@mui/material";
+import { Button, Paper, Typography } from "@mui/material";
 import {
   CanvasEvent,
   Graph,
@@ -7,7 +7,7 @@ import {
   type GraphData,
   type IElementEvent,
 } from "@antv/g6";
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import type { LoadOrgChartResult } from "./api";
 import {
@@ -54,6 +54,33 @@ function employeeData(
   return node.data.kind !== "synthetic" ? node.data : null;
 }
 
+function findUserPosition(nodes: PositionTreeNode[], personId: string | null): string | null {
+  if (personId === null) return null;
+  for (const node of nodes) {
+    if (node.occupant?.id === personId) return node.id;
+    const nested = findUserPosition(node.reports, personId);
+    if (nested !== null) return nested;
+  }
+  return null;
+}
+
+function profileAtPosition(
+  nodes: PositionTreeNode[],
+  positionId: string | null,
+): { fullName: string; personId: string } | null {
+  if (positionId === null) return null;
+  for (const node of nodes) {
+    if (node.id === positionId) {
+      return node.occupant === null
+        ? null
+        : { fullName: node.occupant.fullName, personId: node.occupant.id };
+    }
+    const nested = profileAtPosition(node.reports, positionId);
+    if (nested !== null) return nested;
+  }
+  return null;
+}
+
 // eslint-disable-next-line max-lines-per-function -- legacy complexity debt
 export function OrgChartGraph({
   roots,
@@ -67,6 +94,20 @@ export function OrgChartGraph({
   onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const focusId = focusedPositionId ?? findUserPosition(roots, focusedUserId ?? null);
+  const [selection, setSelection] = useState<{
+    focusedPositionId?: string | null;
+    focusedUserId?: string | null;
+    positionId: string | null;
+    roots: PositionTreeNode[];
+  } | null>(null);
+  const selectedPositionId =
+    selection?.roots === roots &&
+    selection.focusedPositionId === focusedPositionId &&
+    selection.focusedUserId === focusedUserId
+      ? selection.positionId
+      : focusId;
+  const selectedProfile = profileAtPosition(roots, selectedPositionId);
 
   // eslint-disable-next-line max-lines-per-function -- legacy complexity debt
   useEffect(() => {
@@ -82,14 +123,6 @@ export function OrgChartGraph({
     let resizeScheduled = false;
     let fitted = false;
     let userNavigated = false;
-    const findUserPosition = (nodes: PositionTreeNode[]): string | undefined => {
-      for (const node of nodes) {
-        if (node.occupant?.id === focusedUserId) return node.id;
-        const nested = findUserPosition(node.reports);
-        if (nested) return nested;
-      }
-    };
-    const focusId = focusedPositionId ?? (focusedUserId ? (findUserPosition(roots) ?? null) : null);
     let selectedId: string | null = focusId;
     let generation = 0;
     let reportOperation = Promise.resolve();
@@ -384,10 +417,12 @@ export function OrgChartGraph({
 
       addListener(NodeEvent.CLICK, (event) => {
         selectedId = String((event as IElementEvent).target.id);
+        setSelection({ focusedPositionId, focusedUserId, positionId: selectedId, roots });
         applyDetailStates();
       });
       addListener(CanvasEvent.CLICK, () => {
         selectedId = null;
+        setSelection({ focusedPositionId, focusedUserId, positionId: null, roots });
         applyDetailStates();
       });
       addListener(GraphEvent.AFTER_TRANSFORM, applyDetailStates);
@@ -509,6 +544,7 @@ export function OrgChartGraph({
   }, [
     focusedPositionId,
     focusedUserId,
+    focusId,
     initialExpansion,
     loadReports,
     onEditPosition,
@@ -549,6 +585,18 @@ export function OrgChartGraph({
         Drag to pan and scroll to zoom. Select a position to show details and use a manager’s report
         control to expand or collapse one level.
       </Typography>
+      {selectedProfile !== null && onViewProfile && (
+        <Button
+          aria-label={`View profile for ${selectedProfile.fullName}`}
+          onClick={() => onViewProfile(selectedProfile.personId)}
+          size="small"
+          sx={{ position: "absolute", right: 16, top: 16, zIndex: 1 }}
+          type="button"
+          variant="contained"
+        >
+          View profile
+        </Button>
+      )}
       <div ref={viewportRef} style={{ height: "100%", width: "100%" }} />
     </Paper>
   );

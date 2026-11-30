@@ -2,13 +2,16 @@ import { Alert, Autocomplete, TextField } from "@mui/material";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import type { ApiRequest } from "../../auth/session";
-import { listPositionOptions } from "./api";
+import { listPositionOptions, type PositionOptionListResult } from "./api";
 import type { PositionOption } from "./model";
 
 export type PositionOptionsState =
   { status: "loading" } | { status: "loaded"; positions: PositionOption[] } | { status: "error" };
 
-export function usePositionOptions(request: ApiRequest): {
+export function usePositionOptions(
+  request: ApiRequest,
+  loadOptions: (request: ApiRequest) => Promise<PositionOptionListResult> = listPositionOptions,
+): {
   state: PositionOptionsState;
   reload: () => void;
 } {
@@ -22,7 +25,7 @@ export function usePositionOptions(request: ApiRequest): {
     const controller = new AbortController();
     const abortable: ApiRequest = (input, init = {}) =>
       request(input, { ...init, signal: controller.signal });
-    void listPositionOptions(abortable).then((result) => {
+    void loadOptions(abortable).then((result) => {
       if (controller.signal.aborted) return;
       setRawState(
         result.status === "success"
@@ -31,7 +34,7 @@ export function usePositionOptions(request: ApiRequest): {
       );
     });
     return () => controller.abort();
-  }, [generation, request]);
+  }, [generation, loadOptions, request]);
 
   let state: PositionOptionsState;
   if (rawState.generation !== generation) {

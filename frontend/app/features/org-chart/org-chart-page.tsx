@@ -44,6 +44,18 @@ const screenReaderOnlyStyle: CSSProperties = {
   border: 0,
 };
 
+const focusedHierarchyStyle: CSSProperties = {
+  position: "relative",
+  width: "auto",
+  height: "auto",
+  padding: "16px",
+  margin: 0,
+  overflow: "visible",
+  clip: "auto",
+  whiteSpace: "normal",
+  border: "1px solid",
+};
+
 function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
   const occupant = user.occupant;
   return (
@@ -79,12 +91,22 @@ function AccessibleUser({ user }: { user: PositionTreeNode }): ReactElement {
 }
 
 function AccessibleHierarchy({ roots }: { roots: PositionTreeNode[] }): ReactElement {
+  const [focused, setFocused] = useState(false);
   return (
-    <ul aria-label="Organisation reporting hierarchy" style={screenReaderOnlyStyle}>
+    <Box
+      aria-label="Organisation reporting hierarchy"
+      component="ul"
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
+      onFocusCapture={() => setFocused(true)}
+      style={focused ? focusedHierarchyStyle : screenReaderOnlyStyle}
+      sx={focused ? { bgcolor: "background.paper", borderColor: "divider" } : undefined}
+    >
       {roots.map((root) => (
         <AccessibleUser key={root.id} user={root} />
       ))}
-    </ul>
+    </Box>
   );
 }
 

@@ -208,6 +208,46 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void multiSelectLimitIncludesArchivedSelectionsPreservedForEmployeeEdits() {
+		List<String> labels = java.util.stream.IntStream.range(0, 51).mapToObj(index -> "Choice " + index).toList();
+		ProfileFieldDefinition field = field("archived-limit", CustomFieldType.MULTI_SELECT, labels);
+		User allowedPerson = person("archived-limit-allowed");
+		List<ProfileFieldOption> allowedOptions = optionList(field);
+		List<UUID> allowedInitial = allowedOptions.stream().limit(49).map(ProfileFieldOption::getId).toList();
+		customValues.replaceActiveValues(allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), allowedInitial)));
+		ProfileFieldDefinition retired = customDefinitions.replace(field.getId(), command(field, allowedOptions.stream()
+				.map(option -> option(option.getId(), option.getLabel(), !allowedInitial.contains(option.getId()))).toList()), 0);
+		UUID allowedActive = allowedOptions.getLast().getId();
+
+		customValues.replaceActiveValues(allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(allowedActive))));
+
+		assertThat(customValues.listAllValues(allowedPerson.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(),
+				java.util.stream.Stream.concat(allowedInitial.stream(), java.util.stream.Stream.of(allowedActive)).sorted().toList()));
+
+		User rejectedPerson = person("archived-limit-rejected");
+		List<UUID> rejectedInitial = allowedOptions.stream().limit(50).map(ProfileFieldOption::getId).toList();
+		customDefinitions.replace(retired.getId(), command(retired, allowedOptions.stream()
+				.map(option -> option(option.getId(), option.getLabel(), true)).toList()), retired.getVersion());
+		customValues.replaceActiveValues(rejectedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), rejectedInitial)));
+		ProfileFieldDefinition retiredAgain = definitions.findById(field.getId()).orElseThrow();
+		customDefinitions.replace(field.getId(), command(retiredAgain, allowedOptions.stream()
+				.map(option -> option(option.getId(), option.getLabel(), !rejectedInitial.contains(option.getId()))).toList()), retiredAgain.getVersion());
+		long revisionBefore = setup.findCurrentRevision().orElseThrow();
+		List<CustomProfileValue> valuesBefore = customValues.listAllValues(rejectedPerson.getId());
+		var searchBefore = jdbc.queryForMap("SELECT directory_text, admin_text, xmin::text AS version FROM directory_person_search WHERE person_id=?", rejectedPerson.getId());
+		var searchChunksBefore = jdbc.queryForList("SELECT scope, chunk_number, source_text, document::text AS document FROM directory_person_search_chunk WHERE person_id=? ORDER BY scope, chunk_number", rejectedPerson.getId());
+
+		assertThatThrownBy(() -> customValues.replaceActiveValues(rejectedPerson.getId(), List.of(
+				new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(allowedActive)))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Multi-select values must contain at most 50 options including archived selections");
+
+		assertThat(customValues.listAllValues(rejectedPerson.getId())).isEqualTo(valuesBefore);
+		assertThat(setup.findCurrentRevision()).contains(revisionBefore);
+		assertThat(jdbc.queryForMap("SELECT directory_text, admin_text, xmin::text AS version FROM directory_person_search WHERE person_id=?", rejectedPerson.getId())).isEqualTo(searchBefore);
+		assertThat(jdbc.queryForList("SELECT scope, chunk_number, source_text, document::text AS document FROM directory_person_search_chunk WHERE person_id=? ORDER BY scope, chunk_number", rejectedPerson.getId())).isEqualTo(searchChunksBefore);
+	}
+
+	@Test
 	void enforcesActiveFieldLimit() {
 		for (int index = 0; index < 100; index++) field("field" + index, CustomFieldType.SHORT_TEXT, List.of());
 

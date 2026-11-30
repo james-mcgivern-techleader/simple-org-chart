@@ -37,7 +37,9 @@ public class ProfileFieldDefinitionApiService {
     @Transactional
     public ProfileFieldDefinitionResponse replace(UUID id,ProfileFieldDefinitionRequest request,String ifMatch) {
         var write=guard.lock();var d=require(id);check(d,ifMatch);
-        if(d.isUserHideable() && !request.userHideable() && !Boolean.TRUE.equals(request.confirmVisibilityChange()))throw new ConfirmationRequired();
+        boolean makesVisible=d.isUserHideable() && !request.userHideable();
+        boolean deactivatesCustom=d.getOrigin()==ProfileFieldOrigin.CUSTOM && d.isActive() && !request.active();
+        if((makesVisible || deactivatesCustom) && !Boolean.TRUE.equals(request.confirmVisibilityChange()))throw new ConfirmationRequired();
         if(d.getOrigin()==ProfileFieldOrigin.CUSTOM)return response(custom.replace(id,request.toCommand(),d.getVersion()));
         catalogue.require(id);
         if(!d.getStableKey().equals(request.stableKey()) || request.type()!=null || !d.getLabel().equals(request.label())

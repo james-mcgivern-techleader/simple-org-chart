@@ -11,7 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport {
     String base="/api/profile-field-definitions";
     String request(ProfileFieldDefinition d,boolean hideable,boolean confirm) {
-        return "{\"stableKey\":\""+d.getStableKey()+"\",\"type\":"+(d.getCustomFieldType()==null?"null":"\""+d.getCustomFieldType()+"\"")+",\"label\":\""+d.getLabel()+"\",\"displaySection\":\""+d.getDisplaySection()+"\",\"displayOrder\":"+d.getDisplayOrder()+",\"active\":true,\"userHideable\":"+hideable+",\"confirmVisibilityChange\":"+confirm+",\"options\":[]}";
+        return request(d,hideable,confirm,true);
+    }
+    String request(ProfileFieldDefinition d,boolean hideable,boolean confirm,boolean active) {
+        return "{\"stableKey\":\""+d.getStableKey()+"\",\"type\":"+(d.getCustomFieldType()==null?"null":"\""+d.getCustomFieldType()+"\"")+",\"label\":\""+d.getLabel()+"\",\"displaySection\":\""+d.getDisplaySection()+"\",\"displayOrder\":"+d.getDisplayOrder()+",\"active\":"+active+",\"userHideable\":"+hideable+",\"confirmVisibilityChange\":"+confirm+",\"options\":[]}";
     }
     String tag(UUID id)throws Exception {
         var json=as(admin,get(base)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -50,6 +53,35 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
         as(admin,delete(base+"/"+d.getId()).with(csrf()).header("If-Match",tag)).andExpect(status().isPreconditionFailed());
         assertThat(revision()).isEqualTo(changed);
         as(admin,delete(base+"/"+d.getId()).with(csrf()).header("If-Match",tag(d.getId()))).andExpect(status().isConflict());
+    }
+    @Test void deactivationRequiresConfirmationBeforeAtomicVisibilityAndSearchCleanup()throws Exception {
+        var d=field(CustomFieldType.SHORT_TEXT);
+        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"DeactivationMarker")));
+        profiles.getOrCreate(person.getId());
+        profiles.replaceDocument(person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
+        String tag=tag(d.getId());long revision=revision();
+        String directoryBefore=jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId());
+        String adminBefore=jdbc.queryForObject("SELECT admin_text FROM directory_person_search WHERE person_id=?",String.class,person.getId());
+
+        as(admin,put(base+"/"+d.getId()).with(csrf()).header("If-Match",tag).contentType("application/json")
+                .content(request(d,true,false,false))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VISIBILITY_CONFIRMATION_REQUIRED"));
+
+        assertThat(tag(d.getId())).isEqualTo(tag);
+        assertThat(revision()).isEqualTo(revision);
+        assertThat(definitions.findById(d.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(profiles.read(person.getId()).hiddenDefinitionIds()).contains(d.getId());
+        assertThat(jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).isEqualTo(directoryBefore);
+        assertThat(jdbc.queryForObject("SELECT admin_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).isEqualTo(adminBefore).contains("DeactivationMarker");
+
+        as(admin,put(base+"/"+d.getId()).with(csrf()).header("If-Match",tag).contentType("application/json")
+                .content(request(d,true,true,false))).andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+
+        assertThat(definitions.findById(d.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(profiles.read(person.getId()).hiddenDefinitionIds()).doesNotContain(d.getId());
+        assertThat(jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).doesNotContain("DeactivationMarker");
+        assertThat(jdbc.queryForObject("SELECT admin_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).doesNotContain("DeactivationMarker");
+        assertThat(revision()).isGreaterThan(revision);
     }
     @Test void optionalSystemPolicyCanChangeButStructuralHideabilityAndSystemMetadataAreLocked()throws Exception {
         var location=definitions.findById(SystemProfileField.LOCATION.id()).orElseThrow();

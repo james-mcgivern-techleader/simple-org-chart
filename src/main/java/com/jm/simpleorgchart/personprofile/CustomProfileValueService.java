@@ -197,7 +197,15 @@ public class CustomProfileValueService {
 				if (multi.optionIds().size() > MAX_MULTI_SELECT_OPTIONS) throw new IllegalArgumentException("Multi-select values must contain at most 50 options");
 				Set<UUID> selected = new HashSet<>();
 				for (UUID optionId : multi.optionIds()) { if (!selected.add(optionId)) throw new IllegalArgumentException("Multi-select options must not repeat"); requireActiveOption(definition, optionId); }
-				target.replaceSelections(multi.optionIds(), preserveArchived, inactiveOptionIds(definition));
+				Set<UUID> inactive = inactiveOptionIds(definition);
+				if (preserveArchived && current != null) {
+					Set<UUID> retained = new HashSet<>(selected);
+					current.getSelectedOptionIds().stream().filter(inactive::contains).forEach(retained::add);
+					if (retained.size() > MAX_MULTI_SELECT_OPTIONS) {
+						throw new IllegalArgumentException("Multi-select values must contain at most 50 options including archived selections");
+					}
+				}
+				target.replaceSelections(multi.optionIds(), preserveArchived, inactive);
 			}
 		}
 		return target;

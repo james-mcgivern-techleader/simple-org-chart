@@ -13,7 +13,7 @@ public class ProfileFieldApiExceptionHandler {
     @ExceptionHandler(ProfileFieldDefinitionApiService.Stale.class)
     ResponseEntity<ApiError> stale(HttpServletRequest r) {return error(HttpStatus.PRECONDITION_FAILED,"PROFILE_FIELD_STALE","The definition changed. Reload before retrying.",r);}
     @ExceptionHandler(ProfileFieldDefinitionApiService.ConfirmationRequired.class)
-    ResponseEntity<ApiError> confirmation(HttpServletRequest r) {return error(HttpStatus.CONFLICT,"VISIBILITY_CONFIRMATION_REQUIRED","Confirm that existing hidden values will become visible in the directory",r);}
+    ResponseEntity<ApiError> confirmation(HttpServletRequest r) {return error(HttpStatus.CONFLICT,"VISIBILITY_CONFIRMATION_REQUIRED","Confirm this consequential directory visibility change",r);}
     @ExceptionHandler(ProfileFieldDefinitionApiService.Unavailable.class)
     ResponseEntity<ApiError> unavailable(HttpServletRequest r) {return error(HttpStatus.NOT_FOUND,"PROFILE_FIELD_UNAVAILABLE","Profile field is unavailable",r);}
     @ExceptionHandler(IllegalStateException.class)

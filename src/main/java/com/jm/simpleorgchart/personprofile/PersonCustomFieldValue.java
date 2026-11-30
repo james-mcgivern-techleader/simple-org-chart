@@ -69,7 +69,9 @@ public class PersonCustomFieldValue {
 	}
 	void replaceSelections(List<UUID> optionIds, boolean preserveInactive, java.util.Set<UUID> inactiveIds) {
 		if (type != CustomFieldType.MULTI_SELECT) throw new IllegalArgumentException("Custom profile value type does not match its definition");
-		selections.removeIf(selection -> !preserveInactive || !inactiveIds.contains(selection.getOptionId()));
+		java.util.Set<UUID> requested = java.util.Set.copyOf(optionIds);
+		selections.removeIf(selection -> (!preserveInactive || !inactiveIds.contains(selection.getOptionId()))
+				&& !requested.contains(selection.getOptionId()));
 		java.util.Set<UUID> present = selections.stream().map(PersonCustomFieldValueSelection::getOptionId)
 				.collect(java.util.stream.Collectors.toSet());
 		for (UUID optionId : optionIds) if (present.add(optionId)) selections.add(new PersonCustomFieldValueSelection(this, optionId));

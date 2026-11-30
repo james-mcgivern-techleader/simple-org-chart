@@ -1,8 +1,11 @@
 package com.jm.simpleorgchart.personprofile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +25,7 @@ import com.jm.simpleorgchart.profilefield.ProfileFieldOptionRepository;
 import com.jm.simpleorgchart.profilefield.CustomFieldDefinitionCommand;
 import com.jm.simpleorgchart.profilefield.CustomFieldDefinitionService;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -41,6 +45,7 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 	@Autowired private CustomProfileValueService customValues;
 	@Autowired private CustomFieldDefinitionService customDefinitions;
 	@Autowired private PersonFieldVisibilityRepository visibility;
+	@Autowired private ApplicationSetupRepository setup;
 
 	@Test
 	void typedCustomValueStorageIsPresent() {
@@ -77,5 +82,185 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.SingleSelect(field.getId(), london.getId()));
 		assertThat(visibility.findAllByPersonId(person.getId())).isEmpty();
+	}
+
+	@Test
+	void storesEveryCustomTypeWithItsBoundedCanonicalRepresentation() {
+		User person = person("types");
+		ProfileFieldDefinition shortText = field("short", CustomFieldType.SHORT_TEXT, List.of());
+		ProfileFieldDefinition longText = field("long", CustomFieldType.LONG_TEXT, List.of());
+		ProfileFieldDefinition decimal = field("decimal", CustomFieldType.DECIMAL, List.of());
+		ProfileFieldDefinition bool = field("bool", CustomFieldType.BOOLEAN, List.of());
+		ProfileFieldDefinition date = field("date", CustomFieldType.DATE, List.of());
+		ProfileFieldDefinition url = field("url", CustomFieldType.HTTPS_URL, List.of());
+		ProfileFieldDefinition email = field("customemail", CustomFieldType.EMAIL, List.of());
+		ProfileFieldDefinition phone = field("customphone", CustomFieldType.PHONE, List.of());
+		ProfileFieldDefinition single = field("single", CustomFieldType.SINGLE_SELECT, List.of("One"));
+		ProfileFieldDefinition multi = field("multi", CustomFieldType.MULTI_SELECT, List.of("One", "Two"));
+		List<ProfileFieldOption> singleOptions = optionList(single);
+		List<ProfileFieldOption> multiOptions = optionList(multi);
+
+		List<CustomProfileValue> saved = customValues.replaceActiveValues(person.getId(), List.of(
+				new CustomProfileValueCommand.ShortText(shortText.getId(), " short "),
+				new CustomProfileValueCommand.LongText(longText.getId(), " long "),
+				new CustomProfileValueCommand.Decimal(decimal.getId(), "123.4500000000"),
+				new CustomProfileValueCommand.BooleanValue(bool.getId(), false),
+				new CustomProfileValueCommand.CalendarDate(date.getId(), LocalDate.of(2026, 11, 30)),
+				new CustomProfileValueCommand.HttpsUrl(url.getId(), "https://example.test/path"),
+				new CustomProfileValueCommand.Email(email.getId(), "person@example.test"),
+				new CustomProfileValueCommand.Phone(phone.getId(), "+123 456 789 012 345 678 901 234 567 890"),
+				new CustomProfileValueCommand.SingleSelect(single.getId(), singleOptions.getFirst().getId()),
+				new CustomProfileValueCommand.MultiSelect(multi.getId(), multiOptions.stream().map(ProfileFieldOption::getId).toList())));
+
+		assertThat(saved).contains(
+				new CustomProfileValue.ShortText(shortText.getId(), "short"),
+				new CustomProfileValue.LongText(longText.getId(), "long"),
+				new CustomProfileValue.Decimal(decimal.getId(), "123.4500000000"),
+				new CustomProfileValue.BooleanValue(bool.getId(), false),
+				new CustomProfileValue.CalendarDate(date.getId(), LocalDate.of(2026, 11, 30)),
+				new CustomProfileValue.HttpsUrl(url.getId(), "https://example.test/path"),
+				new CustomProfileValue.Email(email.getId(), "person@example.test"),
+				new CustomProfileValue.Phone(phone.getId(), "+123 456 789 012 345 678 901 234 567 890", "123456789012345678901234567890"),
+				new CustomProfileValue.SingleSelect(single.getId(), singleOptions.getFirst().getId()),
+				new CustomProfileValue.MultiSelect(multi.getId(), multiOptions.stream().map(ProfileFieldOption::getId).toList()));
+	}
+
+	@Test
+	void rejectsUnsafeUrlsEmailsAndOutOfBoundsPhones() {
+		User person = person("invalid");
+		ProfileFieldDefinition url = field("badurl", CustomFieldType.HTTPS_URL, List.of());
+		ProfileFieldDefinition email = field("bademail", CustomFieldType.EMAIL, List.of());
+		ProfileFieldDefinition phone = field("badphone", CustomFieldType.PHONE, List.of());
+
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.HttpsUrl(url.getId(), "http://example.test"))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("URL must be an absolute HTTPS URL");
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Email(email.getId(), "no-at-sign"))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Email must be valid");
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "12"))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("between 3 and 30 digits");
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "+1234567890123456789012345678901"))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("between 3 and 30 digits");
+	}
+
+	@Test
+	void rejectsAnOptionFromAnotherDefinition() {
+		User person = person("ownership");
+		ProfileFieldDefinition office = field("office", CustomFieldType.SINGLE_SELECT, List.of("London"));
+		ProfileFieldDefinition region = field("region", CustomFieldType.SINGLE_SELECT, List.of("EMEA"));
+		UUID foreignOption = optionList(region).getFirst().getId();
+
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(office.getId(), foreignOption))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile field option does not belong to its definition");
+	}
+
+	@Test
+	void preservesArchivedMultiSelectChoicesForEmployeeReplacementButLetsAdministratorsRemoveThem() {
+		User person = person("archive");
+		ProfileFieldDefinition field = field("locations", CustomFieldType.MULTI_SELECT, List.of("London", "New York"));
+		List<ProfileFieldOption> choices = optionList(field);
+		UUID london = choices.getFirst().getId();
+		UUID newYork = choices.getLast().getId();
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(london, newYork))));
+		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
+
+		customDefinitions.replace(field.getId(), command(field, List.of(option(london, "London", false), option(newYork, "New York", true))), 0);
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
+
+		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(), List.of(london, newYork)));
+		assertThat(visibility.findAllByPersonId(person.getId())).singleElement().extracting(PersonFieldVisibility::getFieldDefinitionId).isEqualTo(field.getId());
+
+		customValues.replaceAllValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
+
+		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(), List.of(newYork)));
+	}
+
+	@Test
+	void reactivatingTheSoleArchivedSelectionRepublishesItVisibleByDefault() {
+		User person = person("reactivate");
+		ProfileFieldDefinition field = field("desk", CustomFieldType.SINGLE_SELECT, List.of("London"));
+		ProfileFieldOption london = optionList(field).getFirst();
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
+		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
+		customDefinitions.replace(field.getId(), command(field, List.of(option(london.getId(), "London", false))), 0);
+		customDefinitions.replace(field.getId(), command(field, List.of(option(london.getId(), "London", true))), 0);
+
+		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.SingleSelect(field.getId(), london.getId()));
+		assertThat(visibility.findAllByPersonId(person.getId())).isEmpty();
+	}
+
+	@Test
+	void acceptsTheExactLimitsAndRejectsValuesAboveThem() {
+		List<String> hundred = java.util.stream.IntStream.range(0, 100).mapToObj(index -> "Option " + index).toList();
+		ProfileFieldDefinition select = field("limitoptions", CustomFieldType.MULTI_SELECT, hundred);
+		User person = person("limits");
+		List<UUID> selected = optionList(select).stream().map(ProfileFieldOption::getId).limit(50).toList();
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), selected)));
+		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(select.getId(), selected));
+
+		List<UUID> fiftyOne = optionList(select).stream().map(ProfileFieldOption::getId).limit(51).toList();
+		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), fiftyOne))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Multi-select values must contain at most 50 options");
+		assertThatThrownBy(() -> field("overoptions", CustomFieldType.SINGLE_SELECT,
+				java.util.stream.IntStream.range(0, 101).mapToObj(index -> "Option " + index).toList()))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Select fields must contain at most 100 active options");
+	}
+
+	@Test
+	void enforcesActiveFieldLimit() {
+		for (int index = 0; index < 100; index++) field("field" + index, CustomFieldType.SHORT_TEXT, List.of());
+
+		assertThatThrownBy(() -> field("field-over", CustomFieldType.SHORT_TEXT, List.of()))
+				.isInstanceOf(IllegalStateException.class).hasMessage("At most 100 active custom profile fields are allowed");
+	}
+
+	@Test
+	void keepsCustomKeysAndTypesImmutableAndPreservesDefinitionNoopsAndDeleteRules() {
+		ProfileFieldDefinition definition = customDefinitions.create(new CustomFieldDefinitionCommand("immutable", CustomFieldType.SHORT_TEXT,
+				"Immutable", null, "CUSTOM", 3, true, false, List.of()));
+		long revisionAfterCreate = setup.findCurrentRevision().orElseThrow();
+
+		ProfileFieldDefinition noOp = customDefinitions.replace(definition.getId(), command(definition, List.of()), 0);
+
+		assertThat(noOp.isActive()).isTrue();
+		assertThat(noOp.isUserHideable()).isFalse();
+		assertThat(noOp.getVersion()).isZero();
+		assertThat(setup.findCurrentRevision()).contains(revisionAfterCreate);
+		assertThatThrownBy(() -> customDefinitions.replace(definition.getId(), new CustomFieldDefinitionCommand("renamed", CustomFieldType.SHORT_TEXT,
+				"Immutable", null, "CUSTOM", 3, true, false, List.of()), 0))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Custom profile field key is immutable");
+		assertThatThrownBy(() -> customDefinitions.replace(definition.getId(), new CustomFieldDefinitionCommand("immutable", CustomFieldType.DATE,
+				"Immutable", null, "CUSTOM", 3, true, false, List.of()), 0))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Custom profile field type is immutable");
+
+		customDefinitions.delete(definition.getId(), 0);
+		assertThat(definitions.findById(definition.getId())).isEmpty();
+
+		ProfileFieldDefinition used = field("used", CustomFieldType.SHORT_TEXT, List.of());
+		User person = person("used");
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.ShortText(used.getId(), "Stored")));
+		assertThatThrownBy(() -> customDefinitions.delete(used.getId(), 0))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("must be deactivated");
+	}
+
+	private User person(String suffix) {
+		return users.saveAndFlush(User.provision("Person " + suffix, EmailAddress.of(suffix + "@example.test"), java.util.Set.of(UserRole.USER)));
+	}
+
+	private ProfileFieldDefinition field(String key, CustomFieldType type, List<String> labels) {
+		List<CustomFieldDefinitionCommand.Option> options = labels.stream().map(label -> new CustomFieldDefinitionCommand.Option(null, label, labels.indexOf(label), true)).toList();
+		return customDefinitions.create(new CustomFieldDefinitionCommand(key, type, key + " label", null, "CUSTOM", 1, true, true, options));
+	}
+
+	private List<ProfileFieldOption> optionList(ProfileFieldDefinition field) {
+		return options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(field.getId());
+	}
+
+	private CustomFieldDefinitionCommand command(ProfileFieldDefinition field, List<CustomFieldDefinitionCommand.Option> options) {
+		return new CustomFieldDefinitionCommand(field.getStableKey(), field.getCustomFieldType(), field.getLabel(), field.getHelpText(),
+				field.getDisplaySection(), field.getDisplayOrder(), field.isActive(), field.isUserHideable(), options);
+	}
+
+	private static CustomFieldDefinitionCommand.Option option(UUID id, String label, boolean active) {
+		return new CustomFieldDefinitionCommand.Option(id, label, 0, active);
 	}
 }

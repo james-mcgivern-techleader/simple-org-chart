@@ -106,8 +106,37 @@ class PersonProfileServiceTests {
 		verify(write, never()).markChanged();
 	}
 
+	@Test
+	void acceptsAnOwnedLinkIdWhileValidatingAHiddenPopulatedLinksField() {
+		UUID personId = UUID.randomUUID();
+		PersonProfile profile = PersonProfile.create(personId);
+		profile.replace(commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio"))));
+		UUID linkId = profile.getLinks().getFirst().getId();
+		when(profiles.findById(personId)).thenReturn(Optional.of(profile));
+		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
+		when(catalogue.require(SystemProfileField.LINKS.id())).thenReturn(ProfileFieldDefinition.system(SystemProfileField.LINKS));
+		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
+
+		PersonProfileSnapshot result = service.replaceStandard(personId, commandWithLinks(List.of(
+				new StandardProfileCommand.Link(linkId, ProfileLinkType.LINKEDIN, "Updated portfolio", "https://example.test/updated"))),
+				Set.of(SystemProfileField.LINKS.id()), 0);
+
+		assertThat(result.hiddenDefinitionIds()).containsExactly(SystemProfileField.LINKS.id());
+		assertThat(result.links()).singleElement().satisfies(link -> {
+			assertThat(link.id()).isEqualTo(linkId);
+			assertThat(link.label()).isEqualTo("Updated portfolio");
+		});
+		verify(write).markChanged();
+	}
+
 	private static StandardProfileCommand command(String phone) {
 		return new StandardProfileCommand(null, null, null, "Europe/London", phone, null, null,
 				List.of(), List.of(), List.of());
+	}
+
+	private static StandardProfileCommand commandWithLinks(List<StandardProfileCommand.Link> links) {
+		return new StandardProfileCommand(null, null, null, "Europe/London", null, null, null,
+				List.of(), List.of(), links);
 	}
 }

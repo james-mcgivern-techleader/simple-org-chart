@@ -82,34 +82,24 @@ public class PersonProfileService {
 
 	private void validateHiddenDefinitionIds(
 			Set<UUID> requestedHidden, PersonProfile profile, StandardProfileCommand command, User user) {
-		PersonProfile prospective = PersonProfile.create(profile.getPersonId());
-		prospective.replace(command);
+		Set<SystemProfileField> populatedFields = profile.prospectivePopulatedFields(command);
 		for (UUID definitionId : requestedHidden) {
 			ProfileFieldDefinition definition = catalogue.require(Objects.requireNonNull(definitionId,
 					"Profile field definition ID is required"));
 			if (!definition.isActive()) throw new IllegalArgumentException("Profile field is not active");
 			if (!definition.isUserHideable()) throw new IllegalArgumentException("Profile field is not user-hideable");
-			if (!isPopulated(definitionId, prospective, user)) {
+			if (!isPopulated(definitionId, populatedFields, user)) {
 				throw new IllegalArgumentException("Profile field does not have a populated value");
 			}
 		}
 	}
 
-	private static boolean isPopulated(UUID definitionId, PersonProfile profile, User user) {
+	private static boolean isPopulated(UUID definitionId, Set<SystemProfileField> populatedFields, User user) {
 		return SystemProfileField.fromId(definitionId).map(field -> switch (field) {
-			case PREFERRED_NAME -> profile.getPreferredName() != null;
-			case PRONOUNS -> profile.getPronouns() != null;
 			case EMAIL -> user.getEmail() != null;
 			case SUPPLIER_NAME -> user.getSupplierName() != null;
-			case LOCATION -> profile.getLocation() != null;
-			case TIME_ZONE -> profile.getTimeZone() != null;
-			case PHONE -> profile.getPhone() != null;
-			case WORKING_PATTERN -> profile.getWorkingPattern() != null;
-			case RESPONSIBILITIES -> profile.getResponsibilities() != null;
-			case SKILLS -> !profile.getSkills().isEmpty();
-			case EXPERTISE -> !profile.getExpertise().isEmpty();
-			case LINKS -> !profile.getLinks().isEmpty();
 			case FULL_NAME, PHOTO, JOB_ROLE, TEAM, MANAGER_CHAIN, DIRECT_REPORTS, TEAM_PEERS -> false;
+			default -> populatedFields.contains(field);
 		}).orElse(false);
 	}
 

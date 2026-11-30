@@ -3,6 +3,7 @@ package com.jm.simpleorgchart.personprofile;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -25,6 +26,8 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+
+import com.jm.simpleorgchart.profilefield.SystemProfileField;
 
 @Entity
 @Table(name = "person_profile")
@@ -101,6 +104,23 @@ public class PersonProfile {
 				&& Objects.equals(responsibilities, values.responsibilities())
 				&& Objects.equals(skills, values.skills())
 				&& sameLinks(values.links());
+	}
+
+	Set<SystemProfileField> prospectivePopulatedFields(StandardProfileCommand command) {
+		NormalizedValues values = normalize(command);
+		validateLinkOwnership(values.links());
+		Set<SystemProfileField> populated = EnumSet.noneOf(SystemProfileField.class);
+		if (values.preferredName() != null) populated.add(SystemProfileField.PREFERRED_NAME);
+		if (values.pronouns() != null) populated.add(SystemProfileField.PRONOUNS);
+		if (values.location() != null) populated.add(SystemProfileField.LOCATION);
+		if (values.timeZone() != null) populated.add(SystemProfileField.TIME_ZONE);
+		if (values.phone() != null) populated.add(SystemProfileField.PHONE);
+		if (values.workingPattern() != null) populated.add(SystemProfileField.WORKING_PATTERN);
+		if (values.responsibilities() != null) populated.add(SystemProfileField.RESPONSIBILITIES);
+		if (!values.skills().isEmpty()) populated.add(SystemProfileField.SKILLS);
+		if (!values.expertise().isEmpty()) populated.add(SystemProfileField.EXPERTISE);
+		if (!values.links().isEmpty()) populated.add(SystemProfileField.LINKS);
+		return populated;
 	}
 
 	private void apply(NormalizedValues values) {

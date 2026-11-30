@@ -28,6 +28,7 @@ import type { ProfileSaveStatus } from "./use-profile";
 
 export type ProfileFormProps = {
   etag: string;
+  externalBusy?: boolean;
   profile: Profile;
   saveStatus: ProfileSaveStatus;
   save: (input: ProfileDraft) => Promise<ProfileResource | boolean>;
@@ -232,6 +233,7 @@ function useDraftController(
 export function ProfileForm({
   profile,
   etag,
+  externalBusy = false,
   saveStatus,
   save,
   reload,
@@ -247,6 +249,7 @@ export function ProfileForm({
   const { draft } = controller;
   const definitions: OwnerProfileDefinition[] = profile.profile.definitions;
   const saving = saveStatus === "saving";
+  const mutationLocked = saving || externalBusy;
   const cataloguesReady =
     teamsState.status === "loaded" &&
     jobRolesState.status === "loaded" &&
@@ -280,7 +283,7 @@ export function ProfileForm({
     managerReady &&
     draft.fullName.trim().length > 0 &&
     saveStatus !== "stale" &&
-    !saving;
+    !mutationLocked;
 
   async function discardStaleDraftAndReload(): Promise<boolean> {
     controller.discardDraft();
@@ -315,7 +318,7 @@ export function ProfileForm({
           jobRolesState={jobRolesState}
           positionsState={positionsState}
           profile={profile}
-          saving={saving}
+          saving={mutationLocked}
           teamsState={teamsState}
           updateHidden={controller.updateHidden}
           updateStructure={controller.updateStructure}
@@ -323,14 +326,14 @@ export function ProfileForm({
         <DirectoryStandardFields
           definitions={definitions}
           draft={draft}
-          saving={saving}
+          saving={mutationLocked}
           updateHidden={controller.updateHidden}
           updateStandard={controller.updateStandard}
         />
         <CustomProfileFields
           definitions={definitions}
           draft={draft}
-          saving={saving}
+          saving={mutationLocked}
           updateCustom={controller.updateCustom}
           updateHidden={controller.updateHidden}
         />
@@ -338,7 +341,7 @@ export function ProfileForm({
           definitions={definitions}
           draft={draft}
           photoUrl={profile.profile.photoUrl}
-          saving={saving}
+          saving={mutationLocked}
           updateHidden={controller.updateHidden}
         />
         <Button

@@ -15,7 +15,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import type { ProfileFieldDefinitionResponse } from "../../api/generated/types.gen";
 import type { DefinitionDeleteResult, DefinitionSaveResult } from "./api";
@@ -64,6 +64,7 @@ export function ProfileFieldDialog({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const mutationInFlight = useRef(false);
   const errors = validateDefinitionDraft(draft, {
     activeCustomDefinitions,
     originalActive: definition?.active ?? null,
@@ -74,14 +75,17 @@ export function ProfileFieldDialog({
     ((definition.userHideable && !draft.userHideable) || (definition.active && !draft.active));
 
   function update<K extends keyof DefinitionDraft>(key: K, value: DefinitionDraft[K]): void {
+    if (mutationInFlight.current) return;
     setDraft((current) => ({ ...current, [key]: value }));
     setError(null);
   }
 
   async function persist(confirm: boolean): Promise<void> {
-    if (errors.length > 0) return;
+    if (mutationInFlight.current || errors.length > 0) return;
+    mutationInFlight.current = true;
     setSaving(true);
     const result = await onSave(toDefinitionRequest(draft, confirm));
+    mutationInFlight.current = false;
     setSaving(false);
     setConfirming(false);
     if (result.status === "success") {
@@ -101,14 +105,17 @@ export function ProfileFieldDialog({
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (mutationInFlight.current) return;
     if (consequential) setConfirming(true);
     else void persist(false);
   }
 
   async function remove(): Promise<void> {
-    if (!definition) return;
+    if (!definition || mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setSaving(true);
     const result = await onDelete(definition);
+    mutationInFlight.current = false;
     setSaving(false);
     setConfirmingDelete(false);
     if (result === undefined || result === "deleted") {
@@ -224,6 +231,7 @@ export function ProfileFieldDialog({
                   {draft.options.map((option, index) => (
                     <Stack direction="row" key={option.id ?? `new-${index}`} spacing={1}>
                       <TextField
+                        disabled={saving}
                         fullWidth
                         label={`Option ${index + 1}`}
                         value={option.label}
@@ -242,6 +250,7 @@ export function ProfileFieldDialog({
                         control={
                           <Checkbox
                             checked={option.active}
+                            disabled={saving}
                             onChange={(event) =>
                               setDraft((current) => ({
                                 ...current,
@@ -258,6 +267,7 @@ export function ProfileFieldDialog({
                       />
                       <IconButton
                         aria-label={`Remove option ${index + 1}`}
+                        disabled={saving}
                         onClick={() =>
                           update(
                             "options",
@@ -270,7 +280,9 @@ export function ProfileFieldDialog({
                     </Stack>
                   ))}
                   <Button
-                    disabled={draft.options.filter((option) => option.active).length >= 100}
+                    disabled={
+                      saving || draft.options.filter((option) => option.active).length >= 100
+                    }
                     onClick={() =>
                       update("options", [
                         ...draft.options,
@@ -316,8 +328,10 @@ export function ProfileFieldDialog({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirming(false)}>Cancel</Button>
-          <Button onClick={() => void persist(true)} variant="contained">
+          <Button disabled={saving} onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+          <Button disabled={saving} onClick={() => void persist(true)} variant="contained">
             Confirm visibility change
           </Button>
         </DialogActions>
@@ -331,8 +345,10 @@ export function ProfileFieldDialog({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmingDelete(false)}>Cancel</Button>
-          <Button color="error" onClick={() => void remove()}>
+          <Button disabled={saving} onClick={() => setConfirmingDelete(false)}>
+            Cancel
+          </Button>
+          <Button color="error" disabled={saving} onClick={() => void remove()}>
             Delete field
           </Button>
         </DialogActions>

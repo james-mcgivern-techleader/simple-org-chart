@@ -329,4 +329,80 @@ describe("ProfilePage position structure", () => {
     expect(savedBody?.fullName).toBe("Unsaved Ada");
     expect(savedBody?.profile?.hiddenDefinitionIds).not.toContain(profileIds.photo);
   });
+
+  it("blocks photo commands while a text save is in flight", async () => {
+    const saveResponse = deferred<Response>();
+    const withPhoto = {
+      ...profile,
+      profile: { ...emptyProfileDocument, photoUrl: "/api/profile/photo" },
+    };
+    let photoCommands = 0;
+    const fetchMock = standardFetch((input, init) => {
+      const requestMethod = input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (path(input) === "/api/profile" && requestMethod === "GET") return json(withPhoto);
+      if (path(input) === "/api/profile" && requestMethod === "PUT") return saveResponse.promise;
+      if (path(input) === "/api/profile/photo") {
+        photoCommands += 1;
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+    renderPage(fetchMock);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled());
+
+    expect(screen.getByLabelText("Choose profile photo")).toBeDisabled();
+    const remove = screen.getByRole("button", { name: "Remove photo" });
+    expect(remove).toBeDisabled();
+    fireEvent.click(remove);
+    expect(photoCommands).toBe(0);
+
+    saveResponse.resolve(json(withPhoto, 200, secondEtag));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your profile has been updated.");
+  });
+
+  it("blocks text edits and saves while a photo upload is in flight", async () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = vi.fn(() => "blob:preview");
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const uploadResponse = deferred<Response>();
+    let textSaves = 0;
+    const fetchMock = standardFetch((input, init) => {
+      const requestMethod = input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (path(input) === "/api/profile/photo" && requestMethod === "PUT") {
+        return uploadResponse.promise;
+      }
+      if (path(input) === "/api/profile" && requestMethod === "PUT") {
+        textSaves += 1;
+        return json(profile, 200, secondEtag);
+      }
+      return undefined;
+    });
+    renderPage(fetchMock);
+
+    const fullName = await screen.findByRole("textbox", { name: "Full name" });
+    fireEvent.change(screen.getByLabelText("Choose profile photo"), {
+      target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload selected photo" }));
+    expect(
+      await screen.findByRole("progressbar", { name: "Updating profile photo" }),
+    ).toBeVisible();
+
+    expect(fullName).toBeDisabled();
+    const save = screen.getByRole("button", { name: "Save profile" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(textSaves).toBe(0);
+
+    uploadResponse.resolve(new Response(null, { status: 204 }));
+    await waitFor(() =>
+      expect(screen.queryByRole("progressbar", { name: "Updating profile photo" })).toBeNull(),
+    );
+  });
 });

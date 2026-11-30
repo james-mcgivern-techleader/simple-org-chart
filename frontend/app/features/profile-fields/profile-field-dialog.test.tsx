@@ -1,8 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ProfileFieldDefinitionResponse } from "../../api/generated/types.gen";
 import { renderWithTheme } from "../../test/render";
+import type { DefinitionDeleteResult, DefinitionSaveResult } from "./api";
 import { newDefinitionDraft } from "./model";
 import { ProfileFieldDialog } from "./profile-field-dialog";
 
@@ -25,6 +27,32 @@ const system: ProfileFieldDefinitionResponse = {
   version: 0,
   etag: '"field-018f09e0-7c21-7a12-9c4e-1f41d80e147b-0"',
   options: [],
+};
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
+const selectDefinition: ProfileFieldDefinitionResponse = {
+  ...system,
+  origin: "CUSTOM",
+  customFieldType: "SINGLE_SELECT",
+  userHideable: true,
+  hideabilityLocked: false,
+  deletionLocked: false,
+  options: [
+    {
+      id: "028f09e0-7c21-7a12-9c4e-1f41d80e147b",
+      label: "London",
+      displayOrder: 0,
+      active: true,
+      version: 0,
+    },
+  ],
 };
 
 describe("ProfileFieldDialog", () => {
@@ -162,5 +190,74 @@ describe("ProfileFieldDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create field" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("changed by someone else");
     expect(screen.getByRole("textbox", { name: "Label" })).toHaveValue("Biography");
+  });
+
+  it("locks options and confirmation actions and guards save re-entry", async () => {
+    const user = userEvent.setup();
+    const result = deferred<DefinitionSaveResult>();
+    const onSave = vi.fn(() => result.promise);
+    const onClose = vi.fn();
+    renderWithTheme(
+      <ProfileFieldDialog
+        activeCustomDefinitions={1}
+        definition={selectDefinition}
+        onClose={onClose}
+        onDelete={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: "Users can hide this field" }));
+    await user.click(screen.getByRole("button", { name: "Save field" }));
+    const fieldDialog = screen.getByRole("dialog", { name: "Edit Full name", hidden: true });
+    const confirm = screen.getByRole("button", { name: "Confirm visibility change" });
+    await user.click(confirm);
+    expect(onSave).toHaveBeenCalledOnce();
+
+    expect(
+      within(fieldDialog).getByRole("textbox", { name: "Option 1", hidden: true }),
+    ).toBeDisabled();
+    expect(
+      within(fieldDialog).getAllByRole("checkbox", { name: "Active", hidden: true }).at(-1)!,
+    ).toBeDisabled();
+    expect(
+      within(fieldDialog).getByRole("button", { name: "Remove option 1", hidden: true }),
+    ).toBeDisabled();
+    expect(
+      within(fieldDialog).getByRole("button", { name: "Add option", hidden: true }),
+    ).toBeDisabled();
+    expect(confirm).toBeDisabled();
+    expect(onSave).toHaveBeenCalledOnce();
+
+    result.resolve({ status: "success", definition: selectDefinition });
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("locks delete confirmation and guards delete re-entry", async () => {
+    const user = userEvent.setup();
+    const result = deferred<DefinitionDeleteResult>();
+    const onDelete = vi.fn(() => result.promise);
+    const onClose = vi.fn();
+    renderWithTheme(
+      <ProfileFieldDialog
+        activeCustomDefinitions={1}
+        definition={selectDefinition}
+        onClose={onClose}
+        onDelete={onDelete}
+        onSave={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete field" }));
+    const deleteDialog = screen.getByRole("dialog", { name: "Delete field?" });
+    const confirmDelete = within(deleteDialog).getByRole("button", { name: "Delete field" });
+    await user.click(confirmDelete);
+    expect(onDelete).toHaveBeenCalledOnce();
+    expect(confirmDelete).toBeDisabled();
+    expect(within(deleteDialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(onDelete).toHaveBeenCalledOnce();
+
+    result.resolve("deleted");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });

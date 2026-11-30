@@ -17,6 +17,7 @@ export function ProfilePage(): ReactElement {
   const { state: jobRolesState } = useJobRoles("api");
   const { state: positionsState } = usePositionOptions(request);
   const [photoRevision, setPhotoRevision] = useState(0);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   async function uploadPhoto(file: File): Promise<boolean> {
     const success = await profile.uploadPhoto(file);
@@ -57,13 +58,16 @@ export function ProfilePage(): ReactElement {
       {profile.state.status === "loaded" && (
         <>
           <ProfilePhotoEditor
+            disabled={profile.state.saveStatus === "saving"}
             fullName={profile.state.profile.fullName}
+            onOperationChange={setPhotoBusy}
             onRemove={removePhoto}
             onUpload={uploadPhoto}
             photoUrl={profile.state.profile.profile.photoUrl}
           />
           <ProfileForm
             etag={profile.state.etag}
+            externalBusy={photoBusy}
             jobRolesState={jobRolesState}
             profile={profile.state.profile}
             positionsState={positionsState}

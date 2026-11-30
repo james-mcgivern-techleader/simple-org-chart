@@ -21,12 +21,16 @@ function initials(fullName: string): string {
 }
 
 export function ProfilePhotoEditor({
+  disabled = false,
   fullName,
+  onOperationChange,
   onRemove,
   onUpload,
   photoUrl,
 }: {
+  disabled?: boolean;
   fullName: string;
+  onOperationChange?: (busy: boolean) => void;
   onRemove: () => Promise<boolean>;
   onUpload: (file: File) => Promise<boolean>;
   photoUrl: string | null;
@@ -43,6 +47,7 @@ export function ProfilePhotoEditor({
   );
 
   function choose(event: ChangeEvent<HTMLInputElement>): void {
+    if (disabled || operation !== "idle") return;
     const file = event.target.files?.[0];
     if (!file) return;
     setError(null);
@@ -51,11 +56,19 @@ export function ProfilePhotoEditor({
   }
 
   async function upload(): Promise<void> {
-    if (!selection) return;
+    if (!selection || disabled || operation !== "idle") return;
     setOperation("uploading");
+    onOperationChange?.(true);
     setError(null);
-    const success = await onUpload(selection.file);
-    setOperation("idle");
+    let success: boolean;
+    try {
+      success = await onUpload(selection.file);
+    } catch {
+      success = false;
+    } finally {
+      setOperation("idle");
+      onOperationChange?.(false);
+    }
     if (!success) {
       setError("upload");
       return;
@@ -64,14 +77,24 @@ export function ProfilePhotoEditor({
   }
 
   async function remove(): Promise<void> {
+    if (disabled || operation !== "idle") return;
     setOperation("removing");
+    onOperationChange?.(true);
     setError(null);
-    const success = await onRemove();
-    setOperation("idle");
+    let success: boolean;
+    try {
+      success = await onRemove();
+    } catch {
+      success = false;
+    } finally {
+      setOperation("idle");
+      onOperationChange?.(false);
+    }
     if (!success) setError("remove");
   }
 
   const busy = operation !== "idle";
+  const locked = disabled || busy;
   const displayUrl = selection?.url ?? photoUrl;
   return (
     <Paper
@@ -108,23 +131,24 @@ export function ProfilePhotoEditor({
         )}
         {busy && <CircularProgress aria-label="Updating profile photo" size={28} />}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-          <Button component="label" disabled={busy} variant="outlined">
+          <Button component="label" disabled={locked} variant="outlined">
             {photoUrl ? "Choose replacement" : "Choose photo"}
             <input
               accept="image/jpeg,image/png"
               aria-label="Choose profile photo"
+              disabled={locked}
               hidden
               onChange={choose}
               type="file"
             />
           </Button>
           {selection && (
-            <Button disabled={busy} onClick={() => void upload()} variant="contained">
+            <Button disabled={locked} onClick={() => void upload()} variant="contained">
               Upload selected photo
             </Button>
           )}
           {photoUrl && (
-            <Button color="error" disabled={busy} onClick={() => void remove()} variant="text">
+            <Button color="error" disabled={locked} onClick={() => void remove()} variant="text">
               Remove photo
             </Button>
           )}

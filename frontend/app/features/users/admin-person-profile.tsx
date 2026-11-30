@@ -225,10 +225,12 @@ const standardFields = [
 function StandardFields({
   profile,
   draft,
+  saving,
   onChange,
 }: {
   profile: AdminPersonProfileResponse;
   draft: AdminProfileDraft;
+  saving: boolean;
   onChange: (field: keyof StandardProfileCommand, value: string) => void;
 }): ReactElement {
   return (
@@ -238,6 +240,7 @@ function StandardFields({
         return (
           <Stack key={field} spacing={0.75}>
             <TextField
+              disabled={saving}
               fullWidth
               label={label}
               multiline={field === "responsibilities"}
@@ -260,6 +263,7 @@ function StandardFields({
             spacing={0.75}
           >
             <TextField
+              disabled={saving}
               label={label}
               value={(draft.standard[field] ?? []).join(", ")}
               onChange={(event) => onChange(field, event.target.value)}
@@ -406,6 +410,7 @@ export function AdminPersonProfile({
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "stale" | "error">(
     "loading",
   );
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const load = useCallback(
     async (preserveDraft = false, removeHiddenDefinitionId?: string) => {
@@ -452,8 +457,10 @@ export function AdminPersonProfile({
   if (status === "loading") return <CircularProgress aria-label="Loading directory profile" />;
   if (!resource || !draft)
     return <Alert severity="error">We couldn’t load this directory profile.</Alert>;
+  const mutationLocked = status === "saving" || photoBusy;
 
   function changeStandard(field: keyof StandardProfileCommand, value: string | Link[]): void {
+    if (mutationLocked) return;
     const profile = resource?.profile;
     if (!profile) return;
     setDraft((current) => {
@@ -482,6 +489,7 @@ export function AdminPersonProfile({
   }
 
   function changeCustom(definitionId: string, value: CustomValueRequest | null): void {
+    if (mutationLocked) return;
     setDraft((current) =>
       current
         ? {
@@ -499,7 +507,7 @@ export function AdminPersonProfile({
   }
 
   async function save(): Promise<void> {
-    if (!resource || !draft) return;
+    if (!resource || !draft || status !== "ready" || photoBusy) return;
     setStatus("saving");
     const result = await replaceAdminPersonProfile(
       request,
@@ -542,12 +550,17 @@ export function AdminPersonProfile({
             value={resource.profile.supplierName}
           />
         )}
-        <StandardFields draft={draft} onChange={changeStandard} profile={resource.profile} />
+        <StandardFields
+          draft={draft}
+          onChange={changeStandard}
+          profile={resource.profile}
+          saving={mutationLocked}
+        />
         <ProfileLinks
           draft={draft}
           onChange={(links) => changeStandard("links", links)}
           profile={resource.profile}
-          saving={status === "saving"}
+          saving={mutationLocked}
         />
         {resource.profile.profile.definitions
           .filter((definition) => definition.origin === "CUSTOM" && definition.active)
@@ -562,7 +575,7 @@ export function AdminPersonProfile({
                     ...definition,
                     options: definition.options.filter((option) => option.active),
                   }}
-                  disabled={status === "saving"}
+                  disabled={mutationLocked}
                   onChange={(next) => changeCustom(definition.id, next)}
                   value={value}
                 />
@@ -590,7 +603,9 @@ export function AdminPersonProfile({
                           JSON.stringify(removal.optionIds ?? []) ===
                             JSON.stringify(entry.removal.optionIds ?? []),
                       )}
+                      disabled={mutationLocked}
                       onChange={(event) =>
+                        !mutationLocked &&
                         setDraft((current) =>
                           !current
                             ? current
@@ -615,12 +630,16 @@ export function AdminPersonProfile({
         )}
         <Stack aria-label="Photo directory value" component="fieldset" spacing={0.75}>
           <ProfilePhotoEditor
+            disabled={status !== "ready"}
             fullName={resource.profile.fullName}
+            onOperationChange={setPhotoBusy}
             photoUrl={resource.profile.profile.photoUrl}
-            onUpload={async (file) =>
-              (await replaceAdminProfilePhoto(request, personId, file)) && load(true)
-            }
+            onUpload={async (file) => {
+              if (status !== "ready" || photoBusy) return false;
+              return (await replaceAdminProfilePhoto(request, personId, file)) && load(true);
+            }}
             onRemove={async () => {
+              if (status !== "ready" || photoBusy) return false;
               const removed = await deleteAdminProfilePhoto(request, personId);
               if (!removed) return false;
               return load(true, activeDefinition(resource.profile, "photo")?.id);
@@ -631,7 +650,7 @@ export function AdminPersonProfile({
           />
         </Stack>
         <Button
-          disabled={status === "saving" || status === "stale"}
+          disabled={mutationLocked || status === "stale"}
           onClick={() => void save()}
           type="button"
           variant="contained"

@@ -216,6 +216,14 @@ function json(payload: unknown, status = 200, etag = '"profile-2-0-4"'): ApiRequ
   };
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
 it("shows hidden and archived values in People and submits explicit archive removal", async () => {
   const request = vi.fn<ApiRequest>(async (_input, init) => {
     if (init?.method === "PUT") return json(profile, 200, '"profile-3-0-5"');
@@ -389,4 +397,40 @@ it("preserves the complete administrator draft when its validator is stale", asy
   fireEvent.click(screen.getByRole("button", { name: "Save directory profile" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("changed by someone else");
   expect(screen.getByRole("textbox", { name: "Location" })).toHaveValue("Paris");
+});
+
+it("locks every administrator profile mutation while a save is in flight", async () => {
+  const saveResponse = deferred<ApiRequestResult>();
+  const request = vi.fn<ApiRequest>(async (_input, init) => {
+    if (init?.method === "PUT") return saveResponse.promise;
+    if (init?.method === "DELETE" || init?.body instanceof FormData) {
+      return { kind: "success", response: new Response(null, { status: 204 }) };
+    }
+    return json(profile);
+  });
+  renderWithTheme(<AdminPersonProfile personId={ids.person} request={request} />);
+
+  const location = await screen.findByRole("textbox", { name: "Location" });
+  const archivedRemoval = within(
+    screen.getByRole("group", { name: "Archived profile values" }),
+  ).getByRole("checkbox", { name: "Remove Legacy note" });
+  fireEvent.click(screen.getByRole("button", { name: "Save directory profile" }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+
+  expect(location).toBeDisabled();
+  expect(archivedRemoval).toBeDisabled();
+  expect(screen.getByLabelText("Choose profile photo")).toBeDisabled();
+  const removePhoto = screen.getByRole("button", { name: "Remove photo" });
+  expect(removePhoto).toBeDisabled();
+  fireEvent.change(location, { target: { value: "Lost Paris" } });
+  fireEvent.click(archivedRemoval);
+  fireEvent.click(removePhoto);
+  expect(request).toHaveBeenCalledTimes(2);
+
+  saveResponse.resolve(json(profile, 200, '"profile-3-0-5"'));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save directory profile" })).toBeEnabled(),
+  );
+  expect(screen.getByRole("textbox", { name: "Location" })).toHaveValue("Hidden London");
+  expect(archivedRemoval).not.toBeChecked();
 });

@@ -62,7 +62,8 @@ public class PersonProfileLink {
 	}
 
 	private static Values values(ProfileLinkType type, String label, String url) {
-		return new Values(Objects.requireNonNull(type, "Profile link type is required"),
+		if (type == null) throw new IllegalArgumentException("Profile link type is required");
+		return new Values(type,
 				requireText(label, 200, "Profile link label is required"), normalizeHttpsUrl(url));
 	}
 

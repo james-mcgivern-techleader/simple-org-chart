@@ -178,6 +178,54 @@ class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
         assertThat(customValues.listAllValues(personId)).isEmpty();
     }
 
+    @Test void multiSelectResponseAndEtagStayCanonicalAcrossReloadAndNoOp() throws Exception {
+        var multi = definitions.saveAndFlush(ProfileFieldDefinition.custom("order-" + UUID.randomUUID(),"Order " + UUID.randomUUID(),CustomFieldType.MULTI_SELECT,true));
+        var ids = java.util.stream.IntStream.range(0,4)
+                .mapToObj(index -> options.saveAndFlush(ProfileFieldOption.create(multi,"Choice " + index,index,true)).getId())
+                .sorted().toList();
+        String selection = ids.reversed().stream().map(id -> "\"" + id + "\"").collect(java.util.stream.Collectors.joining(","));
+        String request = body("Person",null,"[{\"definitionId\":\"" + multi.getId() + "\",\"type\":\"MULTI_SELECT\",\"optionIds\":[" + selection + "]}]","[]");
+        var saved = save(etag(),request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.customValues[0].optionIds").value(org.hamcrest.Matchers.contains(ids.stream().map(UUID::toString).toArray(String[]::new))))
+                .andReturn().getResponse();
+        String tag = saved.getHeader("ETag");
+        mvc.perform(get("/api/profile").with(login)).andExpect(status().isOk())
+                .andExpect(header().string("ETag",tag))
+                .andExpect(jsonPath("$.profile.customValues[0].optionIds").value(org.hamcrest.Matchers.contains(ids.stream().map(UUID::toString).toArray(String[]::new))));
+        var before = revisions();
+        save(tag,request).andExpect(status().isOk()).andExpect(header().string("ETag",tag));
+        assertThat(etag()).isEqualTo(tag);
+        assertThat(revisions()).isEqualTo(before);
+    }
+
+    @Test void nullMultiSelectElementIsInvalidWithoutChangingAnyState() throws Exception {
+        var multi = definitions.saveAndFlush(ProfileFieldDefinition.custom("null-" + UUID.randomUUID(),"Null " + UUID.randomUUID(),CustomFieldType.MULTI_SELECT,true));
+        String tag = etag();
+        var before = revisions();
+        save(tag,body("Changed","London","[{\"definitionId\":\"" + multi.getId() + "\",\"type\":\"MULTI_SELECT\",\"optionIds\":[null]}]","[]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        assertThat(etag()).isEqualTo(tag);
+        assertThat(revisions()).isEqualTo(before);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"label\":\"Website\",\"url\":\"https://example.com\"}",
+        "{\"type\":null,\"label\":\"Website\",\"url\":\"https://example.com\"}",
+        "{\"type\":\"OTHER\",\"url\":\"https://example.com\"}",
+        "{\"type\":\"OTHER\",\"label\":null,\"url\":\"https://example.com\"}",
+        "{\"type\":\"OTHER\",\"label\":\"Website\"}",
+        "{\"type\":\"OTHER\",\"label\":\"Website\",\"url\":null}"
+    })
+    void missingRequiredLinkFieldsAreInvalidWithoutChangingAnyState(String link) throws Exception {
+        String tag = etag();
+        var before = revisions();
+        String request = body("Changed","London","[]","[]").replace("\"location\":\"London\"","\"location\":\"London\",\"links\":[" + link + "]");
+        save(tag,request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        assertThat(etag()).isEqualTo(tag);
+        assertThat(revisions()).isEqualTo(before);
+    }
+
     String etag() throws Exception { return mvc.perform(get("/api/profile").with(login)).andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag"); }
     org.springframework.test.web.servlet.ResultActions save(String tag, String body) throws Exception {
         return mvc.perform(put("/api/profile").with(login).with(csrf()).header("If-Match", tag == null ? "\"missing\"" : tag).contentType(MediaType.APPLICATION_JSON).content(body));

@@ -36,6 +36,7 @@ public sealed interface CustomProfileValue permits CustomProfileValue.ShortText,
 	record Phone(UUID definitionId, String value, String digits) implements CustomProfileValue { }
 	record SingleSelect(UUID definitionId, UUID optionId) implements CustomProfileValue { }
 	record MultiSelect(UUID definitionId, List<UUID> optionIds) implements CustomProfileValue {
-		public MultiSelect { optionIds = List.copyOf(optionIds); }
+		// Selection membership is unordered; row identity and request order must not affect a projection or ETag.
+		public MultiSelect { optionIds = List.copyOf(optionIds).stream().sorted().toList(); }
 	}
 }

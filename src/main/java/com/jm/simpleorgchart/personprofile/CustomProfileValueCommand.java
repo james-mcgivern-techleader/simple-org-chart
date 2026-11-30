@@ -20,6 +20,11 @@ public sealed interface CustomProfileValueCommand permits CustomProfileValueComm
 	record Phone(UUID definitionId, String value) implements CustomProfileValueCommand { }
 	record SingleSelect(UUID definitionId, UUID optionId) implements CustomProfileValueCommand { }
 	record MultiSelect(UUID definitionId, List<UUID> optionIds) implements CustomProfileValueCommand {
-		public MultiSelect { optionIds = optionIds == null ? List.of() : List.copyOf(optionIds); }
+		public MultiSelect {
+			if (optionIds != null && optionIds.stream().anyMatch(id -> id == null)) {
+				throw new IllegalArgumentException("Profile field option IDs must not be null");
+			}
+			optionIds = optionIds == null ? List.of() : List.copyOf(optionIds);
+		}
 	}
 }

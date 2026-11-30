@@ -93,6 +93,7 @@ CREATE TABLE profile_field_definition (
     type_locked BOOLEAN NOT NULL,
     hideability_locked BOOLEAN NOT NULL,
     deletion_locked BOOLEAN NOT NULL,
+    option_mutation_marker BIGINT NOT NULL DEFAULT 0,
     row_version BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT ck_profile_field_definition_origin CHECK (origin IN ('SYSTEM', 'CUSTOM')),
     CONSTRAINT ck_profile_field_definition_system_shape CHECK (
@@ -111,6 +112,7 @@ CREATE TABLE profile_field_definition (
         OR (origin = 'CUSTOM' AND system_field_shape IS NULL AND custom_field_type IS NOT NULL)
     ),
     CONSTRAINT ck_profile_field_definition_display_order CHECK (display_order >= 0),
+    CONSTRAINT ck_profile_field_definition_option_mutation_marker CHECK (option_mutation_marker >= 0),
     CONSTRAINT ck_profile_field_definition_row_version CHECK (row_version >= 0)
 );
 

@@ -82,7 +82,10 @@ public class CustomProfileValueService {
 		}
 		for (PersonCustomFieldValue current : existing.values()) {
 			ProfileFieldDefinition definition = definitions.findById(current.getDefinitionId()).orElseThrow();
-			if (!definition.isActive()) continue;
+			if (!definition.isActive()) {
+				if (!preserveArchived) { values.delete(current); changed = true; }
+				continue;
+			}
 			if (preserveArchived && hasOnlyArchivedSelection(current, definition)) continue;
 			if (current.getType() == CustomFieldType.MULTI_SELECT && preserveArchived) {
 				Set<UUID> inactive = inactiveOptionIds(definition);
@@ -199,7 +202,10 @@ public class CustomProfileValueService {
 		if (normalized.codePointCount(0, normalized.length()) > max) throw new IllegalArgumentException(label + " exceeds " + max + " characters"); return normalized; }
 	private static BigDecimal decimal(String value) { String normalized = plain(value, 41, "Decimal");
 		if (normalized.contains("e") || normalized.contains("E") || !normalized.matches("[+-]?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?")) throw new IllegalArgumentException("Decimal must be a plain canonical decimal string");
-		BigDecimal parsed = new BigDecimal(normalized); if (parsed.scale() > 10 || parsed.precision() > 30 || !parsed.toPlainString().equals(normalized)) throw new IllegalArgumentException("Decimal must be canonical NUMERIC(30,10)"); return parsed; }
+		BigDecimal parsed = new BigDecimal(normalized); if (parsed.scale() > 10 || parsed.precision() > 30
+				|| parsed.precision() - parsed.scale() > 20 || !parsed.toPlainString().equals(normalized)) {
+			throw new IllegalArgumentException("Decimal must be canonical NUMERIC(30,10)");
+		} return parsed; }
 	private static String httpsUrl(String value) { String normalized = plain(value, 2000, "HTTPS URL"); try { URI uri = URI.create(normalized); if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) throw new IllegalArgumentException(); return normalized; } catch (IllegalArgumentException ex) { throw new IllegalArgumentException("URL must be an absolute HTTPS URL"); } }
 	private static String email(String value) { String normalized = plain(value, 320, "Email"); if (!normalized.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) throw new IllegalArgumentException("Email must be valid"); return normalized; }
 	private static String phone(String value) { String normalized = plain(value, 50, "Phone"); String digits = normalized.replaceAll("\\D", ""); boolean grammar = normalized.matches("(?i)^\\+?[0-9(). -]*(?:(?:ext\\.?|x)[ .-]*[0-9(). -]+)?$"); if (!grammar || digits.length() < 3 || digits.length() > 30) throw new IllegalArgumentException("Phone must contain between 3 and 30 digits and use safe dialling characters"); return normalized; }

@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.profilefield;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
@@ -10,8 +13,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.jm.simpleorgchart.personprofile.PersonCustomFieldValueRepository;
+import com.jm.simpleorgchart.personprofile.PersonCustomFieldValue;
 import com.jm.simpleorgchart.personprofile.PersonFieldVisibilityRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.setup.OrganisationWrite;
 
 @ExtendWith(MockitoExtension.class)
 class CustomFieldDefinitionServiceTests {
@@ -20,6 +25,7 @@ class CustomFieldDefinitionServiceTests {
 	@Mock PersonCustomFieldValueRepository values;
 	@Mock PersonFieldVisibilityRepository visibility;
 	@Mock OrganisationWriteGuard writeGuard;
+	@Mock OrganisationWrite write;
 
 	@Test
 	void rejectsOptionsForNonSelectDefinitionsBeforeWriting() {
@@ -40,5 +46,22 @@ class CustomFieldDefinitionServiceTests {
 
 		assertThatThrownBy(() -> service.create(command))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("New custom profile fields must start active");
+	}
+
+	@Test
+	void omittingAnAlreadyInactiveUsedOptionDoesNotAdvanceTheOrganisationWrite() {
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard);
+		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("legacyOffice", "Legacy office", CustomFieldType.SINGLE_SELECT, true);
+		ProfileFieldOption archived = ProfileFieldOption.create(definition, "London", 0, false);
+		when(writeGuard.lock()).thenReturn(write);
+		when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
+		when(options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(definition.getId())).thenReturn(List.of(archived));
+		when(values.findAllUsingOption(archived.getId())).thenReturn(List.of(org.mockito.Mockito.mock(PersonCustomFieldValue.class)));
+
+		service.replace(definition.getId(), new CustomFieldDefinitionCommand("legacyOffice", CustomFieldType.SINGLE_SELECT,
+				"Legacy office", null, "CUSTOM", 0, true, true, List.of()), 0);
+
+		verify(write, never()).markChanged();
+		verify(definitions, never()).saveAndFlush(definition);
 	}
 }

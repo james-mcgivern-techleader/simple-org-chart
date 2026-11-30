@@ -67,12 +67,14 @@ public class CustomFieldDefinitionService {
 				&& definitions.countByOriginAndActive(ProfileFieldOrigin.CUSTOM, true) >= MAX_ACTIVE_FIELDS) {
 			throw new IllegalStateException("At most 100 active custom profile fields are allowed");
 		}
-		boolean changed = metadataChanged(definition, command);
+		boolean metadataChanged = metadataChanged(definition, command);
 		definition.replaceCustomPresentation(command.stableKey(), command.type(), command.label(), command.helpText(),
 				command.displaySection(), command.displayOrder(), command.active(), command.userHideable());
 		List<ProfileFieldOption> existing = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(definitionId);
-		changed |= replaceOptions(definition, existing, command.options());
+		boolean optionsChanged = replaceOptions(definition, existing, command.options());
+		boolean changed = metadataChanged || optionsChanged;
 		if (!changed) return definition;
+		if (optionsChanged) definition.touchOptions();
 		definitions.saveAndFlush(definition);
 		options.flush();
 		if (!definition.isActive() || !definition.isUserHideable()) visibility.deleteByFieldDefinitionId(definitionId);
@@ -125,6 +127,7 @@ public class CustomFieldDefinitionService {
 		for (ProfileFieldOption absent : existingById.values()) {
 			if (values.findAllUsingOption(absent.getId()).isEmpty()) { options.delete(absent); }
 			else if (absent.isActive()) { absent.update(absent.getLabel(), absent.getDisplayOrder(), false); }
+			else continue;
 			changed = true;
 		}
 		long active = requested.stream().filter(CustomFieldDefinitionCommand.Option::active).count();

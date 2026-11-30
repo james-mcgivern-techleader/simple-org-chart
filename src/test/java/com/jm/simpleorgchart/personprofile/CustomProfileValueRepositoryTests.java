@@ -181,8 +181,9 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		ProfileFieldOption london = optionList(field).getFirst();
 		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
 		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
-		customDefinitions.replace(field.getId(), command(field, List.of(option(london.getId(), "London", false))), 0);
-		customDefinitions.replace(field.getId(), command(field, List.of(option(london.getId(), "London", true))), 0);
+		ProfileFieldDefinition retired = customDefinitions.replace(field.getId(), command(field,
+				List.of(option(london.getId(), "London", false))), 0);
+		customDefinitions.replace(field.getId(), command(retired, List.of(option(london.getId(), "London", true))), retired.getVersion());
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.SingleSelect(field.getId(), london.getId()));
 		assertThat(visibility.findAllByPersonId(person.getId())).isEmpty();
@@ -240,6 +241,48 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.ShortText(used.getId(), "Stored")));
 		assertThatThrownBy(() -> customDefinitions.delete(used.getId(), 0))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("must be deactivated");
+	}
+
+	@Test
+	void administratorCompleteReplacementRemovesValuesArchivedByAnInactiveDefinition() {
+		User person = person("inactive-definition");
+		ProfileFieldDefinition field = field("legacy", CustomFieldType.SHORT_TEXT, List.of());
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.ShortText(field.getId(), "Archived")));
+		customDefinitions.deactivate(field.getId(), 0);
+
+		customValues.replaceAllValues(person.getId(), List.of());
+
+		assertThat(customValues.listAllValues(person.getId())).isEmpty();
+	}
+
+	@Test
+	void optionOnlyReplacementAdvancesDefinitionVersionAndRejectsTheOldVersion() {
+		ProfileFieldDefinition field = field("versioned-options", CustomFieldType.SINGLE_SELECT, List.of("London"));
+		ProfileFieldOption london = optionList(field).getFirst();
+
+		ProfileFieldDefinition updated = customDefinitions.replace(field.getId(), command(field,
+				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London office", 0, true))), 0);
+
+		assertThat(updated.getVersion()).isEqualTo(1);
+		assertThatThrownBy(() -> customDefinitions.replace(field.getId(), command(updated,
+				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London office", 0, false))), 0))
+				.isInstanceOf(IllegalStateException.class).hasMessage("Profile field definition version does not match");
+	}
+
+	@Test
+	void omittingAnAlreadyInactiveUsedOptionIsAnEffectiveNoop() {
+		User person = person("inactive-option-noop");
+		ProfileFieldDefinition field = field("archived-option", CustomFieldType.SINGLE_SELECT, List.of("London"));
+		ProfileFieldOption london = optionList(field).getFirst();
+		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
+		ProfileFieldDefinition inactive = customDefinitions.replace(field.getId(), command(field,
+				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London", 0, false))), 0);
+		long revisionAfterRetirement = setup.findCurrentRevision().orElseThrow();
+
+		ProfileFieldDefinition noOp = customDefinitions.replace(field.getId(), command(inactive, List.of()), inactive.getVersion());
+
+		assertThat(noOp.getVersion()).isEqualTo(inactive.getVersion());
+		assertThat(setup.findCurrentRevision()).contains(revisionAfterRetirement);
 	}
 
 	private User person(String suffix) {

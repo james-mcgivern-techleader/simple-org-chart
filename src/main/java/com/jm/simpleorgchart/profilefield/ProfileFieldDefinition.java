@@ -66,6 +66,9 @@ public class ProfileFieldDefinition {
 	@Column(name = "deletion_locked", nullable = false)
 	private boolean deletionLocked;
 
+	@Column(name = "option_mutation_marker", nullable = false)
+	private long optionMutationMarker;
+
 	@Version
 	@Column(name = "row_version", nullable = false)
 	private long version;
@@ -194,6 +197,12 @@ public class ProfileFieldDefinition {
 	public void setActive(boolean active) {
 		if (origin != ProfileFieldOrigin.CUSTOM) throw new IllegalArgumentException("Only custom definitions may be changed");
 		this.active = active;
+	}
+
+	/** Makes option collection changes participate in this aggregate's optimistic version. */
+	public void touchOptions() {
+		if (origin != ProfileFieldOrigin.CUSTOM) throw new IllegalArgumentException("Only custom definitions may be changed");
+		optionMutationMarker = Math.incrementExact(optionMutationMarker);
 	}
 
 	private void validateOriginMetadata() {

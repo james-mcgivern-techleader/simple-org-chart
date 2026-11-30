@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.personprofile;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.List;
 
@@ -37,5 +38,27 @@ class CustomProfileValueServiceTests {
 		assertThatThrownBy(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
 				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "1e3"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Decimal must be a plain canonical decimal string");
+	}
+
+	@Test
+	void acceptsTwentyIntegerDigitsButRejectsTwentyOneForNumericThirtyTen() {
+		CustomProfileValueService service = decimalService();
+		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("decimal-boundary", "Decimal boundary", CustomFieldType.DECIMAL, true);
+		org.mockito.Mockito.when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
+
+		assertThatCode(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
+				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "12345678901234567890.1234567890"))))
+				.doesNotThrowAnyException();
+		assertThatThrownBy(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
+				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "123456789012345678901.123456789"))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Decimal must be canonical NUMERIC(30,10)");
+	}
+
+	private CustomProfileValueService decimalService() {
+		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard);
+		org.mockito.Mockito.when(users.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+		org.mockito.Mockito.when(values.findAllByPersonIdOrderByDefinitionId(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+		org.mockito.Mockito.when(writeGuard.lock()).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));
+		return service;
 	}
 }

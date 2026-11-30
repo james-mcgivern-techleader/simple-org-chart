@@ -35,6 +35,21 @@ export const appTheme = createTheme({
     },
   },
   components: {
+    MuiButton: {
+      styleOverrides: {
+        root: {
+          minHeight: 44,
+        },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          minHeight: 44,
+          minWidth: 44,
+        },
+      },
+    },
     MuiCssBaseline: {
       styleOverrides: {
         body: {

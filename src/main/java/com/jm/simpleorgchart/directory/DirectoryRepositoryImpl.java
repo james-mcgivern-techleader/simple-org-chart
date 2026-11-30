@@ -90,13 +90,13 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 	@Override
 	public DirectoryRelationshipPage directReports(UUID personId, DirectoryPageRequest request) {
 		String predicate = "p.manager_position_id=(SELECT selected.position_id FROM app_user selected WHERE selected.id=:personId AND " + ELIGIBLE_SELECTED + ")";
-		return related(predicate, Map.of("personId", personId), request, null);
+		return related(predicate, Map.of("personId", personId), request);
 	}
 
 	@Override
 	public DirectoryRelationshipPage peers(UUID personId, DirectoryPageRequest request) {
 		String predicate = "p.team_id=(SELECT selected_position.team_id FROM app_user selected JOIN org_position selected_position ON selected_position.id=selected.position_id WHERE selected.id=:personId AND " + ELIGIBLE_SELECTED + ") AND u.id<>:personId";
-		return related(predicate, Map.of("personId", personId), request, null);
+		return related(predicate, Map.of("personId", personId), request);
 	}
 
 	@Override
@@ -125,7 +125,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 		return new DirectoryRelationshipPage(people, people.size());
 	}
 
-	private DirectoryRelationshipPage related(String predicate, Map<String,Object> supplied, DirectoryPageRequest request, String snippet) {
+	private DirectoryRelationshipPage related(String predicate, Map<String,Object> supplied, DirectoryPageRequest request) {
 		Map<String,Object> params = new HashMap<>(supplied); params.put("offset", request.offset()); params.put("size", request.size());
 		String base = SUMMARY_JOINS + " WHERE " + ELIGIBLE + " AND " + predicate;
 		long total = jdbc.queryForObject("SELECT count(*)" + base, params, Long.class);
@@ -179,7 +179,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 				DirectoryFieldValue field = systemField(id, key, label, source, tags, links);
 				if (field != null) result.add(field);
 			} else {
-				DirectoryFieldValue field = customField(id, key, label, custom.get(id), personId);
+				DirectoryFieldValue field = customField(id, key, label, custom.get(id));
 				if (field != null) result.add(field);
 			}
 		}
@@ -201,7 +201,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 		return value == null ? null : new DirectoryFieldValue.Text(id,key,label,(String) value);
 	}
 
-	private DirectoryFieldValue customField(UUID id, String key, String label, Map<String,Object> value, UUID personId) {
+	private DirectoryFieldValue customField(UUID id, String key, String label, Map<String,Object> value) {
 		if (value == null) return null;
 		String type = (String) value.get("custom_value_type");
 		return switch (type) {

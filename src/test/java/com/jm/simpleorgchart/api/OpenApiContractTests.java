@@ -264,6 +264,22 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertPhotoRead(paths.path("/api/profile/photo").path("get"));
 		assertPhotoRead(paths.path("/api/users/{id}/profile/photo").path("get"));
 		assertPhotoRead(paths.path("/api/directory/people/{personId}/photo").path("get"));
+		for (String photoPath : List.of("/api/profile/photo", "/api/users/{id}/profile/photo",
+				"/api/directory/people/{personId}/photo")) {
+			JsonNode parameter = paths.path(photoPath).path("get").path("parameters").findValues("name").stream()
+					.filter(value -> value.asString().equals("If-None-Match")).findFirst().orElseThrow();
+			assertThat(parameter.asString()).isEqualTo("If-None-Match");
+			assertThat(paths.path(photoPath).path("get").path("parameters")).anySatisfy(candidate -> {
+				if ("If-None-Match".equals(candidate.path("name").asString())) {
+					assertThat(candidate.path("required").asBoolean(false)).isFalse();
+					assertThat(candidate.at("/schema/type").asString()).isEqualTo("string");
+					assertThat(candidate.at("/schema/minLength").asInt()).isEqualTo(1);
+					assertThat(candidate.path("description").asString()).contains("weak entity-tag", "*");
+				}
+			});
+		}
+		assertThat(paths.path("/api/profile-field-definitions").at("/post/responses/201/headers/Location/schema/type").asString())
+				.isEqualTo("string");
 		for (String photoPath : List.of("/api/profile/photo", "/api/users/{id}/profile/photo")) {
 			JsonNode photoUpload = paths.path(photoPath).path("put");
 			assertThat(photoUpload.at("/requestBody/content/multipart~1form-data/schema/required"))

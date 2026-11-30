@@ -4038,6 +4038,15 @@
             "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
             "type" : "string"
           }
+        }, {
+          "description" : "HTTP entity-tag, weak entity-tag, comma-separated entity-tag list, or *",
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -6826,6 +6835,13 @@
                 "schema" : {
                   "$ref" : "#/components/schemas/StrongEtag"
                 }
+              },
+              "Location" : {
+                "description" : "URI of the created resource",
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
               }
             }
           },
@@ -6989,6 +7005,16 @@
       },
       "get" : {
         "operationId" : "getProfilePhoto",
+        "parameters" : [ {
+          "description" : "HTTP entity-tag, weak entity-tag, comma-separated entity-tag list, or *",
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -7865,6 +7891,15 @@
           "schema" : {
             "format" : "uuid",
             "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        }, {
+          "description" : "HTTP entity-tag, weak entity-tag, comma-separated entity-tag list, or *",
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "minLength" : 1,
             "type" : "string"
           }
         } ],

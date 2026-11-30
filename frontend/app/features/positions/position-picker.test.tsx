@@ -65,6 +65,40 @@ describe("PositionPicker", () => {
     expect(onChange).toHaveBeenCalledWith(duplicate.id);
   });
 
+  it("extends the stable position discriminator when six-character UUID suffixes collide", () => {
+    const first = {
+      ...options[0],
+      id: "018f09e0-7c21-7a12-9c4e-1f41aa0e147b",
+    };
+    const second = {
+      ...options[0],
+      id: "018f09e0-7c21-7a12-9c4e-1f41bb0e147b",
+    };
+    const onChange = vi.fn();
+    renderWithTheme(
+      <PositionPicker
+        disabled={false}
+        label="Manager position"
+        mode="manager"
+        onPositionIdChange={onChange}
+        positionId={null}
+        positionsState={{ status: "loaded", positions: [first, second] }}
+      />,
+    );
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Manager position" }));
+    const firstOption = screen.getByRole("option", {
+      name: "Ada Lovelace — Engineering Director — Team: Leadership — Position a0e147b",
+    });
+    expect(
+      screen.getByRole("option", {
+        name: "Ada Lovelace — Engineering Director — Team: Leadership — Position b0e147b",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(firstOption);
+    expect(onChange).toHaveBeenCalledWith(first.id);
+  });
+
   it("keeps otherwise identical vacancy labels deterministic across catalogue order and manager filtering", () => {
     const duplicate = { ...options[1], id: "018f09e0-7c21-7a12-9c4e-1f41d80e1480" };
     const onChange = vi.fn();

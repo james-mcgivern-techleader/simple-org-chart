@@ -16,4 +16,12 @@ describe("appTheme", () => {
     );
     expect(appTheme.shape.borderRadius).toBe(10);
   });
+
+  it("keeps pointer actions at least 44 pixels high", () => {
+    expect(appTheme.components?.MuiButton?.styleOverrides?.root).toMatchObject({ minHeight: 44 });
+    expect(appTheme.components?.MuiIconButton?.styleOverrides?.root).toMatchObject({
+      minHeight: 44,
+      minWidth: 44,
+    });
+  });
 });

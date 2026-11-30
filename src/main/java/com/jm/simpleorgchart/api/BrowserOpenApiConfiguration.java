@@ -204,6 +204,9 @@ public class BrowserOpenApiConfiguration {
 			case "createProfileFieldDefinition" -> {
 				moveResponse(operation, "200", "201", "Created");
 				responseEtag(operation, "201");
+				response(operation, "201", "Created").addHeaderObject("Location",
+						new io.swagger.v3.oas.models.headers.Header()
+								.description("URI of the created resource").required(true).schema(new StringSchema()));
 			}
 			case "replaceProfileFieldDefinition" -> {
 				requireStrongEtag(operation);
@@ -227,6 +230,17 @@ public class BrowserOpenApiConfiguration {
 	}
 
 	private static void describePhotoRead(Operation operation) {
+		if (operation.getParameters() == null) operation.setParameters(new java.util.ArrayList<>());
+		Parameter ifNoneMatch = operation.getParameters().stream()
+				.filter(parameter -> "If-None-Match".equals(parameter.getName())).findFirst()
+				.orElseGet(() -> {
+					Parameter parameter = new Parameter().in("header").name("If-None-Match");
+					operation.addParametersItem(parameter);
+					return parameter;
+				});
+		ifNoneMatch.setRequired(false);
+		ifNoneMatch.setDescription("HTTP entity-tag, weak entity-tag, comma-separated entity-tag list, or *");
+		ifNoneMatch.setSchema(new StringSchema().minLength(1));
 		ApiResponse ok = response(operation, "200", "Photo");
 		ok.setContent(new Content().addMediaType("image/jpeg", new MediaType().schema(binarySchema())));
 		responseEtag(operation, "200");

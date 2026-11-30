@@ -64,11 +64,24 @@ type PositionPickerProps = {
 };
 
 function positionLabels(positions: PositionOption[]): Map<string, string> {
+  const compactIds = positions.map((position) => position.id.replaceAll("-", ""));
   return new Map(
-    positions.map((position) => {
+    positions.map((position, index) => {
       const name = position.fullName ?? "Vacant";
       const team = position.team === null ? "" : ` — Team: ${position.team}`;
-      const shortId = position.id.slice(-6);
+      const compactId = compactIds[index];
+      let suffixLength = 6;
+      while (
+        suffixLength < compactId.length &&
+        compactIds.some(
+          (candidate, candidateIndex) =>
+            candidateIndex !== index &&
+            candidate.slice(-suffixLength) === compactId.slice(-suffixLength),
+        )
+      ) {
+        suffixLength += 1;
+      }
+      const shortId = compactId.slice(-suffixLength);
       return [position.id, `${name} — ${position.jobRole}${team} — Position ${shortId}`];
     }),
   );

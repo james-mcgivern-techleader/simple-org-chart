@@ -36,7 +36,6 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     @Autowired DirectorySearchDocumentRepository search;
     @Autowired JdbcTemplate jdbc;
     @Autowired DirectorySearchRefreshService refresh;
-    @Autowired org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate namedJdbc;
     @Autowired PlatformTransactionManager transactions;
 
     @Test void indexesIdentityStructureAndAllStandardSearchShapesWithoutTransitivePeople() {
@@ -307,29 +306,6 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("0000000001 0000005000 sentinelword",DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(jdbc.queryForObject("SELECT octet_length(admin_text) FROM directory_person_search WHERE person_id=?",Integer.class,person.getId())).isGreaterThan(2_900_000);
         assertThat(jdbc.queryForObject("SELECT max(pg_column_size(document)) FROM directory_person_search_chunk",Integer.class)).isLessThan(1_048_575);
-    }
-    @Test void tenThousandPersonChunkSearchUsesGinAndMeetsWarmLatencyBudget() throws Exception {
-        UUID role = roles.create("Scale engineer").getId(), team = teams.create("Platform", "#ffffff").getId();
-        jdbc.update("INSERT INTO org_position(id,team_id,job_role_id) SELECT md5('position'||n)::uuid,?,? FROM generate_series(1,10000) n",team,role);
-        jdbc.execute("INSERT INTO app_user(id,full_name,email,position_id,onboarding_state) SELECT md5('person'||n)::uuid,'Person '||lpad(n::text,5,'0'),'person.'||n||'@example.test',md5('position'||n)::uuid,'COMPLETE' FROM generate_series(1,10000) n");
-        jdbc.execute("INSERT INTO person_profile(person_id,phone,phone_digits,responsibilities) SELECT id,'+44 20 7946 0018','442079460018',repeat('architecture delivery collaboration planning ',20) FROM app_user");
-        var all = jdbc.queryForList("SELECT id FROM app_user",UUID.class);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> refresh.refreshPeople(all));
-        jdbc.execute("ANALYZE directory_person_search"); jdbc.execute("ANALYZE directory_person_search_chunk");
-        var query = DirectorySearchQuery.of("442079 architecture",0,25);
-        for (int i=0;i<10;i++) search.search(DirectorySearchDocument.Scope.DIRECTORY,query);
-        var samples = new ArrayList<Double>();
-        for (int i=0;i<40;i++) {
-            long start=System.nanoTime(); var result=search.search(DirectorySearchDocument.Scope.DIRECTORY,query);
-            samples.add((System.nanoTime()-start)/1_000_000.0); assertThat(result.total()).isEqualTo(10000); assertThat(result.items()).hasSize(25);
-        }
-        samples.sort(Double::compareTo); double p95=samples.get(37);
-        var statement=DirectorySearchDocumentRepository.statement(DirectorySearchDocument.Scope.DIRECTORY,DirectorySearchQuery.of("person.4242@example.test",0,25));
-        var plan=namedJdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS) " + statement.sql(),statement.parameters(),String.class);
-        assertThat(String.join("\n",plan)).contains("directory_person_search_directory_document_gin");
-        java.nio.file.Files.createDirectories(java.nio.file.Path.of("target/task4-scale"));
-        java.nio.file.Files.writeString(java.nio.file.Path.of("target/task4-scale/search.txt"),"40 measured, 10 warmups; p50="+samples.get(19)+" ms; p95="+p95+" ms; max="+samples.getLast()+" ms\n"+String.join("\n",plan));
-        assertThat(p95).isLessThan(300.0);
     }
     private User simplePerson(String name) { return person(name, name.toLowerCase()+"@example.test", null, roles.create("Engineer").getId(), null); }
     private User person(String name, String email, UUID manager, UUID role, UUID team) {

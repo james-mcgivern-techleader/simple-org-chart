@@ -57,6 +57,59 @@ docker compose down --volumes
 
 For an external PostgreSQL instance, drop and recreate the application database only when a destructive fresh start is intentional.
 
+## Employee directory and profile privacy
+
+Every authenticated user can browse the read-only **Directory** and open a route-backed person
+profile. **People** remains the administrator surface: it includes account, onboarding, role,
+complete stored profile, archived-value, and visibility information that the employee Directory
+must not expose. The visual organisation chart and its accessible hierarchy link occupied people to
+the same Directory profile route.
+
+Profile values are visible in the employee Directory by default when they are populated. An
+employee may hide a populated field only when an administrator has made that global field
+user-hideable. Empty values have no visibility override, and locked identity or structural fields
+such as full name remain always visible. Hiding affects only the employee Directory and its search
+projection; administrators can still inspect complete values in People. MCP and other integrations
+have their own contracts and authorization boundaries and do not inherit a browser visibility
+choice.
+
+Administrators define custom fields globally, never per person. A fresh custom field is active and
+user-hideable, has one of the supported typed value shapes, and appears on every editable profile.
+The installation permits at most **100 active custom fields** and **100 active options per select
+field**; inactive fields and options remain administrator-visible history and do not consume those
+active limits. Consequential deactivation or hideability changes require explicit confirmation.
+
+Directory search covers every value permitted for the requesting scope, including typed custom
+values, using separate synchronously refreshed employee and administrator PostgreSQL projections.
+A request is limited to 256 Unicode code points, eight non-empty terms, and 64 code points per term.
+The prefix-AND query uses the stored scope-specific `simple` tsvector and GIN index; an update to a
+value or privacy rule and its search projection commit atomically.
+
+Profile photos accept JPEG or PNG uploads up to **5 MiB**. Decoding is rejected above 4,096 pixels
+on either edge or 16 million total pixels. The application draws a fresh 512×512 RGB image, strips
+metadata, stores only a quality-0.82 JPEG, and caps the stored result at **192 KiB**. At 10,000
+maximum-size photos, plan for roughly **1.9–2.1 GiB** steady-state database storage and **2.5–3 GiB**
+of operational disk once churn, WAL, replication, and backup headroom are included. Revisit object
+storage before exceeding 10,000 people, a roughly 2 GiB steady-state photo budget, or the current
+single-rendition requirement.
+
+Directory definitions, enriched profile values, visibility overrides, and photo bytes are absent
+from the user CSV contract and organisation JSON import/export contract. They are also absent from
+the unchanged read-only MCP people schemas. Portable organisation data therefore remains structural
+and account-oriented rather than silently becoming a profile or media export.
+
+This feature follows the fresh-database adoption rule above. There is no backfill or mixed-version
+rollback: deploy the backend and embedded frontend together. To reset an unreleased installation,
+discard and recreate only the application database. To roll back, restore the prior application
+against a fresh database created from that prior baseline; do not use Flyway checksum repair to
+reinterpret a newer directory schema.
+
+Accessibility automation covers keyboard opening/closing and focus restoration, route
+announcements, non-modal narrow detail, photo and privacy controls, field-management dialogs, and
+both visual and accessible chart profile actions. Buttons and icon buttons have a minimum 44-pixel
+touch target. The repeatable evidence and the deliberately pending manual screen-reader checklist
+are recorded in [the employee-directory accessibility acceptance](docs/accessibility/employee-directory.md).
+
 ## Packaged Compose workflow
 
 Package the application, including its `simple-org-chart:latest` OCI image, then start the application, PostgreSQL, and the local OIDC toolkit:

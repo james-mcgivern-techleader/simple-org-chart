@@ -103,6 +103,7 @@ public class PersonProfile {
 				&& Objects.equals(workingPattern, values.workingPattern())
 				&& Objects.equals(responsibilities, values.responsibilities())
 				&& Objects.equals(skills, values.skills())
+				&& Objects.equals(expertise, values.expertise())
 				&& sameLinks(values.links());
 	}
 

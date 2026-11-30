@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class PersonProfileTests {
 
@@ -50,6 +52,29 @@ class PersonProfileTests {
 		assertThatThrownBy(() -> profile.replace(command("Europe/London", List.of(), List.of(), List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "Portfolio", "http://example.test")))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile link URL must use HTTPS");
+	}
+
+	@ParameterizedTest
+	@CsvSource({"'',Platform", "Platform,Delivery", "Platform,''"})
+	void expertiseOnlyAddChangeAndClearAreEffectiveChanges(String before, String after) {
+		PersonProfile profile = PersonProfile.create(UUID.randomUUID());
+		profile.replace(command(null, List.of(), before.isEmpty() ? List.of() : List.of(before), List.of()));
+
+		assertThat(profile.hasEffectiveValues(command(null, List.of(),
+				after.isEmpty() ? List.of() : List.of(after), List.of()))).isFalse();
+	}
+
+	@Test
+	void expertiseComparisonPreservesOrderAndNormalizesWhitespaceWithCaseInsensitiveUniqueness() {
+		PersonProfile profile = PersonProfile.create(UUID.randomUUID());
+		profile.replace(command(null, List.of(), List.of(" Platform ", "Delivery"), List.of()));
+
+		assertThat(profile.getExpertise()).containsExactly("Platform", "Delivery");
+		assertThat(profile.hasEffectiveValues(command(null, List.of(), List.of("Platform", " Delivery "), List.of()))).isTrue();
+		assertThat(profile.hasEffectiveValues(command(null, List.of(), List.of("Delivery", "Platform"), List.of()))).isFalse();
+		assertThatThrownBy(() -> profile.hasEffectiveValues(command(null, List.of(), List.of("Platform", " platform "), List.of())))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Expertise must not contain duplicates ignoring case");
+		assertThat(profile.getExpertise()).containsExactly("Platform", "Delivery");
 	}
 
 	private static StandardProfileCommand command(String timeZone, List<String> skills, List<String> expertise,

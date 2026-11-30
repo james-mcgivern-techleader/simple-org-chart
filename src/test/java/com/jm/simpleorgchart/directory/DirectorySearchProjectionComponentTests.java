@@ -184,6 +184,64 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(initialRevision + 2);
         assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(secondProjectionVersion);
     }
+    @Test void expertiseOnlyWritesCommitProfileRevisionAndBothSearchScopesAtomically() throws Exception {
+        var person = simplePerson("Expertiseperson");
+        var initial = profiles.replaceStandard(person.getId(), new StandardProfileCommand(null, null, null, null, null, null, null,
+            List.of(), List.of(), List.of(new StandardProfileCommand.Link(null, ProfileLinkType.OTHER,
+                "Portfolio", "https://example.test/portfolio"))), Set.of(), 0);
+        var ownedLinks = List.of(new StandardProfileCommand.Link(initial.links().getFirst().id(), ProfileLinkType.OTHER,
+            " Portfolio ", "https://example.test/portfolio"));
+        var current = initial;
+        for (List<String> next : List.of(List.of("Architectureword", "Deliveryword"),
+                List.of("Strategyword", "Mentoringword"), List.<String>of())) {
+            var before = current;
+            long revision = jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class);
+            String projectionVersion = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
+            CountDownLatch written = new CountDownLatch(1), commit = new CountDownLatch(1);
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                Future<PersonProfileSnapshot> writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+                    var result = profiles.replaceStandard(person.getId(), expertise(next, ownedLinks), Set.of(), before.version());
+                    written.countDown();
+                    try { if (!commit.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out"); }
+                    catch (InterruptedException ex) { throw new RuntimeException(ex); }
+                    return result;
+                }));
+                try {
+                    assertThat(written.await(20, TimeUnit.SECONDS)).isTrue();
+                    assertThat(jdbc.queryForList("SELECT value FROM person_profile_expertise WHERE person_id=? ORDER BY display_order", String.class, person.getId())).isEqualTo(before.expertise());
+                    assertThat(jdbc.queryForObject("SELECT row_version FROM person_profile WHERE person_id=?", Long.class, person.getId())).isEqualTo(before.version());
+                    assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision);
+                    assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(projectionVersion);
+                    assertExpertiseSearch(person.getId(), before.expertise());
+                } finally { commit.countDown(); }
+                current = writer.get(20, TimeUnit.SECONDS);
+            }
+            assertThat(current.expertise()).isEqualTo(next);
+            assertThat(current.version()).isGreaterThan(before.version());
+            assertThat(profiles.getOrCreate(person.getId())).isEqualTo(current);
+            assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision + 1);
+            String committedProjectionVersion = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
+            assertThat(committedProjectionVersion).isNotEqualTo(projectionVersion);
+            assertExpertiseSearch(person.getId(), next);
+
+            var normalizedNoop = profiles.replaceStandard(person.getId(),
+                expertise(next.stream().map(value -> " " + value + " ").toList(), ownedLinks), Set.of(), current.version());
+            assertThat(normalizedNoop).isEqualTo(current);
+            assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision + 1);
+            assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(committedProjectionVersion);
+        }
+    }
+    private void assertExpertiseSearch(UUID personId, List<String> expected) {
+        for (var scope : DirectorySearchDocument.Scope.values()) {
+            for (String term : List.of("Architectureword", "Deliveryword", "Strategyword", "Mentoringword")) {
+                if (expected.contains(term)) assertThat(ids(term, scope)).as("%s %s", scope, term).containsExactly(personId);
+                else assertThat(ids(term, scope)).as("%s %s", scope, term).doesNotContain(personId);
+            }
+        }
+    }
+    private StandardProfileCommand expertise(List<String> expertise, List<StandardProfileCommand.Link> links) {
+        return new StandardProfileCommand(null, null, null, null, null, null, null, List.of(), expertise, links);
+    }
     @Test void stablePagingAndHiddenTermsCannotBoostRankOrLeakThroughSnippets() {
         UUID role = roles.create("Engineer").getId();
         User first = person("Sameword", "first@example.test", null, role, null);

@@ -17,6 +17,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -167,6 +169,40 @@ class PersonProfileServiceTests {
 		verify(profiles, times(2)).saveAndFlush(profile);
 		verify(refresh, times(2)).refreshPerson(personId);
 		verify(write, times(2)).markChanged();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"'',Platform", "Platform,Delivery", "Platform,''"})
+	void expertiseOnlyChangesWriteAndRefreshButNormalizedOwnedStateIsANoop(String before, String after) {
+		UUID personId = UUID.randomUUID();
+		PersonProfile profile = PersonProfile.create(personId);
+		profile.replace(commandWithExpertise(before, List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio"))));
+		var ownedLinks = List.of(new StandardProfileCommand.Link(profile.getLinks().getFirst().getId(),
+				ProfileLinkType.OTHER, " Portfolio ", "https://example.test/portfolio"));
+		when(profiles.findById(personId)).thenReturn(Optional.of(profile));
+		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
+		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
+
+		var changed = service.replaceStandard(personId, commandWithExpertise(after, ownedLinks), Set.of(), 0);
+
+		assertThat(changed.expertise()).isEqualTo(after.isEmpty() ? List.of() : List.of(after));
+		verify(profiles).saveAndFlush(profile);
+		verify(refresh).refreshPerson(personId);
+		verify(write).markChanged();
+
+		var unchanged = service.replaceStandard(personId,
+				commandWithExpertise(after.isEmpty() ? "" : " " + after + " ", ownedLinks), Set.of(), changed.version());
+
+		assertThat(unchanged).isEqualTo(changed);
+		verify(profiles, times(1)).saveAndFlush(profile);
+		verify(refresh, times(1)).refreshPerson(personId);
+		verify(write, times(1)).markChanged();
+	}
+
+	private static StandardProfileCommand commandWithExpertise(String expertise, List<StandardProfileCommand.Link> links) {
+		return new StandardProfileCommand(null, null, null, null, null, null, null,
+				List.of(), expertise.isEmpty() ? List.of() : List.of(expertise), links);
 	}
 
 	private static StandardProfileCommand command(String phone) {

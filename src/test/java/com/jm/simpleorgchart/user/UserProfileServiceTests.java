@@ -33,7 +33,7 @@ class UserProfileServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new UserProfileService(users, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		service = new UserProfileService(users, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), null, null, null);
 	}
 
 	@Test

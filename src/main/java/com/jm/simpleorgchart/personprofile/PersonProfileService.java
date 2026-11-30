@@ -46,6 +46,11 @@ public class PersonProfileService {
 		this.organisationWriteGuard = Objects.requireNonNull(organisationWriteGuard, "Organisation write guard is required");
 	}
 
+	public PersonProfileSnapshot read(UUID personId) {
+		requireUser(personId);
+		return snapshot(profiles.findById(personId).orElseGet(() -> PersonProfile.create(personId)), hiddenIds(personId));
+	}
+
 	@Transactional
 	public PersonProfileSnapshot getOrCreate(UUID personId) {
 		organisationWriteGuard.lock();
@@ -59,6 +64,17 @@ public class PersonProfileService {
 			UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds, long expectedVersion) {
 		Objects.requireNonNull(personId, "Person ID is required");
 		Objects.requireNonNull(command, "Standard profile command is required");
+		return replace(personId, command, hiddenDefinitionIds, expectedVersion, Set.of(), null, false);
+	}
+
+	@Transactional
+	public PersonProfileSnapshot replaceDocument(UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
+			long expectedVersion, Set<UUID> populatedCustomIds, String supplierName) {
+		return replace(personId, command, hiddenDefinitionIds, expectedVersion, populatedCustomIds, supplierName, true);
+	}
+
+	private PersonProfileSnapshot replace(UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
+			long expectedVersion, Set<UUID> populatedCustomIds, String supplierName, boolean includesSupplierChange) {
 		Set<UUID> requestedHidden = hiddenDefinitionIds == null ? Set.of() : Set.copyOf(hiddenDefinitionIds);
 		OrganisationWrite write = organisationWriteGuard.lock();
 		PersonProfile profile = profiles.findById(personId).orElseGet(() -> {
@@ -68,7 +84,8 @@ public class PersonProfileService {
 		if (profile.getVersion() != expectedVersion) throw new IllegalStateException("Profile version does not match");
 
 		User user = requireUser(personId);
-		validateHiddenDefinitionIds(requestedHidden, profile, command, user);
+		validateHiddenDefinitionIds(requestedHidden, profile, command, user, populatedCustomIds,
+				includesSupplierChange ? supplierName : user.getSupplierName());
 		Set<UUID> currentHidden = hiddenIds(personId);
 		boolean valuesChanged = !profile.hasEffectiveValues(command);
 		boolean visibilityChanged = !currentHidden.equals(requestedHidden);
@@ -86,15 +103,31 @@ public class PersonProfileService {
 		return snapshot(profile, requestedHidden);
 	}
 
+	public void validateDocument(UUID personId, StandardProfileCommand command, Set<UUID> hiddenIds, Set<UUID> customIds, String supplierName) {
+		PersonProfile profile = profiles.findById(personId).orElseGet(() -> PersonProfile.create(personId));
+		profile.hasEffectiveValues(command);
+		validateHiddenDefinitionIds(hiddenIds, profile, command, requireUser(personId), customIds, supplierName);
+	}
+
+	@Transactional
+	public void touch(UUID personId) {
+		OrganisationWrite write = organisationWriteGuard.lock();
+		PersonProfile profile = profiles.findById(personId).orElseThrow();
+		profile.touch();
+		profiles.flush();
+		write.markChanged();
+	}
+
 	private void validateHiddenDefinitionIds(
-			Set<UUID> requestedHidden, PersonProfile profile, StandardProfileCommand command, User user) {
+			Set<UUID> requestedHidden, PersonProfile profile, StandardProfileCommand command, User user, Set<UUID> customIds, String supplierName) {
 		Set<SystemProfileField> populatedFields = profile.prospectivePopulatedFields(command);
 		for (UUID definitionId : requestedHidden) {
 			ProfileFieldDefinition definition = catalogue.require(Objects.requireNonNull(definitionId,
 					"Profile field definition ID is required"));
 			if (!definition.isActive()) throw new IllegalArgumentException("Profile field is not active");
 			if (!definition.isUserHideable()) throw new IllegalArgumentException("Profile field is not user-hideable");
-			if (!isPopulated(definitionId, populatedFields, user)) {
+			if (!(customIds.contains(definitionId) || (definitionId.equals(SystemProfileField.SUPPLIER_NAME.id())
+					? supplierName != null : isPopulated(definitionId, populatedFields, user)))) {
 				throw new IllegalArgumentException("Profile field does not have a populated value");
 			}
 		}

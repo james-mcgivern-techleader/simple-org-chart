@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.user;
 
-import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -45,21 +44,21 @@ class UserProfileControllerTests {
 		UserProfileResponse response = new UserProfileResponse(
 				userId, "Person", "person@example.com", positionId, managerPositionId, teamId, jobRoleId,
 				List.of(UserRole.USER), null);
-		when(service.update(eq(userId), any())).thenReturn(response);
+		when(service.update(eq(userId), any(), any())).thenReturn(response);
 
 		mockMvc.perform(put("/api/profile").with(login(userId)).with(csrf())
-				.contentType(MediaType.APPLICATION_JSON)
+				.header("If-Match", "\"profile-" + "0".repeat(64) + "\"")
+                .contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"fullName":"Person","managerPositionId":"%s","teamId":"%s","jobRoleId":"%s"}
 						""".formatted(managerPositionId, teamId, jobRoleId)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.*", hasSize(9)))
 				.andExpect(jsonPath("$.positionId").value(positionId.toString()))
 				.andExpect(jsonPath("$.managerPositionId").value(managerPositionId.toString()))
 				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
 				.andExpect(jsonPath("$.jobRoleId").value(jobRoleId.toString()))
 				.andExpect(jsonPath("$.managerId").doesNotExist());
-		verify(service).update(eq(userId), any());
+		verify(service).update(eq(userId), any(), any());
 	}
 
 	private static RequestPostProcessor login(UUID userId) {

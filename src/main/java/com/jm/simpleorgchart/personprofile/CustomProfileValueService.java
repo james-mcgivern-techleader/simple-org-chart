@@ -110,6 +110,12 @@ public class CustomProfileValueService {
 		return listAllValues(personId);
 	}
 
+	public void validateActiveValues(UUID personId, List<CustomProfileValueCommand> commands) {
+		Map<UUID, CustomProfileValueCommand> requested = uniqueCommands(commands);
+		Map<UUID, ProfileFieldDefinition> active = loadDefinitions(requested.keySet());
+		for (var entry : requested.entrySet()) apply(personId, null, active.get(entry.getKey()), entry.getValue(), true);
+	}
+
 	private static boolean same(CustomProfileValue left, CustomProfileValue right) { return left.equals(right); }
 
 	private Map<UUID, CustomProfileValueCommand> uniqueCommands(List<CustomProfileValueCommand> commands) {
@@ -211,7 +217,7 @@ public class CustomProfileValueService {
 		BigDecimal parsed = new BigDecimal(normalized); if (parsed.scale() > 10 || parsed.precision() > 30
 				|| parsed.precision() - parsed.scale() > 20 || !parsed.toPlainString().equals(normalized)) {
 			throw new IllegalArgumentException("Decimal must be canonical NUMERIC(30,10)");
-		} return parsed; }
+		} return parsed.setScale(10); }
 	private static String httpsUrl(String value) { String normalized = plain(value, 2000, "HTTPS URL"); try { URI uri = URI.create(normalized); if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) throw new IllegalArgumentException(); return normalized; } catch (IllegalArgumentException ex) { throw new IllegalArgumentException("URL must be an absolute HTTPS URL"); } }
 	private static String email(String value) { String normalized = plain(value, 320, "Email"); if (!normalized.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) throw new IllegalArgumentException("Email must be valid"); return normalized; }
 	private static String phone(String value) { String normalized = plain(value, 50, "Phone"); String digits = normalized.replaceAll("\\D", ""); boolean grammar = normalized.matches("(?i)^\\+?[0-9(). -]*(?:(?:ext\\.?|x)[ .-]*[0-9(). -]+)?$"); if (!grammar || digits.length() < 3 || digits.length() > 30) throw new IllegalArgumentException("Phone must contain between 3 and 30 digits and use safe dialling characters"); return normalized; }

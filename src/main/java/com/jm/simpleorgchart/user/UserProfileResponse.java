@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import com.jm.simpleorgchart.personprofile.ProfileDocumentResponse;
 import com.jm.simpleorgchart.position.Position;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,7 +19,16 @@ public record UserProfileResponse(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID teamId,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID jobRoleId,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UserRole> roles,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String supplierName) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String supplierName,
+		ProfileDocumentResponse profile) {
+
+	public UserProfileResponse(UUID id, String fullName, String email, UUID positionId, UUID managerPositionId, UUID teamId, UUID jobRoleId, List<UserRole> roles, String supplierName) {
+		this(id,fullName,email,positionId,managerPositionId,teamId,jobRoleId,roles,supplierName,null);
+	}
+
+	public UserProfileResponse withProfile(ProfileDocumentResponse document) {
+		return new UserProfileResponse(id,fullName,email,positionId,managerPositionId,teamId,jobRoleId,roles,supplierName,document);
+	}
 
 	static UserProfileResponse from(User user, Position position) {
 		return new UserProfileResponse(

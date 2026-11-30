@@ -136,6 +136,11 @@ public class PositionService {
 		organisationWrite.markChanged();
 	}
 
+	public void validateReplacement(UUID id, PositionCommand command) {
+		validateReferences(command);
+		reportingLineValidator.validate(id == null ? UUID.randomUUID() : id, command.managerPositionId());
+	}
+
 	private JobRole validateReferences(PositionCommand command) {
 		if (command.teamId() != null) {
 			teamService.get(command.teamId());

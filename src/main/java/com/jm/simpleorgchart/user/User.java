@@ -158,6 +158,7 @@ public class User {
 	}
 
 	public UUID getId() { return id; }
+    public long getVersion() { return version; }
 	public String getFullName() { return fullName; }
 	public EmailAddress getEmail() { return email; }
 	public UUID getPositionId() { return positionId; }

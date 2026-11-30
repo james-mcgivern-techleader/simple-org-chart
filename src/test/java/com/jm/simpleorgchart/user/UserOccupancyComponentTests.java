@@ -139,7 +139,8 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 		assertThat(updated.managerPositionId()).isNull();
 		assertThat(updated.teamId()).isNull();
 		assertThat(updated.jobRoleId()).isEqualTo(replacementRole.getId());
-		assertThat(profileService.get(user.getId())).isEqualTo(updated);
+		assertThat(profileService.get(user.getId())).usingRecursiveComparison()
+				.ignoringFields("profile").isEqualTo(updated);
 		assertThat(positions.count()).isEqualTo(2);
 	}
 

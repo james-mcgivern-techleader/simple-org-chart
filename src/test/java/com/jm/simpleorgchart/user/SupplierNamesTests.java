@@ -111,6 +111,6 @@ class SupplierNamesTests {
 	}
 
 	private static UserProfileRequest profileRequest(String supplierName) {
-		return new UserProfileRequest("Example User", null, null, TEST_ROLE.getId(), supplierName);
+		return new UserProfileRequest("Example User", null, null, TEST_ROLE.getId(), supplierName, null);
 	}
 }

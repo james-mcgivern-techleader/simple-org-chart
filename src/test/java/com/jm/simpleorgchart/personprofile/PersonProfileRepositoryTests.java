@@ -120,7 +120,7 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void replacesNullIdLinkAtTheSameOrderThroughTheServiceWithoutOrderConstraintFailure() {
+	void replacesNullIdLinkWithANewIdentityAndDeletesTheOldRow() {
 		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
 		PersonProfileService service = new PersonProfileService(profiles, visibility,
 				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh);
@@ -132,10 +132,15 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 				new StandardProfileCommand.Link(null, ProfileLinkType.LINKEDIN, "Second", "https://example.test/second"))), Set.of(), first.version());
 
 		assertThat(second.links()).singleElement().satisfies(link -> {
-			assertThat(link.id()).isEqualTo(first.links().getFirst().id());
+			assertThat(link.id()).isNotEqualTo(first.links().getFirst().id());
 			assertThat(link.label()).isEqualTo("Second");
 			assertThat(link.type()).isEqualTo(ProfileLinkType.LINKEDIN);
 		});
+		entityManager.createNativeQuery("SET CONSTRAINTS ALL IMMEDIATE").executeUpdate();
+		entityManager.clear();
+		assertThat(entityManager.find(PersonProfileLink.class, first.links().getFirst().id())).isNull();
+		assertThat(profiles.findById(user.getId()).orElseThrow().getLinks())
+				.extracting(PersonProfileLink::getId).containsExactly(second.links().getFirst().id());
 		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());
 		StandardProfileCommand retained = commandWithLinks(List.of(
 				new StandardProfileCommand.Link(second.links().getFirst().id(), ProfileLinkType.LINKEDIN, "Second", "https://example.test/second")));
@@ -162,6 +167,11 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 				new StandardProfileCommand.Link(initial.links().get(0).id(), ProfileLinkType.OTHER, "First", "https://example.test/first"))),
 				Set.of(), initial.version());
 
+		entityManager.createNativeQuery("SET CONSTRAINTS ALL IMMEDIATE").executeUpdate();
+		entityManager.clear();
+		assertThat(profiles.findById(user.getId()).orElseThrow().getLinks())
+				.extracting(PersonProfileLink::getId)
+				.containsExactly(initial.links().get(1).id(), initial.links().get(0).id());
 		assertThat(reordered.links()).extracting(PersonProfileSnapshot.Link::id)
 				.containsExactly(initial.links().get(1).id(), initial.links().get(0).id());
 		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());

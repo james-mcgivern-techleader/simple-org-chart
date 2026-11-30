@@ -137,26 +137,11 @@ public class PersonProfile {
 		this.expertise = values.expertise();
 
 		Map<UUID, PersonProfileLink> existingById = linksById();
-		Set<UUID> explicitlyRetained = values.links().stream()
-				.map(NormalizedLink::id)
-				.filter(Objects::nonNull)
-				.collect(java.util.stream.Collectors.toSet());
-		List<PersonProfileLink> reusableLinks = links.stream()
-				.filter(link -> !explicitlyRetained.contains(link.getId()))
-				.sorted(Comparator.comparingInt(PersonProfileLink::getDisplayOrder))
-				.collect(java.util.stream.Collectors.toCollection(ArrayList::new));
 		List<PersonProfileLink> replacement = new ArrayList<>(values.links().size());
 		for (int index = 0; index < values.links().size(); index++) {
 			NormalizedLink link = values.links().get(index);
 			if (link.id() == null) {
-				if (reusableLinks.isEmpty()) {
-					replacement.add(PersonProfileLink.create(this, link.values(), index));
-				}
-				else {
-					PersonProfileLink reusable = reusableLinks.removeFirst();
-					reusable.update(link.values(), index);
-					replacement.add(reusable);
-				}
+				replacement.add(PersonProfileLink.create(this, link.values(), index));
 			}
 			else {
 				PersonProfileLink existing = existingById.get(link.id());

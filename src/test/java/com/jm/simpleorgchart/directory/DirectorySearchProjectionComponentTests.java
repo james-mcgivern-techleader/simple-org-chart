@@ -156,6 +156,34 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision);
         assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(version);
     }
+    @Test void nullIdLinkReplacementChangesIdentityAndRevisionButOwnedIdNoopPreservesProjection() {
+        UUID role = roles.create("Engineer").getId();
+        var person = person("Linkword", "link@example.test", null, role, null);
+        var newLink = new StandardProfileCommand(null, null, null, null, null, null, null,
+            List.of(), List.of(), List.of(new StandardProfileCommand.Link(null, ProfileLinkType.OTHER,
+                "Portfolio", "https://example.test/portfolio")));
+        long initialRevision = jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class);
+        var first = profiles.replaceStandard(person.getId(), newLink, Set.of(), 0);
+        String firstProjectionVersion = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
+        var second = profiles.replaceStandard(person.getId(), newLink, Set.of(), first.version());
+
+        assertThat(second.links().getFirst().id()).isNotEqualTo(first.links().getFirst().id());
+        assertThat(second.version()).isGreaterThan(first.version());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM person_profile_link WHERE id=?", Long.class, first.links().getFirst().id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(initialRevision + 2);
+        String secondProjectionVersion = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
+        // Link identity changes do not change searchable content; refresh avoids an equal projection rewrite.
+        assertThat(secondProjectionVersion).isEqualTo(firstProjectionVersion);
+
+        var retained = new StandardProfileCommand(null, null, null, null, null, null, null,
+            List.of(), List.of(), List.of(new StandardProfileCommand.Link(second.links().getFirst().id(),
+                ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio")));
+        var unchanged = profiles.replaceStandard(person.getId(), retained, Set.of(), second.version());
+
+        assertThat(unchanged).isEqualTo(second);
+        assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(initialRevision + 2);
+        assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(secondProjectionVersion);
+    }
     @Test void stablePagingAndHiddenTermsCannotBoostRankOrLeakThroughSnippets() {
         UUID role = roles.create("Engineer").getId();
         User first = person("Sameword", "first@example.test", null, role, null);

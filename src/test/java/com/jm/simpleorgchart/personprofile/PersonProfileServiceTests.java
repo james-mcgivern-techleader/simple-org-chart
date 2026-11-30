@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.profilefield.ProfileFieldCatalogue;
 import com.jm.simpleorgchart.profilefield.ProfileFieldDefinition;
 import com.jm.simpleorgchart.profilefield.SystemProfileField;
@@ -39,12 +41,13 @@ class PersonProfileServiceTests {
 	@Mock private UserRepository users;
 	@Mock private OrganisationWriteGuard writeGuard;
 	@Mock private OrganisationWrite write;
+	@Mock private DirectorySearchRefreshService refresh;
 
 	private PersonProfileService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, refresh);
 		lenient().when(writeGuard.lock()).thenReturn(write);
 	}
 
@@ -128,6 +131,42 @@ class PersonProfileServiceTests {
 			assertThat(link.label()).isEqualTo("Updated portfolio");
 		});
 		verify(write).markChanged();
+	}
+
+	@Test
+	void repeatedNullIdContentCreatesNewIdentitiesWhileAnOwnedIdNoopDoesNotRefreshOrMarkRevision() {
+		UUID personId = UUID.randomUUID();
+		PersonProfile profile = PersonProfile.create(personId);
+		when(profiles.findById(personId)).thenReturn(Optional.of(profile));
+		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
+		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
+		StandardProfileCommand newLink = commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio")));
+
+		PersonProfileSnapshot first = service.replaceStandard(personId, newLink, Set.of(), 0);
+		PersonProfileSnapshot second = service.replaceStandard(personId, newLink, Set.of(), first.version());
+
+		assertThat(second.links()).singleElement().satisfies(link -> {
+			assertThat(link.id()).isNotEqualTo(first.links().getFirst().id());
+			assertThat(link.label()).isEqualTo("Portfolio");
+			assertThat(link.url()).isEqualTo("https://example.test/portfolio");
+		});
+		verify(refresh, times(2)).refreshPerson(personId);
+		verify(write, times(2)).markChanged();
+
+		UUID retainedId = second.links().getFirst().id();
+		PersonProfileSnapshot unchanged = service.replaceStandard(personId, commandWithLinks(List.of(
+				new StandardProfileCommand.Link(retainedId, ProfileLinkType.OTHER, " Portfolio ", "https://example.test/portfolio"))),
+				Set.of(), second.version());
+
+		assertThat(unchanged).isEqualTo(second);
+		assertThatThrownBy(() -> service.replaceStandard(personId, commandWithLinks(List.of(
+				new StandardProfileCommand.Link(first.links().getFirst().id(), ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio"))),
+				Set.of(), second.version()))
+				.isInstanceOf(IllegalArgumentException.class);
+		verify(profiles, times(2)).saveAndFlush(profile);
+		verify(refresh, times(2)).refreshPerson(personId);
+		verify(write, times(2)).markChanged();
 	}
 
 	private static StandardProfileCommand command(String phone) {

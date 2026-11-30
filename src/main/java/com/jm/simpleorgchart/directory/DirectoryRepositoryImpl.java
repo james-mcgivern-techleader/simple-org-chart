@@ -22,11 +22,15 @@ import com.jm.simpleorgchart.personprofile.ProfileLinkType;
 @Transactional(readOnly = true)
 public class DirectoryRepositoryImpl implements DirectoryRepository {
 	private static final String ELIGIBLE = "u.position_id IS NOT NULL AND u.onboarding_state IN ('COMPLETE','PROFILE_PENDING')";
-	private static final String SUMMARY_COLUMNS = "u.id AS person_id,p.id AS position_id,u.full_name,pp.preferred_name,"
+	private static final String ELIGIBLE_SELECTED = "selected.position_id IS NOT NULL AND selected.onboarding_state IN ('COMPLETE','PROFILE_PENDING')";
+	private static final String SUMMARY_COLUMNS = "u.id AS person_id,p.id AS position_id,u.full_name,"
+			+ "CASE WHEN preferred_visibility.id IS NULL THEN pp.preferred_name END AS preferred_name,"
 			+ "jr.name AS job_role,t.name AS team";
+	private static final String PREFERRED_VISIBILITY_JOIN = " LEFT JOIN person_field_visibility preferred_visibility ON preferred_visibility.person_id=u.id "
+			+ "AND preferred_visibility.field_definition_id='00000000-0000-0000-0000-000000000002' ";
 	private static final String SUMMARY_JOINS = " FROM app_user u JOIN org_position p ON p.id=u.position_id "
 			+ "JOIN job_role jr ON jr.id=p.job_role_id LEFT JOIN team t ON t.id=p.team_id "
-			+ "LEFT JOIN person_profile pp ON pp.person_id=u.id ";
+			+ "LEFT JOIN person_profile pp ON pp.person_id=u.id " + PREFERRED_VISIBILITY_JOIN;
 	private final NamedParameterJdbcTemplate jdbc;
 
 	public DirectoryRepositoryImpl(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -36,7 +40,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 		Optional<DirectoryPersonSummary> summary = summary(personId);
 		if (summary.isEmpty()) return Optional.empty();
 		DirectoryRelationshipPage chain = managerChain(personId, 1_000);
-		return Optional.of(new DirectoryPersonDetail(summary.get(), fields(personId), chain,
+		return Optional.of(new DirectoryPersonDetail(summary.get(), fields(personId), preview(chain),
 				directReports(personId, new DirectoryPageRequest("", 0, 10)), peers(personId, new DirectoryPageRequest("", 0, 10))));
 	}
 
@@ -52,7 +56,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 				+ "FROM directory_person_search d JOIN eligible e ON e.id=d.person_id ORDER BY d.display_name_folded,d.person_id LIMIT :size OFFSET :offset) "
 				+ "SELECT " + SUMMARY_COLUMNS + ",page.snippet,totals.total FROM (SELECT count(*) AS total FROM eligible) totals "
 				+ "LEFT JOIN page ON TRUE LEFT JOIN app_user u ON u.id=page.person_id LEFT JOIN org_position p ON p.id=u.position_id "
-				+ "LEFT JOIN job_role jr ON jr.id=p.job_role_id LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id "
+				+ "LEFT JOIN job_role jr ON jr.id=p.job_role_id LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id " + PREFERRED_VISIBILITY_JOIN
 				+ "ORDER BY page.display_name_folded,page.person_id";
 		} else {
 			parameters.put("query", query.candidateQuery());
@@ -70,7 +74,7 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 				+ "ORDER BY h.rank DESC,d.display_name_folded,d.person_id LIMIT :size OFFSET :offset) "
 				+ "SELECT " + SUMMARY_COLUMNS + ",snippet.snippet,totals.total FROM (SELECT count(*) AS total FROM hits) totals "
 				+ "LEFT JOIN page ON TRUE LEFT JOIN app_user u ON u.id=page.person_id LEFT JOIN org_position p ON p.id=u.position_id "
-				+ "LEFT JOIN job_role jr ON jr.id=p.job_role_id LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id "
+				+ "LEFT JOIN job_role jr ON jr.id=p.job_role_id LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id " + PREFERRED_VISIBILITY_JOIN
 				+ "LEFT JOIN LATERAL (SELECT ts_headline('simple',c.source_text,to_tsquery('simple',:query),"
 				+ "'StartSel=, StopSel=, MaxWords=25, MinWords=10, MaxFragments=1') AS snippet FROM directory_person_search_chunk c "
 				+ "WHERE c.person_id=page.person_id AND c.scope='DIRECTORY' AND c.document @@ to_tsquery('simple',:query) "
@@ -82,13 +86,13 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 
 	@Override
 	public DirectoryRelationshipPage directReports(UUID personId, DirectoryPageRequest request) {
-		String predicate = "p.manager_position_id=(SELECT position_id FROM app_user WHERE id=:personId)";
+		String predicate = "p.manager_position_id=(SELECT selected.position_id FROM app_user selected WHERE selected.id=:personId AND " + ELIGIBLE_SELECTED + ")";
 		return related(predicate, Map.of("personId", personId), request, null);
 	}
 
 	@Override
 	public DirectoryRelationshipPage peers(UUID personId, DirectoryPageRequest request) {
-		String predicate = "p.team_id=(SELECT selected_position.team_id FROM app_user selected JOIN org_position selected_position ON selected_position.id=selected.position_id WHERE selected.id=:personId) AND u.id<>:personId";
+		String predicate = "p.team_id=(SELECT selected_position.team_id FROM app_user selected JOIN org_position selected_position ON selected_position.id=selected.position_id WHERE selected.id=:personId AND " + ELIGIBLE_SELECTED + ") AND u.id<>:personId";
 		return related(predicate, Map.of("personId", personId), request, null);
 	}
 
@@ -107,9 +111,9 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 			)
 			SELECT %s,c.depth,c.cycle_detected FROM chain c JOIN app_user u ON u.id=c.person_id
 			JOIN org_position p ON p.id=c.position_id JOIN job_role jr ON jr.id=p.job_role_id
-			LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id
+			LEFT JOIN team t ON t.id=p.team_id LEFT JOIN person_profile pp ON pp.person_id=u.id %s
 			WHERE c.depth>0 ORDER BY c.depth
-			""".formatted(ELIGIBLE, ELIGIBLE, SUMMARY_COLUMNS);
+			""".formatted(ELIGIBLE, ELIGIBLE, SUMMARY_COLUMNS, PREFERRED_VISIBILITY_JOIN);
 		// Read one sentinel ancestor so a corrupt/oversized chain cannot masquerade as a complete 1,000-row chain.
 		List<Map<String,Object>> rows = jdbc.queryForList(sql, Map.of("personId", personId, "limit", maximumPeople + 1));
 		if (rows.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("cycle_detected")))) return empty();
@@ -143,6 +147,9 @@ public class DirectoryRepositoryImpl implements DirectoryRepository {
 				(String) row.get("preferred_name"), (String) row.get("job_role"), (String) row.get("team"), snippet);
 	}
 	private static DirectoryRelationshipPage empty() { return new DirectoryRelationshipPage(List.of(), 0); }
+	private static DirectoryRelationshipPage preview(DirectoryRelationshipPage page) {
+		return new DirectoryRelationshipPage(page.items().subList(0, Math.min(10, page.items().size())), page.total());
+	}
 
 	private List<DirectoryFieldValue> fields(UUID personId) {
 		Map<String,Object> source = jdbc.queryForMap("SELECT u.full_name,u.email,u.supplier_name,p.job_role_id,t.name AS team_name,jr.name AS role_name,"

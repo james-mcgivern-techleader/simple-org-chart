@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class DirectoryServiceTests {
 	@Test
@@ -26,4 +27,10 @@ class DirectoryServiceTests {
 	}
 
 	private static DirectoryRelationshipPage page() { return new DirectoryRelationshipPage(List.of(), 0); }
+
+	@Test
+	void serializesEachDirectoryFieldAsAnExplicitClosedVariant() throws Exception {
+		String json = JsonMapper.builder().build().writeValueAsString(new DirectoryFieldValue.Text(UUID.randomUUID(), "office", "Office", "London"));
+		assertThat(json).contains("\"type\":\"text\"");
+	}
 }

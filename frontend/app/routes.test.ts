@@ -24,4 +24,13 @@ describe("application routes", () => {
       false,
     );
   });
+
+  it("registers the employee directory independently from administrator People", () => {
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: "routes/directory.tsx", path: "directory" }),
+        expect.objectContaining({ file: "routes/users.tsx", path: "users" }),
+      ]),
+    );
+  });
 });

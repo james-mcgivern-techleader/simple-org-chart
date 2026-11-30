@@ -90,6 +90,10 @@ describe("AppShell", () => {
       "/org-chart",
     );
     expect(within(navigation).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(within(navigation).getByRole("link", { name: "Directory" })).toHaveAttribute(
+      "href",
+      "/directory",
+    );
     expect(within(navigation).getByRole("link", { name: "People" })).toHaveAttribute(
       "href",
       "/users",
@@ -241,6 +245,10 @@ describe("AppShell", () => {
     expect(within(navigation).getByRole("link", { name: "Org chart" })).toHaveAttribute(
       "aria-current",
       "page",
+    );
+    expect(within(navigation).getByRole("link", { name: "Directory" })).toHaveAttribute(
+      "href",
+      "/directory",
     );
     expect(within(navigation).queryByRole("link", { name: "Profile" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "People" })).toBeNull();

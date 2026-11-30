@@ -32,6 +32,7 @@ type NavigationItem = {
 const navigationItems: NavigationItem[] = [
   { label: "Home", to: "/" },
   { label: "Org chart", to: "/org-chart", activePaths: ["/full-org-chart"] },
+  { label: "Directory", to: "/directory" },
   { label: "People", to: "/users", administratorOnly: true },
   { label: "Positions", to: "/positions", administratorOnly: true },
   { label: "Teams", to: "/teams", administratorOnly: true },

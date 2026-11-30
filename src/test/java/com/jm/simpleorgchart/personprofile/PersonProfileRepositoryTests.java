@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -13,9 +14,14 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
+import com.jm.simpleorgchart.profilefield.ProfileFieldCatalogue;
+import com.jm.simpleorgchart.profilefield.ProfileFieldDefinitionRepository;
+import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
@@ -24,12 +30,15 @@ import com.jm.simpleorgchart.user.UserRole;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
+@Import(OrganisationWriteGuard.class)
 class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 
 	@Autowired private PersonProfileRepository profiles;
 	@Autowired private PersonFieldVisibilityRepository visibility;
 	@Autowired private UserRepository users;
 	@Autowired private EntityManager entityManager;
+	@Autowired private ProfileFieldDefinitionRepository definitions;
+	@Autowired private OrganisationWriteGuard writeGuard;
 
 	@Test
 	void persistsOrderedChildrenAndCascadesProfileAndVisibilityDeletionWithThePerson() {
@@ -108,6 +117,54 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 			assertThat(link.getId()).isEqualTo(secondLinkId);
 			assertThat(link.getLabel()).isEqualTo("Second link");
 		});
+	}
+
+	@Test
+	void replacesNullIdLinkAtTheSameOrderThroughTheServiceWithoutOrderConstraintFailure() {
+		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
+		PersonProfileService service = new PersonProfileService(profiles, visibility,
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh);
+		User user = users.saveAndFlush(User.provision("Jamie", EmailAddress.of("jamie@example.test"), java.util.Set.of(UserRole.USER)));
+
+		PersonProfileSnapshot first = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "First", "https://example.test/first"))), Set.of(), 0);
+		PersonProfileSnapshot second = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.LINKEDIN, "Second", "https://example.test/second"))), Set.of(), first.version());
+
+		assertThat(second.links()).singleElement().satisfies(link -> {
+			assertThat(link.id()).isEqualTo(first.links().getFirst().id());
+			assertThat(link.label()).isEqualTo("Second");
+			assertThat(link.type()).isEqualTo(ProfileLinkType.LINKEDIN);
+		});
+		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());
+		StandardProfileCommand retained = commandWithLinks(List.of(
+				new StandardProfileCommand.Link(second.links().getFirst().id(), ProfileLinkType.LINKEDIN, "Second", "https://example.test/second")));
+		service.replaceStandard(user.getId(), retained, Set.of(), second.version());
+		assertThatThrownBy(() -> service.replaceStandard(user.getId(), commandWithLinks(List.of(
+				new StandardProfileCommand.Link(UUID.randomUUID(), ProfileLinkType.OTHER, "Foreign", "https://example.test/foreign"))),
+				Set.of(), second.version()))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile link ID does not belong to this profile");
+		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());
+	}
+
+	@Test
+	void reordersMultipleRetainedLinksThroughTheService() {
+		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
+		PersonProfileService service = new PersonProfileService(profiles, visibility,
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh);
+		User user = users.saveAndFlush(User.provision("Taylor", EmailAddress.of("taylor@example.test"), Set.of(UserRole.USER)));
+		PersonProfileSnapshot initial = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "First", "https://example.test/first"),
+				new StandardProfileCommand.Link(null, ProfileLinkType.TEAMS, "Second", "https://example.test/second"))), Set.of(), 0);
+
+		PersonProfileSnapshot reordered = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+				new StandardProfileCommand.Link(initial.links().get(1).id(), ProfileLinkType.TEAMS, "Second", "https://example.test/second"),
+				new StandardProfileCommand.Link(initial.links().get(0).id(), ProfileLinkType.OTHER, "First", "https://example.test/first"))),
+				Set.of(), initial.version());
+
+		assertThat(reordered.links()).extracting(PersonProfileSnapshot.Link::id)
+				.containsExactly(initial.links().get(1).id(), initial.links().get(0).id());
+		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());
 	}
 
 	private static PersonProfile profileWithLink(UUID personId, String label) {

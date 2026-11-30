@@ -200,9 +200,9 @@ CREATE TABLE person_profile_link (
     CONSTRAINT ck_person_profile_link_type CHECK (link_type IN ('SLACK', 'TEAMS', 'LINKEDIN', 'INTERNAL', 'OTHER')),
     CONSTRAINT ck_person_profile_link_order CHECK (display_order >= 0),
     CONSTRAINT ck_person_profile_link_label_not_blank CHECK (label !~ '^[[:space:]]*$'),
-    CONSTRAINT ck_person_profile_link_https CHECK (url ~* '^https://')
+    CONSTRAINT ck_person_profile_link_https CHECK (url ~* '^https://'),
+    CONSTRAINT ux_person_profile_link_display_order UNIQUE (person_id, display_order) DEFERRABLE INITIALLY DEFERRED
 );
-CREATE UNIQUE INDEX ux_person_profile_link_display_order ON person_profile_link (person_id, display_order);
 
 CREATE TABLE person_field_visibility (
     id UUID PRIMARY KEY,

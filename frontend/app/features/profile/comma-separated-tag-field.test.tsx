@@ -7,7 +7,7 @@ import { CommaSeparatedTagField } from "./comma-separated-tag-field";
 
 function TagFieldHarness({
   onValuesChange = vi.fn(),
-  resetKey = '"profile-1"',
+  resetKey: initialResetKey = '"profile-1"',
   values: initialValues = [],
 }: {
   onValuesChange?: (values: string[]) => void;
@@ -15,6 +15,7 @@ function TagFieldHarness({
   values?: string[];
 }) {
   const [values, setValues] = useState(initialValues);
+  const [resetKey, setResetKey] = useState(initialResetKey);
   const [rerender, setRerender] = useState(0);
   return (
     <>
@@ -27,6 +28,15 @@ function TagFieldHarness({
         resetKey={resetKey}
         values={values}
       />
+      <button
+        onClick={() => {
+          setResetKey('"profile-2"');
+          setValues(["PostgreSQL", "React"]);
+        }}
+        type="button"
+      >
+        Load next resource
+      </button>
       <button onClick={() => setRerender((current) => current + 1)} type="button">
         Rerender {rerender}
       </button>
@@ -68,11 +78,12 @@ describe("CommaSeparatedTagField", () => {
   });
 
   it("resets raw text when the server resource changes", () => {
-    const { rerender } = renderWithTheme(
-      <TagFieldHarness resetKey={'"profile-1"'} values={["Java"]} />,
-    );
+    renderWithTheme(<TagFieldHarness resetKey={'"profile-1"'} values={["Java"]} />);
 
-    rerender(<TagFieldHarness resetKey={'"profile-2"'} values={["PostgreSQL", "React"]} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Skills" }), {
+      target: { value: "Java, " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load next resource" }));
 
     expect(screen.getByRole("textbox", { name: "Skills" })).toHaveValue("PostgreSQL, React");
   });

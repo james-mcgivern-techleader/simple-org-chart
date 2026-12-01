@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -21,11 +22,15 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.TestWatcher;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.TakesScreenshot;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.ComposeContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.LogUtils;
 
 import com.codeborne.selenide.Configuration;
 import com.codeborne.selenide.WebDriverRunner;
+import com.github.dockerjava.api.DockerClient;
 
 public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCallback, TestWatcher {
 
@@ -68,9 +73,34 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 		this.stopCompose = compose::stop;
 		this.compose = compose;
 		this.browserEvidence = selenideBrowserEvidence();
-		this.serviceLogs = service -> compose.getContainerByServiceName(service)
+		this.serviceLogs = composeServiceLogs(compose, DockerClientFactory.lazyClient());
+	}
+
+	static Function<String, String> composeServiceLogs(ComposeContainer compose, DockerClient docker) {
+		String project = composeProject(compose);
+		return service -> compose.getContainerByServiceName(service)
 				.map(container -> container.getLogs())
-				.orElse(null);
+				.orElseGet(() -> {
+					if (project == null) return null;
+					var containers = docker.listContainersCmd().withShowAll(true)
+							.withLabelFilter(Map.of("com.docker.compose.project", project,
+									"com.docker.compose.service", service)).exec();
+					if (containers.isEmpty()) return null;
+					return containers.stream().map(container -> LogUtils.getOutput(docker, container.getId()))
+							.collect(java.util.stream.Collectors.joining(System.lineSeparator()));
+				});
+	}
+
+	private static String composeProject(ComposeContainer compose) {
+		try {
+			// Testcontainers 2.0.5 adds a random suffix but exposes no project accessor.
+			// Retain the exact name before startup; never fall back to a prefix/global query.
+			String project = (String) ReflectionTestUtils.getField(compose, "project");
+			return project == null || project.isBlank() ? null : project;
+		}
+		catch (RuntimeException ignored) {
+			return null;
+		}
 	}
 
 	@Override
@@ -82,9 +112,18 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 			open("/");
 			$("body").shouldBe(visible);
 		}
-		catch (RuntimeException exception) {
-			captureDiagnostics(context);
-			cleanup();
+		catch (RuntimeException | AssertionError exception) {
+			try {
+				try {
+					captureDiagnostics(context);
+				}
+				finally {
+					cleanup();
+				}
+			}
+			catch (RuntimeException | AssertionError diagnosticFailure) {
+				if (diagnosticFailure != exception) exception.addSuppressed(diagnosticFailure);
+			}
 			throw exception;
 		}
 	}

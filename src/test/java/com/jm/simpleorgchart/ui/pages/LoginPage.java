@@ -17,6 +17,12 @@ public final class LoginPage {
 		return new SetupWizardPage();
 	}
 
+	public void logout() {
+		$("button[aria-haspopup='menu']").shouldBe(visible).click();
+		$(byRole("menuitem", "Log out")).shouldBe(visible).click();
+		$(byRole("link", "Log in")).shouldBe(visible);
+	}
+
 	private String emailFor(String fullName) {
 		return switch (fullName) {
 			case "Ada Admin" -> "admin@simple-org-chart.test";

@@ -29,8 +29,6 @@ services:
       APP_MCP_CLIENTS_0_ID: ${APP_MCP_CLIENTS_0_ID:-local-codex}
       APP_MCP_CLIENTS_0_TOKENDIGEST: ${APP_MCP_CLIENTS_0_TOKENDIGEST:-}
       APP_MCP_CLIENTS_0_ENABLED: ${APP_MCP_CLIENTS_0_ENABLED:-false}
-    ports:
-      - "127.0.0.1:8080:8080"
 
   db:
     image: postgres:17-alpine
@@ -44,8 +42,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
-    ports:
-      - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
@@ -73,8 +69,6 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
-    ports:
-      - "127.0.0.1:8081:80"
 
 volumes:
   postgres-data:

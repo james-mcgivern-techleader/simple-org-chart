@@ -1,0 +1,26 @@
+services:
+  app:
+    environment:
+      OIDC_ISSUER: http://oidc/
+      OIDC_AUTHORIZATION_URI: http://oidc/connect/authorize
+      OIDC_END_SESSION_URI: http://oidc/connect/logout
+
+  oidc:
+    environment:
+      DevOidcToolkit__Issuer: http://oidc/
+      DevOidcToolkit__Clients__0__RedirectUris__0: http://app:8080/login/oauth2/code/simple-org-chart
+      DevOidcToolkit__Clients__0__PostLogoutRedirectUris__0: http://app:8080/
+
+  selenium:
+    image: selenium/standalone-chromium:4.51.0-20261010
+    shm_size: 2gb
+    # Chromium preloads the .app TLD for HSTS. This test-only policy permits the
+    # Docker-only `app` service to remain at the required http://app:8080 origin.
+    volumes:
+      - ./src/test/resources/ui/chrome-policies/ui-journey.json:/etc/chromium/policies/managed/ui-journey.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4444/wd/hub/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s

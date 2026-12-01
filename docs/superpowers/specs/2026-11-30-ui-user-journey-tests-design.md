@@ -19,8 +19,8 @@ journeys. A developer may explicitly skip the browser suite, but does not have t
 - Add a pinned Selenium Chromium service for browser execution.
 - Drive the browser from Java with Selenide and JUnit 5.
 - Run the UI journeys by default in Maven's integration-test/verify lifecycle.
-- Provide an explicit opt-out property for environments that intentionally cannot run Docker, rather than
-  an opt-in profile.
+- Provide an explicit opt-out property that avoids only the browser Compose environment, not Docker for
+  package-bound image creation, rather than an opt-in profile.
 - Test user journeys only. Do not add performance, load, image-vulnerability, container-hardening, or
   infrastructure-security tests.
 - Reproduce the Skills/Expertise failure in a browser journey before changing the field implementation.

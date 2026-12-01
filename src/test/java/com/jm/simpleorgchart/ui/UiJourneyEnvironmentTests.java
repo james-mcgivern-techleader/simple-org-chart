@@ -1,6 +1,7 @@
 package com.jm.simpleorgchart.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
@@ -36,6 +37,29 @@ class UiJourneyEnvironmentTests {
 			environment.testFailed(context(testId), new AssertionError("Expected browser evidence"));
 
 			assertThat(artifactDirectory).isDirectory();
+		}
+		finally {
+			delete(artifactDirectory);
+		}
+	}
+
+	@Test
+	void capturesArtifactsAndCleansUpWhenStartupFails() throws Exception {
+		String testId = "failed-compose-startup";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+		List<String> closedResources = new ArrayList<>();
+		UiJourneyEnvironment environment = new UiJourneyEnvironment(
+				() -> { throw new IllegalStateException("Compose did not start"); },
+				() -> closedResources.add("web driver"), () -> closedResources.add("compose"));
+
+		delete(artifactDirectory);
+		try {
+			assertThatThrownBy(() -> environment.beforeAll(context(testId)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("Compose did not start");
+
+			assertThat(artifactDirectory).isDirectory();
+			assertThat(closedResources).containsExactly("web driver", "compose");
 		}
 		finally {
 			delete(artifactDirectory);

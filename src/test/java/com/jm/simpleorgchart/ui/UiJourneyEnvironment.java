@@ -29,6 +29,7 @@ import com.codeborne.selenide.WebDriverRunner;
 public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCallback, TestWatcher {
 
 	private static final Path ARTIFACT_ROOT = Path.of("target", "ui-journey-artifacts");
+	private final Runnable startCompose;
 	private final Runnable closeDriver;
 	private final Runnable stopCompose;
 	private final ComposeContainer compose;
@@ -39,12 +40,18 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 	}
 
 	UiJourneyEnvironment(Runnable closeDriver, Runnable stopCompose) {
+		this(() -> {}, closeDriver, stopCompose);
+	}
+
+	UiJourneyEnvironment(Runnable startCompose, Runnable closeDriver, Runnable stopCompose) {
+		this.startCompose = startCompose;
 		this.closeDriver = closeDriver;
 		this.stopCompose = stopCompose;
 		this.compose = null;
 	}
 
 	private UiJourneyEnvironment(ComposeContainer compose) {
+		this.startCompose = compose::start;
 		this.closeDriver = () -> closeWebDriver();
 		this.stopCompose = compose::stop;
 		this.compose = compose;
@@ -52,14 +59,15 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 
 	@Override
 	public void beforeAll(ExtensionContext context) {
-		if (compose == null) return;
 		try {
-			compose.start();
+			startCompose.run();
+			if (compose == null) return;
 			configureSelenide();
 			open("/");
 			$("body").shouldBe(visible);
 		}
 		catch (RuntimeException exception) {
+			captureDiagnostics(context);
 			cleanup();
 			throw exception;
 		}
@@ -72,6 +80,10 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 
 	@Override
 	public void testFailed(ExtensionContext context, Throwable cause) {
+		captureDiagnostics(context);
+	}
+
+	private void captureDiagnostics(ExtensionContext context) {
 		Path artifacts = ARTIFACT_ROOT.resolve(safeTestId(context.getUniqueId()));
 		writeSafely(() -> Files.createDirectories(artifacts));
 		captureBrowserEvidence(artifacts);

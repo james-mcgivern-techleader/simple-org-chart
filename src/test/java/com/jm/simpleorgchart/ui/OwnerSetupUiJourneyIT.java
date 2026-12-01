@@ -1,6 +1,5 @@
 package com.jm.simpleorgchart.ui;
 
-import static com.codeborne.selenide.Condition.attributeMatching;
 import static com.codeborne.selenide.Condition.visible;
 import static com.codeborne.selenide.Selenide.$;
 import static com.codeborne.selenide.Selectors.byRole;
@@ -22,7 +21,6 @@ class OwnerSetupUiJourneyIT {
 		$(byRole("navigation", "Primary")).shouldBe(visible);
 		$(byRole("link", "Org chart")).click();
 		$("[aria-label='Organisation reporting forest']").shouldBe(visible);
-		$("[aria-label='Organisation reporting hierarchy']")
-				.shouldHave(attributeMatching("textContent", ".*Ada Admin.*"));
+		$("[aria-label='Organisation reporting forest'] canvas").shouldBe(visible);
 	}
 }

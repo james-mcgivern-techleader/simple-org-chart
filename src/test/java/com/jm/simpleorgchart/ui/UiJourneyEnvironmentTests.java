@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -27,9 +28,9 @@ class UiJourneyEnvironmentTests {
 	}
 
 	@Test
-	void createsATestSpecificArtifactDirectoryWhenATestFails() throws Exception {
-		String testId = "failed-browser-journey";
-		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+	void createsASanitizedTestSpecificArtifactDirectoryWhenATestFails() throws Exception {
+		String testId = "[engine:junit-jupiter]/[class:Ui Journey]/[method:failed?]";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", "_engine_junit-jupiter___class_Ui_Journey___method_failed__");
 		UiJourneyEnvironment environment = new UiJourneyEnvironment(() -> {}, () -> {});
 
 		delete(artifactDirectory);
@@ -37,6 +38,124 @@ class UiJourneyEnvironmentTests {
 			environment.testFailed(context(testId), new AssertionError("Expected browser evidence"));
 
 			assertThat(artifactDirectory).isDirectory();
+		}
+		finally {
+			delete(artifactDirectory);
+		}
+	}
+
+	@Test
+	void doesNotHideStartupFailureWhenBrowserConsoleLogsAreUnavailable() throws Exception {
+		String testId = "unsupported-console-logs";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+		List<String> closedResources = new ArrayList<>();
+		UiJourneyEnvironment environment = environmentWith(
+				() -> { throw new IllegalStateException("Compose did not start"); },
+				() -> closedResources.add("web driver"), () -> closedResources.add("compose"),
+				new UiJourneyEnvironment.BrowserEvidence() {
+					@Override
+					public boolean hasStarted() {
+						return true;
+					}
+
+					@Override
+					public byte[] screenshot() {
+						return new byte[] { 1, 2, 3 };
+					}
+
+					@Override
+					public String pageSource() {
+						return "<html/>";
+					}
+
+					@Override
+					public String consoleLog() {
+						throw new UnsupportedOperationException("Browser console logs are unavailable");
+					}
+				}, service -> null);
+
+		delete(artifactDirectory);
+		try {
+			assertThatThrownBy(() -> environment.beforeAll(context(testId)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("Compose did not start");
+
+			assertThat(artifactDirectory.resolve("screenshot.png")).exists();
+			assertThat(artifactDirectory.resolve("page-source.html")).exists();
+			assertThat(artifactDirectory.resolve("browser-console.log")).doesNotExist();
+			assertThat(artifactNames(artifactDirectory)).noneMatch(name ->
+					name.contains("environment") || name.contains("secret"));
+			assertThat(closedResources).containsExactly("web driver", "compose");
+		}
+		finally {
+			delete(artifactDirectory);
+		}
+	}
+
+	@Test
+	void doesNotHideStartupFailureWhenBrowserStateCannotBeRead() throws Exception {
+		String testId = "unreadable-browser-state";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+		List<String> closedResources = new ArrayList<>();
+		UiJourneyEnvironment environment = environmentWith(
+				() -> { throw new IllegalStateException("Compose did not start"); },
+				() -> closedResources.add("web driver"), () -> closedResources.add("compose"),
+				new UiJourneyEnvironment.BrowserEvidence() {
+					@Override
+					public boolean hasStarted() {
+						throw new IllegalStateException("WebDriver state is unavailable");
+					}
+
+					@Override
+					public byte[] screenshot() {
+						throw new AssertionError("The browser state must be checked first");
+					}
+
+					@Override
+					public String pageSource() {
+						throw new AssertionError("The browser state must be checked first");
+					}
+
+					@Override
+					public String consoleLog() {
+						throw new AssertionError("The browser state must be checked first");
+					}
+				}, service -> null);
+
+		delete(artifactDirectory);
+		try {
+			assertThatThrownBy(() -> environment.beforeAll(context(testId)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("Compose did not start");
+
+			assertThat(artifactDirectory).isDirectory();
+			assertThat(artifactNames(artifactDirectory)).isEmpty();
+			assertThat(closedResources).containsExactly("web driver", "compose");
+		}
+		finally {
+			delete(artifactDirectory);
+		}
+	}
+
+	@Test
+	void continuesCleanupWhenServiceLogCollectionFails() throws Exception {
+		String testId = "failed-service-log-collection";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+		List<String> closedResources = new ArrayList<>();
+		UiJourneyEnvironment environment = environmentWith(
+				() -> { throw new IllegalStateException("Compose did not start"); },
+				() -> closedResources.add("web driver"), () -> closedResources.add("compose"),
+				noBrowserEvidence(), service -> { throw new IllegalStateException("Cannot collect " + service + " logs"); });
+
+		delete(artifactDirectory);
+		try {
+			assertThatThrownBy(() -> environment.beforeAll(context(testId)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("Compose did not start");
+
+			assertThat(artifactDirectory).isDirectory();
+			assertThat(artifactNames(artifactDirectory)).isEmpty();
+			assertThat(closedResources).containsExactly("web driver", "compose");
 		}
 		finally {
 			delete(artifactDirectory);
@@ -75,6 +194,41 @@ class UiJourneyEnvironmentTests {
 					case "toString" -> uniqueId;
 					default -> defaultValue(method.getReturnType());
 				});
+	}
+
+	private UiJourneyEnvironment environmentWith(Runnable startCompose, Runnable closeDriver, Runnable stopCompose,
+			UiJourneyEnvironment.BrowserEvidence browserEvidence, Function<String, String> serviceLogs) {
+		return new UiJourneyEnvironment(startCompose, closeDriver, stopCompose, browserEvidence, serviceLogs);
+	}
+
+	private UiJourneyEnvironment.BrowserEvidence noBrowserEvidence() {
+		return new UiJourneyEnvironment.BrowserEvidence() {
+			@Override
+			public boolean hasStarted() {
+				return false;
+			}
+
+			@Override
+			public byte[] screenshot() {
+				throw new AssertionError("No browser is available");
+			}
+
+			@Override
+			public String pageSource() {
+				throw new AssertionError("No browser is available");
+			}
+
+			@Override
+			public String consoleLog() {
+				throw new AssertionError("No browser is available");
+			}
+		};
+	}
+
+	private List<String> artifactNames(Path artifactDirectory) throws Exception {
+		try (var artifacts = java.nio.file.Files.list(artifactDirectory)) {
+			return artifacts.map(path -> path.getFileName().toString()).toList();
+		}
 	}
 
 	private Object defaultValue(Class<?> returnType) {

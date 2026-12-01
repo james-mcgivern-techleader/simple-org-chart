@@ -12,7 +12,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.logging.Level;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -33,6 +33,8 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 	private final Runnable closeDriver;
 	private final Runnable stopCompose;
 	private final ComposeContainer compose;
+	private final BrowserEvidence browserEvidence;
+	private final Function<String, String> serviceLogs;
 	private final AtomicBoolean cleanedUp = new AtomicBoolean();
 
 	UiJourneyEnvironment() {
@@ -40,14 +42,21 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 	}
 
 	UiJourneyEnvironment(Runnable closeDriver, Runnable stopCompose) {
-		this(() -> {}, closeDriver, stopCompose);
+		this(() -> {}, closeDriver, stopCompose, noBrowserEvidence(), null);
 	}
 
 	UiJourneyEnvironment(Runnable startCompose, Runnable closeDriver, Runnable stopCompose) {
+		this(startCompose, closeDriver, stopCompose, noBrowserEvidence(), null);
+	}
+
+	UiJourneyEnvironment(Runnable startCompose, Runnable closeDriver, Runnable stopCompose,
+			BrowserEvidence browserEvidence, Function<String, String> serviceLogs) {
 		this.startCompose = startCompose;
 		this.closeDriver = closeDriver;
 		this.stopCompose = stopCompose;
 		this.compose = null;
+		this.browserEvidence = browserEvidence;
+		this.serviceLogs = serviceLogs;
 	}
 
 	private UiJourneyEnvironment(ComposeContainer compose) {
@@ -55,6 +64,10 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 		this.closeDriver = () -> closeWebDriver();
 		this.stopCompose = compose::stop;
 		this.compose = compose;
+		this.browserEvidence = selenideBrowserEvidence();
+		this.serviceLogs = service -> compose.getContainerByServiceName(service)
+				.map(container -> container.getLogs())
+				.orElse(null);
 	}
 
 	@Override
@@ -120,20 +133,78 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 	}
 
 	private void captureBrowserEvidence(Path artifacts) {
-		if (!WebDriverRunner.hasWebDriverStarted()) return;
-		writeSafely(() -> Files.write(artifacts.resolve("screenshot.png"),
-				((TakesScreenshot) WebDriverRunner.getWebDriver()).getScreenshotAs(OutputType.BYTES)));
-		writeSafely(() -> Files.writeString(artifacts.resolve("page-source.html"), WebDriverRunner.source()));
-		writeSafely(() -> Files.writeString(artifacts.resolve("browser-console.log"),
-				WebDriverRunner.getBrowserLogs().stream().map(Object::toString).collect(java.util.stream.Collectors.joining(System.lineSeparator()))));
+		if (!browserHasStarted()) return;
+		writeSafely(() -> Files.write(artifacts.resolve("screenshot.png"), browserEvidence.screenshot()));
+		writeSafely(() -> Files.writeString(artifacts.resolve("page-source.html"), browserEvidence.pageSource()));
+		writeSafely(() -> Files.writeString(artifacts.resolve("browser-console.log"), browserEvidence.consoleLog()));
+	}
+
+	private boolean browserHasStarted() {
+		try {
+			return browserEvidence.hasStarted();
+		}
+		catch (RuntimeException ignored) {
+			return false;
+		}
 	}
 
 	private void captureServiceLogs(Path artifacts) {
-		if (compose == null) return;
+		if (serviceLogs == null) return;
 		for (String service : List.of("app", "oidc", "selenium")) {
-			writeSafely(() -> compose.getContainerByServiceName(service).ifPresent(container ->
-					writeSafely(() -> Files.writeString(artifacts.resolve(service + ".log"), container.getLogs()))));
+			writeSafely(() -> {
+				String logs = serviceLogs.apply(service);
+				if (logs != null) Files.writeString(artifacts.resolve(service + ".log"), logs);
+			});
 		}
+	}
+
+	private static BrowserEvidence noBrowserEvidence() {
+		return new BrowserEvidence() {
+			@Override
+			public boolean hasStarted() {
+				return false;
+			}
+
+			@Override
+			public byte[] screenshot() {
+				throw new IllegalStateException("WebDriver has not started");
+			}
+
+			@Override
+			public String pageSource() {
+				throw new IllegalStateException("WebDriver has not started");
+			}
+
+			@Override
+			public String consoleLog() {
+				throw new IllegalStateException("WebDriver has not started");
+			}
+		};
+	}
+
+	private static BrowserEvidence selenideBrowserEvidence() {
+		return new BrowserEvidence() {
+			@Override
+			public boolean hasStarted() {
+				return WebDriverRunner.hasWebDriverStarted();
+			}
+
+			@Override
+			public byte[] screenshot() {
+				return ((TakesScreenshot) WebDriverRunner.getWebDriver()).getScreenshotAs(OutputType.BYTES);
+			}
+
+			@Override
+			public String pageSource() {
+				return WebDriverRunner.source();
+			}
+
+			@Override
+			public String consoleLog() {
+				return WebDriverRunner.getBrowserLogs().stream().map(Object::toString)
+						.collect(java.util.stream.Collectors.joining(System.lineSeparator()));
+			}
+		};
 	}
 
 	private static String safeTestId(String uniqueId) {
@@ -152,5 +223,15 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 		catch (IOException | RuntimeException ignored) {
 			// Diagnostics must never replace the test's original failure.
 		}
+	}
+
+	interface BrowserEvidence {
+		boolean hasStarted();
+
+		byte[] screenshot();
+
+		String pageSource();
+
+		String consoleLog();
 	}
 }

@@ -10,15 +10,27 @@ A Spring Boot application with a React frontend for exploring an organisation's 
 
 The Maven Wrapper downloads the required Maven version automatically. Maven also installs the project's pinned Node 24.21.0 and npm versions under `target/`; a system Node installation is not required for tests or packaging.
 
-## Test
+## Test and browser verification
 
-Start the Docker-compatible runtime, then run:
+Use the Docker-free unit/component gate for ordinary Java and frontend verification:
 
 ```shell
-./mvnw test
+./mvnw test -ntp
 ```
 
-The suite starts disposable PostgreSQL containers automatically and runs the frontend lint, type-check, and component tests. It does not use an embedded database.
+`mvn verify` is the default packaged browser gate. It runs the ordinary tests and frontend verification, builds the `simple-org-chart:latest` application image, and then runs the UI journeys in a disposable Compose environment:
+
+```shell
+./mvnw verify -ntp
+```
+
+The UI journeys are enabled by default. An environment that intentionally cannot run the browser Compose environment may skip only those journeys:
+
+```shell
+./mvnw verify -DskipUiJourneyTests=true -ntp
+```
+
+The opt-out does not skip ordinary Java tests or frontend verification. It still builds the application image, so it still requires a Docker-compatible container runtime. Failed UI journeys write a screenshot, page source when available, browser-console entries when available, and relevant service logs beneath `target/ui-journey-artifacts/<sanitized-test-id>/`. Diagnostics never include an environment dump or OIDC client secrets.
 
 ## Local authentication
 
@@ -132,6 +144,8 @@ docker compose up
 ```
 
 Wait for `db` and `oidc` to become healthy and for the application to start, then open `http://localhost:8080` and choose **Log in**. Stop the services with `Ctrl+C`; `docker compose down` removes the containers but retains the PostgreSQL volume. Use `docker compose down --volumes` only when you intentionally want a fresh database.
+
+Ordinary `docker compose up` automatically applies the local override and retains the established host ports: application `8080`, OIDC toolkit `8081`, and PostgreSQL `5432`. The browser-test overlay does not publish these ports.
 
 Subsequent backend or packaged-frontend changes require another `./mvnw package` before restarting Compose.
 

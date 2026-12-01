@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import com.jm.simpleorgchart.ui.pages.LoginPage;
+import com.jm.simpleorgchart.ui.pages.OrgChartPage;
 
 class OwnerSetupUiJourneyIT {
 
@@ -20,7 +21,6 @@ class OwnerSetupUiJourneyIT {
 
 		$(byRole("navigation", "Primary")).shouldBe(visible);
 		$(byRole("link", "Org chart")).click();
-		$("[aria-label='Organisation reporting forest']").shouldBe(visible);
-		$("[aria-label='Organisation reporting forest'] canvas").shouldBe(visible);
+		new OrgChartPage().viewProfileFor("Ada Admin");
 	}
 }

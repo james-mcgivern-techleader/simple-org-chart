@@ -12,13 +12,18 @@ The Maven Wrapper downloads the required Maven version automatically. Maven also
 
 ## Test and browser verification
 
-Use the Docker-free unit/component gate for ordinary Java and frontend verification:
+Use the ordinary Java and frontend verification gate when the packaged image and
+Compose/Selenium UI journeys are not needed:
 
 ```shell
 ./mvnw test -ntp
 ```
 
-`mvn verify` is the default packaged browser gate. It runs the ordinary tests and frontend verification, builds the `simple-org-chart:latest` application image, and then runs the UI journeys in a disposable Compose environment:
+`mvn test` does not build the packaged application image or start the Compose/Selenium UI
+journeys. Existing Testcontainers-backed Java tests still require a Docker-compatible container
+runtime. `mvn verify` is the default packaged browser gate: it runs the ordinary tests and frontend
+verification, builds the `simple-org-chart:latest` application image, and then runs the UI journeys
+in a disposable Compose environment:
 
 ```shell
 ./mvnw verify -ntp

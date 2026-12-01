@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Browser tests are default-on in `mvn verify`; `-DskipUiJourneyTests=true` is the narrow opt-out.
-- The opt-out skips only Failsafe browser tests. The existing image build in `package` still requires Docker; `mvn test` remains the Docker-free gate.
+- The opt-out skips only Failsafe browser tests. The existing image build in `package` still requires Docker. `mvn test` does not build the packaged image or start the Compose/Selenium UI journeys, but its existing Testcontainers-backed Java tests still require Docker.
 - Use `simple-org-chart:latest`, `postgres:17-alpine`, `ghcr.io/businesssimulations/dev-oidc-toolkit:0.7.0`, and pinned `selenium/standalone-chromium:4.51.0-20261010`.
 - Do not require host Chrome, WebDriver binaries, or published app/database/OIDC ports.
 - Assertions cover user-visible journeys only; do not add performance, load, vulnerability, or container-hardening checks.
@@ -267,7 +267,7 @@
 
 - [ ] **Step 3: Update README workflows**
 
-  Document that `mvn test` is the Docker-free unit/component gate, `mvn verify` is the default packaged browser gate, the explicit UI opt-out still builds the app image and therefore still needs Docker, ordinary `docker compose up` retains its current ports, and failed UI runs write diagnostics under `target/ui-journey-artifacts`.
+  Document that `mvn test` does not build the packaged app image or start the Compose/Selenium UI journeys, while existing Testcontainers-backed Java tests still require Docker; `mvn verify` is the default packaged browser gate; the explicit UI opt-out skips only Failsafe browser journeys while still building the app image and requiring Docker; ordinary `docker compose up` retains its current ports; and failed UI runs write diagnostics under `target/ui-journey-artifacts`.
 
 - [ ] **Step 4: Verify ordinary Compose resolution**
 
@@ -304,7 +304,7 @@
 
   Expected: no output.
 
-- [ ] **Step 2: Run the full Docker-free test gate**
+- [ ] **Step 2: Run the full Java/frontend test gate**
 
   Run: `./mvnw test -ntp`
 

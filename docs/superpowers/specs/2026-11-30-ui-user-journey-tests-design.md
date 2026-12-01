@@ -82,9 +82,10 @@ The existing Spring Boot image build remains bound to `package`, so the order fo
 4. start the UI Compose environment and run browser journeys;
 5. stop the environment and let Failsafe verify the results.
 
-The UI suite runs by default. `-DskipUiJourneyTests=true` skips only these browser integration tests. It does
-not skip unit/component/frontend tests. Standard Maven `-DskipTests` semantics remain unchanged. The README
-will document Docker as a `mvn verify` prerequisite and the narrow opt-out command.
+The UI suite runs by default. `-DskipUiJourneyTests=true` skips only the Failsafe browser journeys. It does
+not skip unit/component/frontend tests; the package-bound image build still requires Docker. Standard Maven
+`-DskipTests` semantics remain unchanged. The README will document Docker as a `mvn verify` prerequisite and
+the narrow opt-out command.
 
 ## Java test structure
 
@@ -158,8 +159,9 @@ server defect.
 ## Failure handling and cleanup
 
 - Docker unavailable: fail `mvn verify` with a concise prerequisite message. The explicit UI skip property
-  avoids starting the browser environment, but the existing packaged-image build still requires Docker;
-  use `mvn test` for the Docker-free unit/component gate.
+  avoids starting the browser environment, but the existing packaged-image build still requires Docker.
+  `mvn test` does not build the packaged image or start the Compose/Selenium UI journeys, but its existing
+  Testcontainers-backed Java tests still require Docker.
 - Image missing or stale: fail during Compose startup; do not pull an arbitrary app image.
 - OIDC or app startup timeout: include service logs in the failure artifacts.
 - Journey assertion failure: preserve browser diagnostics and always close WebDriver and Compose resources.

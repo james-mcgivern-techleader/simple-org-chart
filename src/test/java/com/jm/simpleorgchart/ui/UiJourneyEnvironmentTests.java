@@ -163,6 +163,30 @@ class UiJourneyEnvironmentTests {
 	}
 
 	@Test
+	void redactsOidcClientSecretsFromCapturedServiceLogs() throws Exception {
+		String testId = "redacted-service-logs";
+		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);
+		UiJourneyEnvironment environment = environmentWith(
+				() -> { throw new IllegalStateException("Compose did not start"); }, () -> {}, () -> {},
+				noBrowserEvidence(), service -> service.equals("app")
+						? "OIDC_CLIENT_SECRET=must-not-appear-in-artifacts" : null);
+
+		delete(artifactDirectory);
+		try {
+			assertThatThrownBy(() -> environment.beforeAll(context(testId)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("Compose did not start");
+
+			assertThat(java.nio.file.Files.readString(artifactDirectory.resolve("app.log")))
+					.contains("OIDC_CLIENT_SECRET=[REDACTED]")
+					.doesNotContain("must-not-appear-in-artifacts");
+		}
+		finally {
+			delete(artifactDirectory);
+		}
+	}
+
+	@Test
 	void capturesArtifactsAndCleansUpWhenStartupFails() throws Exception {
 		String testId = "failed-compose-startup";
 		Path artifactDirectory = Path.of("target", "ui-journey-artifacts", testId);

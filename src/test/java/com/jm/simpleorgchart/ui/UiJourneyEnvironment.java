@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -29,6 +30,8 @@ import com.codeborne.selenide.WebDriverRunner;
 public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCallback, TestWatcher {
 
 	private static final Path ARTIFACT_ROOT = Path.of("target", "ui-journey-artifacts");
+	private static final Pattern OIDC_CLIENT_SECRET = Pattern.compile(
+			"(?im)(\\b(?:OIDC_CLIENT_SECRET|DevOidcToolkit__Clients__\\d+__Secret)\\s*[=:]\\s*)([^\\s]+)");
 	private final Runnable startCompose;
 	private final Runnable closeDriver;
 	private final Runnable stopCompose;
@@ -153,9 +156,13 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 		for (String service : List.of("app", "oidc", "selenium")) {
 			writeSafely(() -> {
 				String logs = serviceLogs.apply(service);
-				if (logs != null) Files.writeString(artifacts.resolve(service + ".log"), logs);
+				if (logs != null) Files.writeString(artifacts.resolve(service + ".log"), redactOidcClientSecrets(logs));
 			});
 		}
+	}
+
+	private static String redactOidcClientSecrets(String logs) {
+		return OIDC_CLIENT_SECRET.matcher(logs).replaceAll("$1[REDACTED]");
 	}
 
 	private static BrowserEvidence noBrowserEvidence() {

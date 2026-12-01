@@ -224,6 +224,14 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
+function typeCharacterByCharacter(input: HTMLElement, value: string): void {
+  let next = "";
+  for (const character of value) {
+    next += character;
+    fireEvent.change(input, { target: { value: next } });
+  }
+}
+
 it("shows hidden and archived values in People and submits explicit archive removal", async () => {
   const request = vi.fn<ApiRequest>(async (_input, init) => {
     if (init?.method === "PUT") return json(profile, 200, '"profile-3-0-5"');
@@ -313,6 +321,29 @@ it("removes hidden IDs when standard and custom values are cleared", async () =>
   expect(body.profile.hiddenDefinitionIds).toEqual(
     expect.arrayContaining([ids.email, ids.supplier, ids.expertise, ids.links, ids.photo]),
   );
+});
+
+it("submits ordered skills and expertise typed character-by-character", async () => {
+  const request = vi.fn<ApiRequest>(async (_input, init) => {
+    if (init?.method === "PUT") return json(profile, 200, '"profile-3-0-5"');
+    return json(profile);
+  });
+  renderWithTheme(<AdminPersonProfile personId={ids.person} request={request} />);
+
+  typeCharacterByCharacter(
+    await screen.findByRole("textbox", { name: "Skills" }),
+    "Java, PostgreSQL",
+  );
+  typeCharacterByCharacter(
+    screen.getByRole("textbox", { name: "Areas of expertise" }),
+    "Architecture, Delivery",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save directory profile" }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+
+  const body = JSON.parse(String(request.mock.calls[1]?.[1]?.body));
+  expect(body.profile.standard.skills).toEqual(["Java", "PostgreSQL"]);
+  expect(body.profile.standard.expertise).toEqual(["Architecture", "Delivery"]);
 });
 
 it("keeps inactive selections in archived history and out of active editors and requests", async () => {

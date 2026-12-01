@@ -27,6 +27,7 @@ import type {
 import type { ApiRequest } from "../../auth/session";
 import { ProfileFieldEditor } from "../profile/profile-field-editor";
 import { ProfilePhotoEditor } from "../profile/profile-photo-editor";
+import { CommaSeparatedTagField } from "../profile/comma-separated-tag-field";
 import {
   deleteAdminProfilePhoto,
   getAdminPersonProfile,
@@ -223,16 +224,17 @@ const standardFields = [
 ] as const;
 
 function StandardFields({
-  profile,
+  resource,
   draft,
   saving,
   onChange,
 }: {
-  profile: AdminPersonProfileResponse;
+  resource: AdminProfileResource;
   draft: AdminProfileDraft;
   saving: boolean;
-  onChange: (field: keyof StandardProfileCommand, value: string) => void;
+  onChange: (field: keyof StandardProfileCommand, value: string | string[] | Link[]) => void;
 }): ReactElement {
+  const profile = resource.profile;
   return (
     <Stack spacing={2}>
       {standardFields.map(([field, label]) => {
@@ -262,11 +264,12 @@ function StandardFields({
             key={field}
             spacing={0.75}
           >
-            <TextField
+            <CommaSeparatedTagField
               disabled={saving}
               label={label}
-              value={(draft.standard[field] ?? []).join(", ")}
-              onChange={(event) => onChange(field, event.target.value)}
+              onValuesChange={(nextValues) => onChange(field, nextValues)}
+              resetKey={resource.etag}
+              values={draft.standard[field] ?? []}
             />
             <HiddenMarker hidden={hiddenInDraft(draft, definition)} />
           </Stack>
@@ -459,7 +462,10 @@ export function AdminPersonProfile({
     return <Alert severity="error">We couldn’t load this directory profile.</Alert>;
   const mutationLocked = status === "saving" || photoBusy;
 
-  function changeStandard(field: keyof StandardProfileCommand, value: string | Link[]): void {
+  function changeStandard(
+    field: keyof StandardProfileCommand,
+    value: string | string[] | Link[],
+  ): void {
     if (mutationLocked) return;
     const profile = resource?.profile;
     if (!profile) return;
@@ -468,10 +474,9 @@ export function AdminPersonProfile({
       const definition = activeDefinition(profile, field);
       const nextValue =
         field === "skills" || field === "expertise"
-          ? String(value)
-              .split(",")
-              .map((item) => item.trim())
-              .filter(Boolean)
+          ? Array.isArray(value)
+            ? value
+            : []
           : field === "links"
             ? value
             : String(value) || undefined;
@@ -553,7 +558,7 @@ export function AdminPersonProfile({
         <StandardFields
           draft={draft}
           onChange={changeStandard}
-          profile={resource.profile}
+          resource={resource}
           saving={mutationLocked}
         />
         <ProfileLinks

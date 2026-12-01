@@ -15,6 +15,7 @@ import { TeamPicker } from "../teams/team-picker";
 import type { TeamLoadState } from "../teams/use-teams";
 import { ProfileFieldEditor } from "./profile-field-editor";
 import { ProfileVisibilityControl } from "./profile-visibility-control";
+import { CommaSeparatedTagField } from "./comma-separated-tag-field";
 import {
   definitionForStableKey,
   populatedCustomValue,
@@ -270,21 +271,13 @@ function StandardTextFields({
               (hidden) => definition && updateHidden(definition.id, hidden),
             )}
           >
-            <TextField
+            <CommaSeparatedTagField
               disabled={saving}
               fullWidth
-              helperText="Separate entries with commas."
               label={definition?.label ?? (key === "skills" ? "Skills" : "Areas of expertise")}
-              onChange={(event) =>
-                updateStandard(
-                  key,
-                  event.target.value
-                    .split(",")
-                    .map((entry) => entry.trim())
-                    .filter(Boolean),
-                )
-              }
-              value={values.join(", ")}
+              onValuesChange={(nextValues) => updateStandard(key, nextValues)}
+              resetKey={draft.etag}
+              values={values}
             />
           </FieldBlock>
         );

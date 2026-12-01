@@ -9,6 +9,14 @@ import type { Profile, ProfileDraft } from "./model";
 import type { ProfileSaveStatus } from "./use-profile";
 import { emptyProfileDocument } from "./test-profile-document";
 
+function typeCharacterByCharacter(input: HTMLElement, value: string): void {
+  let next = "";
+  for (const character of value) {
+    next += character;
+    fireEvent.change(input, { target: { value: next } });
+  }
+}
+
 const profile: Profile = {
   id: "018f09e0-7c21-7a12-9c4e-1f41d80e147d",
   fullName: "Setup Admin",
@@ -163,5 +171,34 @@ describe("ProfileForm", () => {
     fireEvent.change(name, { target: { value: "Revised administrator" } });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(name).toHaveValue("Revised administrator");
+  });
+
+  it("submits ordered skills and expertise typed character-by-character", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    renderWithTheme(
+      <ProfileForm {...catalogueProps} profile={profile} save={save} saveStatus="idle" />,
+    );
+
+    typeCharacterByCharacter(screen.getByRole("textbox", { name: "Skills" }), "Java, PostgreSQL");
+    typeCharacterByCharacter(
+      screen.getByRole("textbox", { name: "Areas of expertise" }),
+      "Architecture, Delivery",
+    );
+    const role = screen.getByRole("combobox", { name: "Job role" });
+    fireEvent.focus(role);
+    fireEvent.change(role, { target: { value: "Eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Engineer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profile: expect.objectContaining({
+          standard: expect.objectContaining({
+            skills: ["Java", "PostgreSQL"],
+            expertise: ["Architecture", "Delivery"],
+          }),
+        }),
+      }),
+    );
   });
 });

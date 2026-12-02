@@ -15,6 +15,11 @@ class ApplicationSetupTests {
 		ApplicationSetup setup = ApplicationSetup.unclaimed();
 
 		assertThat(setup.getOrganisationRevision()).isZero();
+		assertThatThrownBy(setup::advanceOrganisationRevision).isInstanceOf(IllegalStateException.class);
+		setup.claim(UUID.randomUUID());
+		setup.recordJobRole(UUID.randomUUID());
+		setup.skipTeam();
+		setup.complete();
 		setup.advanceOrganisationRevision();
 		assertThat(setup.getOrganisationRevision()).isEqualTo(1);
 		setup.advanceOrganisationRevision();
@@ -24,6 +29,10 @@ class ApplicationSetupTests {
 	@Test
 	void revisionOverflowFailsInsteadOfWrapping() {
 		ApplicationSetup setup = ApplicationSetup.unclaimed();
+		setup.claim(UUID.randomUUID());
+		setup.recordJobRole(UUID.randomUUID());
+		setup.skipTeam();
+		setup.complete();
 		ReflectionTestUtils.setField(setup, "organisationRevision", Long.MAX_VALUE);
 
 		assertThatThrownBy(setup::advanceOrganisationRevision).isInstanceOf(ArithmeticException.class);

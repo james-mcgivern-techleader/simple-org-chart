@@ -138,11 +138,7 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 		mockMvc.perform(get("/org-chart").with(localLogin(waiting)).accept(MediaType.TEXT_HTML))
 				.andExpect(status().isOk());
 
-		jdbcTemplate.update("""
-				UPDATE application_setup
-				SET step = 'COMPLETE'
-				WHERE id = 1
-				""");
+		com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbcTemplate);
 		mockMvc.perform(get("/api/users").with(localLogin(waiting))).andExpect(status().isForbidden());
 	}
 

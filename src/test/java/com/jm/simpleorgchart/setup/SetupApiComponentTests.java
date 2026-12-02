@@ -41,13 +41,7 @@ import com.jm.simpleorgchart.user.UserRole;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Sql(statements = {
-		"UPDATE application_setup SET owner_user_id = NULL, step = 'UNCLAIMED', job_role_id = NULL, team_id = NULL WHERE id = 1",
-		"DELETE FROM app_user",
-		"DELETE FROM org_position",
-		"DELETE FROM job_role",
-		"DELETE FROM team"
-}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(scripts = "/history/reset-unclaimed.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class SetupApiComponentTests extends PostgresIntegrationTest {
 
 	@Autowired MockMvc mockMvc;
@@ -73,7 +67,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("TEAM"));
 		assertThat(jobRoleRepository.count()).isEqualTo(1);
-		assertThat(revision()).isEqualTo(++expectedRevision);
+		assertThat(revision()).isEqualTo(expectedRevision).isZero();
 
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer 2\"}"))
@@ -98,7 +92,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(profileJson("Configured Admin", null, null, roleId)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("COMPLETE"));
-		assertThat(revision()).isEqualTo(++expectedRevision);
+		assertThat(revision()).isEqualTo(expectedRevision).isZero();
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
 		User completedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		assertThat(completedOwner.getFullName()).isEqualTo("Configured Admin");
@@ -106,18 +100,18 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void teamSetupIncrementsRevisionOnce() throws Exception {
+	void teamSetupKeepsRevisionAtZero() throws Exception {
 		long expectedRevision = revision();
 		mockMvc.perform(post("/api/setup/job-role").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("TEAM"));
-		assertThat(revision()).isEqualTo(++expectedRevision);
+		assertThat(revision()).isEqualTo(expectedRevision).isZero();
 
 		mockMvc.perform(post("/api/setup/team").with(localLogin(owner.getId())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Platform\",\"colour\":\"#123abc\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.step").value("PROFILE"));
-		assertThat(revision()).isEqualTo(++expectedRevision);
+		assertThat(revision()).isEqualTo(expectedRevision).isZero();
 		assertThat(setupRepository.findSingleton().orElseThrow().getTeamId()).isNotNull();
 	}
 
@@ -190,7 +184,7 @@ class SetupApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.step").value("COMPLETE"));
 
-		assertThat(revision()).isEqualTo(revisionBeforeProfile + 1);
+		assertThat(revision()).isEqualTo(revisionBeforeProfile).isZero();
 		assertThat(setupRepository.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.COMPLETE);
 		User persistedOwner = userRepository.findById(owner.getId()).orElseThrow();
 		Position root = positionRepository.findById(persistedOwner.getPositionId()).orElseThrow();

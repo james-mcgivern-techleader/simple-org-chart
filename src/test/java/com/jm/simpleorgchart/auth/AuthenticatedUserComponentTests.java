@@ -42,10 +42,7 @@ import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.user.EmailAddress;
 
 @SpringBootTest
-@Sql(statements = {
-		"UPDATE application_setup SET owner_user_id = NULL, step = 'UNCLAIMED', job_role_id = NULL, team_id = NULL WHERE id = 1",
-		"DELETE FROM app_user"
-}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+@Sql(scripts = "/history/reset-unclaimed.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
@@ -77,17 +74,18 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	void newFirstLoginAdvancesRevisionOnceForProvisioningAndInitialAdministratorGrant() {
+	void newFirstLoginKeepsProvisioningAndInitialAdministratorGrantAtRevisionZero() {
 		long revisionBefore = revision();
 
 		User provisioned = authenticatedUserService.provision(identity("new@example.com"));
 
 		assertThat(provisioned.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
-		assertThat(revision()).isEqualTo(revisionBefore + 1);
+		assertThat(revision()).isEqualTo(revisionBefore).isZero();
 	}
 
 	@Test
 	void changedThenUnchangedLinkedEmailAdvancesOnlyForTheChangedLogin() {
+		com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbcTemplate);
 		authenticatedUserService.provision(identity("before@example.com"));
 		long revisionBeforeChange = revision();
 
@@ -103,7 +101,7 @@ class AuthenticatedUserComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void linkingMatchingUserAfterSetupCompletionDoesNotAdvanceRevision() {
-		jdbcTemplate.update("UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1");
+		com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbcTemplate);
 		User existing = userRepository.saveAndFlush(User.provision(
 				"Existing User", EmailAddress.of("existing@example.com"), Set.of(UserRole.USER)));
 		long revisionBefore = revision();

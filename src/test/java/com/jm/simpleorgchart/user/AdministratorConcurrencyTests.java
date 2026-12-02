@@ -26,9 +26,9 @@ import com.jm.simpleorgchart.jobrole.JobRoleRepository;
 import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.position.PositionRepository;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @Sql(statements = {
-		"UPDATE application_setup SET step = 'COMPLETE' WHERE id = 1",
 		"DELETE FROM app_user",
 		"DELETE FROM org_position",
 		"DELETE FROM job_role"

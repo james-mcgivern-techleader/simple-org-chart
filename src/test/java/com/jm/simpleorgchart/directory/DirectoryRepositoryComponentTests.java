@@ -31,9 +31,9 @@ import com.jm.simpleorgchart.user.UserCommand;
 import com.jm.simpleorgchart.user.UserRole;
 import com.jm.simpleorgchart.user.UserService;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @Sql(statements = {
-		"UPDATE application_setup SET owner_user_id=NULL, job_role_id=NULL, team_id=NULL, step='COMPLETE'",
 		"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role" })
 class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 	@Autowired DirectoryService directory;

@@ -36,11 +36,11 @@ import com.jm.simpleorgchart.user.*;
 import com.jm.simpleorgchart.orgchart.image.GraphvizRenderer;
 import tools.jackson.databind.json.JsonMapper;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
-@Sql(statements = {"UPDATE application_setup SET owner_user_id=NULL,job_role_id=NULL,team_id=NULL,step='COMPLETE'",
-	"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role"})
+@Sql(statements = {"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role"})
 class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	@Autowired MockMvc mvc;
 	@Autowired UserService users;
@@ -184,10 +184,10 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	@Test void anonymousAndSetupIncompleteCannotReadEmployeeRoutes() throws Exception {
 		for (String route : List.of("/api/directory/people", "/api/directory/people/" + hidden.getId(), "/api/directory/people/" + hidden.getId() + "/peers", "/api/directory/people/" + hidden.getId() + "/direct-reports", "/api/position-options")) {
 			mvc.perform(get(route)).andExpect(status().isUnauthorized());
-			jdbc.update("UPDATE application_setup SET owner_user_id=?,step='JOB_ROLE'", admin.getId());
+			jdbc.update("UPDATE application_setup SET owner_user_id=?,job_role_id=NULL,team_id=NULL,step='JOB_ROLE'", admin.getId());
 			read(reader,get(route)).andExpect(status().isForbidden());
 			read(admin,get(route)).andExpect(status().isForbidden());
-			jdbc.update("UPDATE application_setup SET owner_user_id=NULL,step='COMPLETE'");
+			com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbc);
 		}
 	}
 

@@ -74,8 +74,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(UserImportConfirmationApiComponentTests.FixedClockConfiguration.class)
 @Sql(statements = {
 		"DELETE FROM user_import_confirmation_receipt",
-		"UPDATE application_setup SET organisation_revision = 0, owner_user_id = NULL, "
-				+ "job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user",
 		"DELETE FROM org_position",

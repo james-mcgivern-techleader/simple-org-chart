@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.history.OrganisationBaselineService;
 import com.jm.simpleorgchart.jobrole.JobRoleRequest;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.team.Team;
@@ -21,16 +22,19 @@ public class SetupWorkflowService {
 	private final JobRoleService jobRoleService;
 	private final TeamService teamService;
 	private final UserProfileService profileService;
+	private final OrganisationBaselineService baselineService;
 
 	public SetupWorkflowService(
 			OrganisationWriteGuard organisationWriteGuard,
 			JobRoleService jobRoleService,
 			TeamService teamService,
-			UserProfileService profileService) {
+			UserProfileService profileService,
+			OrganisationBaselineService baselineService) {
 		this.organisationWriteGuard = organisationWriteGuard;
 		this.jobRoleService = jobRoleService;
 		this.teamService = teamService;
 		this.profileService = profileService;
+		this.baselineService = baselineService;
 	}
 
 	@Transactional
@@ -58,7 +62,13 @@ public class SetupWorkflowService {
 
 	@Transactional
 	public SetupStatus completeProfile(UUID userId, UserProfileCommand command) {
-		ApplicationSetup setup = ownedAt(userId, SetupStep.PROFILE);
+		ApplicationSetup setup = organisationWriteGuard.lock().setup();
+		if (!userId.equals(setup.getOwnerUserId())) throw new SetupOwnerRequiredException();
+		if (setup.getStep() == SetupStep.COMPLETE) {
+			baselineService.verifyEstablished();
+			return SetupStatus.owner(setup);
+		}
+		if (setup.getStep() != SetupStep.PROFILE) throw new SetupStepConflictException(SetupStep.PROFILE, setup.getStep());
 		profileService.update(userId, new UserProfileCommand(
 				command.fullName(),
 				null,
@@ -66,6 +76,7 @@ public class SetupWorkflowService {
 				setup.getJobRoleId(),
 				command.supplierName()));
 		setup.complete();
+		baselineService.establish(userId, command.fullName());
 		return SetupStatus.owner(setup);
 	}
 

@@ -18,9 +18,9 @@ import com.jm.simpleorgchart.jobrole.*;
 import com.jm.simpleorgchart.personprofile.*;
 import com.jm.simpleorgchart.profilefield.*;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
-@Sql(statements = {"UPDATE application_setup SET owner_user_id=NULL, job_role_id=NULL, team_id=NULL, step='COMPLETE'",
-    "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
+@Sql(statements = {"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
     "DELETE FROM profile_field_option", "DELETE FROM profile_field_definition WHERE origin='CUSTOM'"})
 class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     @Autowired UserService users;

@@ -374,14 +374,10 @@ CREATE TABLE application_setup (
         OR (step = 'TEAM' AND owner_user_id IS NOT NULL AND job_role_id IS NOT NULL AND team_id IS NULL)
         OR (step = 'PROFILE' AND owner_user_id IS NOT NULL AND job_role_id IS NOT NULL)
         OR step = 'COMPLETE'
-    ),
-    CONSTRAINT fk_application_setup_owner
-        FOREIGN KEY (owner_user_id) REFERENCES app_user (id) ON DELETE SET NULL,
-    CONSTRAINT fk_application_setup_job_role
-        FOREIGN KEY (job_role_id) REFERENCES job_role (id) ON DELETE SET NULL,
-    CONSTRAINT fk_application_setup_team
-        FOREIGN KEY (team_id) REFERENCES team (id) ON DELETE SET NULL
+    )
 );
+
+-- Completed setup IDs are permanent provenance, not live references to deletable organisation rows.
 
 INSERT INTO application_setup (id, step)
 VALUES (1, 'UNCLAIMED');

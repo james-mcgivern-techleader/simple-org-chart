@@ -30,6 +30,7 @@ import com.jm.simpleorgchart.profilefield.*;
 import com.jm.simpleorgchart.user.*;
 
 @SpringBootTest
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @AutoConfigureMockMvc
 class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
     @Autowired MockMvc mvc;
@@ -46,7 +47,6 @@ class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
     RequestPostProcessor login;
 
     @BeforeEach void setup() {
-        jdbc.update("UPDATE application_setup SET step='COMPLETE'");
         JobRole role = roles.saveAndFlush(JobRole.create("Engineer " + UUID.randomUUID()));
         roleId = role.getId();
         Position position = positions.saveAndFlush(Position.create(null, null, role));

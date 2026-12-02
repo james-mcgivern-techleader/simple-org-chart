@@ -24,10 +24,10 @@ import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.profilefield.SystemProfileField;
 
 /** Controlled, synthetic-only release profile. Never point this test at a shared database. */
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @EnabledIfSystemProperty(named = DirectoryScaleComponentTests.OPT_IN_PROPERTY, matches = "true")
 @Sql(statements = {
-		"UPDATE application_setup SET owner_user_id=NULL,job_role_id=NULL,team_id=NULL,step='COMPLETE'",
 		"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
 		"DELETE FROM profile_field_option", "DELETE FROM profile_field_definition WHERE origin='CUSTOM'"
 })

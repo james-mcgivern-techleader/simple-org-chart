@@ -16,10 +16,10 @@ import com.jm.simpleorgchart.jobrole.*;
 import com.jm.simpleorgchart.team.*;
 import com.jm.simpleorgchart.user.*;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @Sql(statements = {
 	"DELETE FROM organisation_import_confirmation_receipt", "DELETE FROM user_import_confirmation_receipt",
-	"UPDATE application_setup SET organisation_revision = 0, owner_user_id = NULL, job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1",
 	"DELETE FROM user_identity", "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role"
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 abstract class OrganisationConfirmationTestSupport extends PostgresIntegrationTest {

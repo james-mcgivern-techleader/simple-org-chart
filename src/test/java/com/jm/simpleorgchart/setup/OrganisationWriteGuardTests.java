@@ -24,8 +24,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.ConfiguredApplicationTest;
 
 @SpringBootTest
+@ConfiguredApplicationTest
 @Sql(statements = "UPDATE application_setup SET organisation_revision = 0 WHERE id = 1",
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class OrganisationWriteGuardTests extends PostgresIntegrationTest {

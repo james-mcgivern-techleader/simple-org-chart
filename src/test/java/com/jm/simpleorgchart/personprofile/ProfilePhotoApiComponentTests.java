@@ -28,10 +28,11 @@ import com.jm.simpleorgchart.position.*;
 import com.jm.simpleorgchart.profilefield.SystemProfileField;
 import com.jm.simpleorgchart.user.*;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
-@Sql(statements={"UPDATE application_setup SET owner_user_id=NULL,job_role_id=NULL,team_id=NULL,step='COMPLETE'","DELETE FROM app_user","DELETE FROM org_position","DELETE FROM team","DELETE FROM job_role"})
+@Sql(statements={"DELETE FROM app_user","DELETE FROM org_position","DELETE FROM team","DELETE FROM job_role"})
 class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired UserService users;

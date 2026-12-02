@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.jm.simpleorgchart.jobrole.JobRole;
+import com.jm.simpleorgchart.history.OrganisationBaselineService;
 import com.jm.simpleorgchart.jobrole.JobRoleRequest;
 import com.jm.simpleorgchart.jobrole.JobRoleService;
 import com.jm.simpleorgchart.team.Team;
@@ -32,11 +33,12 @@ class SetupWorkflowServiceTests {
 	@Mock JobRoleService jobRoleService;
 	@Mock TeamService teamService;
 	@Mock UserProfileService profileService;
+	@Mock OrganisationBaselineService baselineService;
 	private SetupWorkflowService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new SetupWorkflowService(organisationWriteGuard, jobRoleService, teamService, profileService);
+		service = new SetupWorkflowService(organisationWriteGuard, jobRoleService, teamService, profileService, baselineService);
 		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 	}
 
@@ -96,6 +98,7 @@ class SetupWorkflowServiceTests {
 
 		assertThat(status.step()).isEqualTo(SetupStep.COMPLETE);
 		verify(profileService).update(owner, command);
+		verify(baselineService).establish(owner, "Ada");
 		verify(organisationWrite, never()).markChanged();
 	}
 

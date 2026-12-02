@@ -64,11 +64,11 @@ import com.jm.simpleorgchart.userimport.UserImportMappings;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Release matrix for boundaries that must never inherit Directory profile enrichment. */
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 @Sql(statements = {
-		"UPDATE application_setup SET owner_user_id=NULL,job_role_id=NULL,team_id=NULL,step='COMPLETE'",
 		"DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM team", "DELETE FROM job_role",
 		"DELETE FROM profile_field_option", "DELETE FROM profile_field_definition WHERE origin='CUSTOM'"
 })

@@ -21,7 +21,7 @@ class OrganisationImportConfirmationRestartTests extends PostgresIntegrationTest
 		var key=new ImportIdempotencyKey(UUID.randomUUID()); List<String> persisted;
 		try(var context=start()) {
 			var jdbc=context.getBean(JdbcTemplate.class);
-			jdbc.update("UPDATE application_setup SET step='COMPLETE',organisation_revision=0");
+			com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbc);
 			var role=context.getBean(JobRoleRepository.class).saveAndFlush(JobRole.create("Engineer"));
 			var team=context.getBean(TeamRepository.class).saveAndFlush(Team.create("Current","#112233"));
 			var position=context.getBean(com.jm.simpleorgchart.position.PositionRepository.class).saveAndFlush(com.jm.simpleorgchart.position.Position.create(null,team.getId(),role));

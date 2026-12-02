@@ -55,7 +55,6 @@ import ch.qos.logback.core.read.ListAppender;
 @ConfiguredApplicationTest
 @Import(OrganisationExportApiComponentTests.FixedClockConfiguration.class)
 @Sql(statements = {
-		"UPDATE application_setup SET step = 'COMPLETE', owner_user_id = NULL, job_role_id = NULL, team_id = NULL WHERE id = 1",
 		"DELETE FROM user_identity",
 		"DELETE FROM app_user_role",
 		"DELETE FROM app_user",

@@ -195,7 +195,7 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 
 	@Test
 	void incompleteInstallationRejectsEveryToolWithoutDisclosingData() {
-		jdbc.sql("UPDATE application_setup SET step = 'UNCLAIMED' WHERE id = 1").update();
+		jdbc.sql("UPDATE application_setup SET step = 'UNCLAIMED', owner_user_id=NULL, job_role_id=NULL, team_id=NULL WHERE id = 1").update();
 		try (var client = initializedClient()) {
 			for (String tool : TOOLS) error(client, tool, arguments(tool), "INSTALLATION_NOT_READY");
 		}

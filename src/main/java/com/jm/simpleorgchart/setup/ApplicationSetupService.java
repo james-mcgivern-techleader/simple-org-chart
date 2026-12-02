@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.history.OrganisationBaselineService;
 import com.jm.simpleorgchart.user.UserRole;
 
 @Service
@@ -14,12 +15,15 @@ public class ApplicationSetupService {
 
 	private final ApplicationSetupRepository repository;
 	private final OrganisationWriteGuard organisationWriteGuard;
+	private final OrganisationBaselineService baselineService;
 
 	public ApplicationSetupService(
 			ApplicationSetupRepository repository,
-			OrganisationWriteGuard organisationWriteGuard) {
+			OrganisationWriteGuard organisationWriteGuard,
+			OrganisationBaselineService baselineService) {
 		this.repository = repository;
 		this.organisationWriteGuard = organisationWriteGuard;
+		this.baselineService = baselineService;
 	}
 
 	@Transactional
@@ -39,6 +43,7 @@ public class ApplicationSetupService {
 		ApplicationSetup setup = repository.findSingleton()
 				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
 		if (setup.getStep() == SetupStep.COMPLETE) {
+			baselineService.verifyEstablished();
 			return Optional.empty();
 		}
 		return Optional.of(userId.equals(setup.getOwnerUserId())
@@ -48,8 +53,10 @@ public class ApplicationSetupService {
 
 	@Transactional(readOnly = true)
 	public boolean isComplete() {
-		return repository.findSingleton()
+		boolean complete = repository.findSingleton()
 				.map(setup -> setup.getStep() == SetupStep.COMPLETE)
 				.orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
+		if (complete) baselineService.verifyEstablished();
+		return complete;
 	}
 }

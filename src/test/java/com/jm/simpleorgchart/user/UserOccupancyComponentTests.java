@@ -27,10 +27,9 @@ import com.jm.simpleorgchart.team.Team;
 import com.jm.simpleorgchart.team.TeamNotFoundException;
 import com.jm.simpleorgchart.team.TeamRepository;
 
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @SpringBootTest
 @Sql(statements = {
-		"UPDATE application_setup SET owner_user_id = NULL, job_role_id = NULL, team_id = NULL, "
-				+ "step = 'COMPLETE', organisation_revision = 0 WHERE id = 1",
 		"DELETE FROM app_user",
 		"DELETE FROM org_position",
 		"DELETE FROM team",

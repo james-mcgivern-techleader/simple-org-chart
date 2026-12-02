@@ -16,7 +16,7 @@ public final class OrganisationWrite {
 
 	public void markChanged() {
 		requireBoundTransaction();
-		if (state.advanced) {
+		if (state.advanced || setup.getStep() != SetupStep.COMPLETE) {
 			return;
 		}
 		setup.advanceOrganisationRevision();

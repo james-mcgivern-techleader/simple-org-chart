@@ -93,6 +93,7 @@ public class ApplicationSetup {
 	}
 
 	void advanceOrganisationRevision() {
+		if (step != SetupStep.COMPLETE) throw new IllegalStateException("Incomplete setup must remain at revision zero");
 		organisationRevision = Math.incrementExact(organisationRevision);
 	}
 

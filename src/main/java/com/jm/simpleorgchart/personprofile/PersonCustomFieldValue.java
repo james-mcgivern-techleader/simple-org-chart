@@ -82,7 +82,7 @@ public class PersonCustomFieldValue {
 	public CustomFieldType getType() { return type; } public UUID getSingleOptionId() { return singleOptionId; }
 	public List<UUID> getSelectedOptionIds() { return selections.stream().map(PersonCustomFieldValueSelection::getOptionId).toList(); }
 	public long getVersion() { return version; }
-	CustomProfileValue toValue() { return switch (type) {
+	public CustomProfileValue toValue() { return switch (type) {
 		case SHORT_TEXT -> new CustomProfileValue.ShortText(definitionId, shortTextValue);
 		case LONG_TEXT -> new CustomProfileValue.LongText(definitionId, longTextValue);
 		case DECIMAL -> new CustomProfileValue.Decimal(definitionId, decimalValue.toPlainString());

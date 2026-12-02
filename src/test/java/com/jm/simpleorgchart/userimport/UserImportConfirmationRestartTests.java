@@ -143,8 +143,7 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 
 	private static void resetAndSeedDatabase(JdbcTemplate jdbcTemplate) {
 		jdbcTemplate.update("DELETE FROM user_import_confirmation_receipt");
-		jdbcTemplate.update("UPDATE application_setup SET organisation_revision = 0, "
-				+ "owner_user_id = NULL, job_role_id = NULL, team_id = NULL, step = 'COMPLETE' WHERE id = 1");
+		com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(jdbcTemplate);
 		jdbcTemplate.update("DELETE FROM user_identity");
 		jdbcTemplate.update("DELETE FROM app_user_role");
 		jdbcTemplate.update("DELETE FROM app_user");

@@ -93,6 +93,8 @@ public final class OrganisationHistoryEventCodec {
 		return new EncodedHistoryEvent(event.stableType(), event.schemaVersion(), payload);
 	}
 
+	static JsonMapper wireMapper() { return JSON; }
+
 	public OrganisationHistoryEvent decode(EncodedHistoryEvent encoded) {
 		Objects.requireNonNull(encoded, "Encoded event is required");
 		Class<? extends OrganisationHistoryEvent> type = eventClass(encoded.stableType(), encoded.schemaVersion());

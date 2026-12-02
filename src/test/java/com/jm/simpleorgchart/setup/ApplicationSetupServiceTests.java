@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.history.OrganisationBaselineService;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
 
@@ -30,6 +31,8 @@ class ApplicationSetupServiceTests {
 	@Mock
 	private OrganisationWrite organisationWrite;
 
+	@Mock private OrganisationBaselineService baselineService;
+
 	@Test
 	void firstLoginClaimsSetupAndGrantsAdministratorRole() {
 		ApplicationSetup setup = ApplicationSetup.unclaimed();
@@ -37,7 +40,7 @@ class ApplicationSetupServiceTests {
 		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		when(organisationWrite.setup()).thenReturn(setup);
 
-		User claimed = new ApplicationSetupService(repository, organisationWriteGuard).claimFirstLogin(user);
+		User claimed = new ApplicationSetupService(repository, organisationWriteGuard, baselineService).claimFirstLogin(user);
 
 		assertThat(claimed).isSameAs(user);
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
@@ -54,7 +57,7 @@ class ApplicationSetupServiceTests {
 		when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		when(organisationWrite.setup()).thenReturn(setup);
 
-		new ApplicationSetupService(repository, organisationWriteGuard).claimFirstLogin(laterUser);
+		new ApplicationSetupService(repository, organisationWriteGuard, baselineService).claimFirstLogin(laterUser);
 
 		assertThat(laterUser.getRoles()).containsExactly(UserRole.USER);
 		assertThat(setup.getOwnerUserId()).isNotEqualTo(laterUser.getId());
@@ -81,7 +84,7 @@ class ApplicationSetupServiceTests {
 		setup.claim(owner);
 		setup.recordJobRole(UUID.randomUUID());
 		when(repository.findSingleton()).thenReturn(Optional.of(setup));
-		ApplicationSetupService service = new ApplicationSetupService(repository, organisationWriteGuard);
+		ApplicationSetupService service = new ApplicationSetupService(repository, organisationWriteGuard, baselineService);
 
 		SetupStatus ownerStatus = service.statusFor(owner).orElseThrow();
 		assertThat(ownerStatus.access()).isEqualTo(SetupAccess.OWNER);

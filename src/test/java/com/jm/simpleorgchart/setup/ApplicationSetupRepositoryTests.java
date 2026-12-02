@@ -138,7 +138,7 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void completedReferencesAreClearedWhenReferencedDataIsDeleted() {
+	void completedProvenanceSurvivesDeletionOfOriginalLiveData() {
 		User owner = userRepository.saveAndFlush(User.provision(
 				"Setup Owner", EmailAddress.of("owner@example.com"), Set.of(UserRole.USER, UserRole.ADMIN)));
 		JobRole jobRole = jobRoleRepository.saveAndFlush(JobRole.create("Engineer"));
@@ -161,9 +161,9 @@ class ApplicationSetupRepositoryTests extends PostgresIntegrationTest {
 
 		ApplicationSetup setup = repository.findSingleton().orElseThrow();
 		assertThat(setup.getStep()).isEqualTo(SetupStep.COMPLETE);
-		assertThat(setup.getOwnerUserId()).isNull();
-		assertThat(setup.getJobRoleId()).isNull();
-		assertThat(setup.getTeamId()).isNull();
+		assertThat(setup.getOwnerUserId()).isEqualTo(owner.getId());
+		assertThat(setup.getJobRoleId()).isEqualTo(jobRole.getId());
+		assertThat(setup.getTeamId()).isEqualTo(team.getId());
 	}
 
 }

@@ -6,6 +6,7 @@ import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.PERSON
 import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.id;
 import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.person;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -132,6 +133,31 @@ class ProfileHistoryEventTests {
 
 		assertTransition(before, after, new ProfileFieldHistoryEvent.DefinitionDeleted(definition, beforeFields, afterFields, Map.of("actor", "Administrator")),
 				"profile-field.deleted");
+	}
+
+	@Test
+	void canonicalizesOppositeTwoPersonFieldPayloadOrdersAndRestoresEachPerson() {
+		var definition = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
+		var first = with(person(PERSON, null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.ShortText(FIELD, "First")), List.of(new HiddenField(FIELD)), null);
+		var second = with(person(id(8), null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.ShortText(FIELD, "Second")), List.of(), null);
+		var before = new OrganisationHistoryState(OrganisationHistoryStateTests.setup(), List.of(first, second), List.of(), List.of(), List.of(), List.of(definition));
+		var clearedFirst = with(first, null, List.of(), List.of(), null);
+		var clearedSecond = with(second, null, List.of(), List.of(), null);
+		var after = new OrganisationHistoryState(OrganisationHistoryStateTests.setup(), List.of(clearedFirst, clearedSecond), List.of(), List.of(), List.of(), List.of());
+		var event = new ProfileFieldHistoryEvent.DefinitionDeleted(definition,
+				List.of(new ProfileFieldHistoryEvent.PersonFieldState(second.id(), second.customValues(), second.hiddenFields()), new ProfileFieldHistoryEvent.PersonFieldState(first.id(), first.customValues(), first.hiddenFields())),
+				List.of(new ProfileFieldHistoryEvent.PersonFieldState(first.id(), clearedFirst.customValues(), clearedFirst.hiddenFields()), new ProfileFieldHistoryEvent.PersonFieldState(second.id(), clearedSecond.customValues(), clearedSecond.hiddenFields())), Map.of());
+		assertThat(event.previousPeople()).extracting(ProfileFieldHistoryEvent.PersonFieldState::personId).containsExactly(PERSON, id(8));
+		assertThat(reducer.apply(before, event)).isEqualTo(after);
+		assertThat(reducer.apply(after, event.inverse())).isEqualTo(before);
+	}
+
+	@Test
+	void rejectsMislabelledFieldLifecycleDeltas() {
+		var one = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 0, true)));
+		var mutated = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Changed", 0, true), new FieldOption(id(7), "Two", 1, true)));
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.OptionCreated(one, mutated, List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(one, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Changed", 0, true))), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

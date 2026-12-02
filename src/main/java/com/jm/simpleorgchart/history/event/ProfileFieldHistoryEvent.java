@@ -50,7 +50,7 @@ public sealed interface ProfileFieldHistoryEvent extends OrganisationHistoryEven
 		@Override public DefinitionReplaced inverse() { return new DefinitionReplaced(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record DefinitionActivationChanged(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public DefinitionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); if (!sameDefinitionExceptOptions(previous, current) || previous.active() == current.active()) throw new IllegalArgumentException("Definition activation must be the only change"); displayArguments = arguments(displayArguments); }
+		public DefinitionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); if (!sameDefinitionExceptOptions(previous, current) || !previous.options().equals(current.options()) || previous.active() == current.active()) throw new IllegalArgumentException("Definition activation must be the only change"); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.activation-changed"; }
 		@Override public DefinitionActivationChanged inverse() { return new DefinitionActivationChanged(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
@@ -61,7 +61,7 @@ public sealed interface ProfileFieldHistoryEvent extends OrganisationHistoryEven
 		@Override public DefinitionCreated inverse() { return new DefinitionCreated(previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionCreated(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionCreated { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 1, option -> true, option -> option.equals(find(current, option.id()))); displayArguments = arguments(displayArguments); }
+		public OptionCreated { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 1, option -> option.equals(find(current, option.id())), option -> true); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.option-created"; }
 		@Override public OptionDeleted inverse() { return new OptionDeleted(current, previous, currentPeople, previousPeople, displayArguments); }
 	}

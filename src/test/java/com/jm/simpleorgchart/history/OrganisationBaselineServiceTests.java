@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,6 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.jobrole.JobRoleRequest;
+import com.jm.simpleorgchart.jobrole.JobRoleService;
+import com.jm.simpleorgchart.history.event.JobRoleHistoryEvent;
 import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.ApplicationSetupService;
 import com.jm.simpleorgchart.setup.SetupStep;
@@ -46,6 +52,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 	@Autowired UserRepository users;
 	@Autowired JdbcTemplate jdbc;
 	@Autowired PlatformTransactionManager transactions;
+	@Autowired JobRoleService jobRoles;
 	private UUID owner;
 
 	@BeforeEach
@@ -102,6 +109,63 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 		assertThat(store.pageBeforeRevision(null, 10)).hasSize(1);
 		assertThat(codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow().canonicalJson())).isEqualTo(reader.readCurrent());
 		assertThat(setup.findCurrentRevision()).contains(0L);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void firstOrdinaryCommitCannotInvalidateAReadThatCachedRevisionZero(boolean readStatus) throws Exception {
+		readyForProfile();
+		workflow.completeProfile(owner, command("Owner"));
+		var cachedSetup = new CountDownLatch(1);
+		var committed = new CountDownLatch(1);
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			var result = executor.submit(() -> {
+				var readTransaction = new TransactionTemplate(transactions);
+				readTransaction.setReadOnly(true);
+				return readTransaction.execute(status -> {
+					var cached = setup.findSingleton().orElseThrow();
+					assertThat(cached.getOrganisationRevision()).isZero();
+					cachedSetup.countDown();
+					await(committed);
+					assertThat(setup.findCurrentRevision()).contains(1L);
+					assertThat(cached.getOrganisationRevision()).isZero();
+					return readStatus ? setupService.statusFor(owner).isEmpty() : setupService.isComplete();
+				});
+			});
+			try {
+				assertThat(cachedSetup.await(10, TimeUnit.SECONDS)).isTrue();
+				commitFirstOrdinaryChange();
+			}
+			finally { committed.countDown(); }
+			assertThat(result.get(10, TimeUnit.SECONDS)).isTrue();
+		}
+	}
+
+	@Test
+	void genuinelyConflictingRevisionZeroCursorRemainsAnIntegrityError() {
+		readyForProfile();
+		workflow.completeProfile(owner, command("Owner"));
+		commitFirstOrdinaryChange();
+		jdbc.update("UPDATE application_setup SET organisation_revision=0 WHERE id=1");
+		assertThatThrownBy(setupService::isComplete).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("cursor conflicts with revision zero");
+	}
+
+	private void commitFirstOrdinaryChange() {
+		new TransactionTemplate(transactions).executeWithoutResult(status -> {
+			var floor = store.loadCursor().orElseThrow();
+			var role = jobRoles.create("First ordinary role");
+			var event = new JobRoleHistoryEvent.Created(new OrganisationHistoryState.JobRole(role.getId(), role.getName()), Map.of());
+			var change = store.appendChangeSet(new OrganisationChangeSetDraft(1, Instant.now(), owner, "Owner",
+					OrganisationChangeKind.ORDINARY, OrganisationChangeSource.ADMINISTRATOR_EDIT, null, null, null,
+					floor.activeChangeSetId(), null, null, Map.of()), List.of(new OrganisationHistoryEventCodec().encode(event)));
+			store.updateCursor(0, new StoredHistoryCursor(1, change.id(), null));
+		});
+	}
+
+	private static void await(CountDownLatch latch) {
+		try { assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue(); }
+		catch (InterruptedException exception) { Thread.currentThread().interrupt(); throw new AssertionError(exception); }
 	}
 
 	@Test

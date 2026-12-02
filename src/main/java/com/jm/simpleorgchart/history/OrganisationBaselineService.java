@@ -71,8 +71,10 @@ public class OrganisationBaselineService {
 					|| !baseline.actorId().equals(provenance.ownerUserId())) {
 				throw integrity("conflicts with setup provenance", null);
 			}
-			var cursor = store.loadCursor().orElseThrow(() -> integrity("cursor is missing", null));
-			if (setup.getOrganisationRevision() == 0 && (cursor.revision() != 0
+			var snapshot = store.loadCursorSnapshot().orElseThrow(() -> integrity("setup is missing", null));
+			var cursor = snapshot.cursor();
+			if (cursor == null) throw integrity("cursor is missing", null);
+			if (snapshot.organisationRevision() == 0 && (cursor.revision() != 0
 					|| !cursor.activeChangeSetId().equals(baseline.id()) || cursor.nextRedoChangeSetId() != null)) {
 				throw integrity("cursor conflicts with revision zero", null);
 			}

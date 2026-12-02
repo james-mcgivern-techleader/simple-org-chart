@@ -172,6 +172,21 @@ public class OrganisationHistoryStore {
 						uuid(rs, "next_redo_change_set_id"))).stream().findFirst();
 	}
 
+	/** Read both mutable revisions in one MVCC snapshot, independently of any cached setup entity. */
+	public Optional<StoredHistoryCursorSnapshot> loadCursorSnapshot() {
+		return jdbc.query("""
+				SELECT setup.organisation_revision, cursor.revision AS cursor_revision,
+				    cursor.active_change_set_id, cursor.next_redo_change_set_id
+				FROM application_setup setup LEFT JOIN organisation_history_cursor cursor ON cursor.id=setup.id
+				WHERE setup.id=1
+				""", Map.of(), (rs, row) -> {
+			Long revision = rs.getObject("cursor_revision", Long.class);
+			var cursor = revision == null ? null : new StoredHistoryCursor(revision, uuid(rs, "active_change_set_id"),
+					uuid(rs, "next_redo_change_set_id"));
+			return new StoredHistoryCursorSnapshot(rs.getLong("organisation_revision"), cursor);
+		}).stream().findFirst();
+	}
+
 	@Transactional
 	public void updateCursor(long expectedRevision, StoredHistoryCursor cursor) {
 		Objects.requireNonNull(cursor);

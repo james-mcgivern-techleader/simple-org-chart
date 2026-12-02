@@ -37,8 +37,13 @@ public final class OrganisationHistoryReducer {
 			case ProfileHistoryEvent change -> people = replace(people, change.previous(), change.current(), Person::id);
 			case ProfilePhotoHistoryEvent change -> people = replace(people, change.previous(), change.current(), Person::id);
 			case ProfileFieldHistoryEvent change -> {
-				people = replaceFields(people, change.previousPeople(), change.currentPeople());
-				definitions = replace(definitions, change.previous(), change.current(), OrganisationHistoryState.FieldDefinition::id);
+				if (change instanceof ProfileFieldHistoryEvent.DefinitionCreated || change instanceof ProfileFieldHistoryEvent.OptionCreated) {
+					definitions = replace(definitions, change.previous(), change.current(), OrganisationHistoryState.FieldDefinition::id);
+					people = replaceFields(people, change.previousPeople(), change.currentPeople());
+				} else {
+					people = replaceFields(people, change.previousPeople(), change.currentPeople());
+					definitions = replace(definitions, change.previous(), change.current(), OrganisationHistoryState.FieldDefinition::id);
+				}
 			}
 			default -> throw new IllegalArgumentException("Unsupported history event: " + event.stableType());
 		}
@@ -50,7 +55,8 @@ public final class OrganisationHistoryReducer {
 		List<Person> result = new ArrayList<>(people);
 		for (int index = 0; index < previous.size(); index++) {
 			var before = previous.get(index);
-			var after = current.get(index);
+			var after = current.stream().filter(candidate -> candidate.personId().equals(before.personId())).findFirst()
+					.orElseThrow(() -> new IllegalArgumentException("Affected person identity does not match"));
 			Person person = people.stream().filter(candidate -> candidate.id().equals(before.personId())).findFirst()
 					.orElseThrow(() -> new IllegalArgumentException("Affected person does not exist"));
 			if (!person.customValues().equals(before.customValues()) || !person.hiddenFields().equals(before.hiddenFields())) {

@@ -23,10 +23,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.jm.simpleorgchart.history.OrganisationHistoryState.Person;
+import com.jm.simpleorgchart.history.OrganisationHistoryState.ProfileLink;
+import com.jm.simpleorgchart.history.OrganisationHistoryState.StandardProfile;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.HiddenField;
 import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
+import com.jm.simpleorgchart.history.event.PositionHistoryEvent;
 import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 import com.jm.simpleorgchart.personprofile.CustomProfileValue;
+import com.jm.simpleorgchart.personprofile.ProfileLinkType;
 import com.jm.simpleorgchart.user.UserRole;
 
 class OrganisationHistoryEventCodecTests {
@@ -56,6 +60,35 @@ class OrganisationHistoryEventCodecTests {
 				values, List.of(new HiddenField(id(29)), new HiddenField(id(20))), null);
 		var event = new PersonHistoryEvent.Deleted(person, Map.of("actor", "Admin"));
 		assertThat(codec.decode(codec.encode(event))).isEqualTo(event);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "USER", "PROVISIONED", "SLACK" })
+	void rejectsNumericOrdinalsForRoleOnboardingAndProfileLinkEnums(String enumName) {
+		var base = person(PERSON, POSITION, Set.of(UserRole.USER));
+		var profile = new StandardProfile(null, null, null, null, null, null, null, null, List.of(), List.of(),
+				List.of(new ProfileLink(id(40), ProfileLinkType.SLACK, "Slack", "https://example.com", 0)));
+		var person = new Person(base.id(), base.fullName(), base.email(), base.positionId(), null, base.roles(), base.onboardingState(),
+				profile, List.of(), List.of(), null);
+		var encoded = codec.encode(new PersonHistoryEvent.Created(person, Map.of()));
+		String token = "\"" + enumName + "\"";
+		assertThat(encoded.payload()).contains(token);
+		assertInvalid(encoded, encoded.payload().replace(token, "0"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("com.jm.simpleorgchart.history.StructuralHistoryEventTests#relationshipEvents")
+	void roundTripsHistoricalReferenceLabelsAndRejectsMissingLabels(PositionHistoryEvent event) {
+		var encoded = codec.encode(event);
+		assertThat(codec.decode(encoded)).isEqualTo(event);
+		var inverse = codec.decode(codec.encode(event.inverse()));
+		assertThat(inverse.displayArguments()).containsEntry("previousReferenceDisplayName", "After reference")
+				.containsEntry("currentReferenceDisplayName", "Before reference").containsEntry("actor", "Administrator");
+		String previousLabel = ",\"previousReferenceDisplayName\":\"Before reference\"";
+		String currentLabel = "\"currentReferenceDisplayName\":\"After reference\",";
+		assertThat(encoded.payload()).contains(previousLabel, currentLabel);
+		assertInvalid(encoded, encoded.payload().replace(previousLabel, ""));
+		assertInvalid(encoded, encoded.payload().replace(currentLabel, ""));
 	}
 
 	@Test

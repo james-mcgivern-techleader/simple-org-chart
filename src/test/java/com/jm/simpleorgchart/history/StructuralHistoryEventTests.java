@@ -17,6 +17,7 @@ import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.team;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +26,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.HiddenField;
@@ -74,6 +76,21 @@ class StructuralHistoryEventTests {
 	}
 
 	@Test
+	void preservesNameWhitespaceThroughDetailsChangesAndDeletionUndo() {
+		var base = person(PERSON, POSITION, Set.of(UserRole.USER));
+		var spaced = new Person(base.id(), " Pat ", base.email(), base.positionId(), null, base.roles(), base.onboardingState(), null, List.of(), List.of(), null);
+		var unspaced = new Person(base.id(), "Pat", base.email(), base.positionId(), null, base.roles(), base.onboardingState(), null, List.of(), List.of(), null);
+		var before = state(List.of(spaced), List.of(position(POSITION, null, TEAM, ROLE)), List.of(team()), List.of(role()));
+		var details = new PersonHistoryEvent.DetailsChanged(spaced, unspaced, DISPLAY);
+		assertThat(details.previous()).isNotEqualTo(details.current());
+		var after = reducer.apply(before, details);
+		assertThat(after.people().getFirst().fullName()).isEqualTo("Pat");
+		assertThat(reducer.apply(after, details.inverse()).people().getFirst().fullName()).isEqualTo(" Pat ");
+		var deleted = new PersonHistoryEvent.Deleted(spaced, DISPLAY);
+		assertThat(reducer.apply(reducer.apply(before, deleted), deleted.inverse()).people().getFirst().fullName()).isEqualTo(" Pat ");
+	}
+
+	@Test
 	void rejectsStaleSnapshotsAndInvalidResultReferences() {
 		var before = state(List.of(), List.of(), List.of(team()), List.of(role()));
 		assertThatThrownBy(() -> reducer.apply(before, new TeamHistoryEvent.Created(team(), DISPLAY))).isInstanceOf(IllegalArgumentException.class);
@@ -89,6 +106,63 @@ class StructuralHistoryEventTests {
 		var old = person(PERSON, POSITION, Set.of(UserRole.USER));
 		var renamed = new Person(old.id(), "Renamed", old.email(), old.positionId(), old.supplierName(), old.roles(), old.onboardingState(), null, List.of(), List.of(), null);
 		assertThatThrownBy(() -> new PersonHistoryEvent.RolesChanged(old, renamed, DISPLAY)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@ParameterizedTest
+	@MethodSource("relationshipEvents")
+	void requiresNonblankHistoricalLabelsForBothPresentReferences(PositionHistoryEvent event) {
+		for (String key : List.of("previousReferenceDisplayName", "currentReferenceDisplayName")) {
+			var missing = new HashMap<>(event.displayArguments());
+			missing.remove(key);
+			assertThatThrownBy(() -> relationship(event.stableType(), event.previous(), event.current(), missing))
+					.isInstanceOf(IllegalArgumentException.class);
+			var blank = new HashMap<>(event.displayArguments());
+			blank.put(key, " ");
+			assertThatThrownBy(() -> relationship(event.stableType(), event.previous(), event.current(), blank))
+					.isInstanceOf(IllegalArgumentException.class);
+			blank.put(key, "");
+			assertThatThrownBy(() -> relationship(event.stableType(), event.previous(), event.current(), blank))
+					.isInstanceOf(IllegalArgumentException.class);
+		}
+	}
+
+	@ParameterizedTest
+	@MethodSource("relationshipEvents")
+	void inverseReversesHistoricalReferenceLabelsAndPreservesOtherDisplayArguments(PositionHistoryEvent event) {
+		assertThat(event.inverse().displayArguments()).isEqualTo(Map.of(
+				"displayName", "Engineer", "actor", "Administrator",
+				"previousReferenceDisplayName", "After reference", "currentReferenceDisplayName", "Before reference"));
+		assertThat(event.displayArguments()).containsEntry("previousReferenceDisplayName", "Before reference")
+				.containsEntry("currentReferenceDisplayName", "After reference");
+		assertThat(event.inverse().inverse()).isEqualTo(event);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "position.manager-changed", "position.team-changed" })
+	void absentReferencesRequireAnExplicitEmptyLabel(String type) {
+		var previous = position(POSITION, null, null, ROLE);
+		var current = type.equals("position.manager-changed")
+				? position(POSITION, id(12), null, ROLE) : position(POSITION, null, TEAM, ROLE);
+		var display = new HashMap<>(Map.of("displayName", "Engineer", "previousReferenceDisplayName", "", "currentReferenceDisplayName", "Added reference"));
+		var event = relationship(type, previous, current, display);
+		assertThat(event.inverse().displayArguments()).containsEntry("previousReferenceDisplayName", "Added reference")
+				.containsEntry("currentReferenceDisplayName", "");
+		for (String invalid : List.of("Ghost reference", " ")) {
+			display.put("previousReferenceDisplayName", invalid);
+			assertThatThrownBy(() -> relationship(type, previous, current, display)).isInstanceOf(IllegalArgumentException.class);
+		}
+		display.remove("previousReferenceDisplayName");
+		assertThatThrownBy(() -> relationship(type, previous, current, display)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	static Stream<PositionHistoryEvent> relationshipEvents() {
+		var previous = position(POSITION, id(10), TEAM, ROLE);
+		var display = Map.of("displayName", "Engineer", "actor", "Administrator",
+				"previousReferenceDisplayName", "Before reference", "currentReferenceDisplayName", "After reference");
+		return Stream.of(
+				new PositionHistoryEvent.ManagerChanged(previous, position(POSITION, id(12), TEAM, ROLE), display),
+				new PositionHistoryEvent.TeamChanged(previous, position(POSITION, id(10), id(13), ROLE), display),
+				new PositionHistoryEvent.JobRoleChanged(previous, position(POSITION, id(10), TEAM, id(14)), display));
 	}
 
 	static Stream<Change> changes() {
@@ -126,13 +200,22 @@ class StructuralHistoryEventTests {
 	}
 
 	private static Change positionChange(OrganisationHistoryState before, Position previous, Position current, String type) {
-		var display = Map.of("displayName", "Engineer");
-		OrganisationHistoryEvent event = switch (type) {
+		Map<String, String> display = switch (type) {
+			case "position.manager-changed" -> Map.of("displayName", "Engineer", "previousReferenceDisplayName", "", "currentReferenceDisplayName", "Engineering manager");
+			case "position.team-changed" -> Map.of("displayName", "Engineer", "previousReferenceDisplayName", "Platform", "currentReferenceDisplayName", "");
+			default -> Map.of("displayName", "Engineer", "previousReferenceDisplayName", "Engineer", "currentReferenceDisplayName", "Lead");
+		};
+		OrganisationHistoryEvent event = relationship(type, previous, current, display);
+		return new Change(before, state(before.people(), List.of(current, before.positions().getLast()), before.teams(), before.jobRoles()), event, type, new HistorySubject("position", POSITION, "Engineer"));
+	}
+
+	private static PositionHistoryEvent relationship(String type, Position previous, Position current, Map<String, String> display) {
+		return switch (type) {
 			case "position.manager-changed" -> new PositionHistoryEvent.ManagerChanged(previous, current, display);
 			case "position.team-changed" -> new PositionHistoryEvent.TeamChanged(previous, current, display);
-			default -> new PositionHistoryEvent.JobRoleChanged(previous, current, display);
+			case "position.job-role-changed" -> new PositionHistoryEvent.JobRoleChanged(previous, current, display);
+			default -> throw new IllegalArgumentException("Unexpected relationship type");
 		};
-		return new Change(before, state(before.people(), List.of(current, before.positions().getLast()), before.teams(), before.jobRoles()), event, type, new HistorySubject("position", POSITION, "Engineer"));
 	}
 
 	record Change(OrganisationHistoryState before, OrganisationHistoryState after, OrganisationHistoryEvent event, String type, HistorySubject subject) { }

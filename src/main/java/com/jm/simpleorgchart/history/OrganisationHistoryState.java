@@ -18,6 +18,7 @@ import com.jm.simpleorgchart.profilefield.CustomFieldType;
 import com.jm.simpleorgchart.profilefield.ProfileFieldOrigin;
 import com.jm.simpleorgchart.profilefield.SystemFieldShape;
 import com.jm.simpleorgchart.user.EmailAddress;
+import com.jm.simpleorgchart.user.SupplierNames;
 import com.jm.simpleorgchart.user.UserOnboardingState;
 import com.jm.simpleorgchart.user.UserRole;
 
@@ -86,9 +87,10 @@ public record OrganisationHistoryState(
 			List<CustomProfileValue> customValues, List<HiddenField> hiddenFields, PhotoDigest photo) {
 		public Person {
 			require(id, "Person ID");
-			fullName = text(fullName, "Person name");
+			require(fullName, "Person name");
+			if (fullName.isBlank()) throw new IllegalArgumentException("Person name must not be blank");
 			require(email, "Person email");
-			supplierName = optional(supplierName);
+			supplierName = SupplierNames.normalize(supplierName);
 			require(roles, "Person roles");
 			if (!roles.contains(UserRole.USER) || roles.stream().anyMatch(role -> role == null)) {
 				throw new IllegalArgumentException("Person roles must include USER and contain no nulls");

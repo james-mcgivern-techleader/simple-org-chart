@@ -54,6 +54,28 @@ class OrganisationHistoryStateTests {
 	}
 
 	@Test
+	void preservesTheExactLivePersonNameRepresentation() {
+		var person = new Person(PERSON, " Pat ", EmailAddress.of("pat@example.com"), null, null, Set.of(UserRole.USER),
+				UserOnboardingState.PROVISIONED, null, List.of(), List.of(), null);
+		assertThat(person.fullName()).isEqualTo(" Pat ");
+	}
+
+	@Test
+	void usesTheLiveSupplierWhitespaceRules() {
+		var person = new Person(PERSON, "Pat", EmailAddress.of("pat@example.com"), null, "\u00a0\ufeff Supplier \u00a0\ufeff", Set.of(UserRole.USER),
+				UserOnboardingState.PROVISIONED, null, List.of(), List.of(), null);
+		assertThat(person.supplierName()).isEqualTo("Supplier");
+		var blankSupplier = new Person(PERSON, "Pat", person.email(), null, "\u00a0\ufeff", person.roles(), person.onboardingState(), null, List.of(), List.of(), null);
+		assertThat(blankSupplier.supplierName()).isNull();
+	}
+
+	@Test
+	void rejectsSupplierNamesBeyondTheLiveLengthLimit() {
+		assertThatThrownBy(() -> new Person(PERSON, "Pat", EmailAddress.of("pat@example.com"), null, "x".repeat(201), Set.of(UserRole.USER),
+				UserOnboardingState.PROVISIONED, null, List.of(), List.of(), null)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
 	void rejectsDuplicateIdsAndNormalizedEmails() {
 		var person = person(PERSON, null, Set.of(UserRole.USER));
 		assertThatThrownBy(() -> state(List.of(person, person), List.of(), List.of(), List.of())).isInstanceOf(IllegalArgumentException.class);

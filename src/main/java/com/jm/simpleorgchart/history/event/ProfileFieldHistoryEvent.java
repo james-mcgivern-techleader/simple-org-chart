@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import com.jm.simpleorgchart.history.HistorySubject;
 import com.jm.simpleorgchart.history.OrganisationHistoryEvent;
@@ -49,7 +50,7 @@ public sealed interface ProfileFieldHistoryEvent extends OrganisationHistoryEven
 		@Override public DefinitionReplaced inverse() { return new DefinitionReplaced(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record DefinitionActivationChanged(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public DefinitionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); if (previous.active() == current.active()) throw new IllegalArgumentException("Definition activation must change"); displayArguments = arguments(displayArguments); }
+		public DefinitionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); if (!sameDefinitionExceptOptions(previous, current) || previous.active() == current.active()) throw new IllegalArgumentException("Definition activation must be the only change"); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.activation-changed"; }
 		@Override public DefinitionActivationChanged inverse() { return new DefinitionActivationChanged(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
@@ -60,27 +61,27 @@ public sealed interface ProfileFieldHistoryEvent extends OrganisationHistoryEven
 		@Override public DefinitionCreated inverse() { return new DefinitionCreated(previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionCreated(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionCreated { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); requireOptionCount(previous, current, 1); displayArguments = arguments(displayArguments); }
+		public OptionCreated { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 1, option -> true, option -> option.equals(find(current, option.id()))); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.option-created"; }
 		@Override public OptionDeleted inverse() { return new OptionDeleted(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionReplaced(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionReplaced { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); requireOptionCount(previous, current, 0); displayArguments = arguments(displayArguments); }
+		public OptionReplaced { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 0, option -> true, option -> false); requireExactly(previous, current, option -> !option.equals(find(current, option.id())), 1); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.option-replaced"; }
 		@Override public OptionReplaced inverse() { return new OptionReplaced(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionsReordered(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionsReordered { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); requireOptionCount(previous, current, 0); displayArguments = arguments(displayArguments); }
+		public OptionsReordered { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 0, option -> option.label().equals(find(current, option.id()).label()) && option.active() == find(current, option.id()).active(), option -> false); requireExactly(previous, current, option -> option.displayOrder() != find(current, option.id()).displayOrder(), 1, Integer.MAX_VALUE); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.options-reordered"; }
 		@Override public OptionsReordered inverse() { return new OptionsReordered(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionActivationChanged(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); requireOptionCount(previous, current, 0); displayArguments = arguments(displayArguments); }
+		public OptionActivationChanged { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, 0, option -> option.label().equals(find(current, option.id()).label()) && option.displayOrder() == find(current, option.id()).displayOrder(), option -> false); requireExactly(previous, current, option -> option.active() != find(current, option.id()).active(), 1); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.option-activation-changed"; }
 		@Override public OptionActivationChanged inverse() { return new OptionActivationChanged(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
 	record OptionDeleted(FieldDefinition previous, FieldDefinition current, List<PersonFieldState> previousPeople, List<PersonFieldState> currentPeople, Map<String, String> displayArguments) implements ProfileFieldHistoryEvent {
-		public OptionDeleted { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); requireOptionCount(previous, current, -1); displayArguments = arguments(displayArguments); }
+		public OptionDeleted { validateDefinition(previous, current); previousPeople = canonical(previousPeople, PersonFieldState::personId); currentPeople = canonical(currentPeople, PersonFieldState::personId); validatePeople(previousPeople, currentPeople); validateOptions(previous, current, -1, option -> current.options().stream().noneMatch(candidate -> candidate.id().equals(option.id())) || option.equals(find(current, option.id())), option -> true); displayArguments = arguments(displayArguments); }
 		@Override public String stableType() { return "profile-field.option-deleted"; }
 		@Override public OptionCreated inverse() { return new OptionCreated(current, previous, currentPeople, previousPeople, displayArguments); }
 	}
@@ -92,9 +93,11 @@ public sealed interface ProfileFieldHistoryEvent extends OrganisationHistoryEven
 	private static void validatePeople(List<PersonFieldState> previous, List<PersonFieldState> current) {
 		if (!previous.stream().map(PersonFieldState::personId).toList().equals(current.stream().map(PersonFieldState::personId).toList())) throw new IllegalArgumentException("Affected people must not change");
 	}
-	private static void requireOptionCount(FieldDefinition previous, FieldDefinition current, int delta) {
-		if (current.options().size() - previous.options().size() != delta) throw new IllegalArgumentException("Event option delta is invalid");
-	}
+	private static boolean sameDefinitionExceptOptions(FieldDefinition previous, FieldDefinition current) { return new FieldDefinition(previous.id(), previous.stableKey(), previous.origin(), previous.systemFieldShape(), previous.customFieldType(), previous.label(), previous.helpText(), previous.displaySection(), previous.displayOrder(), current.active(), previous.userHideable(), previous.keyLocked(), previous.typeLocked(), previous.hideabilityLocked(), previous.deletionLocked(), current.options()).equals(current); }
+	private static void validateOptions(FieldDefinition previous, FieldDefinition current, int delta, Predicate<com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption> unchanged, Predicate<com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption> ignored) { if (!sameDefinitionExceptOptions(previous,current) || current.options().size()-previous.options().size()!=delta || previous.options().stream().filter(option -> current.options().stream().anyMatch(candidate -> candidate.id().equals(option.id()))).anyMatch(option -> !unchanged.test(option))) throw new IllegalArgumentException("Event option delta is invalid"); }
+	private static com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption find(FieldDefinition definition, UUID id) { return definition.options().stream().filter(option -> option.id().equals(id)).findFirst().orElseThrow(); }
+	private static void requireExactly(FieldDefinition previous, FieldDefinition current, Predicate<com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption> changed, int count) { requireExactly(previous,current,changed,count,count); }
+	private static void requireExactly(FieldDefinition previous, FieldDefinition current, Predicate<com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption> changed, int min, int max) { long count=previous.options().stream().filter(changed).count(); if(count<min||count>max) throw new IllegalArgumentException("Event option delta is invalid"); }
 	private static <T> List<T> canonical(List<T> values, java.util.function.Function<T, UUID> id) {
 		Objects.requireNonNull(values, "Collection is required");
 		List<T> copy = List.copyOf(values).stream().sorted(Comparator.comparing(id)).toList();

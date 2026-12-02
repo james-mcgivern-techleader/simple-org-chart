@@ -1,0 +1,119 @@
+package com.jm.simpleorgchart.history;
+
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.OPTION;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.PERSON;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.POSITION;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.TEAM;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.id;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.person;
+import static com.jm.simpleorgchart.history.OrganisationHistoryStateTests.team;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.jm.simpleorgchart.history.OrganisationHistoryState.Person;
+import com.jm.simpleorgchart.history.OrganisationHistoryState.HiddenField;
+import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
+import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
+import com.jm.simpleorgchart.personprofile.CustomProfileValue;
+import com.jm.simpleorgchart.user.UserRole;
+
+class OrganisationHistoryEventCodecTests {
+
+	private final OrganisationHistoryEventCodec codec = new OrganisationHistoryEventCodec();
+
+	@ParameterizedTest
+	@MethodSource("com.jm.simpleorgchart.history.StructuralHistoryEventTests#changes")
+	void roundTripsEveryStructuralTypeAndInverse(StructuralHistoryEventTests.Change change) {
+		var encoded = codec.encode(change.event());
+		assertThat(encoded.stableType()).isEqualTo(change.type());
+		assertThat(encoded.schemaVersion()).isEqualTo(1);
+		assertThat(codec.decode(encoded)).isEqualTo(change.event());
+		assertThat(codec.decode(codec.encode(change.event().inverse()))).isEqualTo(change.event().inverse());
+		assertThat(codec.encode(codec.decode(encoded))).isEqualTo(encoded);
+	}
+
+	@Test
+	void preservesAllTypedCustomValuesInPersonDeletion() {
+		var values = List.<CustomProfileValue>of(new CustomProfileValue.ShortText(id(20), "Text"), new CustomProfileValue.LongText(id(21), "Long"),
+				new CustomProfileValue.Decimal(id(22), "1.25"), new CustomProfileValue.BooleanValue(id(23), true),
+				new CustomProfileValue.CalendarDate(id(24), LocalDate.of(2026, 12, 2)), new CustomProfileValue.HttpsUrl(id(25), "https://example.com"),
+				new CustomProfileValue.Email(id(26), "test@example.com"), new CustomProfileValue.Phone(id(27), "+44 123", "44123"),
+				new CustomProfileValue.SingleSelect(id(28), OPTION), new CustomProfileValue.MultiSelect(id(29), List.of(id(31), id(30))));
+		var base = person(PERSON, POSITION, Set.of(UserRole.USER, UserRole.ADMIN));
+		var person = new Person(base.id(), base.fullName(), base.email(), base.positionId(), null, base.roles(), base.onboardingState(), null,
+				values, List.of(new HiddenField(id(29)), new HiddenField(id(20))), null);
+		var event = new PersonHistoryEvent.Deleted(person, Map.of("actor", "Admin"));
+		assertThat(codec.decode(codec.encode(event))).isEqualTo(event);
+	}
+
+	@Test
+	void canonicalizesDisplayArgumentOrderAndDefensivelyCopiesIt() {
+		var arguments = new HashMap<>(Map.of("z", "last", "a", "first"));
+		var event = new TeamHistoryEvent.Created(team(), arguments);
+		var first = codec.encode(event);
+		arguments.clear();
+		assertThat(codec.encode(event)).isEqualTo(first);
+		assertThat(first).isEqualTo(codec.encode(new TeamHistoryEvent.Created(team(), Map.of("a", "first", "z", "last"))));
+		assertThatThrownBy(() -> event.displayArguments().clear()).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	void rejectsUnknownTypeAndVersion() {
+		var encoded = codec.encode(new TeamHistoryEvent.Created(team(), Map.of()));
+		assertThatThrownBy(() -> codec.decode(new EncodedHistoryEvent("team.future", 1, encoded.payload()))).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> codec.decode(new EncodedHistoryEvent(encoded.stableType(), 2, encoded.payload()))).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"unknown\":1,", "{\"displayArguments\":{}," })
+	void rejectsUnknownAndDuplicateProperties(String prefix) {
+		var encoded = codec.encode(new TeamHistoryEvent.Created(team(), Map.of()));
+		assertInvalid(encoded, prefix + encoded.payload().substring(1));
+	}
+
+	@Test
+	void rejectsUnknownNestedPropertiesTrailingJsonAndMissingRequiredProperties() {
+		var encoded = codec.encode(new TeamHistoryEvent.Created(team(), Map.of()));
+		assertInvalid(encoded, encoded.payload().replace("\"colour\":", "\"unknown\":true,\"colour\":"));
+		assertInvalid(encoded, encoded.payload() + " {}");
+		assertInvalid(encoded, encoded.payload().replace("\"name\":\"Platform\",", ""));
+		assertInvalid(encoded, encoded.payload().replace("\"Platform\"", "17"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "not-a-uuid", "0-0-0-0-3", "00000000000000000000000000000003", "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA" })
+	void rejectsMalformedOrNoncanonicalUuids(String uuid) {
+		var encoded = codec.encode(new TeamHistoryEvent.Created(team(), Map.of()));
+		assertInvalid(encoded, encoded.payload().replace(TEAM.toString(), uuid));
+	}
+
+	@Test
+	void enforcesExactUncompressedUtf8BoundaryOnEncodeAndDecode() {
+		int overhead = codec.encode(new TeamHistoryEvent.Created(team(), Map.of("note", ""))).payload().getBytes(StandardCharsets.UTF_8).length;
+		String note = "x".repeat(OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES - overhead);
+		var boundary = new TeamHistoryEvent.Created(team(), Map.of("note", note));
+		var encoded = codec.encode(boundary);
+		assertThat(encoded.payload().getBytes(StandardCharsets.UTF_8)).hasSize(OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES);
+		assertThat(codec.decode(encoded)).isEqualTo(boundary);
+		assertThatThrownBy(() -> codec.encode(new TeamHistoryEvent.Created(team(), Map.of("note", note + "x")))).isInstanceOf(IllegalArgumentException.class);
+		assertInvalid(encoded, encoded.payload() + " ");
+		assertThatThrownBy(() -> codec.encode(new TeamHistoryEvent.Created(team(), Map.of("note", "é" + note.substring(1))))).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	private void assertInvalid(EncodedHistoryEvent encoded, String payload) {
+		assertThatThrownBy(() -> codec.decode(new EncodedHistoryEvent(encoded.stableType(), encoded.schemaVersion(), payload)))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+}

@@ -41,6 +41,14 @@ class DatabaseConstraintTests {
 	}
 
 	@Test
+	void exposesStructuredHistoryConflictNamesForStableApiTranslation() {
+		assertThat(DatabaseConstraint.name(PostgresConstraintTestException.violation("ux_history_revision")))
+				.contains("ux_history_revision");
+		assertThat(DatabaseConstraint.name(PostgresConstraintTestException.violation("ux_history_range_actor_key")))
+				.contains("ux_history_range_actor_key");
+	}
+
+	@Test
 	void returnsEmptyForPostgresErrorWithoutConstraint() {
 		String fields = "SERROR\0C23505\0Mduplicate key\0\0";
 		var failure = new DataIntegrityViolationException(

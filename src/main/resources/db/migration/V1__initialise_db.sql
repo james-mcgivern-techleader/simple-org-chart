@@ -459,3 +459,153 @@ CREATE TABLE person_photo (
     image_bytes BYTEA NOT NULL CHECK (octet_length(image_bytes) BETWEEN 1 AND 196608),
     digest VARCHAR(64) NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$')
 );
+
+-- Immutable history envelopes and events. Only the cursor and range execution results are mutable.
+-- Actor/correlation UUIDs deliberately do not reference live users or transient import workflows.
+CREATE TABLE organisation_change_set (
+    id UUID PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    committed_at TIMESTAMPTZ NOT NULL,
+    actor_id UUID NOT NULL,
+    actor_display_name VARCHAR(255) NOT NULL CHECK (actor_display_name !~ '^[[:space:]]*$'),
+    kind VARCHAR(16) NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    command_id UUID,
+    import_preview_id UUID,
+    receipt_id UUID,
+    parent_change_set_id UUID,
+    parent_revision BIGINT,
+    parent_kind VARCHAR(16) GENERATED ALWAYS AS (CASE WHEN parent_revision=0 THEN 'BASELINE' ELSE 'ORDINARY' END) STORED,
+    undoes_change_set_id UUID,
+    redoes_change_set_id UUID,
+    target_change_set_id UUID GENERATED ALWAYS AS (coalesce(undoes_change_set_id, redoes_change_set_id)) STORED,
+    target_revision BIGINT,
+    target_kind VARCHAR(16) GENERATED ALWAYS AS ('ORDINARY') STORED,
+    summary_arguments JSONB NOT NULL,
+    CONSTRAINT ux_history_revision UNIQUE (revision),
+    CONSTRAINT ux_history_id_kind UNIQUE (id, kind),
+    CONSTRAINT ux_history_id_revision_kind UNIQUE (id, revision, kind),
+    CONSTRAINT ux_history_control_target UNIQUE (id, kind, revision, target_change_set_id),
+    CONSTRAINT ck_history_revision CHECK (revision >= 0),
+    CONSTRAINT ck_history_kind CHECK (kind IN ('BASELINE','ORDINARY','UNDO','REDO')),
+    CONSTRAINT ck_history_source CHECK (source IN ('AUTHENTICATION','ADMINISTRATOR_EDIT','SELF_SERVICE_EDIT',
+        'CSV_USER_IMPORT','ORGANISATION_JSON_IMPORT','UNDO','REDO')),
+    CONSTRAINT ck_history_baseline CHECK ((kind='BASELINE') = (revision=0)),
+    CONSTRAINT ck_history_parent CHECK (
+        (kind='BASELINE' AND parent_change_set_id IS NULL AND parent_revision IS NULL)
+        OR (kind<>'BASELINE' AND parent_change_set_id IS NOT NULL AND parent_revision IS NOT NULL
+            AND parent_revision >= 0 AND parent_revision < revision)),
+    CONSTRAINT ck_history_targets CHECK (
+        (kind IN ('BASELINE','ORDINARY') AND source NOT IN ('UNDO','REDO')
+            AND undoes_change_set_id IS NULL AND redoes_change_set_id IS NULL AND target_revision IS NULL)
+        OR (kind='UNDO' AND source='UNDO' AND undoes_change_set_id IS NOT NULL
+            AND redoes_change_set_id IS NULL AND target_revision IS NOT NULL AND target_revision >= 0 AND target_revision < revision)
+        OR (kind='REDO' AND source='REDO' AND redoes_change_set_id IS NOT NULL
+            AND undoes_change_set_id IS NULL AND target_revision IS NOT NULL AND target_revision >= 0 AND target_revision < revision)),
+    CONSTRAINT ck_history_summary CHECK (jsonb_typeof(summary_arguments)='object' AND octet_length(summary_arguments::text)<=1048576),
+    CONSTRAINT fk_history_parent FOREIGN KEY (parent_change_set_id,parent_revision,parent_kind)
+        REFERENCES organisation_change_set(id,revision,kind) ON DELETE RESTRICT,
+    CONSTRAINT fk_history_target FOREIGN KEY (target_change_set_id,target_revision,target_kind)
+        REFERENCES organisation_change_set(id,revision,kind) ON DELETE RESTRICT
+);
+CREATE INDEX ix_history_revision_desc ON organisation_change_set(revision DESC);
+CREATE INDEX ix_history_time_desc ON organisation_change_set(committed_at DESC,revision DESC);
+CREATE INDEX ix_history_parent ON organisation_change_set(parent_change_set_id,revision);
+
+CREATE TABLE organisation_change_event (
+    change_set_id UUID NOT NULL,
+    event_sequence INTEGER NOT NULL,
+    stable_type VARCHAR(128) NOT NULL CHECK (stable_type !~ '^[[:space:]]*$'),
+    schema_version INTEGER NOT NULL,
+    subject_type VARCHAR(64) NOT NULL CHECK (subject_type !~ '^[[:space:]]*$'),
+    subject_id UUID NOT NULL,
+    payload JSONB NOT NULL,
+    CONSTRAINT pk_organisation_change_event PRIMARY KEY (change_set_id,event_sequence),
+    CONSTRAINT ck_history_event_sequence CHECK (event_sequence>=0),
+    CONSTRAINT ck_history_event_version CHECK (schema_version>0),
+    CONSTRAINT ck_history_event_payload CHECK (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=1048576),
+    CONSTRAINT fk_history_event_change_set FOREIGN KEY (change_set_id) REFERENCES organisation_change_set(id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_history_event_subject ON organisation_change_event(subject_type,subject_id,change_set_id);
+
+CREATE TABLE organisation_history_checkpoint (
+    revision BIGINT NOT NULL,
+    reason VARCHAR(16) NOT NULL,
+    schema_version INTEGER NOT NULL,
+    payload JSONB NOT NULL,
+    CONSTRAINT pk_history_checkpoint PRIMARY KEY (revision,reason),
+    CONSTRAINT ck_history_checkpoint_reason CHECK (reason IN ('BASELINE','PRE_IMPORT','PERIODIC')),
+    CONSTRAINT ck_history_checkpoint_baseline CHECK (reason<>'BASELINE' OR revision=0),
+    CONSTRAINT ck_history_checkpoint_version CHECK (schema_version>0),
+    CONSTRAINT ck_history_checkpoint_payload CHECK (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16777216),
+    CONSTRAINT fk_history_checkpoint_revision FOREIGN KEY (revision) REFERENCES organisation_change_set(revision) ON DELETE RESTRICT
+);
+
+CREATE TABLE organisation_history_blob (
+    digest VARCHAR(64) PRIMARY KEY,
+    image_bytes BYTEA NOT NULL,
+    CONSTRAINT ck_history_blob_digest CHECK (digest ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_history_blob_length CHECK (octet_length(image_bytes) BETWEEN 1 AND 196608),
+    CONSTRAINT ck_history_blob_hash CHECK (encode(sha256(image_bytes),'hex')=digest)
+);
+
+CREATE TABLE organisation_history_cursor (
+    id INTEGER PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    active_change_set_id UUID NOT NULL,
+    active_revision BIGINT NOT NULL,
+    active_kind VARCHAR(16) GENERATED ALWAYS AS (CASE WHEN active_revision=0 THEN 'BASELINE' ELSE 'ORDINARY' END) STORED,
+    next_redo_change_set_id UUID,
+    redo_kind VARCHAR(16) GENERATED ALWAYS AS ('ORDINARY') STORED,
+    CONSTRAINT ck_history_cursor_singleton CHECK (id=1),
+    CONSTRAINT ck_history_cursor_active CHECK (active_revision>=0 AND active_revision<=revision),
+    CONSTRAINT ck_history_cursor_distinct CHECK (next_redo_change_set_id IS NULL OR next_redo_change_set_id<>active_change_set_id),
+    CONSTRAINT fk_history_cursor_revision FOREIGN KEY (revision) REFERENCES organisation_change_set(revision) ON DELETE RESTRICT,
+    CONSTRAINT fk_history_cursor_active FOREIGN KEY (active_change_set_id,active_revision,active_kind)
+        REFERENCES organisation_change_set(id,revision,kind) ON DELETE RESTRICT,
+    CONSTRAINT fk_history_cursor_redo FOREIGN KEY (next_redo_change_set_id,redo_kind)
+        REFERENCES organisation_change_set(id,kind) ON DELETE RESTRICT
+);
+
+CREATE TABLE organisation_history_range_receipt (
+    id UUID PRIMARY KEY,
+    actor_id UUID NOT NULL,
+    idempotency_key UUID NOT NULL,
+    operation VARCHAR(16) NOT NULL,
+    request_fingerprint VARCHAR(64) NOT NULL,
+    expected_revision BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT ux_history_range_actor_key UNIQUE(actor_id,idempotency_key),
+    CONSTRAINT ux_history_range_id_operation UNIQUE(id,operation),
+    CONSTRAINT ck_history_range_operation CHECK (operation IN ('UNDO','REDO')),
+    CONSTRAINT ck_history_range_fingerprint CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT fk_history_range_revision FOREIGN KEY (expected_revision) REFERENCES organisation_change_set(revision) ON DELETE RESTRICT
+);
+CREATE INDEX ix_history_range_actor_created ON organisation_history_range_receipt(actor_id,created_at DESC,id);
+
+CREATE TABLE organisation_history_range_receipt_item (
+    receipt_id UUID NOT NULL,
+    item_index INTEGER NOT NULL,
+    operation VARCHAR(16) NOT NULL,
+    target_change_set_id UUID NOT NULL,
+    target_kind VARCHAR(16) GENERATED ALWAYS AS ('ORDINARY') STORED,
+    status VARCHAR(16) NOT NULL,
+    control_change_set_id UUID,
+    resulting_revision BIGINT,
+    failure_code VARCHAR(64),
+    CONSTRAINT pk_history_range_item PRIMARY KEY(receipt_id,item_index),
+    CONSTRAINT ux_history_range_item_target UNIQUE(receipt_id,target_change_set_id),
+    CONSTRAINT ux_history_range_item_control UNIQUE(control_change_set_id),
+    CONSTRAINT ck_history_range_item_index CHECK (item_index>=0 AND item_index<100),
+    CONSTRAINT ck_history_range_item_result CHECK (
+        (status='UNSTARTED' AND control_change_set_id IS NULL AND resulting_revision IS NULL AND failure_code IS NULL)
+        OR (status='COMPLETED' AND control_change_set_id IS NOT NULL AND resulting_revision IS NOT NULL AND failure_code IS NULL)
+        OR (status IN ('FAILED','STALE') AND control_change_set_id IS NULL AND resulting_revision IS NULL
+            AND failure_code IS NOT NULL AND failure_code ~ '^[A-Z][A-Z0-9_]{0,63}$')),
+    CONSTRAINT fk_history_range_item_receipt FOREIGN KEY(receipt_id,operation)
+        REFERENCES organisation_history_range_receipt(id,operation) ON DELETE RESTRICT,
+    CONSTRAINT fk_history_range_item_target FOREIGN KEY(target_change_set_id,target_kind)
+        REFERENCES organisation_change_set(id,kind) ON DELETE RESTRICT,
+    CONSTRAINT fk_history_range_item_control FOREIGN KEY(control_change_set_id,operation,resulting_revision,target_change_set_id)
+        REFERENCES organisation_change_set(id,kind,revision,target_change_set_id) ON DELETE RESTRICT
+);

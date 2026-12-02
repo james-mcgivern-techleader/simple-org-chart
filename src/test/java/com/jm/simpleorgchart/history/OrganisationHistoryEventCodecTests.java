@@ -48,6 +48,27 @@ class OrganisationHistoryEventCodecTests {
 		assertThat(codec.encode(codec.decode(encoded))).isEqualTo(encoded);
 	}
 
+	@ParameterizedTest
+	@MethodSource("com.jm.simpleorgchart.history.ProfileHistoryEventTests#codecEvents")
+	void roundTripsEveryProfileEventAndInverse(OrganisationHistoryEvent event) {
+		var encoded = codec.encode(event);
+		assertThat(encoded.schemaVersion()).isEqualTo(1);
+		assertThat(codec.decode(encoded)).isEqualTo(event);
+		assertThat(codec.decode(codec.encode(event.inverse()))).isEqualTo(event.inverse());
+		assertThat(codec.encode(codec.decode(encoded))).isEqualTo(encoded);
+	}
+
+	@Test
+	void profilePayloadsRequireCompleteSnapshotsAndContainNoIdentityOrPhotoBytes() {
+		var event = ProfileHistoryEventTests.codecEvents().filter(candidate -> candidate.stableType().equals("profile.standard-replaced")).findFirst().orElseThrow();
+		var encoded = codec.encode(event);
+		assertInvalid(encoded, encoded.payload().replace("\"previous\":", "\"missing\":"));
+		assertInvalid(encoded, encoded.payload().replace("\"current\":", "\"missing\":"));
+		var photo = ProfileHistoryEventTests.codecEvents().filter(candidate -> candidate.stableType().equals("profile.photo-added")).findFirst().orElseThrow();
+		String payload = codec.encode(photo).payload();
+		assertThat(payload).contains("sha256", "processedByteSize").doesNotContain("issuer", "subject", "token", "bytes", "version");
+	}
+
 	@Test
 	void preservesAllTypedCustomValuesInPersonDeletion() {
 		var values = List.<CustomProfileValue>of(new CustomProfileValue.ShortText(id(20), "Text"), new CustomProfileValue.LongText(id(21), "Long"),

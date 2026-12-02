@@ -10,6 +10,9 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.jm.simpleorgchart.history.event.JobRoleHistoryEvent;
 import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
 import com.jm.simpleorgchart.history.event.PositionHistoryEvent;
+import com.jm.simpleorgchart.history.event.ProfileFieldHistoryEvent;
+import com.jm.simpleorgchart.history.event.ProfileHistoryEvent;
+import com.jm.simpleorgchart.history.event.ProfilePhotoHistoryEvent;
 import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 import com.jm.simpleorgchart.personprofile.CustomProfileValue;
 
@@ -47,7 +50,22 @@ public final class OrganisationHistoryEventCodec {
 			Map.entry("team.deleted", TeamHistoryEvent.Deleted.class),
 			Map.entry("job-role.created", JobRoleHistoryEvent.Created.class),
 			Map.entry("job-role.renamed", JobRoleHistoryEvent.Renamed.class),
-			Map.entry("job-role.deleted", JobRoleHistoryEvent.Deleted.class));
+			Map.entry("job-role.deleted", JobRoleHistoryEvent.Deleted.class),
+			Map.entry("profile.standard-replaced", ProfileHistoryEvent.StandardReplaced.class),
+			Map.entry("profile.custom-values-changed", ProfileHistoryEvent.CustomValuesChanged.class),
+			Map.entry("profile.field-visibility-changed", ProfileHistoryEvent.FieldVisibilityChanged.class),
+			Map.entry("profile-field.created", ProfileFieldHistoryEvent.DefinitionCreated.class),
+			Map.entry("profile-field.replaced", ProfileFieldHistoryEvent.DefinitionReplaced.class),
+			Map.entry("profile-field.activation-changed", ProfileFieldHistoryEvent.DefinitionActivationChanged.class),
+			Map.entry("profile-field.deleted", ProfileFieldHistoryEvent.DefinitionDeleted.class),
+			Map.entry("profile-field.option-created", ProfileFieldHistoryEvent.OptionCreated.class),
+			Map.entry("profile-field.option-replaced", ProfileFieldHistoryEvent.OptionReplaced.class),
+			Map.entry("profile-field.options-reordered", ProfileFieldHistoryEvent.OptionsReordered.class),
+			Map.entry("profile-field.option-activation-changed", ProfileFieldHistoryEvent.OptionActivationChanged.class),
+			Map.entry("profile-field.option-deleted", ProfileFieldHistoryEvent.OptionDeleted.class),
+			Map.entry("profile.photo-added", ProfilePhotoHistoryEvent.Added.class),
+			Map.entry("profile.photo-replaced", ProfilePhotoHistoryEvent.Replaced.class),
+			Map.entry("profile.photo-deleted", ProfilePhotoHistoryEvent.Deleted.class));
 
 	private static final JsonMapper JSON = JsonMapper.builder()
 			.enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)

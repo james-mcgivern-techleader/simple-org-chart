@@ -15,6 +15,9 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.jm.simpleorgchart.history.OrganisationHistoryState.FieldDefinition;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.FieldOption;
@@ -41,12 +44,142 @@ class ProfileHistoryEventTests {
 		var after = with(before, new StandardProfile("Pat", null, null, null, null, null, null, null, List.of("Java"), List.of(), List.of()), List.of(), List.of(), null);
 		var custom = with(before, null, List.of(new CustomProfileValue.ShortText(FIELD, "Value")), List.of(), null);
 		var photo = with(before, null, List.of(), List.of(), new PhotoDigest("a".repeat(64)));
+		var secondPhoto = with(before, null, List.of(), List.of(), new PhotoDigest("b".repeat(64)));
 		var definition = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
+		var one = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 0, true)));
+		var two = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 0, true), new FieldOption(id(7), "Two", 1, true)));
+		var replaced = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Renamed", 0, true), new FieldOption(id(7), "Two", 1, true)));
+		var reordered = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 1, true), new FieldOption(id(7), "Two", 0, true)));
+		var archivedOption = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 0, false), new FieldOption(id(7), "Two", 1, true)));
+		var firstReference = new ProfilePhotoHistoryEvent.PhotoReference(photo.photo(), 123);
+		var secondReference = new ProfilePhotoHistoryEvent.PhotoReference(secondPhoto.photo(), 456);
 		return Stream.of(new ProfileHistoryEvent.StandardReplaced(before, after, Map.of("actor", "Administrator")),
 				new ProfileHistoryEvent.FieldVisibilityChanged(before, with(before, null, List.of(), List.of(new HiddenField(FIELD)), null), Map.of("actor", "Administrator")),
 				new ProfileHistoryEvent.CustomValuesChanged(before, custom, Map.of("actor", "Administrator")),
 				new ProfileFieldHistoryEvent.DefinitionCreated(definition, List.of(), List.of(), Map.of("actor", "Administrator")),
-				new ProfilePhotoHistoryEvent.Added(before, photo, new ProfilePhotoHistoryEvent.PhotoReference(photo.photo(), 1), Map.of("actor", "Administrator")));
+				new ProfileFieldHistoryEvent.DefinitionReplaced(one, two, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.DefinitionActivationChanged(definition, attributes(definition, definition.label(), false, definition.customFieldType()), List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.DefinitionDeleted(definition, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.OptionCreated(one, two, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.OptionReplaced(two, replaced, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.OptionsReordered(two, reordered, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.OptionActivationChanged(two, archivedOption, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.OptionDeleted(two, one, List.of(), List.of(), Map.of()),
+				new ProfilePhotoHistoryEvent.Added(before, photo, firstReference, Map.of("actor", "Administrator")),
+				new ProfilePhotoHistoryEvent.Replaced(photo, secondPhoto, firstReference, secondReference, Map.of()),
+				new ProfilePhotoHistoryEvent.Deleted(secondPhoto, before, secondReference, Map.of()));
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("invalidOptionChanges")
+	void rejectsOptionEventsWhoseChangesExceedTheirSemanticType(String type, String reason, FieldDefinition previous, FieldDefinition current) {
+		assertThatThrownBy(() -> optionEvent(type, previous, current)).as(reason).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	static Stream<Arguments> invalidOptionChanges() {
+		var a = new FieldOption(OPTION, "One", 0, true);
+		var b = new FieldOption(id(7), "Two", 1, true);
+		var c = new FieldOption(id(8), "Three", 2, true);
+		var one = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a));
+		var two = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a, b));
+		var renamedA = new FieldOption(OPTION, "Renamed", 0, true);
+		var renamedB = new FieldOption(id(7), "Also renamed", 1, true);
+		var inactiveA = new FieldOption(OPTION, "One", 0, false);
+		var inactiveB = new FieldOption(id(7), "Two", 1, false);
+		var changedTwo = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(renamedA, b));
+		var reordered = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 1, true), new FieldOption(id(7), "Two", 0, true)));
+		var inactive = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(inactiveA, b));
+		var cases = Stream.<Arguments>builder();
+		for (String type : List.of("created", "replaced", "reordered", "activation", "deleted")) {
+			FieldDefinition previous = type.equals("created") ? one : two;
+			FieldDefinition current = switch (type) { case "created" -> two; case "replaced" -> changedTwo; case "reordered" -> reordered; case "activation" -> inactive; default -> one; };
+			cases.add(Arguments.of(type, "unrelated definition label", previous, attributes(current, "Other field", true, current.customFieldType())));
+			cases.add(Arguments.of(type, "unrelated definition active flag", previous, attributes(current, current.label(), false, current.customFieldType())));
+			cases.add(Arguments.of(type, "unrelated definition type", previous, attributes(current, current.label(), true, CustomFieldType.MULTI_SELECT)));
+			cases.add(Arguments.of(type, "no advertised change", previous, previous));
+		}
+		cases.add(Arguments.of("created", "retained option mutation", one, changedTwo));
+		cases.add(Arguments.of("created", "removed existing option while adding two", one, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(b, c))));
+		cases.add(Arguments.of("created", "two options added", one, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a, b, c))));
+		cases.add(Arguments.of("deleted", "retained option mutation", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(renamedA))));
+		cases.add(Arguments.of("deleted", "introduced different option while removing two", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(c))));
+		cases.add(Arguments.of("deleted", "two options removed", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of())));
+		cases.add(Arguments.of("replaced", "two options replaced", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(renamedA, renamedB))));
+		cases.add(Arguments.of("replaced", "option identity replaced", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a, c))));
+		cases.add(Arguments.of("replaced", "option order changed", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Renamed", 2, true), b))));
+		cases.add(Arguments.of("reordered", "option content changed", two, changedTwo));
+		cases.add(Arguments.of("reordered", "option identity replaced", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a, c))));
+		cases.add(Arguments.of("reordered", "option activation changed", two, inactive));
+		cases.add(Arguments.of("activation", "two activation flags changed", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(inactiveA, inactiveB))));
+		cases.add(Arguments.of("activation", "option label changed", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Renamed", 0, false), b))));
+		cases.add(Arguments.of("activation", "option order changed", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 2, false), b))));
+		cases.add(Arguments.of("activation", "option identity replaced", two, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(a, c))));
+		return cases.build();
+	}
+
+	private static ProfileFieldHistoryEvent optionEvent(String type, FieldDefinition previous, FieldDefinition current) {
+		return switch (type) {
+			case "created" -> new ProfileFieldHistoryEvent.OptionCreated(previous, current, List.of(), List.of(), Map.of());
+			case "replaced" -> new ProfileFieldHistoryEvent.OptionReplaced(previous, current, List.of(), List.of(), Map.of());
+			case "reordered" -> new ProfileFieldHistoryEvent.OptionsReordered(previous, current, List.of(), List.of(), Map.of());
+			case "activation" -> new ProfileFieldHistoryEvent.OptionActivationChanged(previous, current, List.of(), List.of(), Map.of());
+			case "deleted" -> new ProfileFieldHistoryEvent.OptionDeleted(previous, current, List.of(), List.of(), Map.of());
+			default -> throw new AssertionError(type);
+		};
+	}
+
+	@Test
+	void definitionCreationAndDeletionRejectMissingSnapshotsAndMismatchedAffectedPeople() {
+		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
+		var first = new ProfileFieldHistoryEvent.PersonFieldState(PERSON, List.of(), List.of());
+		var other = new ProfileFieldHistoryEvent.PersonFieldState(id(8), List.of(), List.of());
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionCreated(null, List.of(), List.of(), Map.of())).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionDeleted(null, List.of(), List.of(), Map.of())).isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionCreated(field, List.of(first), List.of(other), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionDeleted(field, List.of(first), List.of(other), Map.of())).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void definitionActivationRejectsUnrelatedChangesEvenWhenActiveFlagChanges() {
+		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, field, List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, "Renamed", false, field.customFieldType()), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, field.label(), false, CustomFieldType.LONG_TEXT), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void definitionReplacementAllowsBroadChangesButPreservesIdentity() {
+		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
+		var broad = attributes(field, "Renamed", false, CustomFieldType.LONG_TEXT);
+		assertTransition(state(person(PERSON, null, Set.of(UserRole.USER)), List.of(field)), state(person(PERSON, null, Set.of(UserRole.USER)), List.of(broad)),
+				new ProfileFieldHistoryEvent.DefinitionReplaced(field, broad, List.of(), List.of(), Map.of()), "profile-field.replaced");
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionReplaced(field, definition(id(8), CustomFieldType.SHORT_TEXT, List.of()), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void codecPreservesOptionDeletionDependenciesAndRestoresThemAfterInverseCreation() {
+		var option = new FieldOption(OPTION, "One", 0, true);
+		var field = definition(FIELD, CustomFieldType.MULTI_SELECT, List.of(option));
+		var withoutOption = definition(FIELD, CustomFieldType.MULTI_SELECT, List.of());
+		var beforePerson = with(person(PERSON, null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.MultiSelect(FIELD, List.of(OPTION))), List.of(new HiddenField(FIELD)), null);
+		var afterPerson = with(beforePerson, null, List.of(), beforePerson.hiddenFields(), null);
+		var event = new ProfileFieldHistoryEvent.OptionDeleted(field, withoutOption,
+				List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, beforePerson.customValues(), beforePerson.hiddenFields())),
+				List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, afterPerson.customValues(), afterPerson.hiddenFields())), Map.of());
+		var codec = new OrganisationHistoryEventCodec();
+		var decoded = (ProfileFieldHistoryEvent.OptionDeleted) codec.decode(codec.encode(event));
+		assertThat(decoded).isEqualTo(event);
+		assertThat(decoded.previousPeople().getFirst().customValues()).containsExactly(new CustomProfileValue.MultiSelect(FIELD, List.of(OPTION)));
+		var restored = (ProfileFieldHistoryEvent.OptionCreated) codec.decode(codec.encode(decoded.inverse()));
+		assertThat(restored.current().options()).containsExactly(option);
+		assertThat(restored.currentPeople()).isEqualTo(event.previousPeople());
+		assertThat(reducer.apply(state(beforePerson, List.of(field)), decoded)).isEqualTo(state(afterPerson, List.of(withoutOption)));
+		assertThat(reducer.apply(state(afterPerson, List.of(withoutOption)), restored)).isEqualTo(state(beforePerson, List.of(field)));
+	}
+
+	private static FieldDefinition attributes(FieldDefinition field, String label, boolean active, CustomFieldType type) {
+		return new FieldDefinition(field.id(), field.stableKey(), field.origin(), field.systemFieldShape(), type, label, field.helpText(), field.displaySection(), field.displayOrder(),
+				active, field.userHideable(), field.keyLocked(), field.typeLocked(), field.hideabilityLocked(), field.deletionLocked(), field.options());
 	}
 
 	@Test

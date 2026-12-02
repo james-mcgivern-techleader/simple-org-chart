@@ -12,10 +12,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,10 +30,15 @@ import com.jm.simpleorgchart.history.OrganisationHistoryState.StandardProfile;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.HiddenField;
 import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
 import com.jm.simpleorgchart.history.event.PositionHistoryEvent;
+import com.jm.simpleorgchart.history.event.ProfileFieldHistoryEvent;
+import com.jm.simpleorgchart.history.event.ProfilePhotoHistoryEvent;
 import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 import com.jm.simpleorgchart.personprofile.CustomProfileValue;
 import com.jm.simpleorgchart.personprofile.ProfileLinkType;
 import com.jm.simpleorgchart.user.UserRole;
+
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class OrganisationHistoryEventCodecTests {
 
@@ -56,6 +63,40 @@ class OrganisationHistoryEventCodecTests {
 		assertThat(codec.decode(encoded)).isEqualTo(event);
 		assertThat(codec.decode(codec.encode(event.inverse()))).isEqualTo(event.inverse());
 		assertThat(codec.encode(codec.decode(encoded))).isEqualTo(encoded);
+	}
+
+	@Test
+	void profileCodecExamplesCoverEveryFieldLifecycleAndPhotoVariant() {
+		var expectedTypes = Stream.concat(Arrays.stream(ProfileFieldHistoryEvent.class.getPermittedSubclasses()),
+				Arrays.stream(ProfilePhotoHistoryEvent.class.getPermittedSubclasses())).toList();
+		var coveredTypes = ProfileHistoryEventTests.codecEvents()
+				.filter(event -> event instanceof ProfileFieldHistoryEvent || event instanceof ProfilePhotoHistoryEvent)
+				.map(Object::getClass).toList();
+		assertThat(coveredTypes).containsExactlyInAnyOrderElementsOf(expectedTypes);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("com.jm.simpleorgchart.history.ProfileHistoryEventTests#codecEvents")
+	void rejectsEveryMissingTopLevelPropertyInEveryProfilePayload(OrganisationHistoryEvent event) {
+		var encoded = codec.encode(event);
+		var json = JsonMapper.builder().build();
+		var payload = (ObjectNode) json.readTree(encoded.payload());
+		for (String property : payload.propertyNames()) {
+			var missing = payload.deepCopy();
+			missing.remove(property);
+			assertThatThrownBy(() -> codec.decode(new EncodedHistoryEvent(encoded.stableType(), 1, json.writeValueAsString(missing))))
+					.as("%s must include %s", event.stableType(), property).isInstanceOf(IllegalArgumentException.class);
+		}
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("com.jm.simpleorgchart.history.ProfileHistoryEventTests#codecEvents")
+	void rejectsUnknownPropertiesAndMalformedJsonForEveryProfileType(OrganisationHistoryEvent event) {
+		var encoded = codec.encode(event);
+		assertInvalid(encoded, "{\"unknown\":true," + encoded.payload().substring(1));
+		assertInvalid(encoded, encoded.payload().substring(0, encoded.payload().length() - 1));
+		assertInvalid(encoded, encoded.payload() + " {}");
+		assertInvalid(encoded, encoded.payload().replaceFirst("\\\"id\\\":", "\"unknownNested\":true,\"id\":"));
 	}
 
 	@Test

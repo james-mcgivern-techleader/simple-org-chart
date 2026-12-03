@@ -15,5 +15,6 @@ export default [
   route("organisation-data/json", "routes/organisation-data-json.tsx"),
   route("teams", "routes/teams.tsx"),
   route("job-roles", "routes/job-roles.tsx"),
+  route("history", "routes/history.tsx"),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

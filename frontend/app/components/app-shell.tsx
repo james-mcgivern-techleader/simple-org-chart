@@ -38,6 +38,7 @@ const navigationItems: NavigationItem[] = [
   { label: "Teams", to: "/teams", administratorOnly: true },
   { label: "Job roles", to: "/job-roles", administratorOnly: true },
   { label: "Data", to: "/organisation-data", administratorOnly: true },
+  { label: "History", to: "/history", administratorOnly: true },
 ];
 
 function isCurrentView(pathname: string, item: NavigationItem): boolean {

@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest";
 import routes from "./routes";
 
 describe("application routes", () => {
+  it("registers the administrator history route", () => {
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: "routes/history.tsx", path: "history" }),
+      ]),
+    );
+  });
   it("registers the Data landing page and its CSV and JSON workflows", () => {
     expect(routes).toEqual(
       expect.arrayContaining([

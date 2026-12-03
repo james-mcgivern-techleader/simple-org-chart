@@ -10,6 +10,26 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  it("marks History current for administrators and hides it for regular users", () => {
+    const user = {
+      id: "d2fd8379-190a-4991-a413-0d3da20a2816",
+      fullName: "Ada Lovelace",
+      email: "ada@example.com",
+      roles: ["USER", "ADMIN"] as ("USER" | "ADMIN")[],
+    };
+    const view = renderWithTheme(
+      <MemoryRouter initialEntries={["/history"]}>
+        <AppShell user={user}>History</AppShell>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("aria-current", "page");
+    view.rerender(
+      <MemoryRouter initialEntries={["/history"]}>
+        <AppShell user={{ ...user, roles: ["USER"] }}>History</AppShell>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("link", { name: "History" })).not.toBeInTheDocument();
+  });
   it("renders configured toolbar branding", () => {
     window.__APP_CONFIG__ = {
       branding: {

@@ -76,6 +76,51 @@ class OrganisationHistoryResponseFactoryTests {
         Set<Class<?>> records=new HashSet<>();for(Class<?> family:List.of(PersonHistoryEvent.class,PositionHistoryEvent.class,TeamHistoryEvent.class,JobRoleHistoryEvent.class,ProfileHistoryEvent.class,ProfileFieldHistoryEvent.class,ProfilePhotoHistoryEvent.class))records.addAll(Arrays.asList(family.getPermittedSubclasses()));
         assertThat(events().map(Object::getClass).collect(java.util.stream.Collectors.toSet())).containsExactlyInAnyOrderElementsOf(records);
     }
+    record OptionCase(OrganisationHistoryEvent event,FieldOption before,FieldOption after,String action) {}
+    static Stream<OptionCase> optionLifecycleCases(){
+        var field=new HistorySubject("profile-field",FIELD,"Languages");
+        return Stream.of(new FieldOption(OPTION,"English",0,true),new FieldOption(id(40),"French",1,true)).flatMap(option->{
+            var renamed=new FieldOption(option.id(),"Historical "+option.label(),option.displayOrder(),true);
+            var archived=new FieldOption(option.id(),option.label(),option.displayOrder(),false);
+            var reordered=new FieldOption(option.id(),option.label(),option.displayOrder()+2,true);
+            return Stream.of(
+                new OptionCase(new ProfileFieldHistoryEvent.OptionCreated(field,option,Map.of()),null,option,"was created"),
+                new OptionCase(new ProfileFieldHistoryEvent.OptionDeleted(field,option,Map.of()),option,null,"was deleted"),
+                new OptionCase(new ProfileFieldHistoryEvent.OptionReplaced(field,option,renamed,Map.of()),option,renamed,"label changed from "+option.label()+" to "+renamed.label()),
+                new OptionCase(new ProfileFieldHistoryEvent.OptionActivationChanged(field,option,archived,Map.of()),option,archived,"status changed from Active to Archived"),
+                new OptionCase(new ProfileFieldHistoryEvent.OptionsReordered(field,option,reordered,Map.of()),option,reordered,"order changed from "+option.displayOrder()+" to "+reordered.displayOrder())
+            );
+        });
+    }
+    @ParameterizedTest @MethodSource("optionLifecycleCases")
+    void optionLifecycleIdentifiesEachOptionAndPreservesHistoricalSidesInItsInverse(OptionCase scenario){
+        // An unrelated later catalogue must never overwrite the event's captured option labels.
+        var setup=new CompletedSetup(PERSON,id(10),null);
+        var later=new OrganisationHistoryState(setup,List.of(),List.of(),List.of(),List.of(),List.of(definition("Later field",true).withOptions(List.of(new FieldOption(OPTION,"Later renamed option",0,true)))));
+        var deleted=new OrganisationHistoryState(setup,List.of(),List.of(),List.of(),List.of(),List.of());
+        var labels=HistoryReferenceLabels.of(later,deleted);
+        var forward=factory.event(0,scenario.event(),labels);
+        assertOptionIdentity(forward,scenario.before(),scenario.after());
+        assertThat(forward.prose()).contains(scenario.action()).doesNotContain("Later renamed option","Later field");
+        var inverse=factory.event(0,scenario.event().inverse(),labels);
+        assertOptionIdentity(inverse,scenario.after(),scenario.before());
+        for(int i=0;i<forward.changes().size();i++){
+            assertThat(inverse.changes().get(i).previous()).isEqualTo(forward.changes().get(i).current());
+            assertThat(inverse.changes().get(i).current()).isEqualTo(forward.changes().get(i).previous());
+        }
+        if(scenario.before()==null)assertThat(inverse.prose()).contains("was deleted");
+        else if(scenario.after()==null)assertThat(inverse.prose()).contains("was created");
+        else if(!scenario.before().label().equals(scenario.after().label()))assertThat(inverse.prose()).contains("label changed from "+scenario.after().label()+" to "+scenario.before().label());
+        else if(scenario.before().active()!=scenario.after().active())assertThat(inverse.prose()).contains("status changed from Archived to Active");
+        else assertThat(inverse.prose()).contains("order changed from "+scenario.after().displayOrder()+" to "+scenario.before().displayOrder());
+    }
+    private static void assertOptionIdentity(HistoryDetailResponse.Event event,FieldOption before,FieldOption after){
+        var identity=event.changes().stream().filter(c->c.field().equals("option")).findFirst();
+        assertThat(identity).as("typed option identity for %s",event.eventType()).isPresent();
+        assertThat(identity.orElseThrow().previous().references()).containsExactlyElementsOf(before==null?List.of():List.of(new HistoryReferenceResponse("option",before.id(),before.label())));
+        assertThat(identity.orElseThrow().current().references()).containsExactlyElementsOf(after==null?List.of():List.of(new HistoryReferenceResponse("option",after.id(),after.label())));
+        assertThat(event.prose()).contains("Languages option “"+(before==null?after.label():before.label())+"”");
+    }
     @Test void relationshipProseAndValuesUseHistoricalLabels(){
         var event=new PositionHistoryEvent.ManagerChanged(new Position(POSITION,id(8),null,id(10)),new Position(POSITION,id(9),null,id(10)),Map.of("displayName","Alex Morgan","previousReferenceDisplayName","Maya Chen","currentReferenceDisplayName","Sam Okafor"));
         var result=factory.event(0,event,HistoryReferenceLabels.empty());

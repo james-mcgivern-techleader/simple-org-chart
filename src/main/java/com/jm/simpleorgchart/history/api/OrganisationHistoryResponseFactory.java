@@ -82,7 +82,7 @@ public class OrganisationHistoryResponseFactory {
             default -> throw new IllegalStateException("Unsupported history projection contract");
         };
         String name=event.subject().displayName();
-        String prose=event instanceof ProfilePhotoHistoryEvent.Replaced?name+"'s photo was replaced.":
+        String prose=!changes.isEmpty()&&changes.getFirst().field().equals("option")?optionProse(name,changes):event instanceof ProfilePhotoHistoryEvent.Replaced?name+"'s photo was replaced.":
                 String.join(" ",changes.stream().map(c->name+"'s "+c.label().toLowerCase(Locale.ROOT)+" changed from "+display(c.previous())+" to "+display(c.current())+".").toList());
         return new HistoryDetailResponse.Event(sequence,event.stableType(),1,reference(event.subject()),prose,changes);
     }
@@ -105,9 +105,23 @@ public class OrganisationHistoryResponseFactory {
     }
     private static List<Change> team(Team before,Team after) {var changes=new ArrayList<Change>();add(changes,change("name","Team name",before==null?null:before.name(),after==null?null:after.name()));add(changes,change("colour","Team colour",before==null?null:before.colour(),after==null?null:after.colour()));return List.copyOf(changes);}
     private static List<Change> option(FieldOption before,FieldOption after) {
-        var result=new ArrayList<Change>();add(result,change("optionLabel","Option label",before==null?null:before.label(),after==null?null:after.label()));
+        var result=new ArrayList<Change>();
+        // Identity remains present even when only activation or order changes.
+        result.add(new Change("option","Option",optionReference(before),optionReference(after)));
+        add(result,change("optionLabel","Option label",before==null?null:before.label(),after==null?null:after.label()));
         add(result,change("optionOrder","Option order",before==null?null:Integer.toString(before.displayOrder()),after==null?null:Integer.toString(after.displayOrder())));
         add(result,change("optionActive","Option status",before==null?null:before.active()?"Active":"Archived",after==null?null:after.active()?"Active":"Archived"));return List.copyOf(result);
+    }
+    private static HistoryValueResponse optionReference(FieldOption option){
+        return option==null?value((String)null):new HistoryValueResponse(List.of(),List.of(new HistoryReferenceResponse("option",option.id(),option.label())));
+    }
+    private static String optionProse(String fieldName,List<Change> changes){
+        var identity=changes.getFirst();
+        boolean created=identity.previous().references().isEmpty();
+        String name=fieldName+" option “"+display(created?identity.current():identity.previous())+"”";
+        if(created)return name+" was created.";
+        if(identity.current().references().isEmpty())return name+" was deleted.";
+        return String.join(" ",changes.subList(1,changes.size()).stream().map(c->name+" "+c.label().substring("Option ".length()).toLowerCase(Locale.ROOT)+" changed from "+display(c.previous())+" to "+display(c.current())+".").toList());
     }
     private static List<Change> definition(ProfileFieldHistoryEvent.DefinitionSnapshot before,ProfileFieldHistoryEvent.DefinitionSnapshot after) {
         var result=new ArrayList<Change>();var old=definitionValues(before);var next=definitionValues(after);

@@ -24,6 +24,7 @@ import com.jm.simpleorgchart.setup.*;
 import com.jm.simpleorgchart.jobrole.JobRoleRequest;
 import com.jm.simpleorgchart.team.TeamService;
 import com.jm.simpleorgchart.user.*;
+import com.jm.simpleorgchart.profilefield.*;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest @AutoConfigureMockMvc @Sql(scripts="/history/reset-unclaimed.sql")
@@ -31,6 +32,7 @@ class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
     @Autowired MockMvc mvc;@Autowired UserRepository users;@Autowired ApplicationSetupService setup;@Autowired SetupWorkflowService workflow;
     @Autowired PlatformTransactionManager transactions;@Autowired TeamService teams;@Autowired OrganisationHistoryStore store;@Autowired JsonMapper json;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired CustomFieldDefinitionService fields;@Autowired ProfileFieldOptionRepository options;
     UUID owner;OrganisationChangeContext context;
     @BeforeEach void baseline(){owner=new TransactionTemplate(transactions).execute(s->{var u=users.save(User.provision("Original owner",EmailAddress.of("owner@example.com"),Set.of(UserRole.USER)));setup.claimFirstLogin(u);return u.getId();});workflow.createJobRole(owner,new JobRoleRequest("Engineer"));workflow.skipTeam(owner);workflow.completeProfile(owner,new UserProfileCommand("Original owner",null,null,UUID.randomUUID(),null));context=new OrganisationChangeContext(new OrganisationChangeActor(owner,"Original owner"),OrganisationChangeSource.ADMINISTRATOR_EDIT,null,null,null,null);}
     org.springframework.test.web.servlet.request.RequestPostProcessor login(UUID id){var token=new OidcIdToken("private-token",Instant.now(),Instant.now().plusSeconds(300),Map.of("iss","https://private-issuer","sub","private-subject"));return oidcLogin().oidcUser(new LocalOidcUser(id,new DefaultOidcUser(Set.of(),token)));}
@@ -75,4 +77,26 @@ class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
         jdbc.update("DELETE FROM app_user WHERE id=?",owner);
         mvc.perform(get("/api/history/"+original.id()).with(login(viewer.getId()))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.actor.displayName").value("Original owner"));
     }
+    @Test void optionDetailSerializesHistoricalIdentityAfterLaterRenameAndDeletion() throws Exception {
+        var definition=fields.create(context,optionCommand(List.of(new CustomFieldDefinitionCommand.Option(null,"English",0,true),new CustomFieldDefinitionCommand.Option(null,"French",1,true))));
+        var stored=options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(definition.getId());
+        UUID english=stored.get(0).getId(),french=stored.get(1).getId();
+        definition=fields.replace(context,definition.getId(),optionCommand(List.of(new CustomFieldDefinitionCommand.Option(english,"English",1,false),new CustomFieldDefinitionCommand.Option(french,"French",0,true))),definition.getVersion());
+        var change=store.pageBeforeRevision(null,1).getFirst();
+        definition=fields.replace(context,definition.getId(),optionCommand(List.of(new CustomFieldDefinitionCommand.Option(english,"Later English",1,false),new CustomFieldDefinitionCommand.Option(french,"Later French",0,true))),definition.getVersion());
+        fields.delete(context,definition.getId(),definition.getVersion());
+        var response=mvc.perform(get("/api/history/"+change.id()).with(login(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString();
+        var events=json.readTree(response).get("events");assertThat(events.size()).isEqualTo(3);
+        Set<String> projected=new HashSet<>();
+        for(var event:events){
+            var identity=event.get("changes").get(0);assertThat(identity.get("field").asString()).isEqualTo("option");
+            var previous=identity.get("previous").get("references").get(0);var current=identity.get("current").get("references").get(0);
+            assertThat(previous).isEqualTo(current);assertThat(current.get("type").asString()).isEqualTo("option");
+            String label=current.get("displayName").asString();assertThat(current.get("id").asString()).isEqualTo(label.equals("English")?english.toString():french.toString());
+            assertThat(event.get("prose").asString()).contains("Languages option “"+label+"”");projected.add(event.get("eventType").asString()+":"+label);
+        }
+        assertThat(projected).containsExactlyInAnyOrder("profile-field.option-activation-changed:English","profile-field.options-reordered:English","profile-field.options-reordered:French");
+        assertThat(response).doesNotContain("Later English","Later French","displayArguments","payload");
+    }
+    private static CustomFieldDefinitionCommand optionCommand(List<CustomFieldDefinitionCommand.Option> options){return new CustomFieldDefinitionCommand("languages",CustomFieldType.SINGLE_SELECT,"Languages",null,"Profile",0,true,true,options);}
 }

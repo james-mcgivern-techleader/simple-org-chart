@@ -1,6 +1,6 @@
 # ADR-0014 - Use a transactional semantic event ledger
 
-* Date: 2026-12-03
+* Date: 2026-12-02
 * Status: ACCEPTED
 * Decision owner: James
 * Contributors: Codex (design, implementation, and drafting)

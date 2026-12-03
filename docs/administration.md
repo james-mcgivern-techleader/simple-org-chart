@@ -101,8 +101,9 @@ Set `organisation.history.verify-on-startup=true` to run a read-only integrity d
 application-ready event. For example, pass `--organisation.history.verify-on-startup=true` to the
 executable JAR. It is disabled by default. It reports healthy state, bounded divergence issue codes,
 or a blocked check without repairing anything or failing startup. Before setup establishes Version 0,
-there is no completed history to verify and the check reports blocked. The diagnostic uses the same
-replay budgets as historical reads; opt in deliberately when investigating or validating a restore.
+there is no completed history to verify: the integrity result carries `REPLAY_BLOCKED` and startup
+diagnostics report `outcome=DIVERGENCE` with that issue code. The diagnostic uses the same replay
+budgets as historical reads; opt in deliberately when investigating or validating a restore.
 Unexpected errors are reported without their exception text or personal data.
 
 Back up the live tables, ledger, checkpoints/fragments, retained blobs, cursor/version metadata and

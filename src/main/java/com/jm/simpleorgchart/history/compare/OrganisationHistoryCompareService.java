@@ -18,19 +18,23 @@ import static com.jm.simpleorgchart.history.compare.HistoryComparisonException.C
 @Service
 @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
 public class OrganisationHistoryCompareService {
+    /** 10,000 people x (100 values + 100 visibility flags + 50 links + 200 tags), plus catalogue headroom. */
+    public static final long DEFAULT_MAX_NESTED_ITEMS=5000000;
+    public static final long MAX_NESTED_ITEMS=10000000;
     private static final Logger LOG=LoggerFactory.getLogger(OrganisationHistoryCompareService.class);
     private final OrganisationHistoryStore store;
     private final OrganisationHistoryReplayService replay;
     private final JsonMapper json;
     private final int maxEntities;
-    private final long maxBytes,maxElapsedMs;
+    private final long maxNestedItems,maxBytes,maxElapsedMs;
     private final OrganisationHistoryDiffer differ=new OrganisationHistoryDiffer();
     public OrganisationHistoryCompareService(OrganisationHistoryStore store,OrganisationHistoryReplayService replay,JsonMapper json,
             @Value("${organisation.history.compare.max-entities:50000}") int maxEntities,
+            @Value("${organisation.history.compare.max-nested-items:"+DEFAULT_MAX_NESTED_ITEMS+"}") long maxNestedItems,
             @Value("${organisation.history.compare.max-response-bytes:16777216}") long maxBytes,
             @Value("${organisation.history.compare.max-elapsed-ms:20000}") long maxElapsedMs) {
-        this.store=store;this.replay=replay;this.json=json;this.maxEntities=maxEntities;this.maxBytes=maxBytes;this.maxElapsedMs=maxElapsedMs;
-        if(maxEntities<1||maxEntities>50000||maxBytes<1||maxBytes>16777216||maxElapsedMs<1)throw new IllegalArgumentException("Comparison budgets must fit the public contract");
+        this.store=store;this.replay=replay;this.json=json;this.maxEntities=maxEntities;this.maxNestedItems=maxNestedItems;this.maxBytes=maxBytes;this.maxElapsedMs=maxElapsedMs;
+        if(maxEntities<1||maxEntities>50000||maxNestedItems<1||maxNestedItems>MAX_NESTED_ITEMS||maxBytes<1||maxBytes>16777216||maxElapsedMs<1)throw new IllegalArgumentException("Comparison budgets must fit the documented bounds");
     }
     public HistoryBoundariesResponse boundaries() {
         try {
@@ -61,11 +65,21 @@ public class OrganisationHistoryCompareService {
     private HistoryBoundary resolve(Instant request){var resolved=replay.resolveAtOrBefore(request);return new HistoryBoundary(request,resolved.revision(),resolved.committedAt());}
     private static HistoryBoundary boundary(StoredOrganisationChangeSet change){return new HistoryBoundary(change.committedAt(),change.revision(),change.committedAt());}
     private void checkState(OrganisationHistoryState state,long started) {
-        long count=(long)state.people().size()+state.positions().size()+state.teams().size()+state.jobRoles().size()+state.fieldDefinitions().size();
-        for(var field:state.fieldDefinitions())count+=field.options().size();
-        for(var person:state.people())count+=(long)person.customValues().size()+person.hiddenFields().size()+(person.profile()==null?0:person.profile().links().size());
-        if(count>maxEntities)throw new HistoryComparisonException(HISTORY_COMPARISON_LIMIT);checkTime(started);
+        long entities=(long)state.people().size()+state.positions().size()+state.teams().size()+state.jobRoles().size()+state.fieldDefinitions().size();
+        if(entities>maxEntities)throw new HistoryComparisonException(HISTORY_COMPARISON_LIMIT);
+        // Nested values affect scan work, not the number of entities in either complete chart.
+        long nested=0;
+        for(var field:state.fieldDefinitions())nested=chargeNested(nested,field.options().size());
+        for(var person:state.people()) {
+            nested=chargeNested(nested,(long)person.customValues().size()+person.hiddenFields().size());
+            var profile=person.profile();
+            if(profile!=null)nested=chargeNested(nested,(long)profile.links().size()+profile.skills().size()+profile.expertise().size());
+            for(var value:person.customValues())if(value instanceof com.jm.simpleorgchart.personprofile.CustomProfileValue.MultiSelect selected)nested=chargeNested(nested,selected.optionIds().size());
+            checkTime(started);
+        }
+        checkTime(started);
     }
+    private long chargeNested(long used,long count){if(count>maxNestedItems-used)throw new HistoryComparisonException(HISTORY_COMPARISON_LIMIT);return used+count;}
     private void checkTime(long started){if((System.nanoTime()-started)/1_000_000>=maxElapsedMs)throw new HistoryComparisonException(HISTORY_COMPARISON_LIMIT);}
     private static HistoryComparisonException failure(RuntimeException exception) {
         for(Throwable cause=exception;cause!=null;cause=cause.getCause()) {

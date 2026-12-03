@@ -540,6 +540,7 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 			assertThat(schema.toString().toLowerCase(java.util.Locale.ROOT)).doesNotContain("payload","displayarguments","phonedigits","issuer","oidc","imagebytes","blob","checkpoint","persistence");
 		}
 		var operation=document.path("paths").path("/api/history/compare").path("get");
+		assertThat(operation.path("description").asString()).contains("50,000 top-level entities", "separate default budget of 5,000,000 per state, configurable up to 10,000,000").doesNotContain("50,000 entities/facets");
 		for(String date:List.of("from","to")){var parameter=queryParameter(operation,date);assertThat(parameter.path("required").asBoolean()).isTrue();assertThat(parameter.at("/schema/format").asString()).isEqualTo("date-time");assertThat(parameter.at("/schema/maxLength").asInt()).isEqualTo(35);}
 		assertThat(operation.at("/responses/422/headers/Cache-Control/schema/enum/0").asString()).isEqualTo("no-store");
 		assertThat(schemas.at("/HistoryDiff/properties/changes/maxItems").asInt()).isEqualTo(100000);

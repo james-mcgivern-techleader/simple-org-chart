@@ -23,6 +23,32 @@ class OrganisationHistoryComparePerformanceTests extends PostgresIntegrationTest
     @Autowired OrganisationHistoryCompareService compare;
     @Autowired JsonMapper json;
     @Autowired PlatformTransactionManager transactions;
+    @Test void oneHundredActiveFieldsWithVisibilityLinksAndTagsHaveMeasuredScanHeadroom() {
+        var base=populated(500,100,true);var time=Instant.parse("2026-01-01T00:00:00Z");
+        assertThat(base.fieldDefinitions()).hasSize(100).allSatisfy(f->assertThat(f.active()).isTrue());
+        assertThat(base.people()).allSatisfy(p->{assertThat(p.customValues()).hasSize(100);assertThat(p.hiddenFields()).hasSize(100);assertThat(p.profile().links()).hasSize(10);assertThat(p.profile().skills()).hasSize(20);assertThat(p.profile().expertise()).hasSize(20);});
+        store.appendBaseline(id(1),"Owner",time,base);
+        compare.compare(time,time);
+        long started=System.nanoTime();var response=compare.compare(time,time);long millis=(System.nanoTime()-started)/1_000_000;
+        int bytes=json.writeValueAsBytes(response).length;
+        System.out.println("COMPARE_RICH_PROFILE_BASELINE people=500 fields=100 nestedItems=125000 elapsedMs="+millis+" responseBytes="+bytes);
+        assertThat(response.fromChart().people()).hasSize(500);assertThat(response.toChart()).isEqualTo(response.fromChart());assertThat(response.diff().changes()).isEmpty();
+        // First warm measurement: 524ms / 440,291 bytes; >11x timing and >2x byte headroom.
+        assertThat(bytes).isLessThan(1024*1024);assertThat(millis).isLessThan(6000);
+    }
+    @Test void tenThousandPeopleWithThreeCustomValuesCompareCompletelyWithinResponseLimit() {
+        var base=populated(10000,3,false);var time=Instant.parse("2026-01-01T00:00:00Z");
+        assertThat(base.people()).hasSize(10000);assertThat(base.people()).allSatisfy(p->assertThat(p.customValues()).hasSize(3));
+        store.appendBaseline(id(1),"Owner",time,base);
+        compare.compare(time,time);
+        long started=System.nanoTime();var response=compare.compare(time,time);long millis=(System.nanoTime()-started)/1_000_000;
+        int bytes=json.writeValueAsBytes(response).length;
+        System.out.println("COMPARE_POPULATED_BASELINE people=10000 customValues=30000 elapsedMs="+millis+" responseBytes="+bytes);
+        assertThat(response.fromChart().people()).hasSize(10000);assertThat(response.fromChart().nodes()).hasSize(10000);
+        assertThat(response.toChart()).isEqualTo(response.fromChart());assertThat(response.diff().changes()).isEmpty();assertThat(response.diff().changedNodeIds()).isEmpty();
+        // First warm measurement: 356ms / 8,818,291 bytes; >11x timing headroom, unchanged public byte cap.
+        assertThat(bytes).isLessThan(16*1024*1024);assertThat(millis).isLessThan(4000);
+    }
     @Test void representativeReplayAndTwoCompleteChartsFitTheMeasuredBudget(org.springframework.boot.test.system.CapturedOutput output) {
         var positions=new ArrayList<Position>();var people=new ArrayList<Person>();
         for(int i=0;i<5000;i++){positions.add(new Position(id(20000+i),i==0?null:id(20000+(i-1)/4),null,id(2)));people.add(person(100000+i,"Person "+i,id(20000+i)));}

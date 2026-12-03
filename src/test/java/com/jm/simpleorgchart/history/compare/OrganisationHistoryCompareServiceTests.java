@@ -79,16 +79,16 @@ class OrganisationHistoryCompareServiceTests extends PostgresIntegrationTest {
         }
     }
     @Test void responseAndEntityBudgetsFailExplicitlyWithoutPartialResults() {
-        for(var limited:List.of(new OrganisationHistoryCompareService(store,replay,json,1,16777216,20000),new OrganisationHistoryCompareService(store,replay,json,50000,100,20000)))
+        for(var limited:List.of(new OrganisationHistoryCompareService(store,replay,json,1,5000000,16777216,20000),new OrganisationHistoryCompareService(store,replay,json,50000,5000000,100,20000)))
             assertThatThrownBy(()->limited.compare(start,start.plusSeconds(20))).isInstanceOf(HistoryComparisonException.class).hasMessage("HISTORY_COMPARISON_LIMIT");
     }
     @Test void configurationCannotExceedThePublicV1ContractBounds() {
-        assertThatThrownBy(()->new OrganisationHistoryCompareService(store,replay,json,50001,16777216,20000)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(()->new OrganisationHistoryCompareService(store,replay,json,50000,16777217,20000)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new OrganisationHistoryCompareService(store,replay,json,50001,5000000,16777216,20000)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new OrganisationHistoryCompareService(store,replay,json,50000,5000000,16777217,20000)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void replayResourceFailuresUseTheSanitizedComparisonLimitCode() {
         for(var limitedReplay:List.of(new OrganisationHistoryReplayService(store,stateCodec,blobs,1,100,67108864,10000),new OrganisationHistoryReplayService(store,stateCodec,blobs,100,1,67108864,10000),new OrganisationHistoryReplayService(store,stateCodec,blobs,100,100,1,10000))) {
-            var limited=new OrganisationHistoryCompareService(store,limitedReplay,json,50000,16777216,20000);
+            var limited=new OrganisationHistoryCompareService(store,limitedReplay,json,50000,5000000,16777216,20000);
             assertThatThrownBy(()->limited.compare(start,start.plusSeconds(20))).isInstanceOf(HistoryComparisonException.class).hasMessage("HISTORY_COMPARISON_LIMIT");
         }
     }

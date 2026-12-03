@@ -58,7 +58,9 @@ class AuthenticatedUserServiceTests {
 	void setUp() {
 		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
 		service = new AuthenticatedUserService(
-				userRepository, identityRepository, applicationSetupService, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+				userRepository, identityRepository, applicationSetupService, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class),
+				new com.jm.simpleorgchart.history.OrganisationChangeContextFactory(userRepository),
+				org.mockito.Mockito.mock(com.jm.simpleorgchart.history.OrganisationHistoryStateReader.class), org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
 	}
 
 	@Test
@@ -89,14 +91,14 @@ class AuthenticatedUserServiceTests {
 	}
 
 	@Test
-	void marksNewlyProvisionedUserAsChanged() {
+	void preCompletionProvisioningDoesNotCreateOrdinaryHistory() {
 		when(userRepository.findByEmail(EmailAddress.of("ada@example.com"))).thenReturn(Optional.empty());
 		when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		when(applicationSetupService.claimFirstLogin(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		service.provision(identity("Ada Lovelace", "Ada", "Lovelace", "ada@example.com"));
 
-		verify(organisationWrite).markChanged();
+		verify(organisationWrite, never()).record(any());
 	}
 
 	@Test
@@ -113,7 +115,7 @@ class AuthenticatedUserServiceTests {
 	}
 
 	@Test
-	void marksDifferentSynchronizedEmailBeforeTargetedUpdate() {
+	void preCompletionEmailSynchronizationRemainsInBaseline() {
 		User linked = user("Local Name", "before@example.com", Set.of(UserRole.USER));
 		when(identityRepository.findByIssuerAndSubject("https://issuer.example.com", "subject-123"))
 				.thenReturn(Optional.of(UserIdentity.link(linked, "https://issuer.example.com", "subject-123")));
@@ -124,8 +126,8 @@ class AuthenticatedUserServiceTests {
 		service.provision(identity("Provider Name", "Provider", "Name", "after@example.com"));
 
 		InOrder ordered = inOrder(organisationWrite, userRepository);
-		ordered.verify(organisationWrite).markChanged();
 		ordered.verify(userRepository).synchronizeEmail(linked.getId(), EmailAddress.of("after@example.com"));
+		verify(organisationWrite, never()).record(any());
 	}
 
 	@Test

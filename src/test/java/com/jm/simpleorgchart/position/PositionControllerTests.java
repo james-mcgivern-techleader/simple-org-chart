@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.position;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -45,6 +47,12 @@ import com.jm.simpleorgchart.user.UserService;
 @WebMvcTest(PositionController.class)
 class PositionControllerTests {
 
+	@MockitoBean private com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
+	@org.junit.jupiter.api.BeforeEach
+	void historyContext() {
+		org.mockito.Mockito.lenient().when(contexts.administrator(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(administrator());
+	}
+
 	@Autowired MockMvc mockMvc;
 	@MockitoBean PositionService positionService;
 	@MockitoBean UserService userService;
@@ -53,7 +61,7 @@ class PositionControllerTests {
 	void createUsesServerPositionIdentityAndReturnsExactNullableResponse() throws Exception {
 		JobRole role = JobRole.create("Engineer");
 		Position position = Position.create(null, null, role);
-		when(positionService.create(any())).thenReturn(position);
+		when(positionService.create(org.mockito.ArgumentMatchers.any(), any())).thenReturn(position);
 		when(positionService.findOccupant(position.getId())).thenReturn(Optional.empty());
 
 		mockMvc.perform(post("/api/positions").with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
@@ -69,7 +77,7 @@ class PositionControllerTests {
 				.andExpect(jsonPath("$.teamId").value(org.hamcrest.Matchers.nullValue()))
 				.andExpect(jsonPath("$.jobRoleId").value(role.getId().toString()))
 				.andExpect(jsonPath("$.occupant").value(org.hamcrest.Matchers.nullValue()));
-		verify(positionService).create(new PositionCommand(null, null, role.getId()));
+		verify(positionService).create(administrator(), new PositionCommand(null, null, role.getId()));
 	}
 
 	@Test
@@ -98,7 +106,7 @@ class PositionControllerTests {
 		Position position = Position.create(null, null, role);
 		User occupant = User.create(
 				"Person", EmailAddress.of("person@example.com"), position.getId(), Set.of(UserRole.USER));
-		when(userService.assignPosition(occupant.getId(), position.getId())).thenReturn(occupant);
+		when(userService.assignPosition(administrator(), occupant.getId(), position.getId())).thenReturn(occupant);
 		when(positionService.get(position.getId())).thenReturn(position);
 		when(positionService.findOccupant(position.getId())).thenReturn(Optional.of(occupant));
 
@@ -110,7 +118,7 @@ class PositionControllerTests {
 						""".formatted(occupant.getId())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.occupant.id").value(occupant.getId().toString()));
-		verify(userService).assignPosition(occupant.getId(), position.getId());
+		verify(userService).assignPosition(administrator(), occupant.getId(), position.getId());
 	}
 
 	@Test
@@ -134,8 +142,8 @@ class PositionControllerTests {
 				.content("{}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-		verify(positionService, never()).create(any());
-		verify(userService, never()).assignPosition(any(), any());
+		verify(positionService, never()).create(any(), any());
+		verify(userService, never()).assignPosition(any(), any(), any());
 	}
 
 	@Test
@@ -176,7 +184,7 @@ class PositionControllerTests {
 	void translatesStructuredOccupancyConstraintForOccupancyCommand() throws Exception {
 		UUID positionId = UUID.randomUUID();
 		UUID userId = UUID.randomUUID();
-		when(userService.assignPosition(userId, positionId))
+		when(userService.assignPosition(administrator(), userId, positionId))
 				.thenThrow(PostgresConstraintTestException.violation("ux_app_user_position_id"));
 
 		mockMvc.perform(put("/api/positions/{id}/occupant", positionId)
@@ -193,7 +201,7 @@ class PositionControllerTests {
 	@Test
 	void retainsTeamNotFoundProjection() throws Exception {
 		UUID teamId = UUID.randomUUID();
-		when(positionService.create(any())).thenThrow(new TeamNotFoundException(teamId));
+		when(positionService.create(org.mockito.ArgumentMatchers.any(), any())).thenThrow(new TeamNotFoundException(teamId));
 
 		assertPositionCreateNotFound("TEAM_NOT_FOUND");
 	}
@@ -201,7 +209,7 @@ class PositionControllerTests {
 	@Test
 	void retainsJobRoleNotFoundProjection() throws Exception {
 		UUID jobRoleId = UUID.randomUUID();
-		when(positionService.create(any())).thenThrow(new JobRoleNotFoundException(jobRoleId));
+		when(positionService.create(org.mockito.ArgumentMatchers.any(), any())).thenThrow(new JobRoleNotFoundException(jobRoleId));
 
 		assertPositionCreateNotFound("JOB_ROLE_NOT_FOUND");
 	}
@@ -210,7 +218,7 @@ class PositionControllerTests {
 	void retainsUserNotFoundProjectionForOccupancyCommand() throws Exception {
 		UUID positionId = UUID.randomUUID();
 		UUID userId = UUID.randomUUID();
-		when(userService.assignPosition(userId, positionId)).thenThrow(new UserNotFoundException(userId));
+		when(userService.assignPosition(administrator(), userId, positionId)).thenThrow(new UserNotFoundException(userId));
 
 		mockMvc.perform(put("/api/positions/{id}/occupant", positionId)
 				.with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
@@ -225,7 +233,7 @@ class PositionControllerTests {
 	private void assertPositionConstraint(String constraint, int expectedStatus, String code, String message)
 			throws Exception {
 		UUID jobRoleId = UUID.randomUUID();
-		when(positionService.create(any())).thenThrow(PostgresConstraintTestException.violation(constraint));
+		when(positionService.create(org.mockito.ArgumentMatchers.any(), any())).thenThrow(PostgresConstraintTestException.violation(constraint));
 
 		mockMvc.perform(post("/api/positions").with(login(UUID.randomUUID(), UserRole.ADMIN)).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)

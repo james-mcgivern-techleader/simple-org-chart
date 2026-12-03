@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -59,8 +61,8 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 		User second = saveAdministrator("Second", "second@example.com");
 
 		assertOnlyFirstTransactionCommits(
-				() -> userService.replace(first.getId(), second.getId(), demotion(second)),
-				() -> userService.replace(second.getId(), first.getId(), demotion(first)));
+				() -> userService.replace(administrator(first.getId()), second.getId(), demotion(second)),
+				() -> userService.replace(administrator(second.getId()), first.getId(), demotion(first)));
 
 		assertThat(userRepository.findById(first.getId()).orElseThrow().getRoles())
 				.containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
@@ -74,8 +76,8 @@ class AdministratorConcurrencyTests extends PostgresIntegrationTest {
 		User second = saveAdministrator("Second", "second@example.com");
 
 		assertOnlyFirstTransactionCommits(
-				() -> userService.replace(first.getId(), second.getId(), demotion(second)),
-				() -> userService.delete(second.getId(), first.getId()));
+				() -> userService.replace(administrator(first.getId()), second.getId(), demotion(second)),
+				() -> userService.delete(administrator(second.getId()), first.getId()));
 
 		assertThat(userRepository.count()).isEqualTo(2);
 		assertThat(userRepository.findById(first.getId()).orElseThrow().getRoles())

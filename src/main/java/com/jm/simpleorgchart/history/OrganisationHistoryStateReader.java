@@ -27,6 +27,7 @@ import com.jm.simpleorgchart.setup.ApplicationSetupRepository;
 import com.jm.simpleorgchart.setup.SetupStep;
 import com.jm.simpleorgchart.team.TeamRepository;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.user.User;
 
 /** Logical snapshots share the existing setup-row serialization boundary and exclude identities and versions. */
 @Component
@@ -69,11 +70,8 @@ public class OrganisationHistoryStateReader {
 		}
 		return new OrganisationHistoryState(
 				new OrganisationHistoryState.CompletedSetup(currentSetup.getOwnerUserId(), currentSetup.getJobRoleId(), currentSetup.getTeamId()),
-				people.findAll().stream().map(person -> new OrganisationHistoryState.Person(person.getId(), person.getFullName(), person.getEmail(),
-						person.getPositionId(), person.getSupplierName(), person.getRoles(), person.getOnboardingState(),
-						profile(profileByPerson.get(person.getId())), valuesByPerson.getOrDefault(person.getId(), List.of()).stream().map(PersonCustomFieldValue::toValue).toList(),
-						hiddenByPerson.getOrDefault(person.getId(), List.of()).stream().map(hidden -> new OrganisationHistoryState.HiddenField(hidden.getFieldDefinitionId())).toList(),
-						photoByPerson.get(person.getId()))).toList(),
+				people.findAll().stream().map(person -> person(person, profileByPerson.get(person.getId()),
+						valuesByPerson.getOrDefault(person.getId(), List.of()), hiddenByPerson.getOrDefault(person.getId(), List.of()), photoByPerson.get(person.getId()))).toList(),
 				positions.findAll().stream().map(position -> new OrganisationHistoryState.Position(position.getId(), position.getManagerPositionId(), position.getTeamId(), position.getJobRole().getId())).toList(),
 				teams.findAll().stream().map(team -> new OrganisationHistoryState.Team(team.getId(), team.getName(), team.getColour())).toList(),
 				roles.findAll().stream().map(role -> new OrganisationHistoryState.JobRole(role.getId(), role.getName())).toList(),
@@ -81,6 +79,24 @@ public class OrganisationHistoryStateReader {
 						field.getSystemFieldShape(), field.getCustomFieldType(), field.getLabel(), field.getHelpText(), field.getDisplaySection(), field.getDisplayOrder(),
 						field.isActive(), field.isUserHideable(), field.isKeyLocked(), field.isTypeLocked(), field.isHideabilityLocked(), field.isDeletionLocked(),
 						optionsByDefinition.getOrDefault(field.getId(), List.of()).stream().map(option -> new OrganisationHistoryState.FieldOption(option.getId(), option.getLabel(), option.getDisplayOrder(), option.isActive())).toList())).toList());
+	}
+
+	/** Snapshot one locked person without loading the whole organisation or photo bytes. */
+	@Transactional
+	public OrganisationHistoryState.Person readPerson(User person) {
+		var digests = entityManager.createQuery("select photo.digest from PersonPhoto photo where photo.personId = :id", String.class)
+				.setParameter("id", person.getId()).getResultList();
+		return person(person, profiles.findById(person.getId()).orElse(null),
+				values.findAllByPersonIdOrderByDefinitionId(person.getId()), visibility.findAllByPersonId(person.getId()),
+				digests.isEmpty() ? null : new OrganisationHistoryState.PhotoDigest(digests.getFirst()));
+	}
+
+	private static OrganisationHistoryState.Person person(User person, PersonProfile profile,
+			List<PersonCustomFieldValue> values, List<PersonFieldVisibility> hidden, OrganisationHistoryState.PhotoDigest photo) {
+		return new OrganisationHistoryState.Person(person.getId(), person.getFullName(), person.getEmail(), person.getPositionId(),
+				person.getSupplierName(), person.getRoles(), person.getOnboardingState(), profile(profile),
+				values.stream().map(PersonCustomFieldValue::toValue).toList(),
+				hidden.stream().map(value -> new OrganisationHistoryState.HiddenField(value.getFieldDefinitionId())).toList(), photo);
 	}
 
 	private static OrganisationHistoryState.StandardProfile profile(PersonProfile profile) {

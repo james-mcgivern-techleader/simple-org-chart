@@ -3,6 +3,9 @@ package com.jm.simpleorgchart.team;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.core.Authentication;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
 
 import jakarta.validation.Valid;
 
@@ -28,17 +31,19 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 public class TeamController {
 
 	private final TeamService service;
+	private final OrganisationChangeContextFactory contexts;
 
-	public TeamController(TeamService service) {
+	public TeamController(TeamService service, OrganisationChangeContextFactory contexts) {
 		this.service = service;
+		this.contexts = contexts;
 	}
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "createTeam")
 	@ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
-	public ResponseEntity<TeamResponse> create(@Valid @RequestBody TeamRequest request) {
-		TeamResponse response = TeamResponse.from(service.create(request.name(), request.colour()));
+	public ResponseEntity<TeamResponse> create(Authentication authentication, @Valid @RequestBody TeamRequest request) {
+		TeamResponse response = TeamResponse.from(service.create(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), request.name(), request.colour()));
 		return ResponseEntity.created(URI.create("/api/teams/" + response.id())).body(response);
 	}
 
@@ -64,16 +69,16 @@ public class TeamController {
 	@PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "replaceTeam")
-	public TeamResponse replace(@PathVariable UUID id, @Valid @RequestBody TeamRequest request) {
-		return TeamResponse.from(service.replace(id, request.name(), request.colour()));
+	public TeamResponse replace(Authentication authentication, @PathVariable UUID id, @Valid @RequestBody TeamRequest request) {
+		return TeamResponse.from(service.replace(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), id, request.name(), request.colour()));
 	}
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "deleteTeam")
 	@ApiResponse(responseCode = "204", description = "Deleted", content = @Content)
-	public ResponseEntity<Void> delete(@PathVariable UUID id) {
-		service.delete(id);
+	public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
+		service.delete(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), id);
 		return ResponseEntity.noContent().build();
 	}
 }

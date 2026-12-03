@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.orgchart;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -138,7 +140,7 @@ class OrgChartApiComponentTests extends PostgresIntegrationTest {
 	@Test void deletingManagerOccupantLeavesIdenticalForestTopology() throws Exception {
 		User managerUser = users.saveAndFlush(User.create("Manager", EmailAddress.of("manager@example.com"), manager.getId(), Set.of(UserRole.USER)));
 		JsonNode before = body("");
-		userService.delete(reader.getId(), managerUser.getId());
+		userService.delete(administrator(reader.getId()), managerUser.getId());
 		JsonNode after = body("");
 		assertThat(after.at("/0/reports/0/occupancy").stringValue()).isEqualTo("VACANT");
 		assertThat(after.at("/0/reports/0/occupant").isNull()).isTrue();

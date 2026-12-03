@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.jobrole;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -30,6 +32,12 @@ import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 @WebMvcTest(JobRoleController.class)
 class JobRoleControllerTests {
 
+	@MockitoBean private com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
+	@org.junit.jupiter.api.BeforeEach
+	void historyContext() {
+		org.mockito.Mockito.lenient().when(contexts.administrator(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(administrator());
+	}
+
 	@Autowired
 	private MockMvc mockMvc;
 
@@ -38,11 +46,11 @@ class JobRoleControllerTests {
 
 	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
-		when(service.create(anyString())).thenThrow(
+		when(service.create(org.mockito.ArgumentMatchers.any(), anyString())).thenThrow(
 				PostgresConstraintTestException.violation("ux_job_role_name_lower"));
 
 		mockMvc.perform(post("/api/job-roles")
-				.with(oidcLogin().oidcUser(principal()))
+				.with(login())
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Engineer\"}"))
@@ -55,17 +63,25 @@ class JobRoleControllerTests {
 
 	@Test
 	void translatesStructuredPositionReferenceConstraint() throws Exception {
-		when(service.create(anyString())).thenThrow(
+		when(service.create(org.mockito.ArgumentMatchers.any(), anyString())).thenThrow(
 				PostgresConstraintTestException.violation("fk_org_position_job_role"));
 
 		mockMvc.perform(post("/api/job-roles")
-				.with(oidcLogin().oidcUser(principal()))
+				.with(login())
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Engineer\"}"))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("JOB_ROLE_IN_USE"))
 				.andExpect(jsonPath("$.message").value("Job role is assigned to one or more positions"));
+	}
+
+	private static org.springframework.test.web.servlet.request.RequestPostProcessor login() {
+		return request -> {
+			var principal = principal();
+			request.setUserPrincipal(new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(principal, principal.getAuthorities(), "test"));
+			return request;
+		};
 	}
 
 	private static LocalOidcUser principal() {

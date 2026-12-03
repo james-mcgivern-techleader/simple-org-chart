@@ -81,6 +81,7 @@ class OrganisationHistoryStateReaderTests extends PostgresIntegrationTest {
 
 		var state = reader.readCurrent();
 		var person = state.people().getFirst();
+		assertThat(reader.readPerson(owner)).isEqualTo(person);
 		assertThat(person.id()).isEqualTo(owner.getId());
 		assertThat(person.fullName()).isEqualTo("  Exact Name  ");
 		assertThat(jdbc.queryForObject("SELECT full_name FROM app_user WHERE id=?", String.class, owner.getId())).isEqualTo("  Exact Name  ");

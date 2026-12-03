@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,17 +35,19 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 public class UserController {
 
 	private final UserService service;
+	private final OrganisationChangeContextFactory contexts;
 
-	public UserController(UserService service) {
+	public UserController(UserService service, OrganisationChangeContextFactory contexts) {
 		this.service = service;
+		this.contexts = contexts;
 	}
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
 	@Operation(operationId = "createUser")
 	@ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
-	public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
-		UserResponse response = UserResponse.from(service.create(request.toCommand()));
+	public ResponseEntity<UserResponse> create(Authentication authentication, @Valid @RequestBody UserRequest request) {
+		UserResponse response = UserResponse.from(service.create(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), request.toCommand()));
 		return ResponseEntity.created(URI.create("/api/users/" + response.id())).body(response);
 	}
 
@@ -93,7 +96,7 @@ public class UserController {
 			Authentication authentication,
 			@PathVariable UUID id,
 			@Valid @RequestBody UserRequest request) {
-		return UserResponse.from(service.replace(localUserId(authentication), id, request.toCommand()));
+		return UserResponse.from(service.replace(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), id, request.toCommand()));
 	}
 
 	@DeleteMapping("/{id}")
@@ -101,11 +104,8 @@ public class UserController {
 	@Operation(operationId = "deleteUser")
 	@ApiResponse(responseCode = "204", description = "Deleted", content = @Content)
 	public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
-		service.delete(localUserId(authentication), id);
+		service.delete(contexts.administrator((LocalOidcUser) authentication.getPrincipal(), null), id);
 		return ResponseEntity.noContent().build();
 	}
 
-	private static UUID localUserId(Authentication authentication) {
-		return ((LocalOidcUser) authentication.getPrincipal()).localUserId();
-	}
 }

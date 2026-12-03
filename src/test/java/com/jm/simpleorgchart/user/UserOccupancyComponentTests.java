@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -76,15 +78,15 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 				"Person", EmailAddress.of("person@example.com"), former.getId(), null, Set.of(UserRole.USER)));
 		long before = revision();
 
-		userService.assignPosition(user.getId(), former.getId());
+		userService.assignPosition(administrator(), user.getId(), former.getId());
 
 		assertThat(revision()).isEqualTo(before);
-		userService.assignPosition(user.getId(), destination.getId());
+		userService.assignPosition(administrator(), user.getId(), destination.getId());
 		assertThat(users.findById(user.getId()).orElseThrow().getPositionId()).isEqualTo(destination.getId());
 		assertThat(positions.findById(former.getId())).isPresent();
 		assertThat(positions.findById(report.getId()).orElseThrow().getManagerPositionId()).isEqualTo(former.getId());
 
-		userService.delete(UUID.randomUUID(), user.getId());
+		userService.delete(administrator(UUID.randomUUID()), user.getId());
 
 		assertThat(users.findById(user.getId())).isEmpty();
 		assertThat(positions.findById(destination.getId())).isPresent();
@@ -102,7 +104,7 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 				"Second", EmailAddress.of("second@example.com"), secondPosition.getId(), null, Set.of(UserRole.USER)));
 		long before = revision();
 
-		assertThatThrownBy(() -> userService.assignPosition(second.getId(), firstPosition.getId()))
+		assertThatThrownBy(() -> userService.assignPosition(administrator(), second.getId(), firstPosition.getId()))
 				.isInstanceOf(PositionOccupiedException.class);
 
 		assertThat(users.findById(first.getId()).orElseThrow().getPositionId()).isEqualTo(firstPosition.getId());

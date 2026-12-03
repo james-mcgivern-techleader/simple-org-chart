@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.jobrole;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,14 +46,14 @@ class JobRoleServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new JobRoleService(repository, positionRepository, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
-		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		lenient().when(organisationWriteGuard.lock(administrator())).thenReturn(organisationWrite);
 	}
 
 	@Test
 	void createsJobRoleWithUuidV7() {
 		when(repository.save(any(JobRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-		JobRole created = service.create("Engineer");
+		JobRole created = service.create(administrator(), "Engineer");
 
 		assertThat(created.getId().version()).isEqualTo(7);
 		assertThat(created.getName()).isEqualTo("Engineer");
@@ -62,22 +64,22 @@ class JobRoleServiceTests {
 	void trimsNameBeforeCreating() {
 		when(repository.save(any(JobRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-		JobRole created = service.create(" CTO ");
+		JobRole created = service.create(administrator(), " CTO ");
 
 		assertThat(created.getName()).isEqualTo("CTO");
 		verify(repository).existsByNameIgnoreCase("CTO");
 		verify(repository).save(created);
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
-		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).existsByNameIgnoreCase("CTO");
+		writeOrder.verify(organisationWrite).record(any());
 	}
 
 	@Test
 	void rejectsDuplicateNameOnCreate() {
 		when(repository.existsByNameIgnoreCase("engineer")).thenReturn(true);
 
-		assertThatThrownBy(() -> service.create("engineer"))
+		assertThatThrownBy(() -> service.create(administrator(), "engineer"))
 				.isInstanceOf(DuplicateJobRoleNameException.class);
 		verify(repository, never()).save(any());
 	}
@@ -86,7 +88,7 @@ class JobRoleServiceTests {
 	void rejectsWhitespacePaddedDuplicateName() {
 		when(repository.existsByNameIgnoreCase("cto")).thenReturn(true);
 
-		assertThatThrownBy(() -> service.create(" cto "))
+		assertThatThrownBy(() -> service.create(administrator(), " cto "))
 				.isInstanceOf(DuplicateJobRoleNameException.class);
 		verify(repository, never()).save(any());
 	}
@@ -97,14 +99,14 @@ class JobRoleServiceTests {
 		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
 		when(repository.existsByNameIgnoreCaseAndIdNot("ENGINEER", role.getId())).thenReturn(false);
 
-		JobRole renamed = service.replace(role.getId(), " ENGINEER ");
+		JobRole renamed = service.replace(administrator(), role.getId(), " ENGINEER ");
 
 		assertThat(renamed).isSameAs(role);
 		assertThat(renamed.getName()).isEqualTo("ENGINEER");
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
-		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).findById(role.getId());
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWrite).record(any());
 	}
 
 	@Test
@@ -113,7 +115,7 @@ class JobRoleServiceTests {
 		when(repository.findById(role.getId())).thenReturn(Optional.of(role));
 		when(repository.existsByNameIgnoreCaseAndIdNot("ENGINEER", role.getId())).thenReturn(true);
 
-		assertThatThrownBy(() -> service.replace(role.getId(), "ENGINEER"))
+		assertThatThrownBy(() -> service.replace(administrator(), role.getId(), "ENGINEER"))
 				.isInstanceOf(DuplicateJobRoleNameException.class);
 		assertThat(role.getName()).isEqualTo("Designer");
 	}
@@ -124,9 +126,9 @@ class JobRoleServiceTests {
 		when(repository.findById(missingId)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.get(missingId)).isInstanceOf(JobRoleNotFoundException.class);
-		assertThatThrownBy(() -> service.replace(missingId, "Missing"))
+		assertThatThrownBy(() -> service.replace(administrator(), missingId, "Missing"))
 				.isInstanceOf(JobRoleNotFoundException.class);
-		assertThatThrownBy(() -> service.delete(missingId)).isInstanceOf(JobRoleNotFoundException.class);
+		assertThatThrownBy(() -> service.delete(administrator(), missingId)).isInstanceOf(JobRoleNotFoundException.class);
 		verify(repository, never()).delete(any());
 	}
 
@@ -137,14 +139,14 @@ class JobRoleServiceTests {
 		org.mockito.Mockito.doThrow(PostgresConstraintTestException.violation("fk_org_position_job_role"))
 				.when(repository).flush();
 
-		assertThatThrownBy(() -> service.delete(role.getId()))
+		assertThatThrownBy(() -> service.delete(administrator(), role.getId()))
 				.isInstanceOf(JobRoleInUseException.class);
 
 		verify(repository).delete(role);
 		verify(repository).flush();
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
-		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).findById(role.getId());
+		verify(organisationWrite, never()).record(any());
 	}
 }

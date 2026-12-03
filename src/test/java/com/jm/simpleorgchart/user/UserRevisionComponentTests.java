@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Set;
@@ -42,14 +44,14 @@ class UserRevisionComponentTests extends PostgresIntegrationTest {
 		Position position = position(role);
 		long before = revision();
 
-		UUID userId = transaction().execute(status -> userService.create(command(
+		UUID userId = transaction().execute(status -> userService.create(administrator(), command(
 				"Created", "created@example.com", position.getId(), Set.of(UserRole.USER))).getId());
 
 		assertThat(revision()).isEqualTo(before + 1);
 		Boolean createdExists = transaction().execute(status -> users.existsById(userId));
 		assertThat(createdExists).isTrue();
 
-		transaction().executeWithoutResult(status -> userService.delete(UUID.randomUUID(), userId));
+		transaction().executeWithoutResult(status -> userService.delete(administrator(UUID.randomUUID()), userId));
 
 		assertThat(revision()).isEqualTo(before + 2);
 		Boolean deletedExists = transaction().execute(status -> users.existsById(userId));
@@ -66,19 +68,19 @@ class UserRevisionComponentTests extends PostgresIntegrationTest {
 		long before = revision();
 
 		transaction().executeWithoutResult(status -> userService.replace(
-				UUID.randomUUID(), user.getId(), command(
+				administrator(UUID.randomUUID()), user.getId(), command(
 						"Changed", "changed@example.com", original.getId(), Set.of(UserRole.USER))));
 		assertThat(revision()).isEqualTo(before + 1);
 
 		transaction().executeWithoutResult(status -> userService.replace(
-				UUID.randomUUID(), user.getId(), command(
+				administrator(UUID.randomUUID()), user.getId(), command(
 						"Changed", "changed@example.com", original.getId(), Set.of(UserRole.USER))));
 		assertThat(revision()).isEqualTo(before + 1);
 
-		transaction().executeWithoutResult(status -> userService.assignPosition(user.getId(), destination.getId()));
+		transaction().executeWithoutResult(status -> userService.assignPosition(administrator(), user.getId(), destination.getId()));
 		assertThat(revision()).isEqualTo(before + 2);
 
-		transaction().executeWithoutResult(status -> userService.assignPosition(user.getId(), destination.getId()));
+		transaction().executeWithoutResult(status -> userService.assignPosition(administrator(), user.getId(), destination.getId()));
 		assertThat(revision()).isEqualTo(before + 2);
 	}
 

@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
@@ -34,8 +36,14 @@ class UserServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository.class));
-		when(guard.lock()).thenReturn(write);
+		var snapshots = org.mockito.Mockito.mock(com.jm.simpleorgchart.history.OrganisationHistoryStateReader.class);
+		org.mockito.Mockito.lenient().when(snapshots.readPerson(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+			User person = call.getArgument(0);
+			return new com.jm.simpleorgchart.history.OrganisationHistoryState.Person(person.getId(), person.getFullName(), person.getEmail(), person.getPositionId(),
+					person.getSupplierName(), person.getRoles(), person.getOnboardingState(), null, java.util.List.of(), java.util.List.of(), null);
+		});
+		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository.class), snapshots);
+		when(guard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(write);
 	}
 
 	@Test
@@ -44,11 +52,11 @@ class UserServiceTests {
 		when(positions.get(position.getId())).thenReturn(position);
 		when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
 
-		User created = service.create(new UserCommand(
+		User created = service.create(administrator(), new UserCommand(
 				"Person", "person@example.com", position.getId(), Set.of(UserRole.USER)));
 
 		assertThat(created.getPositionId()).isEqualTo(position.getId());
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -61,11 +69,11 @@ class UserServiceTests {
 		when(positions.get(target.getId())).thenReturn(target);
 		when(repository.findByPositionId(target.getId())).thenReturn(Optional.of(occupant));
 
-		assertThatThrownBy(() -> service.assignPosition(user.getId(), target.getId()))
+		assertThatThrownBy(() -> service.assignPosition(administrator(), user.getId(), target.getId()))
 				.isInstanceOf(PositionOccupiedException.class);
 
 		assertThat(user.getPositionId()).isEqualTo(currentPosition);
-		verify(write, never()).markChanged();
+		verify(write, never()).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -75,10 +83,10 @@ class UserServiceTests {
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 		when(positions.get(position.getId())).thenReturn(position);
 
-		assertThat(service.assignPosition(user.getId(), position.getId())).isSameAs(user);
+		assertThat(service.assignPosition(administrator(), user.getId(), position.getId())).isSameAs(user);
 
 		verify(repository, never()).findByPositionId(position.getId());
-		verify(write, never()).markChanged();
+		verify(write, never()).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -87,10 +95,10 @@ class UserServiceTests {
 				"Person", EmailAddress.of("person@example.com"), UUID.randomUUID(), Set.of(UserRole.USER));
 		when(repository.findById(user.getId())).thenReturn(Optional.of(user));
 
-		service.delete(UUID.randomUUID(), user.getId());
+		service.delete(administrator(UUID.randomUUID()), user.getId());
 
 		verify(repository).delete(user);
 		verify(repository).flush();
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 	}
 }

@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.directory;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -49,8 +51,8 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void searchIncludesOnlyPositionedDirectoryPeopleAndUsesFriendlyNameFallbackWithoutHiddenMarkers() {
-		UUID role = roles.create("Engineer").getId();
-		UUID team = teams.create("Platform", "#ffffff").getId();
+		UUID role = roles.create(administrator(), "Engineer").getId();
+		UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
 		User employee = person("Employee", "employee@example.test", null, team, role, Set.of(UserRole.USER));
 		User contractor = person("Contractor", "contractor@example.test", null, team, role, Set.of(UserRole.USER), "Acme");
 		User administrator = person("Administrator", "admin@example.test", null, team, role, Set.of(UserRole.USER, UserRole.ADMIN));
@@ -71,16 +73,16 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void relationshipsStopAtVacanciesAndOnlyExposeOccupiedImmediateReportsAndSameTeamPeers() {
-		UUID role = roles.create("Engineer").getId();
-		UUID team = teams.create("Platform", "#ffffff").getId();
-		UUID root = positions.create(new PositionCommand(null, team, role)).getId();
-		UUID vacancy = positions.create(new PositionCommand(root, team, role)).getId();
-		UUID child = positions.create(new PositionCommand(vacancy, team, role)).getId();
-		UUID occupiedReport = positions.create(new PositionCommand(child, team, role)).getId();
-		UUID emptyReport = positions.create(new PositionCommand(child, team, role)).getId();
-		User rootUser = users.create(new UserCommand("Root", "root@example.test", root, Set.of(UserRole.USER)));
-		User childUser = users.create(new UserCommand("Child", "child@example.test", child, Set.of(UserRole.USER)));
-		User reportUser = users.create(new UserCommand("Report", "report@example.test", occupiedReport, Set.of(UserRole.USER)));
+		UUID role = roles.create(administrator(), "Engineer").getId();
+		UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
+		UUID root = positions.create(administrator(), new PositionCommand(null, team, role)).getId();
+		UUID vacancy = positions.create(administrator(), new PositionCommand(root, team, role)).getId();
+		UUID child = positions.create(administrator(), new PositionCommand(vacancy, team, role)).getId();
+		UUID occupiedReport = positions.create(administrator(), new PositionCommand(child, team, role)).getId();
+		UUID emptyReport = positions.create(administrator(), new PositionCommand(child, team, role)).getId();
+		User rootUser = users.create(administrator(), new UserCommand("Root", "root@example.test", root, Set.of(UserRole.USER)));
+		User childUser = users.create(administrator(), new UserCommand("Child", "child@example.test", child, Set.of(UserRole.USER)));
+		User reportUser = users.create(administrator(), new UserCommand("Report", "report@example.test", occupiedReport, Set.of(UserRole.USER)));
 		assertThat(emptyReport).isNotNull();
 
 		var detail = directory.get(childUser.getId()).orElseThrow();
@@ -93,8 +95,8 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void hiddenPreferredNameFallsBackToFullNameOnEverySummarySurface() {
-		UUID role = roles.create("Engineer").getId();
-		UUID team = teams.create("Platform", "#ffffff").getId();
+		UUID role = roles.create(administrator(), "Engineer").getId();
+		UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
 		User manager = person("Manager", "manager@example.test", null, team, role, Set.of(UserRole.USER));
 		User hidden = person("Hidden Full", "hidden@example.test", manager.getPositionId(), team, role, Set.of(UserRole.USER));
 		User peer = person("Peer", "peer@example.test", manager.getPositionId(), team, role, Set.of(UserRole.USER));
@@ -112,12 +114,12 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void relationshipReadsRequireAnEligibleSelectedSubjectAndDetailPreviewsOnlyTenManagers() {
-		UUID role = roles.create("Engineer").getId();
-		UUID team = teams.create("Platform", "#ffffff").getId();
-		UUID ineligiblePosition = positions.create(new PositionCommand(null, team, role)).getId();
+		UUID role = roles.create(administrator(), "Engineer").getId();
+		UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
+		UUID ineligiblePosition = positions.create(administrator(), new PositionCommand(null, team, role)).getId();
 		User provisioned = provisioning.provision(new com.jm.simpleorgchart.auth.OidcIdentity(
 				"https://issuer.example.test", "ineligible-subject", "ineligible@example.test", true, "Ineligible", null, null));
-		users.assignPosition(provisioned.getId(), ineligiblePosition);
+		users.assignPosition(administrator(), provisioned.getId(), ineligiblePosition);
 		person("Visible report", "visible-report@example.test", ineligiblePosition, team, role, Set.of(UserRole.USER));
 		assertThat(directory.directReports(provisioned.getId(), new DirectoryPageRequest("", 0, 25)).items()).isEmpty();
 		assertThat(directory.peers(provisioned.getId(), new DirectoryPageRequest("", 0, 25)).items()).isEmpty();
@@ -135,8 +137,8 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void detailEmitsEveryActiveTypedCustomValueButOmitsEmptyInactiveAndArchivedSelections() {
-		UUID role = roles.create("Engineer").getId();
-		UUID team = teams.create("Platform", "#ffffff").getId();
+		UUID role = roles.create(administrator(), "Engineer").getId();
+		UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
 		User person = person("Typed", "typed@example.test", null, team, role, Set.of(UserRole.USER));
 		ProfileFieldDefinition shortText = definition("customShort", CustomFieldType.SHORT_TEXT, List.of());
 		ProfileFieldDefinition longText = definition("customLong", CustomFieldType.LONG_TEXT, List.of());
@@ -177,8 +179,8 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 		return person(name, email, manager, team, role, roles, null);
 	}
 	private User person(String name, String email, UUID manager, UUID team, UUID role, Set<UserRole> roles, String supplier) {
-		UUID position = positions.create(new PositionCommand(manager, team, role)).getId();
-		return users.create(new UserCommand(name, email, position, supplier, roles));
+		UUID position = positions.create(administrator(), new PositionCommand(manager, team, role)).getId();
+		return users.create(administrator(), new UserCommand(name, email, position, supplier, roles));
 	}
 	private static StandardProfileCommand standard(String preferredName) {
 		return new StandardProfileCommand(preferredName, null, null, null, null, null, null, List.of(), List.of(), List.of());

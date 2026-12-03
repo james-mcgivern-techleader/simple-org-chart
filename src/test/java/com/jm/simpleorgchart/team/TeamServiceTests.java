@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.team;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,29 +51,29 @@ class TeamServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new TeamService(repository, positionRepository, organisationWriteGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
-		lenient().when(organisationWriteGuard.lock()).thenReturn(organisationWrite);
+		lenient().when(organisationWriteGuard.lock(administrator())).thenReturn(organisationWrite);
 	}
 
 	@Test
 	void trimsNameBeforeCreating() {
 		when(repository.save(any(Team.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-		Team created = service.create(" Platform ", "#123456");
+		Team created = service.create(administrator(), " Platform ", "#123456");
 
 		assertThat(created.getName()).isEqualTo("Platform");
 		verify(repository).existsByNameIgnoreCase("Platform");
 		verify(repository).save(created);
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
-		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).existsByNameIgnoreCase("Platform");
+		writeOrder.verify(organisationWrite).record(any());
 	}
 
 	@Test
 	void rejectsWhitespacePaddedDuplicateName() {
 		when(repository.existsByNameIgnoreCase("platform")).thenReturn(true);
 
-		assertThatThrownBy(() -> service.create(" platform ", "#123456"))
+		assertThatThrownBy(() -> service.create(administrator(), " platform ", "#123456"))
 				.isInstanceOf(DuplicateTeamNameException.class);
 		verify(repository, never()).save(any());
 	}
@@ -82,14 +84,14 @@ class TeamServiceTests {
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
 		when(repository.existsByNameIgnoreCaseAndIdNot("PLATFORM", team.getId())).thenReturn(false);
 
-		Team renamed = service.replace(team.getId(), " PLATFORM ", "#abcdef");
+		Team renamed = service.replace(administrator(), team.getId(), " PLATFORM ", "#abcdef");
 
 		assertThat(renamed).isSameAs(team);
 		assertThat(renamed.getName()).isEqualTo("PLATFORM");
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository);
-		writeOrder.verify(organisationWriteGuard).lock();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).findById(team.getId());
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWrite).record(any());
 	}
 
 	@Test
@@ -111,7 +113,7 @@ class TeamServiceTests {
 		UUID id = UUID.randomUUID();
 		when(repository.findById(id)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.delete(id)).isInstanceOf(TeamNotFoundException.class);
+		assertThatThrownBy(() -> service.delete(administrator(), id)).isInstanceOf(TeamNotFoundException.class);
 		verify(repository, never()).delete(any());
 	}
 
@@ -121,7 +123,7 @@ class TeamServiceTests {
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
 		when(positionRepository.existsByTeamId(team.getId())).thenReturn(true);
 
-		assertThatThrownBy(() -> service.delete(team.getId())).isInstanceOf(TeamInUseException.class);
+		assertThatThrownBy(() -> service.delete(administrator(), team.getId())).isInstanceOf(TeamInUseException.class);
 		verify(repository, never()).delete(any());
 		verify(repository, never()).flush();
 	}
@@ -131,14 +133,14 @@ class TeamServiceTests {
 		Team team = Team.create("Platform", "#123456");
 		when(repository.findById(team.getId())).thenReturn(Optional.of(team));
 
-		service.delete(team.getId());
+		service.delete(administrator(), team.getId());
 
 		verify(repository).delete(team);
 		verify(repository).flush();
 		InOrder writeOrder = inOrder(organisationWriteGuard, organisationWrite, repository, positionRepository);
-		writeOrder.verify(organisationWriteGuard).lock();
-		writeOrder.verify(organisationWrite).markChanged();
+		writeOrder.verify(organisationWriteGuard).lock(administrator());
 		writeOrder.verify(repository).findById(team.getId());
+		writeOrder.verify(organisationWrite).record(any());
 	}
 
 	@Test
@@ -148,7 +150,7 @@ class TeamServiceTests {
 		doThrow(PostgresConstraintTestException.violation("fk_org_position_team"))
 				.when(repository).flush();
 
-		assertThatThrownBy(() -> service.delete(team.getId())).isInstanceOf(TeamInUseException.class);
+		assertThatThrownBy(() -> service.delete(administrator(), team.getId())).isInstanceOf(TeamInUseException.class);
 	}
 
 	@Test
@@ -157,9 +159,9 @@ class TeamServiceTests {
 				TeamService.class, Transactional.class);
 		assertThat(classTransaction).isNotNull();
 		assertThat(classTransaction.readOnly()).isTrue();
-		assertWriteTransaction("create", String.class, String.class);
-		assertWriteTransaction("replace", UUID.class, String.class, String.class);
-		assertWriteTransaction("delete", UUID.class);
+		assertWriteTransaction("create", com.jm.simpleorgchart.history.OrganisationChangeContext.class, String.class, String.class);
+		assertWriteTransaction("replace", com.jm.simpleorgchart.history.OrganisationChangeContext.class, UUID.class, String.class, String.class);
+		assertWriteTransaction("delete", com.jm.simpleorgchart.history.OrganisationChangeContext.class, UUID.class);
 	}
 
 	private static void assertWriteTransaction(String methodName, Class<?>... parameterTypes) throws Exception {

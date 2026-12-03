@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.directory;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -97,8 +99,8 @@ class DirectoryNonDisclosureTests extends PostgresIntegrationTest {
 
 	@BeforeEach
 	void fixture() throws Exception {
-		role = roles.create("Release engineer").getId();
-		team = teams.create("Release platform", "#123456").getId();
+		role = roles.create(administrator(), "Release engineer").getId();
+		team = teams.create(administrator(), "Release platform", "#123456").getId();
 		admin = person("Release Administrator", "release-admin@example.test", Set.of(UserRole.USER, UserRole.ADMIN), role);
 		reader = person("Release Reader", "release-reader@example.test", Set.of(UserRole.USER), role);
 		subject = person("Release Subject", "release-subject@example.test", Set.of(UserRole.USER), role);
@@ -227,8 +229,8 @@ class DirectoryNonDisclosureTests extends PostgresIntegrationTest {
 	}
 
 	private User person(String name, String email, Set<UserRole> membership, UUID role) {
-		UUID position = positions.create(new PositionCommand(null, team, role)).getId();
-		return users.create(new UserCommand(name, email, position, null, membership));
+		UUID position = positions.create(administrator(), new PositionCommand(null, team, role)).getId();
+		return users.create(administrator(), new UserCommand(name, email, position, null, membership));
 	}
 
 	private ResultActions read(User actor, MockHttpServletRequestBuilder request) throws Exception {

@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.personprofile;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -45,7 +47,7 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
     User owner, reader, admin;
     byte[] image;
     @BeforeEach void fixture() throws Exception {
-        UUID role=roles.create("Engineer").getId();
+        UUID role=roles.create(administrator(), "Engineer").getId();
         owner=person("Owner",role,Set.of(UserRole.USER));reader=person("Reader",role,Set.of(UserRole.USER));admin=person("Admin",role,Set.of(UserRole.USER,UserRole.ADMIN));
         image=ProfilePhotoProcessorTests.fixture("png");
     }
@@ -180,7 +182,7 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
     private long revision(){return jdbc.queryForObject("SELECT organisation_revision FROM application_setup",Long.class);}
     private String directory(User u){return "/api/directory/people/"+u.getId()+"/photo";}
     private ResultActions upload(User actor)throws Exception{return as(actor,photo(image,"image/png").with(photoCsrf()));}
-    private User person(String name,UUID role,Set<UserRole> membership){return users.create(new UserCommand(name,name.toLowerCase()+"@example.test",positions.create(new PositionCommand(null,null,role)).getId(),null,membership));}
+    private User person(String name,UUID role,Set<UserRole> membership){return users.create(administrator(), new UserCommand(name,name.toLowerCase()+"@example.test",positions.create(administrator(), new PositionCommand(null,null,role)).getId(),null,membership));}
     private ResultActions as(User actor,AbstractMockHttpServletRequestBuilder<?> request)throws Exception {
         Instant now=Instant.parse("2026-11-30T12:00:00Z");var token=new OidcIdToken("token",now,now.plusSeconds(300),Map.of("iss","https://issuer.example.test","sub",actor.getId().toString()));
         return mvc.perform(request.with(oidcLogin().oidcUser(new LocalOidcUser(actor.getId(),new DefaultOidcUser(Set.of(),token)))));

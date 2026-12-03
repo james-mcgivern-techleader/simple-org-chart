@@ -3,6 +3,12 @@ package com.jm.simpleorgchart.user;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Map;
+import java.util.Objects;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
+import com.jm.simpleorgchart.history.OrganisationHistoryState;
+import com.jm.simpleorgchart.history.OrganisationHistoryStateReader;
+import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +33,16 @@ public class UserService {
 	private final UserRepository repository;
 	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
+	private final OrganisationHistoryStateReader historyState;
 
 	public UserService(
 			UserRepository repository,
 			PositionService positionService,
 			OrganisationWriteGuard organisationWriteGuard,
 			DirectorySearchRefreshService searchRefresh,
-			DirectorySearchDocumentRepository searchDocuments) {
+			DirectorySearchDocumentRepository searchDocuments,
+			OrganisationHistoryStateReader historyState) {
+		this.historyState = historyState;
 		this.searchDocuments = searchDocuments;
 		this.searchRefresh = searchRefresh;
 		this.repository = repository;
@@ -42,8 +51,8 @@ public class UserService {
 	}
 
 	@Transactional
-	public User create(UserCommand command) {
-		OrganisationWrite write = organisationWriteGuard.lock();
+	public User create(OrganisationChangeContext context, UserCommand command) {
+		OrganisationWrite write = organisationWriteGuard.lock(context);
 		EmailAddress email = EmailAddress.of(command.email());
 		if (repository.existsByEmail(email)) {
 			throw new DuplicateEmailException(email);
@@ -52,7 +61,8 @@ public class UserService {
 		requireVacant(command.positionId(), null);
 		User saved = repository.save(User.create(
 				command.fullName(), email, command.positionId(), command.supplierName(), command.roles()));
-		write.markChanged();
+		repository.flush();
+		write.record(new PersonHistoryEvent.Created(historyState.readPerson(saved), Map.of()));
 		searchRefresh.refreshPersonAndReports(saved.getId(), null);
 		return saved;
 	}
@@ -84,8 +94,9 @@ public class UserService {
 	}
 
 	@Transactional
-	public User replace(UUID actorId, UUID targetId, UserCommand command) {
-		OrganisationWrite write = organisationWriteGuard.lock();
+	public User replace(OrganisationChangeContext context, UUID targetId, UserCommand command) {
+		OrganisationWrite write = organisationWriteGuard.lock(context);
+		UUID actorId = context.actor().id();
 		User user = get(targetId);
 		UUID oldPositionId = user.getPositionId();
 		if (removesAdministrator(user, command)) {
@@ -104,16 +115,18 @@ public class UserService {
 				command.fullName(), email, command.positionId(), command.supplierName(), command.roles())) {
 			return user;
 		}
+		var previous = historyState.readPerson(user);
 		user.replaceDetails(
 				command.fullName(), email, command.positionId(), command.supplierName(), command.roles());
-		write.markChanged();
+		repository.flush();
+		recordReplacement(write, previous, withPersonDetails(user, previous));
 		searchRefresh.refreshPersonAndReports(user.getId(), oldPositionId);
 		return user;
 	}
 
 	@Transactional
-	public User assignPosition(UUID userId, UUID positionId) {
-		OrganisationWrite write = organisationWriteGuard.lock();
+	public User assignPosition(OrganisationChangeContext context, UUID userId, UUID positionId) {
+		OrganisationWrite write = organisationWriteGuard.lock(context);
 		User user = get(userId);
 		UUID oldPositionId = user.getPositionId();
 		positionService.get(positionId);
@@ -121,15 +134,18 @@ public class UserService {
 			return user;
 		}
 		requireVacant(positionId, userId);
+		var previous = historyState.readPerson(user);
 		user.assignPosition(positionId);
-		write.markChanged();
+		repository.flush();
+		write.record(new PersonHistoryEvent.PositionChanged(previous, withPersonDetails(user, previous), positionLabels(oldPositionId, positionId)));
 		searchRefresh.refreshPersonAndReports(user.getId(), oldPositionId);
 		return user;
 	}
 
 	@Transactional
-	public void delete(UUID actorId, UUID targetId) {
-		OrganisationWrite write = organisationWriteGuard.lock();
+	public void delete(OrganisationChangeContext context, UUID targetId) {
+		OrganisationWrite write = organisationWriteGuard.lock(context);
+		UUID actorId = context.actor().id();
 		User user = get(targetId);
 		UUID oldPositionId = user.getPositionId();
 		if (actorId.equals(targetId)) {
@@ -138,10 +154,33 @@ public class UserService {
 		if (user.hasRole(UserRole.ADMIN)) {
 			requireAnotherAdministrator(targetId);
 		}
+		var previous = historyState.readPerson(user);
 		repository.delete(user);
 		repository.flush();
 		searchRefresh.refreshPersonAndReports(targetId, oldPositionId);
-		write.markChanged();
+		write.record(new PersonHistoryEvent.Deleted(previous, Map.of()));
+	}
+
+	private void recordReplacement(OrganisationWrite write, OrganisationHistoryState.Person previous, OrganisationHistoryState.Person current) {
+		var details = new OrganisationHistoryState.Person(previous.id(), current.fullName(), current.email(), previous.positionId(),
+				current.supplierName(), previous.roles(), previous.onboardingState(), previous.profile(), previous.customValues(), previous.hiddenFields(), previous.photo());
+		if (!previous.equals(details)) write.record(new PersonHistoryEvent.DetailsChanged(previous, details, Map.of()));
+		var roles = new OrganisationHistoryState.Person(details.id(), details.fullName(), details.email(), details.positionId(),
+				details.supplierName(), current.roles(), details.onboardingState(), details.profile(), details.customValues(), details.hiddenFields(), details.photo());
+		if (!details.equals(roles)) write.record(new PersonHistoryEvent.RolesChanged(details, roles, Map.of()));
+		if (!Objects.equals(roles.positionId(), current.positionId())) {
+			write.record(new PersonHistoryEvent.PositionChanged(roles, current, positionLabels(roles.positionId(), current.positionId())));
+		}
+	}
+
+	private static OrganisationHistoryState.Person withPersonDetails(User user, OrganisationHistoryState.Person previous) {
+		return new OrganisationHistoryState.Person(user.getId(), user.getFullName(), user.getEmail(), user.getPositionId(), user.getSupplierName(),
+				user.getRoles(), user.getOnboardingState(), previous.profile(), previous.customValues(), previous.hiddenFields(), previous.photo());
+	}
+
+	private Map<String, String> positionLabels(UUID previous, UUID current) {
+		return Map.of("previousReferenceDisplayName", previous == null ? "" : positionService.get(previous).getJobRole().getName(),
+				"currentReferenceDisplayName", current == null ? "" : positionService.get(current).getJobRole().getName());
 	}
 
 	private static boolean removesAdministrator(User user, UserCommand command) {

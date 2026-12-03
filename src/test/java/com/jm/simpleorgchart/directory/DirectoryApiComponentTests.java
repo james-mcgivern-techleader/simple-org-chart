@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.directory;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -61,8 +63,8 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	UUID team, engineer;
 
 	@BeforeEach void fixture() {
-		engineer = roles.create("Engineer").getId();
-		team = teams.create("Platform", "#ffffff").getId();
+		engineer = roles.create(administrator(), "Engineer").getId();
+		team = teams.create(administrator(), "Platform", "#ffffff").getId();
 		admin = person("Administrator", "administrator@example.test", "Visible Supplier", Set.of(UserRole.ADMIN, UserRole.USER), engineer);
 		reader = person("Reader", "reader@example.test", null, Set.of(UserRole.USER), engineer);
 		hidden = person("Same Name", "hidden-mail-marker@example.test", "HiddenSupplierMarker", Set.of(UserRole.USER), engineer);
@@ -140,7 +142,7 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	@Test void sameNamePickerHasStablePositionRoleAndTeamWithoutPersonalOptionals() throws Exception {
-		UUID designer = roles.create("Designer").getId();
+		UUID designer = roles.create(administrator(), "Designer").getId();
 		User other = person("Same Name", "other-hidden-marker@example.test", null, Set.of(UserRole.USER), designer);
 		profiles.replaceStandard(other.getId(), new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()), Set.of(SystemProfileField.EMAIL.id()), 0);
 		var body = json.readTree(read(reader, get("/api/position-options")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -192,8 +194,8 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	}
 
 	private User person(String name,String email,String supplier,Set<UserRole> membership,UUID role) {
-		UUID position = positions.create(new PositionCommand(null,team,role)).getId();
-		return users.create(new UserCommand(name,email,position,supplier,membership));
+		UUID position = positions.create(administrator(), new PositionCommand(null,team,role)).getId();
+		return users.create(administrator(), new UserCommand(name,email,position,supplier,membership));
 	}
 	private ResultActions read(User actor, MockHttpServletRequestBuilder request) throws Exception {
 		Instant now=Instant.parse("2026-11-30T12:00:00Z");

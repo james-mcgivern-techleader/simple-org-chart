@@ -2,6 +2,10 @@ package com.jm.simpleorgchart.jobrole;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
+import com.jm.simpleorgchart.history.OrganisationHistoryState;
+import com.jm.simpleorgchart.history.event.JobRoleHistoryEvent;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +38,7 @@ public class JobRoleService {
 	}
 
 	@Transactional
+	@Deprecated(forRemoval = true)
 	public JobRole create(String name) {
 		organisationWriteGuard.lock().markChanged();
 		String normalizedName = name.strip();
@@ -41,6 +46,17 @@ public class JobRoleService {
 			throw new DuplicateJobRoleNameException(normalizedName);
 		}
 		return repository.save(JobRole.create(normalizedName));
+	}
+
+	@Transactional
+	public JobRole create(OrganisationChangeContext context, String name) {
+		var write = organisationWriteGuard.lock(context);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCase(normalizedName)) throw new DuplicateJobRoleNameException(normalizedName);
+		JobRole role = repository.save(JobRole.create(normalizedName));
+		repository.flush();
+		write.record(new JobRoleHistoryEvent.Created(snapshot(role), Map.of()));
+		return role;
 	}
 
 	public JobRole get(UUID id) {
@@ -52,8 +68,8 @@ public class JobRoleService {
 	}
 
 	@Transactional
-	public JobRole replace(UUID id, String name) {
-		var write = organisationWriteGuard.lock();
+	public JobRole replace(OrganisationChangeContext context, UUID id, String name) {
+		var write = organisationWriteGuard.lock(context);
 		JobRole role = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
@@ -61,15 +77,17 @@ public class JobRoleService {
 		}
 		boolean nameChanged = !role.getName().equals(normalizedName);
 		if (!nameChanged) return role;
-		write.markChanged();
+		var previous = snapshot(role);
 		role.updateDetails(normalizedName);
+		repository.flush();
+		write.record(new JobRoleHistoryEvent.Renamed(previous, snapshot(role), Map.of()));
 		searchRefresh.refreshJobRole(id);
 		return role;
 	}
 
 	@Transactional
-	public void delete(UUID id) {
-		organisationWriteGuard.lock().markChanged();
+	public void delete(OrganisationChangeContext context, UUID id) {
+		var write = organisationWriteGuard.lock(context);
 		JobRole role = get(id);
 		if (positionRepository.existsByJobRoleId(id)) {
 			throw new JobRoleInUseException(id);
@@ -84,5 +102,10 @@ public class JobRoleService {
 			}
 			throw exception;
 		}
+		write.record(new JobRoleHistoryEvent.Deleted(snapshot(role), Map.of()));
+	}
+
+	private static OrganisationHistoryState.JobRole snapshot(JobRole role) {
+		return new OrganisationHistoryState.JobRole(role.getId(), role.getName());
 	}
 }

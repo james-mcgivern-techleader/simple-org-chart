@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.team;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.blankOrNullString;
@@ -38,6 +40,12 @@ import com.jm.simpleorgchart.api.PostgresConstraintTestException;
 @WebMvcTest(TeamController.class)
 class TeamControllerTests {
 
+	@MockitoBean private com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
+	@org.junit.jupiter.api.BeforeEach
+	void historyContext() {
+		org.mockito.Mockito.lenient().when(contexts.administrator(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(administrator());
+	}
+
 	@Autowired
 	private MockMvc mockMvc;
 
@@ -52,7 +60,7 @@ class TeamControllerTests {
 		when(service.search(query)).thenReturn(List.of(first, second));
 
 		mockMvc.perform(get("/api/teams/search")
-				.with(oidcLogin().oidcUser(principal()))
+				.with(login())
 				.queryParam("query", "Pla"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
@@ -70,7 +78,7 @@ class TeamControllerTests {
 		when(service.search(query)).thenReturn(List.of());
 
 		mockMvc.perform(get("/api/teams/search")
-				.with(oidcLogin().oidcUser(principal()))
+				.with(login())
 				.queryParam("query", "Nobody"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$").isEmpty());
@@ -84,7 +92,7 @@ class TeamControllerTests {
 				new TeamListItem(assigned, 3),
 				new TeamListItem(empty, 0)));
 
-		mockMvc.perform(get("/api/teams").with(oidcLogin().oidcUser(principal())))
+		mockMvc.perform(get("/api/teams").with(login()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
 				.andExpect(jsonPath("$[0].*", hasSize(4)))
@@ -107,11 +115,11 @@ class TeamControllerTests {
 
 	@Test
 	void translatesDatabaseNameConstraintRace() throws Exception {
-		when(service.create(anyString(), anyString())).thenThrow(
+		when(service.create(org.mockito.ArgumentMatchers.any(), anyString(), anyString())).thenThrow(
 				PostgresConstraintTestException.violation("ux_team_name_lower"));
 
 		mockMvc.perform(post("/api/teams")
-				.with(oidcLogin().oidcUser(principal()))
+				.with(login())
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Engineering\",\"colour\":\"#ffffff\"}"))
@@ -125,10 +133,10 @@ class TeamControllerTests {
 	@Test
 	void returnsConflictWhenDeletingAssignedTeam() throws Exception {
 		UUID id = UUID.randomUUID();
-		doThrow(new TeamInUseException(id)).when(service).delete(id);
+		doThrow(new TeamInUseException(id)).when(service).delete(administrator(), id);
 
 		mockMvc.perform(delete("/api/teams/{id}", id)
-				.with(oidcLogin().oidcUser(principal())).with(csrf()))
+				.with(login()).with(csrf()))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.code").value("TEAM_IN_USE"))
@@ -138,10 +146,10 @@ class TeamControllerTests {
 
 	@Test
 	void translatesDatabasePositionTeamConstraintRaceWithoutSqlDetails() throws Exception {
-		when(service.create(anyString(), anyString())).thenThrow(
+		when(service.create(org.mockito.ArgumentMatchers.any(), anyString(), anyString())).thenThrow(
 				PostgresConstraintTestException.violation("fk_org_position_team"));
 
-		mockMvc.perform(post("/api/teams").with(oidcLogin().oidcUser(principal())).with(csrf())
+		mockMvc.perform(post("/api/teams").with(login()).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Engineering\",\"colour\":\"#ffffff\"}"))
 				.andExpect(status().isConflict())
@@ -159,6 +167,14 @@ class TeamControllerTests {
 				.isSameAs(failure);
 	}
 
+	private static org.springframework.test.web.servlet.request.RequestPostProcessor login() {
+		return request -> {
+			var principal = principal();
+			request.setUserPrincipal(new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(principal, principal.getAuthorities(), "test"));
+			return request;
+		};
+	}
+
 	private static LocalOidcUser principal() {
 		Instant now = Instant.parse("2026-10-19T10:00:00Z");
 		OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
@@ -168,7 +184,7 @@ class TeamControllerTests {
 
 	private void assertInvalidSearch(
 			org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
-		mockMvc.perform(request.with(oidcLogin().oidcUser(principal())))
+		mockMvc.perform(request.with(login()))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))

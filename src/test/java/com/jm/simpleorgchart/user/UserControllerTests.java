@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -33,6 +35,12 @@ import com.jm.simpleorgchart.position.PositionOccupiedException;
 @WebMvcTest(UserController.class)
 class UserControllerTests {
 
+	@MockitoBean private com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
+	@org.junit.jupiter.api.BeforeEach
+	void historyContext() {
+		org.mockito.Mockito.lenient().when(contexts.administrator(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(administrator());
+	}
+
 	@Autowired MockMvc mockMvc;
 	@MockitoBean UserService service;
 
@@ -41,7 +49,7 @@ class UserControllerTests {
 		UUID positionId = UUID.randomUUID();
 		User user = User.create(
 				"Person", EmailAddress.of("person@example.com"), positionId, Set.of(UserRole.USER));
-		when(service.create(any())).thenReturn(user);
+		when(service.create(any(), any())).thenReturn(user);
 
 		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
@@ -54,13 +62,13 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.managerId").doesNotExist())
 				.andExpect(jsonPath("$.teamId").doesNotExist())
 				.andExpect(jsonPath("$.jobRoleId").doesNotExist());
-		verify(service).create(any());
+		verify(service).create(any(), any());
 	}
 
 	@Test
 	void occupiedPositionIsAStableConflict() throws Exception {
 		UUID positionId = UUID.randomUUID();
-		when(service.create(any())).thenThrow(new PositionOccupiedException(positionId));
+		when(service.create(any(), any())).thenThrow(new PositionOccupiedException(positionId));
 
 		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
@@ -74,7 +82,7 @@ class UserControllerTests {
 	@Test
 	void translatesStructuredDuplicateEmailConstraint() throws Exception {
 		UUID positionId = UUID.randomUUID();
-		when(service.create(any())).thenThrow(
+		when(service.create(any(), any())).thenThrow(
 				PostgresConstraintTestException.violation("ux_app_user_email_lower"));
 
 		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
@@ -92,7 +100,7 @@ class UserControllerTests {
 	@Test
 	void translatesStructuredPositionOccupancyConstraint() throws Exception {
 		UUID positionId = UUID.randomUUID();
-		when(service.create(any())).thenThrow(
+		when(service.create(any(), any())).thenThrow(
 				PostgresConstraintTestException.violation("ux_app_user_position_id"));
 
 		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
@@ -108,7 +116,7 @@ class UserControllerTests {
 	@Test
 	void retainsPositionNotFoundProjection() throws Exception {
 		UUID positionId = UUID.randomUUID();
-		when(service.create(any())).thenThrow(new PositionNotFoundException(positionId));
+		when(service.create(any(), any())).thenThrow(new PositionNotFoundException(positionId));
 
 		mockMvc.perform(post("/api/users").with(login(UUID.randomUUID())).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)

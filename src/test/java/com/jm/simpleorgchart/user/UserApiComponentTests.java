@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.user;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -141,7 +143,7 @@ class UserApiComponentTests extends PostgresIntegrationTest {
 	@Test
 	void listAndSearchResponsesAreNarrowAndExposePositionIdWithoutUserOwnedStructure() throws Exception {
 		Position position = vacancy();
-		userService.create(new UserCommand("Search Target", "target@example.com", position.getId(), Set.of(UserRole.USER)));
+		userService.create(administrator(), new UserCommand("Search Target", "target@example.com", position.getId(), Set.of(UserRole.USER)));
 
 		perform(get("/api/users").queryParam("searchField", "fullName").queryParam("query", "Search Target"))
 				.andExpect(status().isOk())

@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.directory;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -39,7 +41,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
 
     @Test void indexesIdentityStructureAndAllStandardSearchShapesWithoutTransitivePeople() {
-        UUID role = roles.create("Engineer").getId(); UUID team = teams.create("Platform", "#ffffff").getId();
+        UUID role = roles.create(administrator(), "Engineer").getId(); UUID team = teams.create(administrator(), "Platform", "#ffffff").getId();
         User manager = person("Bossword", "boss@example.test", null, role, team);
         User person = person("Élodie O'Reilly", "elodie@example.test", manager.getPositionId(), role, team);
         User peer = person("Peerword", "peer@example.test", manager.getPositionId(), role, team);
@@ -115,20 +117,20 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
     }
     @Test void structuralMutationsRefreshManagerDependentsAndDeletionRemovesProjection() {
-        UUID role = roles.create("Oldrole").getId(), team = teams.create("Oldteam", "#ffffff").getId();
+        UUID role = roles.create(administrator(), "Oldrole").getId(), team = teams.create(administrator(), "Oldteam", "#ffffff").getId();
         User manager = person("Oldboss", "manager@example.test", null, role, team);
         User child = person("Childword", "child@example.test", manager.getPositionId(), role, team);
-        users.replace(UUID.randomUUID(), manager.getId(), new UserCommand("Newboss", "manager@example.test", manager.getPositionId(), null, Set.of(UserRole.USER)));
+        users.replace(administrator(), manager.getId(), new UserCommand("Newboss", "manager@example.test", manager.getPositionId(), null, Set.of(UserRole.USER)));
         assertThat(ids("Oldboss", DirectorySearchDocument.Scope.DIRECTORY)).isEmpty();
         assertThat(ids("Newboss", DirectorySearchDocument.Scope.DIRECTORY)).contains(child.getId());
-        teams.replace(team, "Newteam", "#ffffff"); roles.replace(role, "Newrole");
+        teams.replace(administrator(), team, "Newteam", "#ffffff"); roles.replace(administrator(), role, "Newrole");
         assertThat(ids("Newteam Newrole", DirectorySearchDocument.Scope.DIRECTORY)).contains(child.getId());
-        UUID vacancy = positions.create(new PositionCommand(null, team, role)).getId();
-        users.assignPosition(manager.getId(), vacancy);
+        UUID vacancy = positions.create(administrator(), new PositionCommand(null, team, role)).getId();
+        users.assignPosition(administrator(), manager.getId(), vacancy);
         assertThat(ids("Newboss", DirectorySearchDocument.Scope.DIRECTORY)).doesNotContain(child.getId());
-        positions.replace(child.getPositionId(), new PositionCommand(vacancy, team, role));
+        positions.replace(administrator(), child.getPositionId(), new PositionCommand(vacancy, team, role));
         assertThat(ids("Newboss", DirectorySearchDocument.Scope.DIRECTORY)).contains(child.getId());
-        users.delete(UUID.randomUUID(), manager.getId());
+        users.delete(administrator(), manager.getId());
         assertThat(ids("Newboss", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM directory_person_search", Integer.class)).isEqualTo(1);
     }
@@ -138,25 +140,25 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         provisioning.provision(new com.jm.simpleorgchart.auth.OidcIdentity("https://issuer.example.test", "subject", "after@example.test", true, "Ignored", null, null));
         assertThat(ids("before@example.test", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
         assertThat(ids("after@example.test", DirectorySearchDocument.Scope.DIRECTORY)).contains(user.getId());
-        UUID role = roles.create("Completerole").getId();
+        UUID role = roles.create(administrator(), "Completerole").getId();
         identityProfiles.update(user.getId(), new UserProfileCommand("Completedword", null, null, role));
         assertThat(ids("Completedword Completerole", DirectorySearchDocument.Scope.DIRECTORY)).contains(user.getId());
     }
     @Test void noOpProfileAndStructuralWritesDoNotRewriteProjectionOrAdvanceRevision() {
-        UUID role = roles.create("Engineer").getId(), team = teams.create("Platform", "#ffffff").getId();
+        UUID role = roles.create(administrator(), "Engineer").getId(), team = teams.create(administrator(), "Platform", "#ffffff").getId();
         var person = person("Noopword", "noop@example.test", null, role, team);
         var profile = profiles.replaceStandard(person.getId(), standard("prose", null), Set.of(), 0);
         long revision = jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class);
         String version = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
         profiles.replaceStandard(person.getId(), standard("prose", null), Set.of(), profile.version());
-        users.assignPosition(person.getId(), person.getPositionId());
-        positions.replace(person.getPositionId(), new PositionCommand(null, team, role));
-        teams.replace(team, "Platform", "#ffffff"); roles.replace(role, "Engineer");
+        users.assignPosition(administrator(), person.getId(), person.getPositionId());
+        positions.replace(administrator(), person.getPositionId(), new PositionCommand(null, team, role));
+        teams.replace(administrator(), team, "Platform", "#ffffff"); roles.replace(administrator(), role, "Engineer");
         assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision);
         assertThat(jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId())).isEqualTo(version);
     }
     @Test void nullIdLinkReplacementChangesIdentityAndRevisionButOwnedIdNoopPreservesProjection() {
-        UUID role = roles.create("Engineer").getId();
+        UUID role = roles.create(administrator(), "Engineer").getId();
         var person = person("Linkword", "link@example.test", null, role, null);
         var newLink = new StandardProfileCommand(null, null, null, null, null, null, null,
             List.of(), List.of(), List.of(new StandardProfileCommand.Link(null, ProfileLinkType.OTHER,
@@ -242,7 +244,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         return new StandardProfileCommand(null, null, null, null, null, null, null, List.of(), expertise, links);
     }
     @Test void stablePagingAndHiddenTermsCannotBoostRankOrLeakThroughSnippets() {
-        UUID role = roles.create("Engineer").getId();
+        UUID role = roles.create(administrator(), "Engineer").getId();
         User first = person("Sameword", "first@example.test", null, role, null);
         User second = person("Sameword", "second@example.test", null, role, null);
         var profile = profiles.replaceStandard(second.getId(), standard("Sameword Sameword secretword", null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), 0);
@@ -262,7 +264,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("secretword", DirectorySearchDocument.Scope.ADMIN)).contains(second.getId());
     }
     @Test void queryAndDocumentUseTheSameUnicodeCaseFolding() {
-        User person = person("İpek", "unicode@example.test", null, roles.create("Engineer").getId(), null);
+        User person = person("İpek", "unicode@example.test", null, roles.create(administrator(), "Engineer").getId(), null);
         assertThat(ids("İpek", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(ids("İPEK", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
     }
@@ -307,9 +309,9 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT octet_length(admin_text) FROM directory_person_search WHERE person_id=?",Integer.class,person.getId())).isGreaterThan(2_900_000);
         assertThat(jdbc.queryForObject("SELECT max(pg_column_size(document)) FROM directory_person_search_chunk",Integer.class)).isLessThan(1_048_575);
     }
-    private User simplePerson(String name) { return person(name, name.toLowerCase()+"@example.test", null, roles.create("Engineer").getId(), null); }
+    private User simplePerson(String name) { return person(name, name.toLowerCase()+"@example.test", null, roles.create(administrator(), "Engineer").getId(), null); }
     private User person(String name, String email, UUID manager, UUID role, UUID team) {
-        return users.create(new UserCommand(name,email,positions.create(new PositionCommand(manager,team,role)).getId(),null,Set.of(UserRole.USER)));
+        return users.create(administrator(), new UserCommand(name,email,positions.create(administrator(), new PositionCommand(manager,team,role)).getId(),null,Set.of(UserRole.USER)));
     }
     private List<UUID> ids(String term, DirectorySearchDocument.Scope scope) {
         return search.search(scope, DirectorySearchQuery.of(term,0,100)).items().stream().map(DirectorySearchDocument::personId).toList();

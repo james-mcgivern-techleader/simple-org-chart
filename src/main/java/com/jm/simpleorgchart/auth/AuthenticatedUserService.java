@@ -1,6 +1,11 @@
 package com.jm.simpleorgchart.auth;
 
 import java.util.Optional;
+import java.util.Map;
+import jakarta.persistence.EntityManager;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
+import com.jm.simpleorgchart.history.OrganisationHistoryStateReader;
+import com.jm.simpleorgchart.history.event.PersonHistoryEvent;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,13 +28,22 @@ public class AuthenticatedUserService {
 	private final UserIdentityRepository identityRepository;
 	private final ApplicationSetupService applicationSetupService;
 	private final OrganisationWriteGuard organisationWriteGuard;
+	private final OrganisationChangeContextFactory contexts;
+	private final OrganisationHistoryStateReader historyState;
+	private final EntityManager entityManager;
 
 	public AuthenticatedUserService(
 			UserRepository userRepository,
 			UserIdentityRepository identityRepository,
 			ApplicationSetupService applicationSetupService,
 			OrganisationWriteGuard organisationWriteGuard,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh,
+			OrganisationChangeContextFactory contexts,
+			OrganisationHistoryStateReader historyState,
+			EntityManager entityManager) {
+		this.contexts = contexts;
+		this.historyState = historyState;
+		this.entityManager = entityManager;
 		this.searchRefresh = searchRefresh;
 		this.userRepository = userRepository;
 		this.identityRepository = identityRepository;
@@ -41,11 +55,16 @@ public class AuthenticatedUserService {
 	public User provision(OidcIdentity oidcIdentity) {
 		IdentityClaims claims = validateIdentity(oidcIdentity);
 		OrganisationWrite write = organisationWriteGuard.lock();
+		boolean recordHistory = applicationSetupService.isComplete();
+		if (recordHistory) write = organisationWriteGuard.lock(contexts.authentication(oidcIdentity));
 		Optional<UserIdentity> linkedIdentity = identityRepository.findByIssuerAndSubject(claims.issuer(), claims.subject());
 		if (linkedIdentity.isPresent()) {
 			// Match user edits/deletions: lock setup before the targeted update locks the user row.
-			User user = applicationSetupService.claimFirstLogin(linkedIdentity.get().getUser());
-			return synchronizeEmail(write, user, claims.email());
+			User user = linkedIdentity.get().getUser();
+			if (recordHistory) entityManager.refresh(user);
+			user = applicationSetupService.claimFirstLogin(user);
+			if (recordHistory) write.bindActor(contexts.actor(user));
+			return synchronizeEmail(write, user, claims.email(), recordHistory);
 		}
 
 		Optional<User> existingUser = userRepository.findByEmail(claims.email());
@@ -57,18 +76,24 @@ public class AuthenticatedUserService {
 			}
 		}
 		else {
-			write.markChanged();
 			user = userRepository.save(User.provision(
 					fullName(oidcIdentity), claims.email(), java.util.Set.of(UserRole.USER)));
 		}
 
 		user = applicationSetupService.claimFirstLogin(user);
+		if (recordHistory) {
+			write.bindActor(contexts.actor(user));
+			if (existingUser.isEmpty()) {
+				userRepository.flush();
+				write.record(new PersonHistoryEvent.Created(historyState.readPerson(user), Map.of()));
+			}
+		}
 		identityRepository.save(UserIdentity.link(user, claims.issuer(), claims.subject()));
 		searchRefresh.refreshPerson(user.getId());
 		return user;
 	}
 
-	private User synchronizeEmail(OrganisationWrite write, User user, EmailAddress email) {
+	private User synchronizeEmail(OrganisationWrite write, User user, EmailAddress email, boolean recordHistory) {
 		if (email.equals(user.getEmail())) {
 			return user;
 		}
@@ -77,13 +102,15 @@ public class AuthenticatedUserService {
 		}
 		// A targeted update cannot flush a stale profile over a concurrent application edit.
 		// Clearing the persistence context also makes the returned user reflect committed local edits.
-		write.markChanged();
+		var previous = recordHistory ? historyState.readPerson(user) : null;
 		if (userRepository.synchronizeEmail(user.getId(), email) != 1) {
 			throw new IdentityLinkConflictException("the linked local user no longer exists");
 		}
 		searchRefresh.refreshPerson(user.getId());
-		return userRepository.findById(user.getId())
+		User synchronizedUser = userRepository.findById(user.getId())
 				.orElseThrow(() -> new IdentityLinkConflictException("the linked local user no longer exists"));
+		if (recordHistory) write.record(new PersonHistoryEvent.DetailsChanged(previous, historyState.readPerson(synchronizedUser), Map.of()));
+		return synchronizedUser;
 	}
 
 	private static IdentityClaims validateIdentity(OidcIdentity identity) {

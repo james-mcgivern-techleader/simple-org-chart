@@ -3,6 +3,11 @@ package com.jm.simpleorgchart.position;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Map;
+import java.util.Objects;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
+import com.jm.simpleorgchart.history.OrganisationHistoryState;
+import com.jm.simpleorgchart.history.event.PositionHistoryEvent;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -49,6 +54,7 @@ public class PositionService {
 	}
 
 	@Transactional
+	@Deprecated(forRemoval = true)
 	public Position create(PositionCommand command) {
 		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
 		JobRole jobRole = validateReferences(command);
@@ -60,14 +66,27 @@ public class PositionService {
 	}
 
 	@Transactional
-	public Position createImported(UUID id, PositionCommand command) {
-		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
+	public Position create(OrganisationChangeContext context, PositionCommand command) {
+		var write = organisationWriteGuard.lock(context);
+		JobRole jobRole = validateReferences(command);
+		Position position = Position.create(command.managerPositionId(), command.teamId(), jobRole);
+		reportingLineValidator.validate(position.getId(), command.managerPositionId());
+		Position saved = repository.save(position);
+		repository.flush();
+		write.record(new PositionHistoryEvent.Created(snapshot(saved), labels(saved)));
+		return saved;
+	}
+
+	@Transactional
+	public Position createImported(OrganisationChangeContext context, UUID id, PositionCommand command) {
+		OrganisationWrite organisationWrite = organisationWriteGuard.lock(context);
 		JobRole jobRole = validateReferences(command);
 		reportingLineValidator.validate(id, command.managerPositionId());
 		Position saved = repository.save(Position.imported(
 				id, command.managerPositionId(), command.teamId(), jobRole));
+		repository.flush();
 		searchRefresh.refreshPosition(saved.getId());
-		organisationWrite.markChanged();
+		organisationWrite.record(new PositionHistoryEvent.Created(snapshot(saved), labels(saved)));
 		return saved;
 	}
 
@@ -95,6 +114,7 @@ public class PositionService {
 	}
 
 	@Transactional
+	@Deprecated(forRemoval = true)
 	public Position replace(UUID id, PositionCommand command) {
 		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
 		Position position = get(id);
@@ -110,8 +130,42 @@ public class PositionService {
 	}
 
 	@Transactional
-	public void delete(UUID id) {
-		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
+	public Position replace(OrganisationChangeContext context, UUID id, PositionCommand command) {
+		var write = organisationWriteGuard.lock(context);
+		Position position = get(id);
+		JobRole jobRole = validateReferences(command);
+		reportingLineValidator.validate(id, command.managerPositionId());
+		if (position.hasEffectiveDetails(command.managerPositionId(), command.teamId(), jobRole)) return position;
+		var previous = snapshot(position);
+		var events = new java.util.ArrayList<PositionHistoryEvent>();
+		String displayName = position.getJobRole().getName();
+		if (!Objects.equals(previous.managerPositionId(), command.managerPositionId())) {
+			var current = new OrganisationHistoryState.Position(id, command.managerPositionId(), previous.teamId(), previous.jobRoleId());
+			events.add(new PositionHistoryEvent.ManagerChanged(previous, current, relationshipLabels(displayName,
+					managerName(previous.managerPositionId()), managerName(current.managerPositionId()))));
+			previous = current;
+		}
+		if (!Objects.equals(previous.teamId(), command.teamId())) {
+			var current = new OrganisationHistoryState.Position(id, previous.managerPositionId(), command.teamId(), previous.jobRoleId());
+			events.add(new PositionHistoryEvent.TeamChanged(previous, current, relationshipLabels(displayName,
+					teamName(previous.teamId()), teamName(current.teamId()))));
+			previous = current;
+		}
+		if (!previous.jobRoleId().equals(command.jobRoleId())) {
+			var current = new OrganisationHistoryState.Position(id, previous.managerPositionId(), previous.teamId(), command.jobRoleId());
+			events.add(new PositionHistoryEvent.JobRoleChanged(previous, current, relationshipLabels(displayName,
+					position.getJobRole().getName(), jobRole.getName())));
+		}
+		position.replaceDetails(command.managerPositionId(), command.teamId(), jobRole);
+		repository.flush();
+		events.forEach(write::record);
+		searchRefresh.refreshPosition(id);
+		return position;
+	}
+
+	@Transactional
+	public void delete(OrganisationChangeContext context, UUID id) {
+		OrganisationWrite organisationWrite = organisationWriteGuard.lock(context);
 		Position position = get(id);
 		if (userRepository.existsByPositionId(id)) {
 			throw new PositionOccupiedException(id);
@@ -133,7 +187,20 @@ public class PositionService {
 			}
 			throw exception;
 		}
-		organisationWrite.markChanged();
+		organisationWrite.record(new PositionHistoryEvent.Deleted(snapshot(position), labels(position)));
+	}
+
+	private static OrganisationHistoryState.Position snapshot(Position position) {
+		return new OrganisationHistoryState.Position(position.getId(), position.getManagerPositionId(), position.getTeamId(), position.getJobRole().getId());
+	}
+	private static Map<String, String> labels(Position position) { return Map.of("displayName", position.getJobRole().getName()); }
+	private String managerName(UUID id) {
+		return id == null ? "" : userRepository.findByPositionId(id).map(User::getFullName).orElseGet(() -> get(id).getJobRole().getName());
+	}
+	private String teamName(UUID id) { return id == null ? "" : teamService.get(id).getName(); }
+	private static Map<String, String> relationshipLabels(String displayName, String previous, String current) {
+		return Map.of("displayName", displayName, PositionHistoryEvent.PREVIOUS_REFERENCE_DISPLAY_NAME, previous,
+				PositionHistoryEvent.CURRENT_REFERENCE_DISPLAY_NAME, current);
 	}
 
 	public void validateReplacement(UUID id, PositionCommand command) {

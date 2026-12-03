@@ -1,5 +1,7 @@
 package com.jm.simpleorgchart.auth;
 
+import static com.jm.simpleorgchart.history.HistoryTestContexts.administrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
@@ -78,7 +80,7 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 		User linked = saveLinkedUser();
 		long revisionBefore = committedRevision();
 
-		User loggedIn = raceWithRepeatLogin(() -> userService.replace(actor.getId(), linked.getId(),
+		User loggedIn = raceWithRepeatLogin(() -> userService.replace(administrator(actor.getId()), linked.getId(),
 				new UserCommand(
 						"Edited Name", "linked@example.com", linked.getPositionId(), Set.of(UserRole.USER))),
 				loginEmail);
@@ -103,7 +105,7 @@ class AuthenticatedUserConcurrencyTests extends PostgresIntegrationTest {
 		long revisionBefore = committedRevision();
 
 		User loggedIn = raceWithRepeatLogin(
-				() -> userService.delete(actor.getId(), linked.getId()), "linked@example.com");
+				() -> userService.delete(administrator(actor.getId()), linked.getId()), "linked@example.com");
 
 		assertThat(userRepository.findById(linked.getId())).isEmpty();
 		assertThat(loggedIn.getId()).isNotEqualTo(linked.getId());

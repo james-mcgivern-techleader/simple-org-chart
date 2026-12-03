@@ -2,6 +2,10 @@ package com.jm.simpleorgchart.team;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
+import com.jm.simpleorgchart.history.OrganisationHistoryState;
+import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +38,7 @@ public class TeamService {
 	}
 
 	@Transactional
+	@Deprecated(forRemoval = true)
 	public Team create(String name, String colour) {
 		organisationWriteGuard.lock().markChanged();
 		String normalizedName = name.strip();
@@ -41,6 +46,17 @@ public class TeamService {
 			throw new DuplicateTeamNameException(normalizedName);
 		}
 		return repository.save(Team.create(normalizedName, colour));
+	}
+
+	@Transactional
+	public Team create(OrganisationChangeContext context, String name, String colour) {
+		var write = organisationWriteGuard.lock(context);
+		String normalizedName = name.strip();
+		if (repository.existsByNameIgnoreCase(normalizedName)) throw new DuplicateTeamNameException(normalizedName);
+		Team team = repository.save(Team.create(normalizedName, colour));
+		repository.flush();
+		write.record(new TeamHistoryEvent.Created(snapshot(team), Map.of()));
+		return team;
 	}
 
 	public Team get(UUID id) {
@@ -62,8 +78,8 @@ public class TeamService {
 	}
 
 	@Transactional
-	public Team replace(UUID id, String name, String colour) {
-		var write = organisationWriteGuard.lock();
+	public Team replace(OrganisationChangeContext context, UUID id, String name, String colour) {
+		var write = organisationWriteGuard.lock(context);
 		Team team = get(id);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
@@ -71,15 +87,17 @@ public class TeamService {
 		}
 		boolean nameChanged = !team.getName().equals(normalizedName);
 		if (!nameChanged && team.getColour().equals(colour.toLowerCase(java.util.Locale.ROOT))) return team;
-		write.markChanged();
+		var previous = snapshot(team);
 		team.updateDetails(normalizedName, colour);
+		repository.flush();
+		write.record(new TeamHistoryEvent.DetailsChanged(previous, snapshot(team), Map.of()));
 		if (nameChanged) searchRefresh.refreshTeam(id);
 		return team;
 	}
 
 	@Transactional
-	public void delete(UUID id) {
-		organisationWriteGuard.lock().markChanged();
+	public void delete(OrganisationChangeContext context, UUID id) {
+		var write = organisationWriteGuard.lock(context);
 		Team team = get(id);
 		if (positionRepository.existsByTeamId(id)) {
 			throw new TeamInUseException(id);
@@ -94,5 +112,10 @@ public class TeamService {
 			}
 			throw exception;
 		}
+		write.record(new TeamHistoryEvent.Deleted(snapshot(team), Map.of()));
+	}
+
+	private static OrganisationHistoryState.Team snapshot(Team team) {
+		return new OrganisationHistoryState.Team(team.getId(), team.getName(), team.getColour());
 	}
 }

@@ -11,6 +11,7 @@ import {
 import type { HistoryPage, HistoryRangeReceipt, HistorySummary } from "./model";
 import {
   readHistoryRecovery,
+  sameHistoryAttempt,
   saveHistoryRecovery,
   type PendingHistoryRange,
 } from "./history-recovery";
@@ -95,6 +96,7 @@ function useHistoryRange(request: ApiRequest, actor: string, refresh: () => Prom
   const [message, setMessage] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
   const running = useRef(false);
+  const volatileOwner = useRef<PendingHistoryRange | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -102,29 +104,51 @@ function useHistoryRange(request: ApiRequest, actor: string, refresh: () => Prom
       mounted.current = false;
     };
   }, []);
-  function remember(value: PendingHistoryRange | null) {
-    const saved = saveHistoryRecovery(actor, value);
-    if (mounted.current) {
-      setPending(value);
-      setStorageWarning(!saved);
+  function remember(value: PendingHistoryRange | null, owner: PendingHistoryRange | null) {
+    if (!mounted.current) return false;
+    const result = saveHistoryRecovery(actor, value, owner);
+    if (result.status === "superseded") {
+      // An unsuccessful initial storage write leaves recovery only in memory.
+      // Keep reconciling that same attempt without writing to an unowned slot.
+      if (owner && !result.current && sameHistoryAttempt(owner, volatileOwner.current)) {
+        volatileOwner.current = value;
+        setPending(value);
+        setStorageWarning(value !== null);
+        return true;
+      }
+      volatileOwner.current = null;
+      setPending(result.current);
+      setReceipt(null);
+      setMessage(
+        "Recovery changed while this request was running. Review the current recovery before continuing.",
+      );
+      return false;
     }
+    volatileOwner.current = result.status === "unavailable" ? value : null;
+    setPending(value);
+    setStorageWarning(result.status === "unavailable");
+    return true;
   }
   async function accept(
     result: HistoryResult<HistoryRangeReceipt>,
     attempt: PendingHistoryRange,
     readOnly: boolean,
   ) {
+    if (!mounted.current) return;
     if (result.status === "success") {
       const next = result.value;
-      remember(next.status === "IN_PROGRESS" ? { ...attempt, receiptId: next.receiptId } : null);
-      if (mounted.current) {
-        setReceipt(next);
-        setMessage(null);
-        await refresh();
-      }
+      if (
+        !remember(
+          next.status === "IN_PROGRESS" ? { ...attempt, receiptId: next.receiptId } : null,
+          attempt,
+        )
+      )
+        return;
+      setReceipt(next);
+      setMessage(null);
+      await refresh();
       return;
     }
-    if (!mounted.current) return;
     if (
       result.status === "indeterminate" ||
       result.status === "failure" ||
@@ -138,7 +162,7 @@ function useHistoryRange(request: ApiRequest, actor: string, refresh: () => Prom
     } else {
       // A rejected POST is conclusive; a failed GET cannot tell us whether the
       // original command committed and must retain its recovery request.
-      remember(null);
+      if (!remember(null, attempt)) return;
       setMessage(failureText(result));
       await refresh();
     }
@@ -166,7 +190,7 @@ function useHistoryRange(request: ApiRequest, actor: string, refresh: () => Prom
       key: crypto.randomUUID(),
       receiptId: null,
     };
-    remember(attempt);
+    if (!remember(attempt, null)) return;
     setReceipt(null);
     void execute(attempt);
   }

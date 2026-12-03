@@ -14,7 +14,14 @@ const storageKey = (actor: string) => `organisation-history-range:${actor}`;
 // in memory. Scope it to the local actor, just like the server's receipt key.
 export function readHistoryRecovery(actor: string): PendingHistoryRange | null {
   try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem(storageKey(actor)) ?? "null");
+    return parseRecovery(sessionStorage.getItem(storageKey(actor)));
+  } catch {
+    return null;
+  }
+}
+function parseRecovery(value: string | null): PendingHistoryRange | null {
+  try {
+    const raw: unknown = JSON.parse(value ?? "null");
     if (
       !raw ||
       typeof raw !== "object" ||
@@ -40,12 +47,42 @@ export function readHistoryRecovery(actor: string): PendingHistoryRange | null {
     return null;
   }
 }
-export function saveHistoryRecovery(actor: string, pending: PendingHistoryRange | null): boolean {
+type RecoveryWriteResult =
+  | { status: "saved" | "unavailable" }
+  | { status: "superseded"; current: PendingHistoryRange | null };
+
+// A receipt ID may evolve, but the idempotent command's identity cannot. Compare
+// synchronously before every write/remove so delayed callbacks cannot claim a
+// slot that another range owns. A new range may claim only an empty slot.
+export function saveHistoryRecovery(
+  actor: string,
+  pending: PendingHistoryRange | null,
+  expected: PendingHistoryRange | null,
+): RecoveryWriteResult {
   try {
+    const current = parseRecovery(sessionStorage.getItem(storageKey(actor)));
+    if (
+      !sameHistoryAttempt(current, expected) ||
+      (pending && expected && !sameHistoryAttempt(pending, expected))
+    )
+      return { status: "superseded", current };
     if (pending) sessionStorage.setItem(storageKey(actor), JSON.stringify(pending));
-    else sessionStorage.removeItem(storageKey(actor));
-    return true;
+    else if (expected) sessionStorage.removeItem(storageKey(actor));
+    return { status: "saved" };
   } catch {
-    return false;
+    return { status: "unavailable" };
   }
+}
+export function sameHistoryAttempt(
+  left: PendingHistoryRange | null,
+  right: PendingHistoryRange | null,
+): boolean {
+  if (!left || !right) return left === right;
+  return (
+    left.key === right.key &&
+    left.operation === right.operation &&
+    left.body.expectedRevision === right.body.expectedRevision &&
+    left.body.targetChangeSetIds.length === right.body.targetChangeSetIds.length &&
+    left.body.targetChangeSetIds.every((id, index) => id === right.body.targetChangeSetIds[index])
+  );
 }

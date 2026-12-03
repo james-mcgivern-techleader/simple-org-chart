@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiRequest } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
 import { HistoryPage } from "./history-page";
@@ -42,6 +42,7 @@ beforeEach(() => {
     json(String(path).includes(historyIds.third) ? historyDetailFixture() : ledgerFixture()),
   );
 });
+afterEach(() => vi.restoreAllMocks());
 describe("HistoryPage", () => {
   it.each([{ authenticated: false }, { ...admin, user: { ...admin.user, roles: ["USER"] } }])(
     "guards direct access without requesting private history",
@@ -125,6 +126,132 @@ describe("HistoryPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load older changes" }));
     await screen.findByText(/History changed.*review/i);
     expect(screen.queryByRole("button", { name: "Review undo (2)" })).not.toBeInTheDocument();
+  });
+  it.each(["FAILED", "IN_PROGRESS"] as const)(
+    "preserves B recovery after unmounting A, recovering A and receiving a late %s for A",
+    async (lateStatus) => {
+      let finishA!: (value: Awaited<ReturnType<ApiRequest>>) => void;
+      let failB!: (reason: Error) => void;
+      let posts = 0;
+      request.mockImplementation(async (_path, init) => {
+        if (init?.method !== "POST") return json(ledgerFixture());
+        posts++;
+        if (posts === 1)
+          return new Promise((resolve) => {
+            finishA = resolve;
+          });
+        if (posts === 2) return json(historyReceiptFixture());
+        if (posts === 3)
+          return new Promise((_resolve, reject) => {
+            failB = reject;
+          });
+        throw new Error("B remains uncertain");
+      });
+      const firstView = renderPage();
+      await screen.findByText("Change 3");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 1" }));
+      fireEvent.click(screen.getByRole("button", { name: "Review undo (3)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+      firstView.unmount();
+
+      const recoveredView = renderPage();
+      await screen.findByText("Change 3");
+      fireEvent.click(screen.getByRole("button", { name: "Recover range" }));
+      await screen.findByText(/1 completed, 1 failed, 1 unstarted/);
+      await waitFor(() =>
+        expect(screen.getByRole("checkbox", { name: "Select revision 2" })).toBeEnabled(),
+      );
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 2" }));
+      fireEvent.click(screen.getByRole("button", { name: "Review undo (2)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+      const submitted = request.mock.calls.filter(([, init]) => init?.method === "POST");
+      const attemptB = submitted[2][1]!;
+      expect(attemptB.body).not.toBe(submitted[0][1]!.body);
+      expect(new Headers(attemptB.headers).get("Idempotency-Key")).not.toBe(
+        new Headers(submitted[0][1]!.headers).get("Idempotency-Key"),
+      );
+
+      const lateReceipt = historyReceiptFixture();
+      if (lateStatus === "IN_PROGRESS") {
+        lateReceipt.status = "IN_PROGRESS";
+        lateReceipt.failedCount = 0;
+        lateReceipt.unstartedCount = 2;
+        lateReceipt.items[1] = {
+          ...lateReceipt.items[1],
+          status: "UNSTARTED",
+          failureCode: null,
+          failureMessage: null,
+        };
+      }
+      await act(async () => finishA(json(lateReceipt)));
+      await act(async () => failB(new Error("B response lost")));
+      await screen.findByRole("button", { name: "Recover range" });
+      recoveredView.unmount();
+
+      renderPage();
+      await screen.findByText("Change 3");
+      fireEvent.click(await screen.findByRole("button", { name: "Recover range" }));
+      await screen.findByText(/result is uncertain/i);
+      const retryB = request.mock.calls.filter(([, init]) => init?.method === "POST")[3][1]!;
+      expect(retryB.body).toBe(attemptB.body);
+      expect(new Headers(retryB.headers).get("Idempotency-Key")).toBe(
+        new Headers(attemptB.headers).get("Idempotency-Key"),
+      );
+    },
+  );
+  it("reconciles a stale mounted response to the newer recovery owner", async () => {
+    let finishA!: (value: Awaited<ReturnType<ApiRequest>>) => void;
+    request.mockImplementation(async (_path, init) =>
+      init?.method === "POST"
+        ? new Promise((resolve) => {
+            finishA = resolve;
+          })
+        : json(ledgerFixture()),
+    );
+    const view = renderPage();
+    await screen.findByText("Change 3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review undo (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+    const newer = {
+      operation: "undo",
+      body: { expectedRevision: 4, targetChangeSetIds: [historyIds.second] },
+      key: historyIds.key,
+      receiptId: null,
+    };
+    const storageKey = `organisation-history-range:${historyIds.actor}`;
+    sessionStorage.setItem(storageKey, JSON.stringify(newer));
+    await act(async () => finishA(json(historyReceiptFixture())));
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual(newer);
+    expect(await screen.findByRole("button", { name: "Recover range" })).toBeEnabled();
+    expect(screen.queryByText(/1 completed, 1 failed, 1 unstarted/)).not.toBeInTheDocument();
+    view.unmount();
+    request.mockImplementation(async (_path, init) => {
+      if (init?.method === "POST") throw new Error("Still uncertain");
+      return json(ledgerFixture());
+    });
+    renderPage();
+    await screen.findByText("Change 3");
+    fireEvent.click(screen.getByRole("button", { name: "Recover range" }));
+    await screen.findByText(/result is uncertain/i);
+    const retry = request.mock.calls.filter(([, init]) => init?.method === "POST")[1][1]!;
+    expect(JSON.parse(retry.body as string)).toEqual(newer.body);
+    expect(new Headers(retry.headers).get("Idempotency-Key")).toBe(newer.key);
+  });
+  it("keeps the known receipt when the original recovery write failed", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("Storage unavailable");
+    });
+    request.mockImplementation(async (_path, init) =>
+      json(init?.method === "POST" ? historyReceiptFixture() : ledgerFixture()),
+    );
+    renderPage();
+    await screen.findByText("Change 3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review undo (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+    expect(await screen.findByText(/1 completed, 1 failed, 1 unstarted/)).toBeInTheDocument();
+    expect(sessionStorage.getItem(`organisation-history-range:${historyIds.actor}`)).toBeNull();
   });
   it("renders loading, retryable load errors and an empty ledger", async () => {
     let resolve!: (value: Awaited<ReturnType<ApiRequest>>) => void;

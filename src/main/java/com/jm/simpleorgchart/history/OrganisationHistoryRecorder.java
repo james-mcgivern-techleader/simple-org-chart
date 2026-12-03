@@ -71,6 +71,7 @@ public class OrganisationHistoryRecorder {
 		private final List<OrganisationHistoryEvent> events = new ArrayList<>();
 		private boolean finalizing;
 		private boolean failed;
+		private ValidatedHistoryControl control;
 
 		private Recording(OrganisationChangeContext context, long initialRevision, StoredHistoryCursor cursor, LongSupplier advanceRevision) {
 			this.context = Objects.requireNonNull(context); this.initialRevision = initialRevision;
@@ -100,6 +101,16 @@ public class OrganisationHistoryRecorder {
 			catch (RuntimeException exception) { fail(exception); }
 		}
 
+		public void recordControl(ValidatedHistoryControl transition) {
+			try {
+				requireOpen();
+				if(transition==null||transition.recording!=this||control!=null||!events.isEmpty()||cursor==null
+						||transition.revision!=initialRevision||!context.equals(transition.context)||transition.events.isEmpty())
+					throw new IllegalStateException("Control transition is not bound to this recording");
+				control=transition;events.addAll(transition.events);
+			}catch(RuntimeException exception){fail(exception);}
+		}
+
 		/** A reserved result for receipts; database advancement occurs only during beforeCommit. */
 		public long currentRevision() { return events.isEmpty() ? initialRevision : Math.incrementExact(initialRevision); }
 
@@ -116,11 +127,14 @@ public class OrganisationHistoryRecorder {
 				entityManager.flush();
 				var encoded = events.stream().map(codec::encode).toList();
 				var actor = context.actor();
-				var change = store.appendChangeSet(new OrganisationChangeSetDraft(revision, clock.instant(), actor.id(), actor.displayName(),
-						OrganisationChangeKind.ORDINARY, context.source(), context.commandId(), context.importPreviewId(), context.receiptId(),
-						cursor.activeChangeSetId(), null, null, context.importSummary()==null?Map.of():context.importSummary().arguments()), encoded);
-				store.updateCursor(initialRevision, new StoredHistoryCursor(revision, change.id(), null));
-				checkpoints.getObject().maybeCheckpointAfterOrdinary(revision);
+				var kind=control==null?OrganisationChangeKind.ORDINARY:control.kind;
+				var draft=new OrganisationChangeSetDraft(revision, clock.instant(), actor.id(), actor.displayName(),
+						kind, context.source(), context.commandId(), context.importPreviewId(), context.receiptId(),
+						control==null?cursor.activeChangeSetId():control.parentId,kind==OrganisationChangeKind.UNDO?context.targetChangeSetId():null,
+						kind==OrganisationChangeKind.REDO?context.targetChangeSetId():null,context.importSummary()==null?Map.of():context.importSummary().arguments());
+				var change=control==null?store.appendChangeSet(draft,encoded):store.appendChangeSet(control.changeSetId,draft,encoded);
+				store.updateCursor(initialRevision, new StoredHistoryCursor(revision, control==null?change.id():control.activeId, control==null?null:control.redoId));
+				if(control==null)checkpoints.getObject().maybeCheckpointAfterOrdinary(revision);
 			}
 			catch (RuntimeException | Error exception) { failed = true; markRollbackOnly(); throw exception; }
 		}

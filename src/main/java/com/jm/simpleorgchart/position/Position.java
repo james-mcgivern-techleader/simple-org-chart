@@ -34,8 +34,9 @@ public class Position {
 	private JobRole jobRole;
 
 	@Version
+	@com.jm.simpleorgchart.history.MonotonicVersion(table="org_position")
 	@Column(name = "row_version", nullable = false)
-	private long version;
+	private Long version;
 
 	protected Position() {
 	}
@@ -85,6 +86,6 @@ public class Position {
 	}
 
 	public long getVersion() {
-		return version;
+		return version == null ? 0 : version;
 	}
 }

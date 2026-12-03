@@ -2,6 +2,7 @@ package com.jm.simpleorgchart.history.api;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.Instant;
@@ -62,6 +63,9 @@ class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
         teams.create(context,"Private team","#123456");var change=store.pageBeforeRevision(null,1).getFirst();jdbc.update("UPDATE organisation_change_event SET schema_version=2 WHERE change_set_id=?",change.id());
         var result=mvc.perform(get("/api/history/"+change.id()).with(login(owner))).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_UNAVAILABLE")).andReturn();
         assertThat(result.getResponse().getContentAsString()).doesNotContain("Private team","schema_version","IllegalArgumentException","payload");
+        var control=mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("expectedRevision",1,"targetChangeSetId",change.id())))).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_UNAVAILABLE")).andReturn();
+        assertThat(control.getResponse().getContentAsString()).doesNotContain("Private team","schema_version","IllegalArgumentException","payload");
+        assertThat(jdbc.queryForObject("SELECT revision FROM organisation_history_cursor",Long.class)).isEqualTo(1);
     }
     @Test void baselineIntegrityFailuresAreSanitizedAfterAdministratorAuthorization() throws Exception {
         var user=users.saveAndFlush(User.provision("Reader",EmailAddress.of("denied@example.com"),Set.of(UserRole.USER)));
@@ -99,4 +103,27 @@ class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
         assertThat(response).doesNotContain("Later English","Later French","displayArguments","payload");
     }
     private static CustomFieldDefinitionCommand optionCommand(List<CustomFieldDefinitionCommand.Option> options){return new CustomFieldDefinitionCommand("languages",CustomFieldType.SINGLE_SELECT,"Languages",null,"Profile",0,true,true,options);}
+    @Test void administratorControlsRequireCsrfAndExactRevisionAndReturnConcreteNewRevision() throws Exception {
+        teams.create(context,"Reversible","#123456");var target=store.pageBeforeRevision(null,1).getFirst();
+        String request=json.writeValueAsString(Map.of("expectedRevision",1,"targetChangeSetId",target.id()));
+        mvc.perform(post("/api/history/undo").with(login(owner)).contentType("application/json").content(request)).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(request)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.kind").value("UNDO")).andExpect(jsonPath("$.targetChangeSetId").value(target.id().toString()));
+        mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(request)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("HISTORY_CONFLICT"));
+        mvc.perform(post("/api/history/redo").with(login(owner)).with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("expectedRevision",2,"targetChangeSetId",target.id())))).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(3)).andExpect(jsonPath("$.kind").value("REDO"));
+    }
+    @Test void controlValidationAuthorizationAndUnknownTargetsDoNotLeakAndAreNotCached() throws Exception {
+        for(String body:List.of("{}","{\"expectedRevision\":-1,\"targetChangeSetId\":\""+UUID.randomUUID()+"\"}","not-json"))mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(body)).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        String request=json.writeValueAsString(Map.of("expectedRevision",0,"targetChangeSetId",UUID.randomUUID()));
+        mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(request)).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+        var user=users.saveAndFlush(User.provision("Reader",EmailAddress.of("control-reader@example.com"),Set.of(UserRole.USER)));
+        mvc.perform(post("/api/history/undo").with(login(user.getId())).with(csrf()).contentType("application/json").content(request)).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post("/api/history/redo").with(csrf()).contentType("application/json").content(request)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+    }
+    @Test void controlRevisionMustBeAJsonIntegerAndUnexpectedFieldsAreRejected() throws Exception {
+        for(String value:List.of("\"0\"","0.0","0.5","true","9223372036854775808")){
+            String body="{\"expectedRevision\":"+value+",\"targetChangeSetId\":\""+UUID.randomUUID()+"\"}";
+            mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content(body)).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        }
+        mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content("{\"expectedRevision\":0,\"targetChangeSetId\":\""+UUID.randomUUID()+"\",\"actor\":\"forged\"}")).andExpect(status().isBadRequest());
+    }
 }

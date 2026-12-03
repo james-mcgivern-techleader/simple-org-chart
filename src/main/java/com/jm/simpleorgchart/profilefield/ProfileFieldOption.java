@@ -25,7 +25,8 @@ public class ProfileFieldOption {
 	@Column(nullable = false, length = 200) private String label;
 	@Column(name = "display_order", nullable = false) private int displayOrder;
 	@Column(nullable = false) private boolean active;
-	@Version @Column(name = "row_version", nullable = false) private long version;
+	@Version @com.jm.simpleorgchart.history.MonotonicVersion(table="profile_field_option")
+	@Column(name = "row_version", nullable = false) private Long version;
 
 	protected ProfileFieldOption() { }
 
@@ -56,5 +57,5 @@ public class ProfileFieldOption {
 	public String getLabel() { return label; }
 	public int getDisplayOrder() { return displayOrder; }
 	public boolean isActive() { return active; }
-	public long getVersion() { return version; }
+	public long getVersion() { return version == null ? 0 : version; }
 }

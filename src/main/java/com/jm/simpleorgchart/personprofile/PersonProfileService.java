@@ -53,15 +53,15 @@ public class PersonProfileService {
 
 	public PersonProfileSnapshot read(UUID personId) {
 		requireUser(personId);
-		return snapshot(profiles.findById(personId).orElseGet(() -> PersonProfile.create(personId)), hiddenIds(personId));
+		var stored=profiles.findById(personId);
+		var profile=stored.orElseGet(() -> PersonProfile.create(personId));
+		return snapshot(profile,hiddenIds(personId),stored.isPresent()?profile.getVersion():profiles.absentVersion(personId));
 	}
 
 	@Transactional
 	public PersonProfileSnapshot getOrCreate(UUID personId) {
 		organisationWriteGuard.lock();
-		requireUser(personId);
-		PersonProfile profile = profiles.findById(personId).orElseGet(() -> PersonProfile.create(personId));
-		return snapshot(profile, hiddenIds(personId));
+		return read(personId);
 	}
 
 	@Transactional
@@ -83,11 +83,13 @@ public class PersonProfileService {
 		Set<UUID> requestedHidden = hiddenDefinitionIds == null ? Set.of() : Set.copyOf(hiddenDefinitionIds);
 		OrganisationWrite write = organisationWriteGuard.lock(context);
 		var before=history.read(personId);
-		PersonProfile profile = profiles.findById(personId).orElseGet(() -> {
+		var stored=profiles.findById(personId);
+		PersonProfile profile = stored.orElseGet(() -> {
 			requireUser(personId);
 			return PersonProfile.create(personId);
 		});
-		if (profile.getVersion() != expectedVersion) throw new IllegalStateException("Profile version does not match");
+		long version=stored.isPresent()?profile.getVersion():profiles.absentVersion(personId);
+		if (version != expectedVersion) throw new IllegalStateException("Profile version does not match");
 
 		User user = requireUser(personId);
 		validateHiddenDefinitionIds(requestedHidden, profile, command, user, populatedCustomIds,
@@ -95,7 +97,7 @@ public class PersonProfileService {
 		Set<UUID> currentHidden = hiddenIds(personId);
 		boolean valuesChanged = !profile.hasEffectiveValues(command);
 		boolean visibilityChanged = !currentHidden.equals(requestedHidden);
-		if (!valuesChanged && !visibilityChanged) return snapshot(profile, currentHidden);
+		if (!valuesChanged && !visibilityChanged) return snapshot(profile, currentHidden,version);
 
 		if (valuesChanged) profile.replace(command);
 		if (visibilityChanged) {
@@ -161,12 +163,16 @@ public class PersonProfileService {
 	}
 
 	private static PersonProfileSnapshot snapshot(PersonProfile profile, Set<UUID> hiddenDefinitionIds) {
+		return snapshot(profile,hiddenDefinitionIds,profile.getVersion());
+	}
+
+	private static PersonProfileSnapshot snapshot(PersonProfile profile, Set<UUID> hiddenDefinitionIds,long version) {
 		List<PersonProfileSnapshot.Link> links = profile.getLinks().stream()
 				.map(link -> new PersonProfileSnapshot.Link(link.getId(), link.getType(), link.getLabel(), link.getUrl()))
 				.toList();
 		return new PersonProfileSnapshot(profile.getPersonId(), profile.getPreferredName(), profile.getPronouns(),
 				profile.getLocation(), profile.getTimeZone(), profile.getPhone(), profile.getPhoneDigits(),
 				profile.getWorkingPattern(), profile.getResponsibilities(), profile.getSkills(), profile.getExpertise(),
-				links, hiddenDefinitionIds, profile.getVersion());
+				links, hiddenDefinitionIds, version);
 	}
 }

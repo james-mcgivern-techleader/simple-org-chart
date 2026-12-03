@@ -56,7 +56,7 @@ public class CustomFieldDefinitionService {
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom(command.stableKey(), command.label(), command.type(), command.userHideable());
 		definition.replaceCustomPresentation(command.stableKey(), command.type(), command.label(), command.helpText(),
 				command.displaySection(), command.displayOrder(), true, command.userHideable());
-		definitions.save(definition);
+		definition=definitions.save(definition);
 		for (CustomFieldDefinitionCommand.Option option : command.options()) options.save(ProfileFieldOption.create(definition,
 				option.label(), option.displayOrder(), option.active()));
 		options.flush();

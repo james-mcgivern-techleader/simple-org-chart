@@ -70,8 +70,9 @@ public class ProfileFieldDefinition {
 	private long optionMutationMarker;
 
 	@Version
+	@com.jm.simpleorgchart.history.MonotonicVersion(table="profile_field_definition")
 	@Column(name = "row_version", nullable = false)
-	private long version;
+	private Long version;
 
 	protected ProfileFieldDefinition() {
 	}
@@ -173,7 +174,7 @@ public class ProfileFieldDefinition {
 	public boolean isTypeLocked() { return typeLocked; }
 	public boolean isHideabilityLocked() { return hideabilityLocked; }
 	public boolean isDeletionLocked() { return deletionLocked; }
-	public long getVersion() { return version; }
+	public long getVersion() { return version == null ? 0 : version; }
 
 	public void replaceCustomPresentation(
 			String stableKey, CustomFieldType customFieldType, String label, String helpText,

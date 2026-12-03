@@ -35,6 +35,13 @@ public final class OrganisationWrite {
 		requireRecording().record(event);
 	}
 
+	public void recordControl(com.jm.simpleorgchart.history.ValidatedHistoryControl transition) {
+		requireBoundTransaction();requireRecording().recordControl(transition);
+	}
+
+	/** Identity only; the control capability cannot be constructed outside the history boundary. */
+	public OrganisationHistoryRecorder.Recording recording() { requireBoundTransaction();return requireRecording(); }
+
 	public void bindActor(OrganisationChangeActor actor) {
 		requireBoundTransaction();
 		requireRecording().bindActor(actor);

@@ -12,7 +12,7 @@ import com.jm.simpleorgchart.history.OrganisationHistoryReadService;
 class OrganisationHistoryControllerTests {
     final OrganisationHistoryReadService reads=mock(OrganisationHistoryReadService.class);
     MockMvc mvc;
-    @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new OrganisationHistoryController(reads)).setControllerAdvice(new OrganisationHistoryApiExceptionHandler()).build();}
+    @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new OrganisationHistoryController(reads,mock(com.jm.simpleorgchart.history.OrganisationHistoryControlService.class),mock(com.jm.simpleorgchart.history.OrganisationChangeContextFactory.class))).setControllerAdvice(new OrganisationHistoryApiExceptionHandler()).build();}
     @Test void malformedArgumentsAreSanitizedAndNotCached() throws Exception {
         mvc.perform(get("/api/history").param("limit","private-invalid-value")).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("INVALID_REQUEST")).andExpect(jsonPath("$.message").value("History request is invalid"));verifyNoInteractions(reads);
     }

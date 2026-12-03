@@ -69,6 +69,11 @@ public class OrganisationHistoryStore {
 
 	@Transactional
 	public StoredOrganisationChangeSet appendChangeSet(OrganisationChangeSetDraft draft, List<EncodedHistoryEvent> encodedEvents) {
+		return appendChangeSet(UuidV7Generator.generate(),draft,encodedEvents);
+	}
+
+	@Transactional
+	public StoredOrganisationChangeSet appendChangeSet(UUID id, OrganisationChangeSetDraft draft, List<EncodedHistoryEvent> encodedEvents) {
 		Objects.requireNonNull(draft);
 		var immutableEvents = List.copyOf(encodedEvents);
 		if (draft.kind() == OrganisationChangeKind.BASELINE || immutableEvents.isEmpty()) {
@@ -76,7 +81,7 @@ public class OrganisationHistoryStore {
 		}
 		// Validate the entire payload before writing an envelope; derive indexed subjects from typed semantics.
 		var subjects = immutableEvents.stream().map(events::decode).map(OrganisationHistoryEvent::subject).toList();
-		var changeSet = insertEnvelope(draft);
+		var changeSet = insertEnvelope(Objects.requireNonNull(id),draft);
 		for (int sequence = 0; sequence < immutableEvents.size(); sequence++) {
 			var event = immutableEvents.get(sequence);
 			var subject = subjects.get(sequence);
@@ -91,7 +96,10 @@ public class OrganisationHistoryStore {
 	}
 
 	private StoredOrganisationChangeSet insertEnvelope(OrganisationChangeSetDraft draft) {
-		UUID id = UuidV7Generator.generate();
+		return insertEnvelope(UuidV7Generator.generate(),draft);
+	}
+
+	private StoredOrganisationChangeSet insertEnvelope(UUID id,OrganisationChangeSetDraft draft) {
 		String summary = json.writeValueAsString(draft.summaryArguments());
 		validateObject(summary, OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES);
 		UUID target = draft.undoesChangeSetId() != null ? draft.undoesChangeSetId() : draft.redoesChangeSetId();

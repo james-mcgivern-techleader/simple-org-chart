@@ -46,8 +46,9 @@ public class User {
 	private UserOnboardingState onboardingState;
 
 	@Version
+	@com.jm.simpleorgchart.history.MonotonicVersion(table="app_user")
 	@Column(name = "row_version", nullable = false)
-	private long version;
+	private Long version;
 
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "app_user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -158,7 +159,7 @@ public class User {
 	}
 
 	public UUID getId() { return id; }
-    public long getVersion() { return version; }
+    public long getVersion() { return version == null ? 0 : version; }
 	public String getFullName() { return fullName; }
 	public EmailAddress getEmail() { return email; }
 	public UUID getPositionId() { return positionId; }

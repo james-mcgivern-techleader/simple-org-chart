@@ -30,8 +30,9 @@ public class PersonFieldVisibility {
 	private String visibility;
 
 	@Version
+	@com.jm.simpleorgchart.history.MonotonicVersion(table="person_field_visibility")
 	@Column(name = "row_version", nullable = false)
-	private long version;
+	private Long version;
 
 	protected PersonFieldVisibility() { }
 
@@ -49,5 +50,5 @@ public class PersonFieldVisibility {
 	public UUID getId() { return id; }
 	public UUID getPersonId() { return personId; }
 	public UUID getFieldDefinitionId() { return fieldDefinitionId; }
-	public long getVersion() { return version; }
+	public long getVersion() { return version == null ? 0 : version; }
 }

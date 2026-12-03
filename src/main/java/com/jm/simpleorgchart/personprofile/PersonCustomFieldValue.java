@@ -38,7 +38,8 @@ public class PersonCustomFieldValue {
 	@Column(name = "single_option_id") private UUID singleOptionId;
 	@OneToMany(mappedBy = "value", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("id") private List<PersonCustomFieldValueSelection> selections = new ArrayList<>();
-	@Version @Column(name = "row_version", nullable = false) private long version;
+	@Version @com.jm.simpleorgchart.history.MonotonicVersion(table="person_custom_field_value")
+	@Column(name = "row_version", nullable = false) private Long version;
 	protected PersonCustomFieldValue() { }
 	private PersonCustomFieldValue(UUID personId, UUID definitionId, CustomFieldType type) {
 		this.id = UuidV7Generator.generate(); this.personId = personId; this.definitionId = definitionId; this.type = type;
@@ -81,7 +82,7 @@ public class PersonCustomFieldValue {
 	public UUID getId() { return id; } public UUID getPersonId() { return personId; } public UUID getDefinitionId() { return definitionId; }
 	public CustomFieldType getType() { return type; } public UUID getSingleOptionId() { return singleOptionId; }
 	public List<UUID> getSelectedOptionIds() { return selections.stream().map(PersonCustomFieldValueSelection::getOptionId).toList(); }
-	public long getVersion() { return version; }
+	public long getVersion() { return version == null ? 0 : version; }
 	public CustomProfileValue toValue() { return switch (type) {
 		case SHORT_TEXT -> new CustomProfileValue.ShortText(definitionId, shortTextValue);
 		case LONG_TEXT -> new CustomProfileValue.LongText(definitionId, longTextValue);

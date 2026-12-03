@@ -76,8 +76,9 @@ public class PersonProfile {
 	private List<PersonProfileLink> links = new ArrayList<>();
 
 	@Version
+	@com.jm.simpleorgchart.history.MonotonicVersion(table="person_profile")
 	@Column(name = "row_version", nullable = false)
-	private long version;
+	private Long version;
 
 	protected PersonProfile() { }
 
@@ -268,7 +269,7 @@ public class PersonProfile {
 	public List<String> getSkills() { return List.copyOf(skills); }
 	public List<String> getExpertise() { return List.copyOf(expertise); }
 	public List<PersonProfileLink> getLinks() { return List.copyOf(links); }
-	public long getVersion() { return version; }
+	public long getVersion() { return version == null ? 0 : version; }
 
 	private record NormalizedValues(
 			String preferredName,

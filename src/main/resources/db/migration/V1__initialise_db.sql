@@ -620,3 +620,49 @@ CREATE TABLE organisation_history_range_receipt_item (
     CONSTRAINT fk_history_range_item_control FOREIGN KEY(control_change_set_id,operation,resulting_revision,target_change_set_id)
         REFERENCES organisation_change_set(id,kind,revision,target_change_set_id) ON DELETE RESTRICT
 );
+
+-- Persistence-only version floors prevent a restored stable UUID from reusing an old ETag.
+-- Deletion triggers cover ordinary JPA deletes, control deletes, and FK cascades atomically.
+CREATE TABLE organisation_history_entity_version (
+    entity_type VARCHAR(64) NOT NULL CHECK (entity_type IN ('app_user','org_position','person_profile',
+        'profile_field_definition','profile_field_option','person_custom_field_value','person_field_visibility')),
+    entity_id UUID NOT NULL,
+    deleted_version BIGINT NOT NULL CHECK (deleted_version>=0),
+    PRIMARY KEY(entity_type,entity_id)
+);
+CREATE FUNCTION retain_history_entity_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO organisation_history_entity_version(entity_type,entity_id,deleted_version)
+        VALUES(TG_TABLE_NAME,coalesce(to_jsonb(OLD)->>'id',to_jsonb(OLD)->>'person_id')::uuid,OLD.row_version)
+        ON CONFLICT(entity_type,entity_id) DO UPDATE
+        SET deleted_version=greatest(organisation_history_entity_version.deleted_version,excluded.deleted_version);
+    RETURN OLD;
+END;
+$$;
+CREATE TRIGGER retain_user_version BEFORE DELETE ON app_user FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_position_version BEFORE DELETE ON org_position FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_profile_version BEFORE DELETE ON person_profile FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_definition_version BEFORE DELETE ON profile_field_definition FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_option_version BEFORE DELETE ON profile_field_option FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_custom_value_version BEFORE DELETE ON person_custom_field_value FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+CREATE TRIGGER retain_visibility_version BEFORE DELETE ON person_field_visibility FOR EACH ROW EXECUTE FUNCTION retain_history_entity_version();
+
+CREATE FUNCTION initialise_history_entity_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE previous_version BIGINT;
+BEGIN
+    SELECT deleted_version INTO previous_version FROM organisation_history_entity_version
+        WHERE entity_type=TG_TABLE_NAME AND entity_id=coalesce(to_jsonb(NEW)->>'id',to_jsonb(NEW)->>'person_id')::uuid;
+    IF previous_version IS NOT NULL THEN
+        -- An absent standard profile has a readable virtual version at floor+1.
+        NEW.row_version=greatest(NEW.row_version,previous_version+CASE WHEN TG_TABLE_NAME='person_profile' THEN 2 ELSE 1 END);
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER initialise_user_version BEFORE INSERT ON app_user FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_position_version BEFORE INSERT ON org_position FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_profile_version BEFORE INSERT ON person_profile FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_definition_version BEFORE INSERT ON profile_field_definition FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_option_version BEFORE INSERT ON profile_field_option FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_custom_value_version BEFORE INSERT ON person_custom_field_value FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();
+CREATE TRIGGER initialise_visibility_version BEFORE INSERT ON person_field_visibility FOR EACH ROW EXECUTE FUNCTION initialise_history_entity_version();

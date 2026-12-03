@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jm.simpleorgchart.PostgresIntegrationTest;
 import com.jm.simpleorgchart.ConfiguredApplicationTest;
+import com.jm.simpleorgchart.history.OrganisationHistoryState;
+import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 
 @SpringBootTest
 @ConfiguredApplicationTest
@@ -50,6 +54,17 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	void lockWithoutMarkDoesNotAdvanceRevision() {
 		transaction().executeWithoutResult(status -> guard.lock());
 
+		assertThat(committedRevision()).isZero();
+	}
+
+	@Test
+	void semanticRecordingRequiresAnExplicitContextAndCaughtFailureStillRollsBack() {
+		assertThatThrownBy(() -> transaction().executeWithoutResult(status -> {
+			var write = guard.lock();
+			assertThatThrownBy(() -> write.record(new TeamHistoryEvent.Created(
+					new OrganisationHistoryState.Team(UUID.randomUUID(), "Team", "#123456"), Map.of())))
+					.isInstanceOf(IllegalStateException.class);
+		})).isInstanceOf(RuntimeException.class);
 		assertThat(committedRevision()).isZero();
 	}
 

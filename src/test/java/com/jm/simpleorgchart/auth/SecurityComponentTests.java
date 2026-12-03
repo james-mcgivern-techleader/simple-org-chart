@@ -87,6 +87,16 @@ class SecurityComponentTests extends PostgresIntegrationTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
+	void historyRequiresAKnownLocalAdministratorAndNeverCachesDenials() throws Exception {
+		User reader = saveUser("history-reader@example.com", Set.of(UserRole.USER));
+		for (String path : java.util.List.of("/api/history", "/api/history/head", "/api/history/00000000-0000-0000-0000-000000000012")) {
+			mockMvc.perform(get(path).with(localLogin(reader))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control", "no-store"));
+			mockMvc.perform(get(path).with(localLogin(UUID.randomUUID()))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control", "no-store"));
+			mockMvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control", "no-store"));
+		}
+	}
+
+	@Test
 	void browserAdminSessionCannotAuthenticateMcp() throws Exception {
 		User admin = saveUser("mcp-browser-admin@example.com", Set.of(UserRole.USER, UserRole.ADMIN));
 		MockHttpSession session = new MockHttpSession();

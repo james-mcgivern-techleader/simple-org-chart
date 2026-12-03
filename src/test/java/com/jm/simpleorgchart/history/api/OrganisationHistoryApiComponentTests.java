@@ -1,0 +1,78 @@
+package com.jm.simpleorgchart.history.api;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.jm.simpleorgchart.PostgresIntegrationTest;
+import com.jm.simpleorgchart.auth.LocalOidcUser;
+import com.jm.simpleorgchart.history.*;
+import com.jm.simpleorgchart.setup.*;
+import com.jm.simpleorgchart.jobrole.JobRoleRequest;
+import com.jm.simpleorgchart.team.TeamService;
+import com.jm.simpleorgchart.user.*;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest @AutoConfigureMockMvc @Sql(scripts="/history/reset-unclaimed.sql")
+class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
+    @Autowired MockMvc mvc;@Autowired UserRepository users;@Autowired ApplicationSetupService setup;@Autowired SetupWorkflowService workflow;
+    @Autowired PlatformTransactionManager transactions;@Autowired TeamService teams;@Autowired OrganisationHistoryStore store;@Autowired JsonMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    UUID owner;OrganisationChangeContext context;
+    @BeforeEach void baseline(){owner=new TransactionTemplate(transactions).execute(s->{var u=users.save(User.provision("Original owner",EmailAddress.of("owner@example.com"),Set.of(UserRole.USER)));setup.claimFirstLogin(u);return u.getId();});workflow.createJobRole(owner,new JobRoleRequest("Engineer"));workflow.skipTeam(owner);workflow.completeProfile(owner,new UserProfileCommand("Original owner",null,null,UUID.randomUUID(),null));context=new OrganisationChangeContext(new OrganisationChangeActor(owner,"Original owner"),OrganisationChangeSource.ADMINISTRATOR_EDIT,null,null,null,null);}
+    org.springframework.test.web.servlet.request.RequestPostProcessor login(UUID id){var token=new OidcIdToken("private-token",Instant.now(),Instant.now().plusSeconds(300),Map.of("iss","https://private-issuer","sub","private-subject"));return oidcLogin().oidcUser(new LocalOidcUser(id,new DefaultOidcUser(Set.of(),token)));}
+    @Test void newestFirstPagesIncludeBaselineWithoutGapsOrDuplicates() throws Exception {
+        for(int i=0;i<4;i++)teams.create(context,"Team "+i,"#123456");
+        var first=mvc.perform(get("/api/history").param("limit","2").with(login(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.items[0].revision").value(4)).andExpect(jsonPath("$.items[1].revision").value(3)).andExpect(jsonPath("$.nextBeforeRevision").value(3)).andReturn();
+        mvc.perform(get("/api/history").param("limit","2").param("beforeRevision","3").with(login(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].revision").value(2)).andExpect(jsonPath("$.items[1].revision").value(1));
+        mvc.perform(get("/api/history").param("beforeRevision","1").with(login(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].revision").value(0)).andExpect(jsonPath("$.items[0].stackStatus").value("BASELINE")).andExpect(jsonPath("$.nextBeforeRevision").isEmpty());
+        assertThat(first.getResponse().getContentAsString()).doesNotContain("private-token","private-issuer","private-subject","payload","sha256");
+    }
+    @Test void headAndDetailUseCapturedActorAndOrderedHumanValues() throws Exception {
+        var team=teams.create(context,"Product","#123456");teams.replace(context,team.getId(),"Platform","#654321");var change=store.pageBeforeRevision(null,1).getFirst();
+        mvc.perform(get("/api/history/head").with(login(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.activeChangeSetId").value(change.id().toString())).andExpect(jsonPath("$.undoDepth").value(2)).andExpect(jsonPath("$.redoDepth").value(0));
+        mvc.perform(get("/api/history/"+change.id()).with(login(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.actor.displayName").value("Original owner")).andExpect(jsonPath("$.events[0].sequence").value(0)).andExpect(jsonPath("$.events[0].changes[0].previous.values[0]").value("Product")).andExpect(jsonPath("$.events[0].changes[0].current.values[0]").value("Platform"));
+    }
+    @Test void validationNotFoundAndSecurityFailuresAreNonCacheable() throws Exception {
+        for(String query:List.of("?limit=0","?limit=201","?beforeRevision=-1","/not-a-uuid"))mvc.perform(get("/api/history"+query).with(login(owner))).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/"+UUID.randomUUID()).with(login(owner))).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_NOT_FOUND"));
+        var user=users.saveAndFlush(User.provision("Reader",EmailAddress.of("reader@example.com"),Set.of(UserRole.USER)));
+        for(String path:List.of("/api/history","/api/history/head","/api/history/"+store.pageBeforeRevision(null,1).getFirst().id(),"/api/history/"+UUID.randomUUID())){
+            mvc.perform(get(path).with(login(user.getId()))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        }
+        mvc.perform(post("/api/history/undo").with(login(owner))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+    }
+    @Test void unsupportedHistoryReturnsSanitizedNonCacheableError() throws Exception {
+        teams.create(context,"Private team","#123456");var change=store.pageBeforeRevision(null,1).getFirst();jdbc.update("UPDATE organisation_change_event SET schema_version=2 WHERE change_set_id=?",change.id());
+        var result=mvc.perform(get("/api/history/"+change.id()).with(login(owner))).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_UNAVAILABLE")).andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("Private team","schema_version","IllegalArgumentException","payload");
+    }
+    @Test void baselineIntegrityFailuresAreSanitizedAfterAdministratorAuthorization() throws Exception {
+        var user=users.saveAndFlush(User.provision("Reader",EmailAddress.of("denied@example.com"),Set.of(UserRole.USER)));
+        jdbc.update("UPDATE organisation_history_checkpoint SET schema_version=99 WHERE revision=0 AND reason='BASELINE'");
+        mvc.perform(get("/api/history/head").with(login(user.getId()))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/head").with(login(owner))).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_UNAVAILABLE"));
+    }
+    @Test void capturedActorAndPreviousValuesSurviveLaterRenameAndDeletion() throws Exception {
+        var team=teams.create(context,"Historical team","#123456");var original=store.pageBeforeRevision(null,1).getFirst();teams.replace(context,team.getId(),"Renamed team","#abcdef");teams.delete(context,team.getId());
+        jdbc.update("UPDATE app_user SET full_name='Renamed owner' WHERE id=?",owner);
+        mvc.perform(get("/api/history/"+original.id()).with(login(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.actor.displayName").value("Original owner")).andExpect(jsonPath("$.events[0].subject.displayName").value("Historical team"));
+        var viewer=users.saveAndFlush(User.provision("New administrator",EmailAddress.of("viewer@example.com"),Set.of(UserRole.USER,UserRole.ADMIN)));
+        jdbc.update("DELETE FROM app_user WHERE id=?",owner);
+        mvc.perform(get("/api/history/"+original.id()).with(login(viewer.getId()))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.actor.displayName").value("Original owner"));
+    }
+}

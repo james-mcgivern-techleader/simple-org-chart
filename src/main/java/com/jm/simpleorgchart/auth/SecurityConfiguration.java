@@ -149,6 +149,9 @@ public class SecurityConfiguration {
 				.access((authentication, context) -> new AuthorizationDecision(
 						applicationSetupAuthorization.canMutateNormally(authentication.get())
 						&& localUserAuthorization.hasRole(authentication.get(), UserRole.USER)))
+				.requestMatchers("/api/history", "/api/history/**")
+				.access((authentication, context) -> new AuthorizationDecision(
+						localUserAuthorization.hasRole(authentication.get(), UserRole.ADMIN)))
 				.requestMatchers("/api/users", "/api/users/**", "/api/positions", "/api/positions/**",
 						"/api/profile-field-definitions", "/api/profile-field-definitions/**")
 				.access((authentication, context) -> new AuthorizationDecision(
@@ -177,6 +180,11 @@ public class SecurityConfiguration {
 								new LoginUrlAuthenticationEntryPoint("/oauth2/authorization/" + REGISTRATION_ID),
 								AnyRequestMatcher.INSTANCE)
 						.accessDeniedHandler(csrfAccessDeniedHandler))
+				.headers(headers -> headers.addHeaderWriter((request, response) -> {
+					String path = request.getServletPath();
+					if (path.isEmpty()) path = request.getRequestURI().substring(request.getContextPath().length());
+					if (path.equals("/api/history") || path.startsWith("/api/history/")) response.setHeader("Cache-Control", "no-store");
+				}))
 				.csrf(csrf -> csrf.spa()
 						.csrfTokenRepository(csrfTokenRepository)
 						.csrfTokenRequestHandler(new ImportEmptyBodyCsrfTokenRequestHandler()))

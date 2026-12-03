@@ -101,6 +101,36 @@ class StructuralHistoryEventTests {
 	}
 
 	@Test
+	void personOccupancyInverseReversesReferenceNamesTogetherWithPositionIds() {
+		var engineer = person(PERSON, POSITION, Set.of(UserRole.USER));
+		var lead = person(PERSON, id(12), Set.of(UserRole.USER));
+		var positions = List.of(position(POSITION, null, TEAM, ROLE), position(id(12), null, TEAM, id(14)));
+		var roles = List.of(role(), new JobRole(id(14), "Lead"));
+		var before = state(List.of(engineer), positions, List.of(team()), roles);
+		var after = state(List.of(lead), positions, List.of(team()), roles);
+		var event = new PersonHistoryEvent.PositionChanged(engineer, lead, Map.of(
+				"actor", "Administrator", "previousReferenceDisplayName", "Engineer", "currentReferenceDisplayName", "Lead"));
+		assertThat(event.previous().positionId()).isEqualTo(POSITION);
+		assertThat(event.current().positionId()).isEqualTo(id(12));
+		assertThat(event.displayArguments()).containsEntry("previousReferenceDisplayName", "Engineer")
+				.containsEntry("currentReferenceDisplayName", "Lead");
+
+		var inverse = (PersonHistoryEvent.PositionChanged) event.inverse();
+		assertThat(inverse.previous().positionId()).isEqualTo(id(12));
+		assertThat(inverse.current().positionId()).isEqualTo(POSITION);
+		assertThat(inverse.displayArguments()).isEqualTo(Map.of(
+				"actor", "Administrator", "previousReferenceDisplayName", "Lead", "currentReferenceDisplayName", "Engineer"));
+		var codec = new OrganisationHistoryEventCodec();
+		var decodedInverse = codec.decode(codec.encode(inverse));
+		assertThat(decodedInverse).isEqualTo(inverse);
+		assertThat(reducer.apply(before, event)).isEqualTo(after);
+		assertThat(reducer.apply(after, decodedInverse)).isEqualTo(before);
+		assertThat(decodedInverse.inverse()).isEqualTo(event);
+		assertThat(event.displayArguments()).containsEntry("previousReferenceDisplayName", "Engineer")
+				.containsEntry("currentReferenceDisplayName", "Lead");
+	}
+
+	@Test
 	void rejectsSnapshotIdentityChangesAndMislabelledChanges() {
 		assertThatThrownBy(() -> new TeamHistoryEvent.DetailsChanged(team(), new Team(id(99), "Other", "#ffffff"), DISPLAY)).isInstanceOf(IllegalArgumentException.class);
 		var old = person(PERSON, POSITION, Set.of(UserRole.USER));

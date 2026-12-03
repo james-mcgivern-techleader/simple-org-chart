@@ -72,7 +72,14 @@ public sealed interface PersonHistoryEvent extends OrganisationHistoryEvent
 			displayArguments = arguments(displayArguments);
 		}
 		@Override public String stableType() { return "person.position-changed"; }
-		@Override public PersonHistoryEvent inverse() { return new PositionChanged(current, previous, displayArguments); }
+		@Override public PersonHistoryEvent inverse() {
+			Map<String, String> inverse = new TreeMap<>(displayArguments);
+			String previousLabel = inverse.remove("previousReferenceDisplayName");
+			String currentLabel = inverse.remove("currentReferenceDisplayName");
+			if (currentLabel != null) inverse.put("previousReferenceDisplayName", currentLabel);
+			if (previousLabel != null) inverse.put("currentReferenceDisplayName", previousLabel);
+			return new PositionChanged(current, previous, inverse);
+		}
 	}
 
 	record Deleted(Person previous, Map<String, String> displayArguments) implements PersonHistoryEvent {

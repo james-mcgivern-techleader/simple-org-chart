@@ -16,6 +16,7 @@ export type EditPosition = (id: string, event: ReportAffordanceEvent) => void;
 export type ViewProfile = (id: string, event: ReportAffordanceEvent) => void;
 
 type EmployeeNodeAttributes = Required<RectStyleProps> & {
+  historyAnnotation?: string;
   employeeId: string;
   personId?: string;
   vacant?: boolean;
@@ -79,6 +80,23 @@ export class OrgChartEmployeeNode extends Rect {
       employee.selected && !employee.vacant && employee.personId && employee.onViewProfile,
     );
     super.render(attributes, container);
+    this.upsert(
+      "history-annotation",
+      Text,
+      employee.historyAnnotation
+        ? {
+            x: 0,
+            y: -ORG_CHART_NODE_HEIGHT / 2 - 12,
+            text: `${employee.historyAnnotation === "Added" ? "+" : employee.historyAnnotation === "Removed" ? "−" : "Δ"} ${employee.historyAnnotation}`,
+            fill: "#203f9d",
+            fontSize: 14,
+            fontWeight: 700,
+            textAlign: "center",
+            pointerEvents: "none",
+          }
+        : false,
+      container,
+    );
 
     this.upsert(
       "name",

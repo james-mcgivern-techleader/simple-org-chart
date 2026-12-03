@@ -1,13 +1,15 @@
-import { Alert, Box, Button, CircularProgress, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Stack, Tab, Tabs } from "@mui/material";
 import { useState } from "react";
 import { useSession } from "../../auth/session-context";
 import { AdminOnly } from "../../components/admin-only";
 import { PageHeader } from "../../components/page-header";
 import { HistoryLedger } from "./history-ledger";
+import { HistoryCompare } from "./history-compare";
 import { HistoryRangeProgress } from "./history-range-progress";
 import { useHistory } from "./use-history";
 
 function AdminHistoryContent({ actor }: { actor: string }) {
+  const { request } = useSession();
   const history = useHistory(actor);
   const [tab, setTab] = useState("ledger");
   const { range } = history;
@@ -80,10 +82,7 @@ function AdminHistoryContent({ actor }: { actor: string }) {
         aria-labelledby="history-compare-tab"
         hidden={tab !== "compare"}
       >
-        <Typography>
-          Date comparison is coming in the next update. Use the Ledger to inspect previous and new
-          values.
-        </Typography>
+        {tab === "compare" && <HistoryCompare request={request} />}
       </Box>
     </Stack>
   );

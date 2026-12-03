@@ -35,6 +35,8 @@ import {
 } from "./graph-node";
 
 type OrgChartGraphProps = {
+  readOnly?: boolean;
+  annotations?: Readonly<Record<string, string>>;
   roots: PositionTreeNode[];
   focusedUserId?: string | null;
   focusedPositionId?: string | null;
@@ -47,6 +49,23 @@ type OrgChartGraphProps = {
 };
 
 type GraphEventHandler = (event: unknown) => void;
+
+function navigateHistoricalChart(graph: Graph, key: string): Promise<void> | null {
+  const directions: Record<string, [number, number]> = {
+    ArrowLeft: [-40, 0],
+    ArrowRight: [40, 0],
+    ArrowUp: [0, -40],
+    ArrowDown: [0, 40],
+  };
+  if (directions[key]) return graph.translateBy(directions[key], false);
+  if (key === "0") return graph.fitView({ when: "always" }, false);
+  if (key !== "+" && key !== "=" && key !== "-") return null;
+  const zoom = graph.getZoom() + (key === "-" ? -0.1 : 0.1);
+  return graph.zoomTo(
+    Math.max(ORG_CHART_ZOOM_RANGE[0], Math.min(ORG_CHART_ZOOM_RANGE[1], zoom)),
+    false,
+  );
+}
 
 function employeeData(
   node: OrgChartGraphNode,
@@ -83,6 +102,8 @@ function profileAtPosition(
 
 // eslint-disable-next-line max-lines-per-function -- legacy complexity debt
 export function OrgChartGraph({
+  readOnly = false,
+  annotations,
   roots,
   focusedUserId,
   focusedPositionId,
@@ -372,6 +393,8 @@ export function OrgChartGraph({
             }
             return {
               ...ORG_CHART_EMPLOYEE_NODE_STYLE,
+              historyAnnotation: annotations?.[node.id],
+              ...(annotations?.[node.id] ? { lineWidth: 3, shadowColor: "#3157d5" } : {}),
               employeeId: node.id,
               personId: data.kind === "employee" ? data.id : undefined,
               vacant: data.kind === "vacant",
@@ -387,9 +410,10 @@ export function OrgChartGraph({
               collapsed: node.style?.collapsed ?? false,
               detailed: false,
               selected: false,
-              onEditPosition: onEditPosition ? () => onEditPosition(node.id) : undefined,
+              onEditPosition:
+                !readOnly && onEditPosition ? () => onEditPosition(node.id) : undefined,
               onViewProfile:
-                data.kind === "employee" && onViewProfile
+                !readOnly && data.kind === "employee" && onViewProfile
                   ? () => onViewProfile(data.id)
                   : undefined,
               lineDash: data.kind === "vacant" ? [6, 4] : undefined,
@@ -414,6 +438,15 @@ export function OrgChartGraph({
         listeners.push([event, handler]);
         graph?.on(event, handler);
       };
+      const navigate = (event: KeyboardEvent): void => {
+        if (!readOnly || !graph || !rendered) return;
+        const navigation = navigateHistoricalChart(graph, event.key);
+        if (!navigation) return;
+        event.preventDefault();
+        userNavigated = true;
+        void navigation.catch(() => failIfCurrent(generation));
+      };
+      viewport.addEventListener("keydown", navigate);
 
       addListener(NodeEvent.CLICK, (event) => {
         selectedId = String((event as IElementEvent).target.id);
@@ -530,6 +563,7 @@ export function OrgChartGraph({
         active = false;
         generation += 1;
         reportAbortController?.abort();
+        viewport.removeEventListener("keydown", navigate);
         observer?.disconnect();
         window.removeEventListener("resize", scheduleResize);
         for (const [event, handler] of listeners) {
@@ -542,6 +576,8 @@ export function OrgChartGraph({
       return;
     }
   }, [
+    readOnly,
+    annotations,
     focusedPositionId,
     focusedUserId,
     focusId,
@@ -585,7 +621,7 @@ export function OrgChartGraph({
         Drag to pan and scroll to zoom. Select a position to show details and use a manager’s report
         control to expand or collapse one level.
       </Typography>
-      {selectedProfile !== null && onViewProfile && (
+      {!readOnly && selectedProfile !== null && onViewProfile && (
         <Button
           aria-label={`View profile for ${selectedProfile.fullName}`}
           onClick={() => onViewProfile(selectedProfile.personId)}
@@ -597,7 +633,17 @@ export function OrgChartGraph({
           View profile
         </Button>
       )}
-      <div ref={viewportRef} style={{ height: "100%", width: "100%" }} />
+      <div
+        ref={viewportRef}
+        role={readOnly ? "img" : undefined}
+        aria-label={
+          readOnly
+            ? "Historical organisation chart. Arrow keys pan, plus and minus zoom, zero fits."
+            : undefined
+        }
+        tabIndex={readOnly ? 0 : undefined}
+        style={{ height: "100%", width: "100%" }}
+      />
     </Paper>
   );
 }

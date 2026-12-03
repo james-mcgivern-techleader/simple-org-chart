@@ -1,13 +1,22 @@
 import {
+  zCompareHistoryResponse,
+  zGetHistoryBoundariesResponse,
   zGetHistoryDetailResponse,
   zGetHistoryHeadResponse,
   zGetHistoryRangeReceiptResponse,
   zListHistoryResponse,
 } from "../../api/generated/zod.gen";
 import { parseApiResponse } from "../../api/parse-response";
+import { projectHistoricalChart } from "./history-chart-model";
 import type { HistoryRangeItem, HistoryRangeReceipt } from "../../api/generated/types.gen";
 
 export type {
+  HistoryBoundaries,
+  HistoryCompare,
+  HistoryBoundary,
+  HistoricalOrgChart,
+  HistoryDiffChange,
+  HistoryDiffValue,
   HistoryDetail,
   HistoryHead,
   HistoryPage,
@@ -15,6 +24,22 @@ export type {
   HistoryRangeRequest,
   HistorySummary,
 } from "../../api/generated/types.gen";
+
+export function parseHistoryBoundaries(value: unknown) {
+  return parseApiResponse(zGetHistoryBoundariesResponse, value);
+}
+
+export function parseHistoryComparison(value: unknown) {
+  const comparison = parseApiResponse(zCompareHistoryResponse, value);
+  if (!comparison) return null;
+  try {
+    projectHistoricalChart(comparison.fromChart);
+    projectHistoricalChart(comparison.toChart);
+    return comparison;
+  } catch {
+    return null;
+  }
+}
 
 export function parseHistoryPage(value: unknown) {
   return parseApiResponse(zListHistoryResponse, value);

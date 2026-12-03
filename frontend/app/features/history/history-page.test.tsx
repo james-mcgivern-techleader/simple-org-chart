@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiRequest } from "../../auth/session";
 import { renderWithTheme } from "../../test/render";
 import { HistoryPage } from "./history-page";
+import { comparisonFixture } from "./history-compare-test-support";
 import { ledgerFixture } from "./history-ui-test-support";
 import { historyDetailFixture, historyIds, historyReceiptFixture } from "./test-support";
 
 const sessionContext = vi.hoisted(() => ({ useSession: vi.fn() }));
 vi.mock("../../auth/session-context", () => sessionContext);
+// Canvas rendering is covered by graph.test; this suite exercises route/session/client integration.
+vi.mock("../org-chart/graph", () => ({ OrgChartGraph: () => null }));
 const request = vi.fn<ApiRequest>();
 const admin = {
   authenticated: true,
@@ -44,6 +47,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe("HistoryPage", () => {
+  it("compares through the shared client without losing the Ledger selection", async () => {
+    const comparison = comparisonFixture();
+    request.mockImplementation(async (path) =>
+      json(
+        String(path).includes("boundaries")
+          ? { baseline: comparison.from, latest: comparison.to }
+          : String(path).includes("compare?")
+            ? comparison
+            : ledgerFixture(),
+      ),
+    );
+    renderPage();
+    await screen.findByText("Change 3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 1" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Compare" }));
+    await screen.findByText(/Resolved revision 3/);
+    fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
+    expect(screen.getByRole("checkbox", { name: "Select revision 1" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Review undo (3)" })).toBeEnabled();
+    expect(request.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+  });
   it.each([{ authenticated: false }, { ...admin, user: { ...admin.user, roles: ["USER"] } }])(
     "guards direct access without requesting private history",
     (session) => {
@@ -53,13 +77,13 @@ describe("HistoryPage", () => {
       expect(request).not.toHaveBeenCalled();
     },
   );
-  it("exposes keyboard tabs and a clear Compare placeholder", async () => {
+  it("exposes keyboard tabs and the comparison view", async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText("Change 3");
     screen.getByRole("tab", { name: "Ledger" }).focus();
     await user.keyboard("{ArrowRight}{Enter}");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Date comparison is coming/i);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Compare organisation dates/i);
     await user.keyboard("{ArrowLeft}{Enter}");
     expect(screen.getByRole("table", { name: "Organisation change history" })).toBeInTheDocument();
   });

@@ -1,5 +1,6 @@
 import type { ApiError, HistoryRangeRequest } from "../../api/generated/types.gen";
 import {
+  zCompareHistoryQuery,
   zApiError,
   zGetHistoryDetailPath,
   zGetHistoryRangeReceiptPath,
@@ -10,6 +11,8 @@ import {
 import { parseApiResponse } from "../../api/parse-response";
 import type { ApiRequest } from "../../auth/session";
 import {
+  parseHistoryBoundaries,
+  parseHistoryComparison,
   parseHistoryDetail,
   parseHistoryHead,
   parseHistoryPage,
@@ -34,6 +37,27 @@ export function loadHistoryDetail(request: ApiRequest, id: string) {
 
 export function loadHistoryHead(request: ApiRequest) {
   return read(request, "/api/history/head", parseHistoryHead);
+}
+
+export function loadHistoryBoundaries(request: ApiRequest) {
+  return read(request, "/api/history/boundaries", parseHistoryBoundaries);
+}
+
+export function compareHistory(request: ApiRequest, from: string | Date, to: string | Date) {
+  const instant = (value: string | Date) =>
+    value instanceof Date ? (Number.isFinite(value.getTime()) ? value.toISOString() : "") : value;
+  const query = { from: instant(from), to: instant(to) };
+  if (!zCompareHistoryQuery.safeParse(query).success) return invalidRequest();
+  return read(request, `/api/history/compare?${new URLSearchParams(query)}`, (value) => {
+    const comparison = parseHistoryComparison(value);
+    const canonical = (instant: string) =>
+      instant.replace(/\.0+Z$/, "Z").replace(/(\.\d*?[1-9])0+Z$/, "$1Z");
+    return comparison &&
+      canonical(comparison.from.requestedAt) === canonical(query.from) &&
+      canonical(comparison.to.requestedAt) === canonical(query.to)
+      ? comparison
+      : null;
+  });
 }
 
 export function loadHistoryRangeReceipt(request: ApiRequest, id: string) {

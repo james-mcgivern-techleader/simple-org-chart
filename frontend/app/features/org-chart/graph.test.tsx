@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import hierarchy, { type CompactBoxOptions, type HierarchyData } from "@antv/hierarchy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,7 @@ const g6 = vi.hoisted(() => {
       });
     });
     readonly resize = vi.fn();
+    readonly translateBy = vi.fn(() => Promise.resolve());
     readonly fitView = vi.fn(() => Promise.resolve());
     readonly zoomTo = vi.fn((zoom: number) => {
       this.zoom = zoom;
@@ -387,6 +388,55 @@ function toggleReports(graph: InstanceType<typeof g6.FakeGraph>, id: string): vo
 }
 
 describe("OrgChartGraph", () => {
+  it("allows keyboard pan, zoom and fit for a read-only historical chart", async () => {
+    render(
+      <OrgChartGraph
+        roots={deepChain(2)}
+        readOnly
+        initialExpansion="all"
+        onRenderError={vi.fn()}
+      />,
+    );
+    const viewport = await screen.findByRole("img", { name: /Historical organisation chart/ });
+    await waitFor(() => expect(latestGraph().render).toHaveBeenCalled());
+    const graph = latestGraph();
+    await act(async () => {
+      fireEvent.keyDown(viewport, { key: "+" });
+    });
+    expect(graph.zoomTo).toHaveBeenCalledWith(0.6, false);
+    await act(async () => {
+      fireEvent.keyDown(viewport, { key: "ArrowRight" });
+    });
+    expect(graph.translateBy).toHaveBeenCalledWith([40, 0], false);
+    await act(async () => {
+      fireEvent.keyDown(viewport, { key: "0" });
+    });
+    expect(graph.fitView).toHaveBeenCalledWith({ when: "always" }, false);
+  });
+  it("keeps historical annotations visible and suppresses live actions in read-only mode", async () => {
+    const historical = deepChain(2);
+    render(
+      <OrgChartGraph
+        roots={historical}
+        initialExpansion="all"
+        readOnly
+        annotations={{ [historical[0].id]: "Changed" }}
+        onEditPosition={vi.fn()}
+        onViewProfile={vi.fn()}
+        onRenderError={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(latestGraph().render).toHaveBeenCalled());
+    const graph = latestGraph();
+    const node = graphData(graph).nodes.find((node) => node.id === historical[0].id)!;
+    const style = (
+      graph.options.node as { style: (node: unknown) => Record<string, unknown> }
+    ).style(node);
+    expect(style.historyAnnotation).toBe("Changed");
+    expect(style.onEditPosition).toBeUndefined();
+    expect(style.onViewProfile).toBeUndefined();
+    expect(style.lineWidth).toBe(3);
+  });
   beforeEach(() => {
     g6.instances.length = 0;
     g6.lifecycle.length = 0;

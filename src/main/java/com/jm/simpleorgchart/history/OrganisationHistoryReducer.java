@@ -7,12 +7,26 @@ import com.jm.simpleorgchart.history.event.*;
 import com.jm.simpleorgchart.history.event.PersonHistoryEvent.PersonShell;
 import com.jm.simpleorgchart.history.event.ProfileFieldHistoryEvent.DefinitionSnapshot;
 
-/** Applies one exact bounded facet, preserving unrelated state and validating dependencies. */
+/** Exact facet preconditions, with global invariants validated at the atomic change-set boundary. */
 public final class OrganisationHistoryReducer {
     public OrganisationHistoryState apply(OrganisationHistoryState state,OrganisationHistoryEvent event) {
-        Objects.requireNonNull(state);Objects.requireNonNull(event);
-        List<Person> people=state.people();List<Position> positions=state.positions();List<Team> teams=state.teams();
-        List<JobRole> roles=state.jobRoles();List<FieldDefinition> definitions=state.fieldDefinitions();
+        return applyChangeSet(state,List.of(event));
+    }
+    public OrganisationHistoryState applyChangeSet(OrganisationHistoryState state,Iterable<? extends OrganisationHistoryEvent> events){
+        var batch=beginChangeSet(state);for(var event:events)batch.apply(event);return batch.finish();
+    }
+    public ChangeSet beginChangeSet(OrganisationHistoryState state){return new ChangeSet(Objects.requireNonNull(state));}
+    /** A private working projection cannot escape before complete graph validation. */
+    public static final class ChangeSet {
+        private final CompletedSetup setup;
+        private List<Person> people;private List<Position> positions;private List<Team> teams;
+        private List<JobRole> roles;private List<FieldDefinition> definitions;
+        private boolean closed;
+        private ChangeSet(OrganisationHistoryState state){setup=state.setup();people=state.people();positions=state.positions();teams=state.teams();roles=state.jobRoles();definitions=state.fieldDefinitions();}
+        public void apply(OrganisationHistoryEvent event){
+        if(closed)throw new IllegalStateException("Change set is closed");
+        Objects.requireNonNull(event);
+        try {
         switch(event) {
             case PersonHistoryEvent.Created e -> people=replace(people,null,e.current().person(),Person::id);
             case PersonHistoryEvent.Deleted e -> people=replace(people,e.previous().person(),null,Person::id);
@@ -54,7 +68,12 @@ public final class OrganisationHistoryReducer {
             case ProfileFieldHistoryEvent.OptionsReordered e -> definitions=option(definitions,e.subject().id(),e.previous(),e.current());
             default -> throw new IllegalArgumentException("Unsupported history event: "+event.stableType());
         }
-        return new OrganisationHistoryState(state.setup(),people,positions,teams,roles,definitions);
+        }catch(RuntimeException exception){closed=true;throw exception;}
+        }
+        public OrganisationHistoryState finish(){
+            if(closed)throw new IllegalStateException("Change set is closed");closed=true;
+            return new OrganisationHistoryState(setup,people,positions,teams,roles,definitions);
+        }
     }
     private static List<Person> structure(List<Person> people,PersonShell before,PersonShell after){
         var p=person(people,before.id());expect(PersonShell.of(p),before);return replace(people,p,after.merge(p),Person::id);

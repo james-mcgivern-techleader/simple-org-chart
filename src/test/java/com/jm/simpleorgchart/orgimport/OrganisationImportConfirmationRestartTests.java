@@ -48,7 +48,8 @@ class OrganisationImportConfirmationRestartTests extends PostgresIntegrationTest
 		return new OrganisationImportConfirmationService(context.getBean(OrganisationImportConfirmationReceiptRepository.class),session,context.getBean(OrganisationImportConfirmationApplier.class));
 	}
 	List<String> database(JdbcTemplate jdbc) {
-		return List.of("org_position","app_user","app_user_role","team","job_role","application_setup","organisation_import_confirmation_receipt").stream().map(t ->
+		return List.of("org_position","app_user","app_user_role","team","job_role","application_setup","organisation_import_confirmation_receipt",
+			"organisation_change_set","organisation_change_event","organisation_history_checkpoint","organisation_history_checkpoint_fragment","organisation_history_cursor").stream().map(t ->
 			jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+t+" t",String.class)).toList();
 	}
 	ConfigurableApplicationContext start() {

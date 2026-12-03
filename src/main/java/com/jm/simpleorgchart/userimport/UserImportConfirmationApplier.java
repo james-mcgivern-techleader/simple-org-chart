@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.userimport;
 
 import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
+import com.jm.simpleorgchart.history.ImportHistoryRecorder;
+import com.jm.simpleorgchart.history.ImportHistorySummary;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
 import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
 import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.StrongEtag;
@@ -49,6 +52,8 @@ public class UserImportConfirmationApplier {
 	private final JobRoleRepository jobRoleRepository;
 	private final EntityManager entityManager;
 	private final Clock clock;
+	private final ImportHistoryRecorder history;
+	private final OrganisationChangeContextFactory contexts;
 	private final UserImportProposalIntegrityValidator integrityValidator =
 			new UserImportProposalIntegrityValidator();
 	private final AppliedUserImportValidator appliedValidator = new AppliedUserImportValidator();
@@ -62,7 +67,8 @@ public class UserImportConfirmationApplier {
 			JobRoleRepository jobRoleRepository,
 			EntityManager entityManager,
 			Clock clock,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh, ImportHistoryRecorder history, OrganisationChangeContextFactory contexts) {
+		this.history=history;this.contexts=contexts;
 		this.searchRefresh = searchRefresh;
 		this.organisationWriteGuard = organisationWriteGuard;
 		this.receiptRepository = receiptRepository;
@@ -97,6 +103,12 @@ public class UserImportConfirmationApplier {
 				.orElseThrow(InvalidUserImportProposalException::new);
 		integrityValidator.validate(proposal);
 		validateBaseline(proposal);
+		var context=contexts.csvUserImport(command.actorId(),command.idempotencyKey().value(),command.preview().id(),command.idempotencyKey().value())
+				.withImportSummary(new ImportHistorySummary(command.preview().parsedRowCount(),proposal.newUsers().size(),proposal.replacements().size(),proposal.newTeams().size(),0,
+						proposal.newJobRoles().size(),(int)proposal.organisation().positions().stream().filter(p->p.reference() instanceof PositionImportReference.Proposed).count(),
+						(int)proposal.organisation().positions().stream().filter(p->p.reference() instanceof PositionImportReference.Existing && p.sourceRecord()!=null).count()));
+		write=organisationWriteGuard.lock(context);
+		var before=history.capture();
 
 		Set<UUID> searchPositions = new HashSet<>();
 		Set<UserImportReference> replacedPeople = proposal.replacements().stream().map(ProposedUser::reference).collect(java.util.stream.Collectors.toSet());
@@ -141,13 +153,13 @@ public class UserImportConfirmationApplier {
 		int createdJobRoles = proposal.newJobRoles().size();
 		int createdTeams = proposal.newTeams().size();
 		if (createdUserCount != 0 || updatedUsers != 0 || createdJobRoles != 0 || createdTeams != 0) {
-			write.markChanged();
 			changedPositions.stream().map(ref -> resolvePositionId(ref, positions)).forEach(searchPositions::add);
 			createdUsers.values().stream().map(User::getPositionId).forEach(searchPositions::add);
 			proposal.replacements().stream().map(p -> resolvePositionId(p.position(), positions)).filter(Objects::nonNull).forEach(searchPositions::add);
 			searchRefresh.refreshPositions(searchPositions);
 		}
 		entityManager.flush();
+		history.record(write,before);
 		UserImportConfirmationResult result = new UserImportConfirmationResult(
 				command.preview().id(),
 				createdUserCount,

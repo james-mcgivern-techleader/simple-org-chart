@@ -220,7 +220,7 @@ class OrganisationImportJourneyTests extends OrganisationConfirmationTestSupport
 		var invalid = preview(draft, session);
 		assertMissingProperties(body(invalid).get("issues"));
 		assertThat(body(invalid).get("confirmable").asBoolean()).isFalse();
-		teamService.create("Intervening team", "#abcdef");
+		teamService.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Intervening team", "#abcdef");
 		var stale = mvc.perform(get(location(invalid)).session(session).with(login(admin)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.preview.stale").value(true)).andReturn();
 		var beforeConfirmation = database();

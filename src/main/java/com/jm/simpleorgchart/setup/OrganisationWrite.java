@@ -18,19 +18,11 @@ public final class OrganisationWrite {
 		this.setup = setup;
 	}
 
-	/** Temporary migration bridge; removed once all revision-producing services record semantic events. */
-	@Deprecated(forRemoval = true)
-	public void markChanged() {
+	/** Setup writes are folded into the baseline and are unavailable once it exists. */
+	public void requireSetupOwner(java.util.UUID owner, SetupStep expected) {
 		requireBoundTransaction();
-		if (state.recording != null) {
-			state.recorder.markRollbackOnly();
-			throw new IllegalStateException("Cannot mix legacy revision changes and semantic history");
-		}
-		if (state.advanced || setup.getStep() != SetupStep.COMPLETE) {
-			return;
-		}
-		setup.advanceOrganisationRevision();
-		state.advanced = true;
+		if(!owner.equals(setup.getOwnerUserId()))throw new SetupOwnerRequiredException();
+		if(expected==SetupStep.COMPLETE||setup.getStep()!=expected)throw new SetupStepConflictException(expected,setup.getStep());
 	}
 
 	public long currentRevision() {
@@ -70,7 +62,6 @@ public final class OrganisationWrite {
 
 final class OrganisationWriteState {
 
-	boolean advanced;
 	OrganisationHistoryRecorder recorder;
 	OrganisationHistoryRecorder.Recording recording;
 }

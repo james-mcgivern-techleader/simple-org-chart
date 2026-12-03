@@ -31,7 +31,6 @@ public class ApplicationSetupService {
 		OrganisationWrite write = organisationWriteGuard.lock();
 		ApplicationSetup setup = write.setup();
 		if (setup.getStep() == SetupStep.UNCLAIMED) {
-			write.markChanged();
 			user.grantRole(UserRole.ADMIN);
 			setup.claim(user.getId());
 		}

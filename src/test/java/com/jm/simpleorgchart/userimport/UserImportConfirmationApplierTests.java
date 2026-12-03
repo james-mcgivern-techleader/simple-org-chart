@@ -56,7 +56,7 @@ import com.jm.simpleorgchart.userimport.ImportTestFixtures.PlannedPerson;
 }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 
-	private static final UUID ACTOR_ID = UUID.fromString("019b2000-0000-7000-8000-000000000001");
+	private UUID ACTOR_ID;
 	private static final UUID PREVIEW_ID = UUID.fromString("019b2000-0000-7000-8000-000000000002");
 	private static final UUID OTHER_PREVIEW_ID = UUID.fromString("019b2000-0000-7000-8000-000000000004");
 	private static final ImportIdempotencyKey IDEMPOTENCY_KEY =
@@ -382,6 +382,12 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 	void revisionOverflowRollsBackAndLeavesTheExactSnapshotUnchanged() {
 		ExistingOrganisation existing = existingOrganisation();
 		jdbcTemplate.update("UPDATE application_setup SET organisation_revision = ? WHERE id = 1", Long.MAX_VALUE);
+		jdbcTemplate.update("""
+				INSERT INTO organisation_change_set(id,revision,committed_at,actor_id,actor_display_name,kind,source,parent_change_set_id,parent_revision,summary_arguments)
+				SELECT ?,?,CURRENT_TIMESTAMP,?,'Administrator','ORDINARY','ADMINISTRATOR_EDIT',id,0,'{}'
+				FROM organisation_change_set WHERE revision=0
+				""", UUID.randomUUID(), Long.MAX_VALUE, ACTOR_ID);
+		jdbcTemplate.update("UPDATE organisation_history_cursor SET revision = ? WHERE id = 1", Long.MAX_VALUE);
 		UserImportConfirmationCommand command = command(
 				PREVIEW_ID, IDEMPOTENCY_KEY, changingReplacementProposal(existing), Long.MAX_VALUE);
 		DatabaseSnapshot before = snapshot();
@@ -476,6 +482,7 @@ class UserImportConfirmationApplierTests extends PostgresIntegrationTest {
 				Set.of(USER, ADMIN));
 		administrator.completeProfile();
 		userRepository.saveAndFlush(administrator);
+		ACTOR_ID = administrator.getId();
 		User replacement = ImportTestFixtures.createUser(positionRepository, "Before Replacement", email("replacement"), administrator.getId(),
 				team.getId(), role, Set.of(USER));
 		replacement.completeProfile();

@@ -54,14 +54,13 @@ public class PositionService {
 	}
 
 	@Transactional
-	@Deprecated(forRemoval = true)
-	public Position create(PositionCommand command) {
+	public Position createDuringSetup(UUID owner, PositionCommand command) {
 		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
+		organisationWrite.requireSetupOwner(owner,com.jm.simpleorgchart.setup.SetupStep.PROFILE);
 		JobRole jobRole = validateReferences(command);
 		Position position = Position.create(command.managerPositionId(), command.teamId(), jobRole);
 		reportingLineValidator.validate(position.getId(), command.managerPositionId());
 		Position saved = repository.save(position);
-		organisationWrite.markChanged();
 		return saved;
 	}
 
@@ -114,9 +113,9 @@ public class PositionService {
 	}
 
 	@Transactional
-	@Deprecated(forRemoval = true)
-	public Position replace(UUID id, PositionCommand command) {
+	public Position replaceDuringSetup(UUID owner, UUID id, PositionCommand command) {
 		OrganisationWrite organisationWrite = organisationWriteGuard.lock();
+		organisationWrite.requireSetupOwner(owner,com.jm.simpleorgchart.setup.SetupStep.PROFILE);
 		Position position = get(id);
 		JobRole jobRole = validateReferences(command);
 		reportingLineValidator.validate(id, command.managerPositionId());
@@ -125,7 +124,6 @@ public class PositionService {
 		}
 		position.replaceDetails(command.managerPositionId(), command.teamId(), jobRole);
 		searchRefresh.refreshPosition(id);
-		organisationWrite.markChanged();
 		return position;
 	}
 

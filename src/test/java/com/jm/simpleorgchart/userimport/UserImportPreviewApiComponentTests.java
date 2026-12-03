@@ -128,7 +128,7 @@ class UserImportPreviewApiComponentTests extends PostgresIntegrationTest {
 		String etag = generated.getResponse().getHeader(HttpHeaders.ETAG);
 		JsonNode rows = body(generated).get("rows");
 
-		teams.create("Mutation Team", "#123abc");
+		teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Mutation Team", "#123abc");
 
 		MvcResult stale = mockMvc.perform(get(location)
 				.session(session).with(localLogin(administrator)).header(HttpHeaders.IF_NONE_MATCH, etag))

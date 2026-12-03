@@ -86,8 +86,8 @@ class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
                 .andExpect(status().isBadRequest());
         assertThat(revisions()).isEqualTo(before);
         assertThat(etag()).isEqualTo(original);
-        org.mockito.Mockito.verify(positionService, org.mockito.Mockito.never()).replace(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        org.mockito.Mockito.verify(positionService, org.mockito.Mockito.never()).create(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(positionService, org.mockito.Mockito.never()).replace(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(positionService, org.mockito.Mockito.never()).create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test void ownerGetsHiddenValuesDefinitionsAndExactDecimals() throws Exception {

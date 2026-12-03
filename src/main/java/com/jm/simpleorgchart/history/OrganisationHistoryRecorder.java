@@ -118,7 +118,7 @@ public class OrganisationHistoryRecorder {
 				var actor = context.actor();
 				var change = store.appendChangeSet(new OrganisationChangeSetDraft(revision, clock.instant(), actor.id(), actor.displayName(),
 						OrganisationChangeKind.ORDINARY, context.source(), context.commandId(), context.importPreviewId(), context.receiptId(),
-						cursor.activeChangeSetId(), null, null, Map.of()), encoded);
+						cursor.activeChangeSetId(), null, null, context.importSummary()==null?Map.of():context.importSummary().arguments()), encoded);
 				store.updateCursor(initialRevision, new StoredHistoryCursor(revision, change.id(), null));
 				checkpoints.getObject().maybeCheckpointAfterOrdinary(revision);
 			}

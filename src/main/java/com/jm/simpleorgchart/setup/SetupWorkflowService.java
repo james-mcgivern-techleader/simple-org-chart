@@ -40,7 +40,7 @@ public class SetupWorkflowService {
 	@Transactional
 	public SetupStatus createJobRole(UUID userId, JobRoleRequest request) {
 		ApplicationSetup setup = ownedAt(userId, SetupStep.JOB_ROLE);
-		JobRole role = jobRoleService.create(request.name());
+		JobRole role = jobRoleService.createDuringSetup(userId,request.name());
 		setup.recordJobRole(role.getId());
 		return SetupStatus.owner(setup);
 	}
@@ -48,7 +48,7 @@ public class SetupWorkflowService {
 	@Transactional
 	public SetupStatus createTeam(UUID userId, TeamRequest request) {
 		ApplicationSetup setup = ownedAt(userId, SetupStep.TEAM);
-		Team team = teamService.create(request.name(), request.colour());
+		Team team = teamService.createDuringSetup(userId,request.name(), request.colour());
 		setup.recordTeam(team.getId());
 		return SetupStatus.owner(setup);
 	}
@@ -69,7 +69,7 @@ public class SetupWorkflowService {
 			return SetupStatus.owner(setup);
 		}
 		if (setup.getStep() != SetupStep.PROFILE) throw new SetupStepConflictException(SetupStep.PROFILE, setup.getStep());
-		profileService.update(userId, new UserProfileCommand(
+		profileService.completeDuringSetup(userId, new UserProfileCommand(
 				command.fullName(),
 				null,
 				setup.getTeamId(),

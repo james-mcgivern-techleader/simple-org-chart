@@ -46,7 +46,6 @@ class ApplicationSetupServiceTests {
 		assertThat(user.getRoles()).containsExactlyInAnyOrder(UserRole.USER, UserRole.ADMIN);
 		assertThat(setup.getOwnerUserId()).isEqualTo(user.getId());
 		assertThat(setup.getStep()).isEqualTo(SetupStep.JOB_ROLE);
-		verify(organisationWrite).markChanged();
 	}
 
 	@Test
@@ -61,7 +60,6 @@ class ApplicationSetupServiceTests {
 
 		assertThat(laterUser.getRoles()).containsExactly(UserRole.USER);
 		assertThat(setup.getOwnerUserId()).isNotEqualTo(laterUser.getId());
-		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test

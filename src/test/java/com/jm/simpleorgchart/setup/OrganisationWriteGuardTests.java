@@ -35,6 +35,8 @@ import com.jm.simpleorgchart.history.event.TeamHistoryEvent;
 @Sql(statements = "UPDATE application_setup SET organisation_revision = 0 WHERE id = 1",
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class OrganisationWriteGuardTests extends PostgresIntegrationTest {
+	private static final com.jm.simpleorgchart.history.OrganisationChangeContext CONTEXT = new com.jm.simpleorgchart.history.OrganisationChangeContext(new com.jm.simpleorgchart.history.OrganisationChangeActor(UUID.randomUUID(),"Guard test"),com.jm.simpleorgchart.history.OrganisationChangeSource.ADMINISTRATOR_EDIT,null,null,null,null);
+	private static TeamHistoryEvent.Created event(){return new TeamHistoryEvent.Created(new OrganisationHistoryState.Team(UUID.randomUUID(),"Team","#123456"),Map.of());}
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
@@ -71,10 +73,10 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	@Test
 	void currentRevisionReflectsTheLockedSetupWhileTheTransactionIsActive() {
 		transaction().executeWithoutResult(status -> {
-			OrganisationWrite write = guard.lock();
+			OrganisationWrite write = guard.lock(CONTEXT);
 			assertThat(write.currentRevision()).isZero();
 
-			write.markChanged();
+			write.record(event());
 
 			assertThat(write.currentRevision()).isEqualTo(1);
 		});
@@ -95,10 +97,10 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	@Test
 	void repeatedMarksAndNestedLocksAdvanceOnceInOneTransaction() {
 		transaction().executeWithoutResult(status -> {
-			OrganisationWrite first = guard.lock();
-			first.markChanged();
-			first.markChanged();
-			guard.lock().markChanged();
+			OrganisationWrite first = guard.lock(CONTEXT);
+			first.record(event());
+			first.record(event());
+			guard.lock(CONTEXT).record(event());
 		});
 
 		assertThat(committedRevision()).isEqualTo(1);
@@ -107,10 +109,10 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	@Test
 	void flushClearAndNestedLockStillAdvanceOnlyOnce() {
 		transaction().executeWithoutResult(status -> {
-			guard.lock().markChanged();
+			guard.lock(CONTEXT).record(event());
 			entityManager.flush();
 			entityManager.clear();
-			guard.lock().markChanged();
+			guard.lock(CONTEXT).record(event());
 		});
 
 		assertThat(committedRevision()).isEqualTo(1);
@@ -118,8 +120,8 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 
 	@Test
 	void separateTransactionsAdvanceSeparately() {
-		transaction().executeWithoutResult(status -> guard.lock().markChanged());
-		transaction().executeWithoutResult(status -> guard.lock().markChanged());
+		transaction().executeWithoutResult(status -> guard.lock(CONTEXT).record(event()));
+		transaction().executeWithoutResult(status -> guard.lock(CONTEXT).record(event()));
 
 		assertThat(committedRevision()).isEqualTo(2);
 	}
@@ -127,7 +129,7 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	@Test
 	void rollbackAfterMarkLeavesCommittedRevisionUnchanged() {
 		transaction().executeWithoutResult(status -> {
-			guard.lock().markChanged();
+			guard.lock(CONTEXT).record(event());
 			status.setRollbackOnly();
 		});
 
@@ -135,11 +137,11 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 	}
 
 	@Test
-	void markChangedAfterTransactionCompletionIsRejected() {
+	void recordingAfterTransactionCompletionIsRejected() {
 		AtomicReference<OrganisationWrite> write = new AtomicReference<>();
 		transaction().executeWithoutResult(status -> write.set(guard.lock()));
 
-		assertThatThrownBy(() -> write.get().markChanged())
+		assertThatThrownBy(() -> write.get().record(event()))
 				.isInstanceOf(IllegalStateException.class);
 		assertThat(committedRevision()).isZero();
 	}
@@ -162,7 +164,7 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 			Future<Void> firstTransaction = executor.submit(() -> {
 				transaction().executeWithoutResult(status -> {
 					firstBackendPid.set(backendPid());
-					guard.lock().markChanged();
+					guard.lock(CONTEXT).record(event());
 					firstLocked.countDown();
 					await(releaseFirstTransaction, "release the first transaction");
 				});
@@ -174,7 +176,7 @@ class OrganisationWriteGuardTests extends PostgresIntegrationTest {
 				transaction().executeWithoutResult(status -> {
 					secondBackendPid.set(backendPid());
 					secondTransactionStarted.countDown();
-					guard.lock().markChanged();
+					guard.lock(CONTEXT).record(event());
 				});
 				return null;
 			});

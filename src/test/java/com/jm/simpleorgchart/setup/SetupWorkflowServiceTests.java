@@ -48,14 +48,13 @@ class SetupWorkflowServiceTests {
 		ApplicationSetup setup = claimed(owner);
 		JobRole role = JobRole.create("Engineer");
 		when(organisationWrite.setup()).thenReturn(setup);
-		when(jobRoleService.create("Engineer")).thenReturn(role);
+		when(jobRoleService.createDuringSetup(owner,"Engineer")).thenReturn(role);
 
 		SetupStatus status = service.createJobRole(owner, new JobRoleRequest("Engineer"));
 
 		assertThat(status.step()).isEqualTo(SetupStep.TEAM);
 		assertThat(status.jobRoleId()).isEqualTo(role.getId());
 		assertThat(setup.getJobRoleId()).isEqualTo(role.getId());
-		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -64,12 +63,11 @@ class SetupWorkflowServiceTests {
 		ApplicationSetup setup = atTeam(owner);
 		Team team = Team.create("Platform", "#123ABC");
 		when(organisationWrite.setup()).thenReturn(setup);
-		when(teamService.create("Platform", "#123ABC")).thenReturn(team);
+		when(teamService.createDuringSetup(owner,"Platform", "#123ABC")).thenReturn(team);
 
 		SetupStatus created = service.createTeam(owner, new TeamRequest("Platform", "#123ABC"));
 		assertThat(created.step()).isEqualTo(SetupStep.PROFILE);
 		assertThat(created.teamId()).isEqualTo(team.getId());
-		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -83,7 +81,6 @@ class SetupWorkflowServiceTests {
 		assertThat(skipped.step()).isEqualTo(SetupStep.PROFILE);
 		assertThat(skipped.teamId()).isNull();
 		verify(organisationWriteGuard).lock();
-		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -97,9 +94,8 @@ class SetupWorkflowServiceTests {
 		SetupStatus status = service.completeProfile(owner, command);
 
 		assertThat(status.step()).isEqualTo(SetupStep.COMPLETE);
-		verify(profileService).update(owner, command);
+		verify(profileService).completeDuringSetup(owner, command);
 		verify(baselineService).establish(owner, "Ada");
-		verify(organisationWrite, never()).markChanged();
 	}
 
 	@Test
@@ -120,7 +116,7 @@ class SetupWorkflowServiceTests {
 		UUID owner = UUID.randomUUID();
 		ApplicationSetup setup = claimed(owner);
 		when(organisationWrite.setup()).thenReturn(setup);
-		when(jobRoleService.create("Engineer")).thenThrow(new IllegalStateException("failed"));
+		when(jobRoleService.createDuringSetup(owner,"Engineer")).thenThrow(new IllegalStateException("failed"));
 
 		assertThatThrownBy(() -> service.createJobRole(owner, new JobRoleRequest("Engineer")))
 				.isInstanceOf(IllegalStateException.class);
@@ -141,7 +137,7 @@ class SetupWorkflowServiceTests {
 		SetupStatus status = service.completeProfile(owner, command);
 
 		assertThat(status.step()).isEqualTo(SetupStep.COMPLETE);
-		verify(profileService).update(owner, new UserProfileCommand(
+		verify(profileService).completeDuringSetup(owner, new UserProfileCommand(
 				"Ada", null, selectedTeam, setup.getJobRoleId(), "Supplier"));
 	}
 

@@ -46,9 +46,22 @@ import com.jm.simpleorgchart.team.TeamRepository;
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Import({ McpDirectoryService.class, McpDirectoryRepositoryImpl.class, McpServerConfiguration.class,
 		ApplicationSetupService.class, OrganisationWriteGuard.class, OrganisationDataSnapshotReader.class, TeamService.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryRecorder.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryStore.class,
+        com.jm.simpleorgchart.history.OrganisationBaselineService.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryStateReader.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryStateCodec.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryBlobStore.class,
+        com.jm.simpleorgchart.history.OrganisationHistoryCheckpointService.class,
+        McpDirectoryServiceComponentTests.HistoryConfiguration.class,
         com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class, com.jm.simpleorgchart.directory.DirectorySearchProjector.class })
 @ConfiguredApplicationTest
 class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
+	@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+	static class HistoryConfiguration {
+		@org.springframework.context.annotation.Bean java.time.Clock historyClock() { return java.time.Clock.systemUTC(); }
+		@org.springframework.context.annotation.Bean tools.jackson.databind.json.JsonMapper historyJsonMapper() { return tools.jackson.databind.json.JsonMapper.builder().build(); }
+	}
 
 	@Autowired private McpDirectoryService service;
 	@Autowired private JdbcClient jdbc;
@@ -60,7 +73,7 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "Platform  Core", "Platform\tCore", "\u00a0Platform\u2003Core\u202f" })
 	void ordinaryStoredTeamNamesResolveByReturnedAndNormalizedName(String storedName) {
-		var team = teams.create(storedName, "#123456");
+		var team = teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),storedName, "#123456");
 		teamRepository.flush();
 		UUID member = person("Member", "member@example.com", null, team.getId());
 		var returnedTeam = service.getPersonById(member.toString()).team();
@@ -74,7 +87,7 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 
 	@Test
 	void normalizedTeamNamesPreserveUnicodeForPostgresCaseFolding() {
-		var team = teams.create("ΟΣ  Core", "#123456");
+		var team = teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"ΟΣ  Core", "#123456");
 		teamRepository.flush();
 		UUID member = person("Member", "member@example.com", null, team.getId());
 		assertThat(service.listTeamMembers(null, "ΟΣ Core", null, null).items())
@@ -85,8 +98,8 @@ class McpDirectoryServiceComponentTests extends PostgresIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "list_team_members", "get_team_size" })
 	void ambiguousOrdinaryTeamNamesRequireAnIdWithoutLeakingNames(String tool) {
-		var spaced = teams.create("Platform  Core", "#123456");
-		var single = teams.create("Platform Core", "#abcdef");
+		var spaced = teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Platform  Core", "#123456");
+		var single = teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Platform Core", "#abcdef");
 		teamRepository.flush();
 		UUID member = person("Member", "member@example.com", null, spaced.getId());
 		for (String name : java.util.List.of(spaced.getName(), single.getName(), " PLATFORM\tCORE ")) {

@@ -289,19 +289,6 @@ class OrganisationHistoryRecorderComponentTests extends PostgresIntegrationTest 
 		assertThat(revision()).isEqualTo(1);
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = { false, true })
-	@SuppressWarnings("removal")
-	void legacyAndSemanticWritesCannotBeMixedInEitherOrder(boolean legacyFirst) {
-		assertThatThrownBy(() -> transaction().executeWithoutResult(status -> {
-			if (legacyFirst) guard.lock().markChanged();
-			var write = guard.lock(CONTEXT);
-			write.record(rename("Before", "After"));
-			if (!legacyFirst) write.markChanged();
-		})).isInstanceOf(IllegalStateException.class);
-		assertUnchanged();
-	}
-
 	@Test
 	void incompleteSetupCannotCreateOrdinaryHistory() {
 		jdbc.update("UPDATE application_setup SET step='PROFILE' WHERE id=1");

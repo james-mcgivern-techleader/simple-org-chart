@@ -111,7 +111,7 @@ class AuthenticatedUserServiceTests {
 		service.provision(identity("Provider Name", "Provider", "Name", "existing@example.com"));
 
 		verify(identityRepository).save(any(UserIdentity.class));
-		verify(organisationWrite, never()).markChanged();
+		verify(organisationWrite, never()).record(any());
 	}
 
 	@Test
@@ -143,7 +143,7 @@ class AuthenticatedUserServiceTests {
 		verify(userRepository, never()).existsByEmailAndIdNot(any(), any());
 		verify(userRepository, never()).synchronizeEmail(any(), any());
 		verify(userRepository, never()).findById(any());
-		verify(organisationWrite, never()).markChanged();
+		verify(organisationWrite, never()).record(any());
 	}
 
 	@Test

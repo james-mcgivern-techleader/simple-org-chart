@@ -56,7 +56,6 @@ public class OrganisationWriteGuard {
 			TransactionSynchronizationManager.bindSynchronizedResource(transactionResourceKey, state);
 		}
 		if (context != null) {
-			if (state.advanced) throw new IllegalStateException("Cannot mix legacy revision changes and semantic history");
 			if (state.recording == null) {
 				long initialRevision = setup.getOrganisationRevision();
 				state.recording = recorder.begin(context, initialRevision, setup.getStep() == SetupStep.COMPLETE, () -> {

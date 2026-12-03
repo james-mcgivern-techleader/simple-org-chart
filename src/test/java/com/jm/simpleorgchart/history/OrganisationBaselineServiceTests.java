@@ -161,15 +161,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 	}
 
 	private void commitFirstOrdinaryChange() {
-		new TransactionTemplate(transactions).executeWithoutResult(status -> {
-			var floor = store.loadCursor().orElseThrow();
-			var role = jobRoles.create("First ordinary role");
-			var event = new JobRoleHistoryEvent.Created(new OrganisationHistoryState.JobRole(role.getId(), role.getName()), Map.of());
-			var change = store.appendChangeSet(new OrganisationChangeSetDraft(1, Instant.now(), owner, "Owner",
-					OrganisationChangeKind.ORDINARY, OrganisationChangeSource.ADMINISTRATOR_EDIT, null, null, null,
-					floor.activeChangeSetId(), null, null, Map.of()), List.of(new OrganisationHistoryEventCodec().encode(event)));
-			store.updateCursor(0, new StoredHistoryCursor(1, change.id(), null));
-		});
+		jobRoles.create(HistoryTestContexts.administrator(owner),"First ordinary role");
 	}
 
 	private static void await(CountDownLatch latch) {

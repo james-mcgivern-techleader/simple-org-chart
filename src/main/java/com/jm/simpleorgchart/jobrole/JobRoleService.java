@@ -38,9 +38,8 @@ public class JobRoleService {
 	}
 
 	@Transactional
-	@Deprecated(forRemoval = true)
-	public JobRole create(String name) {
-		organisationWriteGuard.lock().markChanged();
+	public JobRole createDuringSetup(UUID owner, String name) {
+		organisationWriteGuard.lock().requireSetupOwner(owner,com.jm.simpleorgchart.setup.SetupStep.JOB_ROLE);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCase(normalizedName)) {
 			throw new DuplicateJobRoleNameException(normalizedName);

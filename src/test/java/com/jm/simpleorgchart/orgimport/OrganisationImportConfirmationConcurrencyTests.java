@@ -40,7 +40,7 @@ class OrganisationImportConfirmationConcurrencyTests extends OrganisationConfirm
 	@Test void writeGuardSerializesConcurrentOrdinaryMutationAndRejectsStalePreview() throws Exception {
 		var command=command(preview(changingDocument()));var locked=new CountDownLatch(1);var release=new CountDownLatch(1);
 		try(var executor=Executors.newFixedThreadPool(2)) {
-			var writer=executor.submit(()->new TransactionTemplate(transactions).executeWithoutResult(status->{var write=guard.lock();locked.countDown();try {release.await(10,TimeUnit.SECONDS);}catch(InterruptedException e){throw new IllegalStateException(e);}teams.findById(team.getId()).orElseThrow().updateDetails("Existing","#ffffff");write.markChanged();}));
+			var writer=executor.submit(()->new TransactionTemplate(transactions).executeWithoutResult(status->{var write=guard.lock(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(admin.getId()));locked.countDown();try {release.await(10,TimeUnit.SECONDS);}catch(InterruptedException e){throw new IllegalStateException(e);}teams.findById(team.getId()).orElseThrow().updateDetails("Existing","#ffffff");write.record(new com.jm.simpleorgchart.history.event.TeamHistoryEvent.DetailsChanged(new com.jm.simpleorgchart.history.OrganisationHistoryState.Team(team.getId(),"Existing","#112233"),new com.jm.simpleorgchart.history.OrganisationHistoryState.Team(team.getId(),"Existing","#ffffff"),Map.of()));}));
 			assertThat(locked.await(10,TimeUnit.SECONDS)).isTrue();
 			var confirmation=executor.submit(()->catchResult(command));
 			try {assertThatThrownBy(()->confirmation.get(150,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);}finally{release.countDown();}

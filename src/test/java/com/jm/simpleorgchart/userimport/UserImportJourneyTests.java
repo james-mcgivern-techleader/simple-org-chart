@@ -113,7 +113,7 @@ class UserImportJourneyTests extends PostgresIntegrationTest {
 		MvcResult secondPreview = generate(location(returned), etag(returned), session);
 		String secondPreviewLocation = location(secondPreview);
 
-		teams.create("Intervening team", "#abcdef");
+		teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Intervening team", "#abcdef");
 		MvcResult stale = mvc.perform(get(secondPreviewLocation).session(session).with(login()))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.preview.stale").value(true)).andReturn();
 		MvcResult revalidated = mvc.perform(post(secondPreviewLocation + "/revalidations").session(session)

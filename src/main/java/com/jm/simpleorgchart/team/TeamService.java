@@ -38,9 +38,8 @@ public class TeamService {
 	}
 
 	@Transactional
-	@Deprecated(forRemoval = true)
-	public Team create(String name, String colour) {
-		organisationWriteGuard.lock().markChanged();
+	public Team createDuringSetup(UUID owner, String name, String colour) {
+		organisationWriteGuard.lock().requireSetupOwner(owner,com.jm.simpleorgchart.setup.SetupStep.TEAM);
 		String normalizedName = name.strip();
 		if (repository.existsByNameIgnoreCase(normalizedName)) {
 			throw new DuplicateTeamNameException(normalizedName);

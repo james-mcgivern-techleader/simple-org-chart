@@ -380,7 +380,12 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 								resultSet.getObject("user_id", UUID.class),
 								resultSet.getString("issuer"),
 								resultSet.getString("subject"))),
-				receipts(jdbcTemplate));
+				receipts(jdbcTemplate),
+				List.of("organisation_change_set", "organisation_change_event", "organisation_history_checkpoint",
+						"organisation_history_checkpoint_fragment", "organisation_history_cursor").stream()
+						.map(table -> jdbcTemplate.queryForObject(
+								"SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM " + table + " t",
+								String.class)).toList());
 	}
 
 	private static long committedRevision(JdbcTemplate jdbcTemplate) {
@@ -511,7 +516,8 @@ class UserImportConfirmationRestartTests extends PostgresIntegrationTest {
 			List<DatabaseTeam> teams,
 			List<DatabaseJobRole> jobRoles,
 			List<DatabaseIdentity> identities,
-			List<ReceiptRow> receipts) {
+			List<ReceiptRow> receipts,
+			List<String> history) {
 	}
 
 	private record SetupRow(

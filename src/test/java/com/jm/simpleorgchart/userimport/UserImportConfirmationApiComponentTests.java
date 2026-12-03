@@ -190,7 +190,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 		MockHttpSession session = new MockHttpSession();
 		Preview original = createPreview(
 				session, changingCsv("Regenerated User", "regenerated@example.com"), "ERROR");
-		teamService.create("Intervening Team", "#abcdef");
+		teamService.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Intervening Team", "#abcdef");
 		String currentEtag = getPreview(session, original.id())
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getHeader(HttpHeaders.ETAG);
@@ -230,7 +230,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				.andExpect(jsonPath("$.preview.confirmable").value(false))
 				.andReturn();
 		Preview original = preview(originalResult);
-		teamService.create("Intervening Team", "#abcdef");
+		teamService.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Intervening Team", "#abcdef");
 		String currentEtag = getPreview(session, original.id())
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getHeader(HttpHeaders.ETAG);
@@ -399,7 +399,7 @@ class UserImportConfirmationApiComponentTests extends PostgresIntegrationTest {
 				Name,Email,Job,Manager,Team,Supplier,Admin
 				Stale User,stale-user@example.com,Current Role,api-admin@example.com,Current Team,,false
 				""", "ERROR");
-		teamService.create("Intervening Team", "#abcdef");
+		teamService.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Intervening Team", "#abcdef");
 		DatabaseSnapshot afterMutation = databaseSnapshot();
 
 		mockMvc.perform(confirmationRequest(session, preview, FIRST_KEY))

@@ -125,16 +125,16 @@ public class UserProfileService {
 		return UserProfileResponse.from(user, position);
 	}
 
-	/** Setup-only bridge; baseline captures these writes. Removed with the legacy API migration. */
-	@Deprecated(forRemoval=true)
+	/** Initial owner profile belongs to the revision-zero baseline. */
 	@Transactional
-	public UserProfileResponse update(UUID userId, UserProfileCommand command) {
+	public UserProfileResponse completeDuringSetup(UUID userId, UserProfileCommand command) {
 		var write=organisationWriteGuard.lock();User user=getUser(userId);UUID old=user.getPositionId();
-		Position position=old==null?positionService.create(new PositionCommand(command.managerPositionId(),command.teamId(),command.jobRoleId()))
-				:positionService.replace(old,new PositionCommand(command.managerPositionId(),command.teamId(),command.jobRoleId()));
+		write.requireSetupOwner(userId,com.jm.simpleorgchart.setup.SetupStep.PROFILE);
+		Position position=old==null?positionService.createDuringSetup(userId,new PositionCommand(command.managerPositionId(),command.teamId(),command.jobRoleId()))
+				:positionService.replaceDuringSetup(userId,old,new PositionCommand(command.managerPositionId(),command.teamId(),command.jobRoleId()));
 		if(old==null)user.assignPosition(position.getId());
 		if(!user.hasEffectiveProfile(command.fullName(),command.supplierName()) || !user.isProfileComplete()) {
-			user.replaceProfile(command.fullName(),command.supplierName());user.completeProfile();write.markChanged();
+			user.replaceProfile(command.fullName(),command.supplierName());user.completeProfile();
 		}
 		userRepository.flush();searchRefresh.refreshPersonAndReports(userId,old);return UserProfileResponse.from(user,position);
 	}

@@ -93,6 +93,7 @@ public class OrganisationHistoryReplayService {
             requirePhotos(state,verifiedBlobs);
             for(var change:changes) {
                 if(change.revision()<=checkpointRevision)continue;
+                var batch=reducer.beginChangeSet(state);
                 int sequence=-1;
                 while(true) {
                     checkTime(started);
@@ -109,11 +110,11 @@ public class OrganisationHistoryReplayService {
                         if(event instanceof ProfilePhotoHistoryEvent photo) {
                             requirePhoto(photo.previousPhoto(),verifiedBlobs);requirePhoto(photo.currentPhoto(),verifiedBlobs);
                         }
-                        try {state=reducer.apply(state,event);}catch(IllegalArgumentException exception){throw blocked("EVENT_STATE");}
+                        try {batch.apply(event);}catch(IllegalArgumentException exception){throw blocked("EVENT_STATE");}
                         count++;
                     }
                 }
-                // The immutable state's constructor validates each facet; a complete set is never returned partially.
+                try {state=batch.finish();}catch(IllegalArgumentException exception){throw blocked("EVENT_STATE");}
                 requirePhotos(state,verifiedBlobs);
             }
             checkTime(started);

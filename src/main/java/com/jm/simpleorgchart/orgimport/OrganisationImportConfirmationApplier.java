@@ -1,6 +1,9 @@
 package com.jm.simpleorgchart.orgimport;
 
 import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
+import com.jm.simpleorgchart.history.ImportHistoryRecorder;
+import com.jm.simpleorgchart.history.ImportHistorySummary;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
 import com.jm.simpleorgchart.importworkflow.ImportConfirmationOutcome;
 import com.jm.simpleorgchart.importworkflow.ConfirmationReceiptId;
 import com.jm.simpleorgchart.importworkflow.ConfirmationFingerprint;
@@ -44,13 +47,16 @@ public class OrganisationImportConfirmationApplier {
 	private final OrganisationDataSnapshotReader snapshots;
 	private final EntityManager entityManager;
 	private final Clock clock;
+	private final ImportHistoryRecorder history;
+	private final OrganisationChangeContextFactory contexts;
 	private final OrganisationImportProposalIntegrityValidator integrity = new OrganisationImportProposalIntegrityValidator();
 	private final AppliedOrganisationImportValidator applied = new AppliedOrganisationImportValidator();
 
 	public OrganisationImportConfirmationApplier(OrganisationWriteGuard guard,
 			OrganisationImportConfirmationReceiptRepository receipts, UserRepository users, TeamRepository teams,
 			JobRoleRepository roles, PositionRepository positions, OrganisationDataSnapshotReader snapshots, EntityManager entityManager, Clock clock,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh, ImportHistoryRecorder history, OrganisationChangeContextFactory contexts) {
+		this.history=history;this.contexts=contexts;
 		this.searchRefresh = searchRefresh;
 		this.guard = guard;
 		this.receipts = receipts;
@@ -97,6 +103,11 @@ public class OrganisationImportConfirmationApplier {
 		var evaluated = new OrganisationImportEngine().evaluate(command.actorId(), preview.document(),
 				preview.existingEmailStrategy(), preview.teamColourDecisions(), preview.snapshot());
 		if (!accepted.equals(evaluated)) throw new IllegalStateException("Organisation import proposal is invalid");
+		var context=contexts.organisationJsonImport(command.actorId(),command.idempotencyKey().value(),preview.id(),command.idempotencyKey().value())
+				.withImportSummary(new ImportHistorySummary(preview.document().people().size(),proposal.newPeople().size(),proposal.replacements().size(),proposal.newTeams().size(),
+						proposal.teamColourUpdates().size(),proposal.newJobRoles().size(),proposal.newPositions().size(),proposal.updatedPositions().size()));
+		write=guard.lock(context);
+		var before=history.capture();
 
 		var searchPositions = new java.util.HashSet<UUID>();
 		var searchPeople = new java.util.HashSet<UUID>();
@@ -176,10 +187,10 @@ public class OrganisationImportConfirmationApplier {
 		int createdTeams = proposal.newTeams().size();
 		int recolouredTeams = proposal.teamColourUpdates().size();
 		int createdRoles = proposal.newJobRoles().size();
-		if (createdPeople + updated + createdTeams + recolouredTeams + createdRoles + proposal.newPositions().size() + proposal.updatedPositions().size() > 0) write.markChanged();
 		entityManager.flush();
 		searchRefresh.refreshPeople(searchPeople);
 		searchRefresh.refreshPositions(searchPositions);
+		history.record(write,before);
 		var result = new OrganisationImportConfirmationResult(preview.id(), createdPeople, updated,
 				createdTeams, recolouredTeams, createdRoles, proposal.newPositions().size(), proposal.updatedPositions().size(),
 				(int) proposal.expectedState().positions().stream().filter(p -> p.occupant() == null).count(), write.currentRevision());

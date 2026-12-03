@@ -164,8 +164,8 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 
 	@Test
 	void ambiguousTeamNamesReturnSafeActionableErrorsOverHttp() {
-		teams.create("Platform  Core", "#123456");
-		teams.create("Platform Core", "#abcdef");
+		teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Platform  Core", "#123456");
+		teams.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"Platform Core", "#abcdef");
 		try (var client = initializedClient()) {
 			for (String tool : List.of("list_team_members", "get_team_size")) {
 				var result = client.callTool(new CallToolRequest(tool, Map.of("teamName", "Platform Core")));
@@ -184,7 +184,7 @@ class McpStreamableHttpEndToEndTests extends McpHttpTestSupport {
 			String people = success(client, "search_people_by_name", Map.of("query", "Person", "limit", 1)).get("nextCursor").asString();
 			String roles = success(client, "list_all_job_roles", Map.of("limit", 1)).get("nextCursor").asString();
 			long before = revision();
-			jobRoles.create("New Supported Role");
+			jobRoles.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),"New Supported Role");
 			assertThat(revision()).isEqualTo(before + 1);
 			error(client, "search_people_by_name", Map.of("query", "Person", "limit", 1, "cursor", people), "STALE_CURSOR");
 			error(client, "list_all_job_roles", Map.of("limit", 1, "cursor", roles), "STALE_CURSOR");
@@ -338,6 +338,7 @@ abstract class McpHttpTestSupport extends PostgresIntegrationTest {
 			"get_person_by_email", "get_person_by_id", "list_direct_reports", "get_reporting_chain", "list_team_members",
 			"get_team_size", "list_all_job_roles");
 	@Autowired JdbcClient jdbc;
+	@Autowired org.springframework.jdbc.core.JdbcTemplate historyJdbc;
 	@LocalServerPort int port;
 
 	@DynamicPropertySource
@@ -353,7 +354,7 @@ abstract class McpHttpTestSupport extends PostgresIntegrationTest {
 	@BeforeEach
 	void seedDirectory() {
 		jdbc.sql("TRUNCATE app_user, team, job_role, user_identity, app_user_role, user_import_confirmation_receipt, organisation_import_confirmation_receipt CASCADE").update();
-		jdbc.sql("INSERT INTO application_setup(id, step) VALUES (1, 'COMPLETE')").update();
+		com.jm.simpleorgchart.ConfiguredApplicationTestSupport.resetBaseline(historyJdbc);
 		jdbc.sql("INSERT INTO team(id, name, colour) VALUES (:id, 'Platform Private', '#123456')").param("id", UUID.fromString(TEAM)).update();
 		jdbc.sql("INSERT INTO job_role(id, name) VALUES ('30000000-0000-0000-0000-000000000001', 'Analyst'), ('30000000-0000-0000-0000-000000000002', 'Engineer'), ('30000000-0000-0000-0000-000000000003', 'Unused Role')").update();
 		UUID rootPosition = UUID.fromString("50000000-0000-0000-0000-000000000001");

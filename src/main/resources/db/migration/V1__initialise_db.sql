@@ -595,6 +595,7 @@ CREATE TABLE organisation_history_range_receipt (
 CREATE INDEX ix_history_range_actor_created ON organisation_history_range_receipt(actor_id,created_at DESC,id);
 
 CREATE TABLE organisation_history_range_receipt_item (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     receipt_id UUID NOT NULL,
     item_index INTEGER NOT NULL,
     operation VARCHAR(16) NOT NULL,
@@ -605,6 +606,8 @@ CREATE TABLE organisation_history_range_receipt_item (
     resulting_revision BIGINT,
     failure_code VARCHAR(64),
     CONSTRAINT pk_history_range_item PRIMARY KEY(receipt_id,item_index),
+    CONSTRAINT ux_history_range_item_id UNIQUE(id),
+    CONSTRAINT ux_history_range_item_identity UNIQUE(id,receipt_id,operation,target_change_set_id),
     CONSTRAINT ux_history_range_item_target UNIQUE(receipt_id,target_change_set_id),
     CONSTRAINT ux_history_range_item_control UNIQUE(control_change_set_id),
     CONSTRAINT ck_history_range_item_index CHECK (item_index>=0 AND item_index<100),
@@ -620,6 +623,15 @@ CREATE TABLE organisation_history_range_receipt_item (
     CONSTRAINT fk_history_range_item_control FOREIGN KEY(control_change_set_id,operation,resulting_revision,target_change_set_id)
         REFERENCES organisation_change_set(id,kind,revision,target_change_set_id) ON DELETE RESTRICT
 );
+
+-- The immutable control link commits with the organisation change, before mutable receipt reconciliation.
+ALTER TABLE organisation_change_set ADD COLUMN range_receipt_item_id UUID;
+ALTER TABLE organisation_change_set ADD CONSTRAINT ux_history_range_control_item UNIQUE(range_receipt_item_id);
+ALTER TABLE organisation_change_set ADD CONSTRAINT ck_history_range_control_item CHECK
+    (range_receipt_item_id IS NULL OR (kind IN ('UNDO','REDO') AND receipt_id IS NOT NULL));
+ALTER TABLE organisation_change_set ADD CONSTRAINT fk_history_range_control_item FOREIGN KEY
+    (range_receipt_item_id,receipt_id,kind,target_change_set_id)
+    REFERENCES organisation_history_range_receipt_item(id,receipt_id,operation,target_change_set_id) ON DELETE RESTRICT;
 
 -- Persistence-only version floors prevent a restored stable UUID from reusing an old ETag.
 -- Deletion triggers cover ordinary JPA deletes, control deletes, and FK cascades atomically.

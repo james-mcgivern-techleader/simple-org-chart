@@ -126,4 +126,31 @@ class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
         }
         mvc.perform(post("/api/history/undo").with(login(owner)).with(csrf()).contentType("application/json").content("{\"expectedRevision\":0,\"targetChangeSetId\":\""+UUID.randomUUID()+"\",\"actor\":\"forged\"}")).andExpect(status().isBadRequest());
     }
+    @Test void rangesReturnActorScopedDurableReceiptsAndLostResponseRetriesDoNotRepeatControls() throws Exception {
+        teams.create(context,"First range item","#123456");var first=store.pageBeforeRevision(null,1).getFirst();teams.create(context,"Second range item","#abcdef");var second=store.pageBeforeRevision(null,1).getFirst();
+        var key=UUID.randomUUID();String body=json.writeValueAsString(Map.of("expectedRevision",2,"targetChangeSetIds",List.of(second.id(),first.id())));
+        var result=mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.completedCount").value(2)).andExpect(jsonPath("$.head.revision").value(4)).andReturn().getResponse().getContentAsString();
+        String receipt=json.readTree(result).get("receiptId").asString();
+        mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(content().json(result));
+        mvc.perform(get("/api/history/ranges/"+receipt).with(login(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(content().json(result));
+        var other=users.saveAndFlush(User.provision("Other administrator",EmailAddress.of("other-range@example.com"),Set.of(UserRole.USER,UserRole.ADMIN)));
+        mvc.perform(get("/api/history/ranges/"+receipt).with(login(other.getId()))).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post("/api/history/redo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(body)).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup",Long.class)).isEqualTo(4);
+        assertThat(result).doesNotContain("requestFingerprint","private-token","private-subject","payload","First range item");
+    }
+    @Test void rangeValidationAndSecurityUseNoStoreAndStrictIdempotencyHeaders() throws Exception {
+        teams.create(context,"First","#123456");var target=store.pageBeforeRevision(null,1).getFirst();String body=json.writeValueAsString(Map.of("expectedRevision",1,"targetChangeSetIds",List.of(target.id())));
+        mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).contentType("application/json").content(body)).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        for(String key:List.of("not-uuid"," "+UUID.randomUUID(),UUID.randomUUID()+","+UUID.randomUUID()))mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",UUID.randomUUID(),UUID.randomUUID()).contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        for(String invalid:List.of("{}","{\"expectedRevision\":\"1\",\"targetChangeSetIds\":[\""+target.id()+"\"]}","{\"expectedRevision\":1,\"targetChangeSetIds\":[]}","{\"expectedRevision\":1,\"targetChangeSetIds\":[\""+target.id()+"\"],\"actor\":\"forged\"}"))
+            mvc.perform(post("/api/history/undo-range").with(login(owner)).with(csrf()).header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(invalid)).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post("/api/history/undo-range").with(login(owner)).header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        var reader=users.saveAndFlush(User.provision("Range reader",EmailAddress.of("range-reader@example.com"),Set.of(UserRole.USER)));
+        mvc.perform(post("/api/history/undo-range").with(login(reader.getId())).with(csrf()).header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body)).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/ranges/"+UUID.randomUUID())).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_range_receipt",Long.class)).isZero();
+    }
 }

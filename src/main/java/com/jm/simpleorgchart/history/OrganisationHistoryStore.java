@@ -74,6 +74,11 @@ public class OrganisationHistoryStore {
 
 	@Transactional
 	public StoredOrganisationChangeSet appendChangeSet(UUID id, OrganisationChangeSetDraft draft, List<EncodedHistoryEvent> encodedEvents) {
+		return appendChangeSet(id,draft,encodedEvents,null);
+	}
+
+	@Transactional
+	public StoredOrganisationChangeSet appendChangeSet(UUID id, OrganisationChangeSetDraft draft, List<EncodedHistoryEvent> encodedEvents, UUID rangeItemId) {
 		Objects.requireNonNull(draft);
 		var immutableEvents = List.copyOf(encodedEvents);
 		if (draft.kind() == OrganisationChangeKind.BASELINE || immutableEvents.isEmpty()) {
@@ -81,7 +86,7 @@ public class OrganisationHistoryStore {
 		}
 		// Validate the entire payload before writing an envelope; derive indexed subjects from typed semantics.
 		var subjects = immutableEvents.stream().map(events::decode).map(OrganisationHistoryEvent::subject).toList();
-		var changeSet = insertEnvelope(Objects.requireNonNull(id),draft);
+		var changeSet = insertEnvelope(Objects.requireNonNull(id),draft,rangeItemId);
 		for (int sequence = 0; sequence < immutableEvents.size(); sequence++) {
 			var event = immutableEvents.get(sequence);
 			var subject = subjects.get(sequence);
@@ -100,6 +105,10 @@ public class OrganisationHistoryStore {
 	}
 
 	private StoredOrganisationChangeSet insertEnvelope(UUID id,OrganisationChangeSetDraft draft) {
+		return insertEnvelope(id,draft,null);
+	}
+
+	private StoredOrganisationChangeSet insertEnvelope(UUID id,OrganisationChangeSetDraft draft,UUID rangeItemId) {
 		String summary = json.writeValueAsString(draft.summaryArguments());
 		validateObject(summary, OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES);
 		UUID target = draft.undoesChangeSetId() != null ? draft.undoesChangeSetId() : draft.redoesChangeSetId();
@@ -111,12 +120,12 @@ public class OrganisationHistoryStore {
 				.addValue("command", draft.commandId()).addValue("preview", draft.importPreviewId()).addValue("receipt", draft.receiptId())
 				.addValue("parent", draft.parentChangeSetId()).addValue("parentRevision", parentRevision)
 				.addValue("undoes", draft.undoesChangeSetId()).addValue("redoes", draft.redoesChangeSetId())
-				.addValue("targetRevision", targetRevision).addValue("summary", summary);
+				.addValue("targetRevision", targetRevision).addValue("summary", summary).addValue("rangeItem",rangeItemId);
 		exactlyOne(jdbc.update("""
 				INSERT INTO organisation_change_set(id,revision,committed_at,actor_id,actor_display_name,kind,source,command_id,
-				    import_preview_id,receipt_id,parent_change_set_id,parent_revision,undoes_change_set_id,redoes_change_set_id,target_revision,summary_arguments)
+				    import_preview_id,receipt_id,parent_change_set_id,parent_revision,undoes_change_set_id,redoes_change_set_id,target_revision,summary_arguments,range_receipt_item_id)
 				VALUES(:id,:revision,:committed,:actor,:actorName,:kind,:source,:command,:preview,:receipt,:parent,:parentRevision,
-				    :undoes,:redoes,:targetRevision,CAST(:summary AS jsonb))
+				    :undoes,:redoes,:targetRevision,CAST(:summary AS jsonb),:rangeItem)
 				""", parameters));
 		return requiredChangeSet(id);
 	}
@@ -333,13 +342,21 @@ public class OrganisationHistoryStore {
 				Map.of("actor", actorId, "id", receiptId), this::rangeReceipt).stream().findFirst();
 	}
 
+	Optional<StoredHistoryRangeReceipt> findRangeReceiptInternal(UUID receiptId) {
+		return jdbc.query("SELECT * FROM organisation_history_range_receipt WHERE id=:id",Map.of("id",receiptId),this::rangeReceipt).stream().findFirst();
+	}
+
+	Optional<StoredOrganisationChangeSet> findRangeControl(UUID itemId) {
+		return jdbc.query("SELECT * FROM organisation_change_set WHERE range_receipt_item_id=:id",Map.of("id",itemId),this::changeSet).stream().findFirst();
+	}
+
 	public List<StoredHistoryRangeItem> findRangeItems(UUID actorId, UUID receiptId) {
 		return List.copyOf(jdbc.query("""
 				SELECT i.* FROM organisation_history_range_receipt_item i JOIN organisation_history_range_receipt r ON r.id=i.receipt_id
 				WHERE r.actor_id=:actor AND r.id=:id ORDER BY i.item_index
 				""", Map.of("actor", actorId, "id", receiptId), (rs, row) -> new StoredHistoryRangeItem(uuid(rs, "receipt_id"),
 				rs.getInt("item_index"), uuid(rs, "target_change_set_id"), HistoryRangeItemStatus.valueOf(rs.getString("status")),
-				uuid(rs, "control_change_set_id"), rs.getObject("resulting_revision", Long.class), rs.getString("failure_code"))));
+				uuid(rs, "control_change_set_id"), rs.getObject("resulting_revision", Long.class), rs.getString("failure_code"),uuid(rs,"id"))));
 	}
 
 	@Transactional

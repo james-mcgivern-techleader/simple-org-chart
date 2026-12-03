@@ -45,6 +45,7 @@ public class OrganisationHistoryControlService {
         var actor=users.findById(command.context().actor().id()).orElseThrow(()->new AccessDeniedException("Administrator required"));
         if(!actor.hasRole(UserRole.ADMIN))throw new AccessDeniedException("Administrator required");
         if(initial.currentRevision()!=command.expectedRevision())throw new HistoryControlConflictException();
+        validateRangeItem(command,redo);
         var target=store.findChangeSet(command.targetChangeSetId()).orElseThrow(HistoryNotFoundException::new);
         var cursor=cursor(command.expectedRevision());
         if(target.kind()!=OrganisationChangeKind.ORDINARY||!(redo?Objects.equals(cursor.nextRedoChangeSetId(),target.id()):Objects.equals(cursor.activeChangeSetId(),target.id())))throw new HistoryControlConflictException();
@@ -57,16 +58,32 @@ public class OrganisationHistoryControlService {
         catch(DataIntegrityViolationException|OptimisticLockingFailureException exception){throw new HistoryControlConflictException();}
         UUID id=UuidV7Generator.generate();var kind=redo?OrganisationChangeKind.REDO:OrganisationChangeKind.UNDO;
         UUID nextRedo=redo?(cursor.redoActions().size()>1?cursor.redoActions().get(1):null):target.id();
-        var transition=new ValidatedHistoryControl(command.expectedRevision(),context,kind,id,target.parentChangeSetId(),redo?target.id():target.parentChangeSetId(),nextRedo,concrete,write.recording());
+        var transition=new ValidatedHistoryControl(command.expectedRevision(),context,kind,id,target.parentChangeSetId(),redo?target.id():target.parentChangeSetId(),nextRedo,concrete,write.recording(),command.rangeReceiptItemId());
         write.recordControl(transition);
         return new HistoryControlResult(write.currentRevision(),id,target.id(),kind);
     }
-    private HistoryCursor cursor(long revision){
+    HistoryCursor cursor(long revision){
         var changes=new ArrayList<StoredOrganisationChangeSet>();long last=-1;
         while(last<revision){var page=store.pageAfterRevision(last,revision);if(page.isEmpty()||page.size()>maxChanges-changes.size())throw new IllegalStateException("History control scan is unavailable");changes.addAll(page);last=page.getLast().revision();}
         var result=HistoryCursor.project(changes);var stored=store.loadCursor().orElseThrow();
         if(stored.revision()!=revision||!Objects.equals(stored.activeChangeSetId(),result.activeChangeSetId())||!Objects.equals(stored.nextRedoChangeSetId(),result.nextRedoChangeSetId()))throw new IllegalStateException("History control cursor is inconsistent");
         return result;
+    }
+    private void validateRangeItem(HistoryControlCommand command,boolean redo) {
+        if(command.rangeReceiptItemId()==null)return;
+        if(command.context().receiptId()==null)throw new IllegalArgumentException("Range receipt is required");
+        var receipt=store.findRangeReceiptById(command.context().actor().id(),command.context().receiptId()).orElseThrow(HistoryNotFoundException::new);
+        var items=store.findRangeItems(receipt.actorId(),receipt.id());
+        var item=items.stream().filter(i->i.id().equals(command.rangeReceiptItemId())).findFirst().orElseThrow(HistoryNotFoundException::new);
+        if(receipt.operation()!=(redo?OrganisationChangeKind.REDO:OrganisationChangeKind.UNDO)
+                ||!Objects.equals(command.context().commandId(),receipt.idempotencyKey())||!item.targetChangeSetId().equals(command.targetChangeSetId())
+                ||command.expectedRevision()!=Math.addExact(receipt.expectedRevision(),item.itemIndex())||item.status()!=HistoryRangeItemStatus.UNSTARTED
+                ||store.findRangeControl(item.id()).isPresent()
+                ||items.stream().anyMatch(i->i.status()==HistoryRangeItemStatus.FAILED||i.status()==HistoryRangeItemStatus.STALE))throw new HistoryControlConflictException();
+        for(var prior:items.subList(0,item.itemIndex())) {
+            var link=store.findRangeControl(prior.id()).orElseThrow(HistoryControlConflictException::new);
+            if(link.revision()!=Math.addExact(receipt.expectedRevision(),prior.itemIndex()+1L))throw new HistoryControlConflictException();
+        }
     }
     private List<OrganisationHistoryEvent> events(StoredOrganisationChangeSet target){
         var result=new ArrayList<OrganisationHistoryEvent>();long bytes=0;int next=0;

@@ -132,7 +132,7 @@ public class OrganisationHistoryRecorder {
 						kind, context.source(), context.commandId(), context.importPreviewId(), context.receiptId(),
 						control==null?cursor.activeChangeSetId():control.parentId,kind==OrganisationChangeKind.UNDO?context.targetChangeSetId():null,
 						kind==OrganisationChangeKind.REDO?context.targetChangeSetId():null,context.importSummary()==null?Map.of():context.importSummary().arguments());
-				var change=control==null?store.appendChangeSet(draft,encoded):store.appendChangeSet(control.changeSetId,draft,encoded);
+				var change=control==null?store.appendChangeSet(draft,encoded):store.appendChangeSet(control.changeSetId,draft,encoded,control.rangeItemId);
 				store.updateCursor(initialRevision, new StoredHistoryCursor(revision, control==null?change.id():control.activeId, control==null?null:control.redoId));
 				if(control==null)checkpoints.getObject().maybeCheckpointAfterOrdinary(revision);
 			}

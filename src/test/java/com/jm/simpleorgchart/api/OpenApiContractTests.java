@@ -39,7 +39,7 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 			"/api/session",
 			"/api/history", "/api/history/head", "/api/history/{changeSetId}",
 			"/api/history/undo", "/api/history/redo", "/api/history/undo-range", "/api/history/redo-range",
-			"/api/history/ranges/{receiptId}",
+			"/api/history/ranges/{receiptId}", "/api/history/boundaries", "/api/history/compare",
 			"/api/csrf",
 			"/api/job-roles",
 			"/api/job-roles/{id}",
@@ -130,7 +130,7 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(operationIds).containsExactlyInAnyOrder(
 				"getCsrf",
 				"listHistory", "getHistoryHead", "getHistoryDetail", "undoHistory", "redoHistory",
-				"undoHistoryRange", "redoHistoryRange", "getHistoryRangeReceipt",
+				"undoHistoryRange", "redoHistoryRange", "getHistoryRangeReceipt", "getHistoryBoundaries", "compareHistory",
 				"getSession",
 				"getOrganisationHealth",
 				"createJobRole",
@@ -414,7 +414,7 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 	@Test
 	void historyContractDescribesEveryEndpointSecurityErrorsAndNonCaching() throws Exception {
 		JsonNode document = openApiDocument();
-		for (String suffix : List.of("", "/head", "/{changeSetId}", "/ranges/{receiptId}",
+		for (String suffix : List.of("", "/head", "/{changeSetId}", "/ranges/{receiptId}", "/boundaries", "/compare",
 				"/undo", "/redo", "/undo-range", "/redo-range")) {
 			boolean mutation = suffix.startsWith("/undo") || suffix.startsWith("/redo");
 			JsonNode operation = document.path("paths").path("/api/history" + suffix).path(mutation ? "post" : "get");
@@ -526,8 +526,26 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(reached).containsExactlyInAnyOrderElementsOf(List.of("ApiError", "ImportIdempotencyKey",
 				"HistoryActor", "HistoryChange", "HistoryControlRequest", "HistoryControlResult", "HistoryDetail",
 				"HistoryEvent", "HistoryHead", "HistoryImportSummary", "HistoryPage", "HistoryRangeItem",
-				"HistoryRangeReceipt", "HistoryRangeRequest", "HistoryReference", "HistorySummary", "HistoryValue")
+				"HistoryRangeReceipt", "HistoryRangeRequest", "HistoryReference", "HistorySummary", "HistoryValue",
+				"HistoryBoundary", "HistoryBoundaries", "HistoryCompare", "HistoricalOrgChart", "HistoricalChartNode", "HistoricalChartPerson", "HistoricalChartTeam", "HistoricalChartJobRole", "HistoryDiff", "HistoryDiffChange", "HistoryDiffValue")
 				.stream().map(name -> "#/components/schemas/" + name).toList());
+	}
+
+	@Test
+	void historicalComparisonContractHasBoundedInputsAndOnlyExplicitPublicValues() throws Exception {
+		JsonNode document=openApiDocument();JsonNode schemas=document.at("/components/schemas");
+		for(String name:List.of("HistoryBoundary","HistoryBoundaries","HistoryCompare","HistoricalOrgChart","HistoricalChartNode","HistoricalChartPerson","HistoricalChartTeam","HistoricalChartJobRole","HistoryDiff","HistoryDiffChange","HistoryDiffValue")) {
+			JsonNode schema=schemas.path(name);assertThat(schema.isMissingNode()).as(name).isFalse();
+			assertThat(strings(schema.path("required"))).as(name).containsExactlyInAnyOrderElementsOf(schema.path("properties").propertyNames());
+			assertThat(schema.toString().toLowerCase(java.util.Locale.ROOT)).doesNotContain("payload","displayarguments","phonedigits","issuer","oidc","imagebytes","blob","checkpoint","persistence");
+		}
+		var operation=document.path("paths").path("/api/history/compare").path("get");
+		for(String date:List.of("from","to")){var parameter=queryParameter(operation,date);assertThat(parameter.path("required").asBoolean()).isTrue();assertThat(parameter.at("/schema/format").asString()).isEqualTo("date-time");assertThat(parameter.at("/schema/maxLength").asInt()).isEqualTo(35);}
+		assertThat(operation.at("/responses/422/headers/Cache-Control/schema/enum/0").asString()).isEqualTo("no-store");
+		assertThat(schemas.at("/HistoryDiff/properties/changes/maxItems").asInt()).isEqualTo(100000);
+		assertThat(schemas.at("/HistoricalOrgChart/properties/nodes/maxItems").asInt()).isEqualTo(50000);
+		assertThat(strings(schemas.at("/HistoryDiffValue/properties/type/enum"))).contains("ABSENT","PHOTO_DIGEST","MULTI_SELECT");
+		assertThat(strings(schemas.at("/HistoryDiffChange/properties/field/enum"))).contains("MANAGER","OCCUPANT","CUSTOM_VALUE","PHOTO");
 	}
 
 	private static void assertPhotoRead(JsonNode operation) {

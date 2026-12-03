@@ -24,7 +24,19 @@ public class OrganisationHistoryController {
     private final OrganisationHistoryControlService controls;
     private final OrganisationChangeContextFactory contexts;
     private final OrganisationHistoryRangeService ranges;
-    public OrganisationHistoryController(OrganisationHistoryReadService reads, OrganisationHistoryControlService controls, OrganisationChangeContextFactory contexts,OrganisationHistoryRangeService ranges){this.reads=reads;this.controls=controls;this.contexts=contexts;this.ranges=ranges;}
+    private final com.jm.simpleorgchart.history.compare.OrganisationHistoryCompareService comparisons;
+    public OrganisationHistoryController(OrganisationHistoryReadService reads, OrganisationHistoryControlService controls, OrganisationChangeContextFactory contexts,OrganisationHistoryRangeService ranges,com.jm.simpleorgchart.history.compare.OrganisationHistoryCompareService comparisons){this.reads=reads;this.controls=controls;this.contexts=contexts;this.ranges=ranges;this.comparisons=comparisons;}
+    @GetMapping("/boundaries") @Operation(summary="Read the available completed historical interval")
+    public ResponseEntity<HistoryBoundariesResponse> boundaries(){return noStore(comparisons.boundaries());}
+    @GetMapping("/compare") @Operation(summary="Compare two complete historical organisation charts")
+    public ResponseEntity<HistoryCompareResponse> compare(@RequestParam String from,@RequestParam String to,HttpServletRequest request){
+        if(request.getParameterValues("from").length!=1||request.getParameterValues("to").length!=1)throw new IllegalArgumentException();
+        return noStore(comparisons.compare(instant(from),instant(to)));
+    }
+    private static java.time.Instant instant(String value){
+        if(value==null||value.length()>35||!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})"))throw new IllegalArgumentException();
+        try{return java.time.OffsetDateTime.parse(value).toInstant();}catch(java.time.DateTimeException e){throw new IllegalArgumentException();}
+    }
     @PostMapping("/undo-range") @Operation(summary="Undo a contiguous range serially with durable partial results")
     @Parameter(name="Idempotency-Key",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",format="uuid"))
     public ResponseEntity<HistoryRangeReceiptResponse> undoRange(@Valid @RequestBody HistoryRangeRequest body,@AuthenticationPrincipal LocalOidcUser principal,HttpServletRequest request) {

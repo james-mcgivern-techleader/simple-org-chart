@@ -97,6 +97,8 @@ final class HistoryBrowserContract {
                 "items", array(ref("HistoryRangeItem")).minItems(1).maxItems(100),
                 "head", ref("HistoryHead")));
 
+        describeComparison(api);
+
         describe(api, "", "listHistory", "HistoryPage", null);
         describe(api, "/head", "getHistoryHead", "HistoryHead", null);
         describe(api, "/{changeSetId}", "getHistoryDetail", "HistoryDetail", null);
@@ -108,6 +110,30 @@ final class HistoryBrowserContract {
         var page = api.getPaths().get("/api/history").getGet();
         page.setParameters(List.of(new Parameter().name("beforeRevision").in("query").schema(revision()),
                 new Parameter().name("limit").in("query").schema(integer().minimum(BigDecimal.ONE).maximum(BigDecimal.valueOf(200))._default(50))));
+    }
+
+    private static void describeComparison(OpenAPI api) {
+        var schemas=api.getComponents();
+        for(String inferred:List.of("HistoryBoundariesResponse","HistoryCompareResponse","HistoricalOrgChartResponse","OrganisationHistoryDiff","Node","Person","Team","JobRole","Value"))schemas.getSchemas().remove(inferred);
+        schemas.addSchemas("HistoryBoundary",object("requestedAt",instant(),"revision",revision(),"committedAt",instant()));
+        schemas.addSchemas("HistoryBoundaries",object("baseline",ref("HistoryBoundary"),"latest",ref("HistoryBoundary")));
+        schemas.addSchemas("HistoricalChartNode",object("id",uuid(),"managerPositionId",nullable(uuid()),"occupantId",nullable(uuid()),"teamId",nullable(uuid()),"jobRoleId",uuid(),"name",string(),"occupancy",enumeration("VACANT","OCCUPIED")));
+        schemas.addSchemas("HistoricalChartPerson",object("id",uuid(),"fullName",string(),"email",string(),"supplierName",nullable(string()),"positionId",nullable(uuid())));
+        schemas.addSchemas("HistoricalChartTeam",object("id",uuid(),"name",string(),"colour",string().pattern("^#[0-9a-f]{6}$")));
+        schemas.addSchemas("HistoricalChartJobRole",object("id",uuid(),"name",string()));
+        schemas.addSchemas("HistoricalOrgChart",object("rootIds",array(uuid()).maxItems(50000),"nodes",array(ref("HistoricalChartNode")).maxItems(50000),"people",array(ref("HistoricalChartPerson")).maxItems(50000),"teams",array(ref("HistoricalChartTeam")).maxItems(50000),"jobRoles",array(ref("HistoricalChartJobRole")).maxItems(50000)));
+        schemas.addSchemas("HistoryDiffValue",object("type",enumeration(java.util.Arrays.stream(com.jm.simpleorgchart.history.compare.OrganisationHistoryDiff.ValueType.values()).map(Enum::name).toArray(String[]::new)),"values",array(string()),"references",array(ref("HistoryReference"))));
+        schemas.addSchemas("HistoryDiffChange",object("id",string(),"subjectType",enumeration("person","position","team","job-role","profile-field","option","profile-link"),"subjectId",uuid(),"facetId",nullable(uuid()),
+                "field",enumeration(java.util.Arrays.stream(com.jm.simpleorgchart.history.compare.OrganisationHistoryDiff.Field.values()).map(Enum::name).toArray(String[]::new)),"structural",bool(),"previousLabel",nullable(string()),"currentLabel",nullable(string()),"previousFacetLabel",nullable(string()),"currentFacetLabel",nullable(string()),"previous",ref("HistoryDiffValue"),"current",ref("HistoryDiffValue")));
+        schemas.addSchemas("HistoryDiff",object("changes",array(ref("HistoryDiffChange")).maxItems(100000),"changedNodeIds",array(uuid()).maxItems(100000)));
+        schemas.addSchemas("HistoryCompare",object("from",ref("HistoryBoundary"),"to",ref("HistoryBoundary"),"fromChart",ref("HistoricalOrgChart"),"toChart",ref("HistoricalOrgChart"),"diff",ref("HistoryDiff")));
+        describe(api,"/boundaries","getHistoryBoundaries","HistoryBoundaries",null);
+        describe(api,"/compare","compareHistory","HistoryCompare",null);
+        var compare=api.getPaths().get("/api/history/compare").getGet();
+        compare.setParameters(List.of(new Parameter().name("from").in("query").required(true).schema(instant().maxLength(35)),new Parameter().name("to").in("query").required(true).schema(instant().maxLength(35))));
+        compare.getResponses().addApiResponse("422",response("Requested instant precedes Version 0 (HISTORY_BEFORE_BASELINE)","ApiError"));
+        compare.getResponses().get("503").setDescription("HISTORY_INTEGRITY_ERROR, HISTORY_COMPARISON_LIMIT or HISTORY_UNAVAILABLE; no partial chart is returned.");
+        compare.setDescription("Each offset-aware ISO instant resolves to the latest committed revision at or before it. Both sides share one database snapshot. Future instants resolve to the latest commit; reverse and equal dates are supported. Complete flat charts include roots and unassigned people. Rows are sorted by stable ID; relationship labels are historical. Maximum response: 16 MiB UTF-8; each state: 50,000 entities/facets; diff: 100,000 rows. Limits fail explicitly.");
     }
 
     private static void describe(OpenAPI api, String suffix, String id, String response, String request) {
@@ -152,7 +178,7 @@ final class HistoryBrowserContract {
         @SuppressWarnings("unchecked") var strings = (Schema<String>) schema; strings.setEnum(allowed);
         return nullable(schema);
     }
-    private static Schema<?> nullable(Schema<?> schema) { schema.setTypes(Set.of(schema.getType(), "null")); schema.setType(null); return schema; }
+    private static Schema<?> nullable(Schema<?> schema) { schema.setTypes(new java.util.LinkedHashSet<>(List.of("null",schema.getType()))); schema.setType(null); return schema; }
     private static Schema<?> object(Object... properties) {
         var schema = new ObjectSchema();
         for (int i = 0; i < properties.length; i += 2) { String name = (String) properties[i]; schema.addProperty(name, (Schema<?>) properties[i + 1]); schema.addRequiredItem(name); }

@@ -30,6 +30,27 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest @AutoConfigureMockMvc @Sql(scripts="/history/reset-unclaimed.sql")
 class OrganisationHistoryApiComponentTests extends PostgresIntegrationTest {
+    @Test void comparisonsExposeCompleteHistoricalChartsAndSanitizeBoundedDateErrors() throws Exception {
+        var baseline=store.findChangeSetAtRevision(0).orElseThrow();teams.create(context,"Historical team","#123456");
+        var latest=store.pageBeforeRevision(null,1).getFirst();
+        mvc.perform(get("/api/history/boundaries").with(login(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.baseline.revision").value(0)).andExpect(jsonPath("$.latest.revision").value(1));
+        var body=mvc.perform(get("/api/history/compare").param("from",baseline.committedAt().toString()).param("to",latest.committedAt().toString()).with(login(owner)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.from.revision").value(0)).andExpect(jsonPath("$.to.revision").value(1))
+            .andExpect(jsonPath("$.fromChart.nodes.length()").value(1)).andExpect(jsonPath("$.toChart.people[0].fullName").value("Original owner")).andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("private-subject","private-token","payload","phoneDigits","version","imageBytes","displayArguments");
+        for(String bad:List.of("bad","2026-01-01","2026-01-01T00:00:00"," "+baseline.committedAt(),"x".repeat(100),"+10000-01-01T00:00:00Z"))
+            mvc.perform(get("/api/history/compare").param("from",bad).param("to",latest.committedAt().toString()).with(login(owner))).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/compare").with(login(owner))).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/compare").param("from",baseline.committedAt().toString(),latest.committedAt().toString()).param("to",latest.committedAt().toString()).with(login(owner))).andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/history/compare").param("from",baseline.committedAt().minusNanos(1).toString()).param("to",latest.committedAt().toString()).with(login(owner))).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("HISTORY_BEFORE_BASELINE"));
+        var reader=users.saveAndFlush(User.provision("Compare reader",EmailAddress.of("compare-reader@example.com"),Set.of(UserRole.USER)));
+        for(String path:List.of("/api/history/boundaries","/api/history/compare")) {
+            mvc.perform(get(path).with(login(reader.getId()))).andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        }
+        jdbc.update("UPDATE organisation_change_event SET schema_version=99");
+        mvc.perform(get("/api/history/compare").param("from",baseline.committedAt().toString()).param("to",latest.committedAt().toString()).with(login(owner))).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.code").value("HISTORY_INTEGRITY_ERROR"));
+    }
     @Autowired MockMvc mvc;@Autowired UserRepository users;@Autowired ApplicationSetupService setup;@Autowired SetupWorkflowService workflow;
     @Autowired PlatformTransactionManager transactions;@Autowired TeamService teams;@Autowired OrganisationHistoryStore store;@Autowired JsonMapper json;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;

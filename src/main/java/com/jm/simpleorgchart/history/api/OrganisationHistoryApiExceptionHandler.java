@@ -15,9 +15,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 @RestControllerAdvice(assignableTypes=OrganisationHistoryController.class)
 @Order(-1)
 public class OrganisationHistoryApiExceptionHandler {
+    @ExceptionHandler(com.jm.simpleorgchart.history.compare.HistoryComparisonException.class)
+    ResponseEntity<ApiError> comparison(com.jm.simpleorgchart.history.compare.HistoryComparisonException exception,HttpServletRequest request){
+        boolean before=exception.code()==com.jm.simpleorgchart.history.compare.HistoryComparisonException.Code.HISTORY_BEFORE_BASELINE;
+        return response(before?422:503,exception.code().name(),before?"No history exists before Version 0":"Historical comparison is unavailable",request);
+    }
     @ExceptionHandler(HistoryNotFoundException.class)
     ResponseEntity<ApiError> missing(HttpServletRequest request){return response(404,"HISTORY_NOT_FOUND","History entry is unavailable",request);}
-    @ExceptionHandler({IllegalArgumentException.class,MethodArgumentTypeMismatchException.class,MethodArgumentNotValidException.class,HttpMessageNotReadableException.class})
+    @ExceptionHandler({IllegalArgumentException.class,MethodArgumentTypeMismatchException.class,MethodArgumentNotValidException.class,HttpMessageNotReadableException.class,org.springframework.web.bind.MissingServletRequestParameterException.class})
     ResponseEntity<ApiError> invalid(HttpServletRequest request){return response(400,"INVALID_REQUEST","History request is invalid",request);}
     @ExceptionHandler(HistoryControlConflictException.class)
     ResponseEntity<ApiError> conflict(HttpServletRequest request){return response(409,"HISTORY_CONFLICT","History changed or this action cannot safely be applied",request);}

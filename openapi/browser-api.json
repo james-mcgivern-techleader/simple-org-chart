@@ -1121,6 +1121,144 @@
         "required" : [ "items", "total" ],
         "type" : "object"
       },
+      "HistoricalChartJobRole" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "HistoricalChartNode" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "jobRoleId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "managerPositionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "occupancy" : {
+            "enum" : [ "VACANT", "OCCUPIED" ],
+            "type" : "string"
+          },
+          "occupantId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          }
+        },
+        "required" : [ "id", "jobRoleId", "managerPositionId", "name", "occupancy", "occupantId", "teamId" ],
+        "type" : "object"
+      },
+      "HistoricalChartPerson" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "supplierName" : {
+            "type" : [ "null", "string" ]
+          }
+        },
+        "required" : [ "email", "fullName", "id", "positionId", "supplierName" ],
+        "type" : "object"
+      },
+      "HistoricalChartTeam" : {
+        "properties" : {
+          "colour" : {
+            "pattern" : "^#[0-9a-f]{6}$",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "colour", "id", "name" ],
+        "type" : "object"
+      },
+      "HistoricalOrgChart" : {
+        "properties" : {
+          "jobRoles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoricalChartJobRole"
+            },
+            "maxItems" : 50000,
+            "type" : "array"
+          },
+          "nodes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoricalChartNode"
+            },
+            "maxItems" : 50000,
+            "type" : "array"
+          },
+          "people" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoricalChartPerson"
+            },
+            "maxItems" : 50000,
+            "type" : "array"
+          },
+          "rootIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "maxItems" : 50000,
+            "type" : "array"
+          },
+          "teams" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoricalChartTeam"
+            },
+            "maxItems" : 50000,
+            "type" : "array"
+          }
+        },
+        "required" : [ "jobRoles", "nodes", "people", "rootIds", "teams" ],
+        "type" : "object"
+      },
       "HistoryActor" : {
         "properties" : {
           "displayName" : {
@@ -1133,6 +1271,37 @@
           }
         },
         "required" : [ "displayName", "id" ],
+        "type" : "object"
+      },
+      "HistoryBoundaries" : {
+        "properties" : {
+          "baseline" : {
+            "$ref" : "#/components/schemas/HistoryBoundary"
+          },
+          "latest" : {
+            "$ref" : "#/components/schemas/HistoryBoundary"
+          }
+        },
+        "required" : [ "baseline", "latest" ],
+        "type" : "object"
+      },
+      "HistoryBoundary" : {
+        "properties" : {
+          "committedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committedAt", "requestedAt", "revision" ],
         "type" : "object"
       },
       "HistoryChange" : {
@@ -1151,6 +1320,27 @@
           }
         },
         "required" : [ "current", "field", "label", "previous" ],
+        "type" : "object"
+      },
+      "HistoryCompare" : {
+        "properties" : {
+          "diff" : {
+            "$ref" : "#/components/schemas/HistoryDiff"
+          },
+          "from" : {
+            "$ref" : "#/components/schemas/HistoryBoundary"
+          },
+          "fromChart" : {
+            "$ref" : "#/components/schemas/HistoricalOrgChart"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/HistoryBoundary"
+          },
+          "toChart" : {
+            "$ref" : "#/components/schemas/HistoricalOrgChart"
+          }
+        },
+        "required" : [ "diff", "from", "fromChart", "to", "toChart" ],
         "type" : "object"
       },
       "HistoryControlRequest" : {
@@ -1211,6 +1401,98 @@
           }
         },
         "required" : [ "events", "head", "summary" ],
+        "type" : "object"
+      },
+      "HistoryDiff" : {
+        "properties" : {
+          "changedNodeIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "maxItems" : 100000,
+            "type" : "array"
+          },
+          "changes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryDiffChange"
+            },
+            "maxItems" : 100000,
+            "type" : "array"
+          }
+        },
+        "required" : [ "changedNodeIds", "changes" ],
+        "type" : "object"
+      },
+      "HistoryDiffChange" : {
+        "properties" : {
+          "current" : {
+            "$ref" : "#/components/schemas/HistoryDiffValue"
+          },
+          "currentFacetLabel" : {
+            "type" : [ "null", "string" ]
+          },
+          "currentLabel" : {
+            "type" : [ "null", "string" ]
+          },
+          "facetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "field" : {
+            "enum" : [ "EXISTS", "NAME", "EMAIL", "SUPPLIER", "ROLES", "ONBOARDING", "POSITION", "MANAGER", "TEAM", "JOB_ROLE", "OCCUPANT", "VACANCY", "COLOUR", "PROFILE_PRESENT", "PREFERRED_NAME", "PRONOUNS", "LOCATION", "TIME_ZONE", "PHONE", "WORKING_PATTERN", "RESPONSIBILITIES", "SKILLS", "EXPERTISE", "LINK_TYPE", "LINK_URL", "DISPLAY_ORDER", "CUSTOM_VALUE", "HIDDEN", "PHOTO", "STABLE_KEY", "ORIGIN", "SYSTEM_SHAPE", "CUSTOM_TYPE", "HELP_TEXT", "DISPLAY_SECTION", "ACTIVE", "USER_HIDEABLE", "KEY_LOCKED", "TYPE_LOCKED", "HIDEABILITY_LOCKED", "DELETION_LOCKED" ],
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "previous" : {
+            "$ref" : "#/components/schemas/HistoryDiffValue"
+          },
+          "previousFacetLabel" : {
+            "type" : [ "null", "string" ]
+          },
+          "previousLabel" : {
+            "type" : [ "null", "string" ]
+          },
+          "structural" : {
+            "type" : "boolean"
+          },
+          "subjectId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "subjectType" : {
+            "enum" : [ "person", "position", "team", "job-role", "profile-field", "option", "profile-link" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "current", "currentFacetLabel", "currentLabel", "facetId", "field", "id", "previous", "previousFacetLabel", "previousLabel", "structural", "subjectId", "subjectType" ],
+        "type" : "object"
+      },
+      "HistoryDiffValue" : {
+        "properties" : {
+          "references" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryReference"
+            },
+            "type" : "array"
+          },
+          "type" : {
+            "enum" : [ "ABSENT", "TEXT", "BOOLEAN", "INTEGER", "TEXT_LIST", "REFERENCE", "REFERENCES", "PHOTO_DIGEST", "SHORT_TEXT", "LONG_TEXT", "DECIMAL", "DATE", "HTTPS_URL", "EMAIL", "PHONE", "SINGLE_SELECT", "MULTI_SELECT" ],
+            "type" : "string"
+          },
+          "values" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "references", "type", "values" ],
         "type" : "object"
       },
       "HistoryEvent" : {
@@ -4694,6 +4976,263 @@
           "browserSession" : [ ]
         } ],
         "summary" : "Read administrator change history, newest first",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/boundaries" : {
+      "get" : {
+        "operationId" : "getHistoryBoundaries",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryBoundaries"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Read the available completed historical interval",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/compare" : {
+      "get" : {
+        "description" : "Each offset-aware ISO instant resolves to the latest committed revision at or before it. Both sides share one database snapshot. Future instants resolve to the latest commit; reverse and equal dates are supported. Complete flat charts include roots and unassigned people. Rows are sorted by stable ID; relationship labels are historical. Maximum response: 16 MiB UTF-8; each state: 50,000 entities/facets; diff: 100,000 rows. Limits fail explicitly.",
+        "operationId" : "compareHistory",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "maxLength" : 35,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "maxLength" : 35,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryCompare"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Requested instant precedes Version 0 (HISTORY_BEFORE_BASELINE)",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "HISTORY_INTEGRITY_ERROR, HISTORY_COMPARISON_LIMIT or HISTORY_UNAVAILABLE; no partial chart is returned.",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Compare two complete historical organisation charts",
         "tags" : [ "Organisation history" ],
         "x-csrf-required" : false,
         "x-required-role" : "ADMIN"

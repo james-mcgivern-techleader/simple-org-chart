@@ -87,9 +87,11 @@ class StructuralHistoryEventTests {
 		var definitions = List.of(definition(List.of(new FieldOption(OPTION, "Option", 0, false))));
 		var before = new OrganisationHistoryState(setup(), List.of(person), List.of(position(POSITION, null, TEAM, ROLE)), List.of(team()), List.of(role()), definitions);
 		var after = new OrganisationHistoryState(setup(), List.of(), before.positions(), before.teams(), before.jobRoles(), definitions);
-		var event = new PersonHistoryEvent.Deleted(person, DISPLAY);
-		assertThat(reducer.apply(before, event)).isEqualTo(after);
-		assertThat(reducer.apply(after, event.inverse())).isEqualTo(before);
+		var events = PersonHistorySnapshotReader.deletionEvents(person,new com.jm.simpleorgchart.history.event.ProfilePhotoHistoryEvent.PhotoReference(person.photo(),123),DISPLAY);
+		var state=before;for(var event:events)state=reducer.apply(state,event);
+		assertThat(state).isEqualTo(after);
+		for(var event:events.reversed())state=reducer.apply(state,event.inverse());
+		assertThat(state).isEqualTo(before);
 	}
 
 	@Test

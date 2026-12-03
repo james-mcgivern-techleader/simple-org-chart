@@ -4,7 +4,7 @@ import java.util.*;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.Person;
-import com.jm.simpleorgchart.history.event.ProfileHistoryEvent;
+import com.jm.simpleorgchart.history.event.*;
 import com.jm.simpleorgchart.personprofile.PersonPhotoRepository;
 import com.jm.simpleorgchart.personprofile.CustomProfileValue;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
@@ -54,34 +54,42 @@ public class PersonHistorySnapshotReader {
         for(UUID id:options) {String key="option."+id+".label";if(labels.containsKey(key))selected.put(key,labels.get(key));}
         return Map.copyOf(selected);
     }
-    private static Map<String,String> visibilityArguments(Map<String,String> labels) {
-        Map<String,String> selected=new TreeMap<>();labels.forEach((key,value)->{if(key.startsWith("field."))selected.put(key,value);});return Map.copyOf(selected);
-    }
     public static void recordProfile(OrganisationWrite write,Person before,Person after,Map<String,String> arguments) {
-        Person current=before;
-        // Remove privacy dependencies before removing values; inverse restores values before privacy.
-        var retainedHidden=current.hiddenFields().stream().filter(after.hiddenFields()::contains).toList();
-        if(!retainedHidden.equals(current.hiddenFields())) {
-            Person next=new Person(current.id(),current.fullName(),current.email(),current.positionId(),current.supplierName(),current.roles(),current.onboardingState(),current.profile(),current.customValues(),retainedHidden,current.photo());
-            write.record(new ProfileHistoryEvent.FieldVisibilityChanged(current,next,visibilityArguments(arguments)));current=next;
-        }
-        if(!Objects.equals(current.profile(),after.profile())) {
-            Person next=new Person(current.id(),current.fullName(),current.email(),current.positionId(),current.supplierName(),current.roles(),current.onboardingState(),after.profile(),current.customValues(),current.hiddenFields(),current.photo());
-            write.record(new ProfileHistoryEvent.StandardReplaced(current,next,Map.of()));current=next;
-        }
-        Set<UUID> changedFields=new TreeSet<>();before.customValues().forEach(v->changedFields.add(v.definitionId()));after.customValues().forEach(v->changedFields.add(v.definitionId()));
-        for(UUID id:changedFields) {
-            var old=current.customValues().stream().filter(v->v.definitionId().equals(id)).findFirst().orElse(null);
+        profileEvents(before,after,arguments).forEach(write::record);
+    }
+    /** Pure ordered facet decomposition, also used when constructing full person lifecycle changes. */
+    public static List<OrganisationHistoryEvent> profileEvents(Person before,Person after,Map<String,String> arguments) {
+        if(!PersonHistoryEvent.PersonShell.of(before).equals(PersonHistoryEvent.PersonShell.of(after))||!Objects.equals(before.photo(),after.photo()))throw new IllegalArgumentException("Profile transition includes unrelated person changes");
+        var events=new ArrayList<OrganisationHistoryEvent>();var subject=PersonHistoryEvent.subject(after);
+        for(var hidden:before.hiddenFields())if(!after.hiddenFields().contains(hidden))events.add(visibility(subject,hidden.definitionId(),true,false,arguments));
+        if(!Objects.equals(before.profile(),after.profile()))events.add(new ProfileHistoryEvent.StandardReplaced(subject,before.profile(),after.profile(),Map.of()));
+        Set<UUID> ids=new TreeSet<>();before.customValues().forEach(v->ids.add(v.definitionId()));after.customValues().forEach(v->ids.add(v.definitionId()));
+        for(UUID id:ids) {
+            var old=before.customValues().stream().filter(v->v.definitionId().equals(id)).findFirst().orElse(null);
             var target=after.customValues().stream().filter(v->v.definitionId().equals(id)).findFirst().orElse(null);
-            if(Objects.equals(old,target))continue;
-            var values=new ArrayList<>(current.customValues());values.removeIf(v->v.definitionId().equals(id));if(target!=null)values.add(target);
-            Person next=new Person(current.id(),current.fullName(),current.email(),current.positionId(),current.supplierName(),current.roles(),current.onboardingState(),current.profile(),values,current.hiddenFields(),current.photo());
-            write.record(new ProfileHistoryEvent.CustomValuesChanged(current,next,valueArguments(old,target,arguments)));current=next;
+            if(!Objects.equals(old,target))events.add(new ProfileHistoryEvent.CustomValuesChanged(subject,id,old,target,valueArguments(old,target,arguments)));
         }
-        if(!current.hiddenFields().equals(after.hiddenFields())) {
-            Person next=new Person(current.id(),current.fullName(),current.email(),current.positionId(),current.supplierName(),current.roles(),current.onboardingState(),current.profile(),current.customValues(),after.hiddenFields(),current.photo());
-            write.record(new ProfileHistoryEvent.FieldVisibilityChanged(current,next,visibilityArguments(arguments)));current=next;
-        }
-        if(!current.equals(after))throw new IllegalArgumentException("Profile transition includes unrelated person changes");
+        for(var hidden:after.hiddenFields())if(!before.hiddenFields().contains(hidden))events.add(visibility(subject,hidden.definitionId(),false,true,arguments));
+        return List.copyOf(events);
+    }
+    private static ProfileHistoryEvent.FieldVisibilityChanged visibility(HistorySubject subject,UUID id,boolean before,boolean after,Map<String,String> arguments) {
+        String key="field."+id+".label";return new ProfileHistoryEvent.FieldVisibilityChanged(subject,id,before,after,arguments.containsKey(key)?Map.of(key,arguments.get(key)):Map.of());
+    }
+    public static List<OrganisationHistoryEvent> creationEvents(Person person,ProfilePhotoHistoryEvent.PhotoReference photo,Map<String,String> arguments) {
+        if(!Objects.equals(person.photo(),photo==null?null:photo.digest()))throw new IllegalArgumentException("Retained photo reference does not match person");
+        var shell=PersonHistoryEvent.PersonShell.of(person);var subject=shell.subject();var result=new ArrayList<OrganisationHistoryEvent>();
+        result.add(new PersonHistoryEvent.Created(shell,Map.of()));
+        if(person.profile()!=null)result.add(new ProfileHistoryEvent.StandardReplaced(subject,null,person.profile(),Map.of()));
+        for(var value:person.customValues())result.add(new ProfileHistoryEvent.CustomValuesChanged(subject,value.definitionId(),null,value,valueArguments(null,value,arguments)));
+        if(photo!=null)result.add(new ProfilePhotoHistoryEvent.Added(subject,photo,Map.of()));
+        for(var hidden:person.hiddenFields())result.add(visibility(subject,hidden.definitionId(),false,true,arguments));
+        return List.copyOf(result);
+    }
+    public static List<OrganisationHistoryEvent> deletionEvents(Person person,ProfilePhotoHistoryEvent.PhotoReference photo,Map<String,String> arguments) {
+        return creationEvents(person,photo,arguments).reversed().stream().map(OrganisationHistoryEvent::inverse).toList();
+    }
+    public void recordDeletion(OrganisationWrite write,Person person) {
+        var photo=person.photo()==null?null:new ProfilePhotoHistoryEvent.PhotoReference(person.photo(),blobs.require(person.photo().sha256()).length);
+        deletionEvents(person,photo,Map.of()).forEach(write::record);
     }
 }

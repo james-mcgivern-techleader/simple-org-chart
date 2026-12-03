@@ -35,6 +35,7 @@ import com.jm.simpleorgchart.user.UserService;
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @ConfiguredApplicationTest
 class StructuralHistoryComponentTests extends PostgresIntegrationTest {
+	@Autowired OrganisationHistoryStateReader stateReader;
 
 	@Autowired TeamService teams;
 	@Autowired JobRoleService roles;
@@ -190,14 +191,16 @@ class StructuralHistoryComponentTests extends PostgresIntegrationTest {
 		jdbc.update("INSERT INTO person_field_visibility(id,person_id,field_definition_id,visibility) VALUES(?,?,?,'HIDDEN_FROM_DIRECTORY')", UUID.randomUUID(), person.getId(), fieldId);
 		String digest=OrganisationHistoryBlobStoreTests.digest(new byte[]{1,2,3});
 		jdbc.update("INSERT INTO person_photo(person_id,image_bytes,digest) VALUES(?,decode('010203','hex'),?)", person.getId(),digest);
+		var beforeDetails=stateReader.readCurrent();
 		people.replace(context, person.getId(), new UserCommand("Renamed", "renamed@example.com", position.getId(), Set.of(UserRole.USER)));
 		var replaced = (PersonHistoryEvent.DetailsChanged) events().getFirst();
-		assertThat(replaced.previous().profile().preferredName()).isEqualTo("Preferred");
-		assertThat(replaced.current().customValues()).containsExactly(new com.jm.simpleorgchart.personprofile.CustomProfileValue.ShortText(fieldId, "Private value"));
-		assertThat(replaced.current().hiddenFields()).containsExactly(new OrganisationHistoryState.HiddenField(fieldId));
-		assertThat(replaced.current().photo()).isEqualTo(new OrganisationHistoryState.PhotoDigest(digest));
+		var afterDetails=stateReader.readCurrent();
+		assertThat(new OrganisationHistoryReducer().apply(beforeDetails,replaced)).isEqualTo(afterDetails);
+		assertThat(codec.encode(replaced).payload()).doesNotContain("Private value","preferredName","customValues");
 		people.delete(context, person.getId());
-		assertThat(((PersonHistoryEvent.Deleted) events().getFirst()).previous()).isEqualTo(replaced.current());
+		assertThat(((PersonHistoryEvent.Deleted) events().getLast()).previous()).isEqualTo(replaced.current());
+		var restored=stateReader.readCurrent();for(var event:events().reversed())restored=new OrganisationHistoryReducer().apply(restored,event.inverse());
+		assertThat(restored).isEqualTo(afterDetails);
 	}
 
 	@Test

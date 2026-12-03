@@ -56,15 +56,15 @@ class ProfileHistoryEventTests {
 		return Stream.of(new ProfileHistoryEvent.StandardReplaced(before, after, Map.of("actor", "Administrator")),
 				new ProfileHistoryEvent.FieldVisibilityChanged(before, with(before, null, List.of(), List.of(new HiddenField(FIELD)), null), Map.of("actor", "Administrator")),
 				new ProfileHistoryEvent.CustomValuesChanged(before, custom, Map.of("actor", "Administrator")),
-				new ProfileFieldHistoryEvent.DefinitionCreated(definition, List.of(), List.of(), Map.of("actor", "Administrator")),
-				new ProfileFieldHistoryEvent.DefinitionReplaced(one, two, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.DefinitionActivationChanged(definition, attributes(definition, definition.label(), false, definition.customFieldType()), List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.DefinitionDeleted(definition, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.OptionCreated(one, two, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.OptionReplaced(two, replaced, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.OptionsReordered(two, reordered, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.OptionActivationChanged(two, archivedOption, List.of(), List.of(), Map.of()),
-				new ProfileFieldHistoryEvent.OptionDeleted(two, one, List.of(), List.of(), Map.of()),
+				new ProfileFieldHistoryEvent.DefinitionCreated(definition, Map.of("actor", "Administrator")),
+				new ProfileFieldHistoryEvent.DefinitionReplaced(one, attributes(one,"Renamed",true,one.customFieldType()), Map.of()),
+				new ProfileFieldHistoryEvent.DefinitionActivationChanged(definition, attributes(definition, definition.label(), false, definition.customFieldType()), Map.of()),
+				new ProfileFieldHistoryEvent.DefinitionDeleted(definition, Map.of()),
+				new ProfileFieldHistoryEvent.OptionCreated(one, two, Map.of()),
+				new ProfileFieldHistoryEvent.OptionReplaced(two, replaced, Map.of()),
+				new ProfileFieldHistoryEvent.OptionsReordered(ProfileFieldHistoryEvent.subject(two),two.options().getFirst(),new FieldOption(OPTION,"One",1,true),Map.of()),
+				new ProfileFieldHistoryEvent.OptionActivationChanged(two, archivedOption, Map.of()),
+				new ProfileFieldHistoryEvent.OptionDeleted(two, one, Map.of()),
 				new ProfilePhotoHistoryEvent.Added(before, photo, firstReference, Map.of("actor", "Administrator")),
 				new ProfilePhotoHistoryEvent.Replaced(photo, secondPhoto, firstReference, secondReference, Map.of()),
 				new ProfilePhotoHistoryEvent.Deleted(secondPhoto, before, secondReference, Map.of()));
@@ -119,32 +119,30 @@ class ProfileHistoryEventTests {
 
 	private static ProfileFieldHistoryEvent optionEvent(String type, FieldDefinition previous, FieldDefinition current) {
 		return switch (type) {
-			case "created" -> new ProfileFieldHistoryEvent.OptionCreated(previous, current, List.of(), List.of(), Map.of());
-			case "replaced" -> new ProfileFieldHistoryEvent.OptionReplaced(previous, current, List.of(), List.of(), Map.of());
-			case "reordered" -> new ProfileFieldHistoryEvent.OptionsReordered(previous, current, List.of(), List.of(), Map.of());
-			case "activation" -> new ProfileFieldHistoryEvent.OptionActivationChanged(previous, current, List.of(), List.of(), Map.of());
-			case "deleted" -> new ProfileFieldHistoryEvent.OptionDeleted(previous, current, List.of(), List.of(), Map.of());
+			case "created" -> new ProfileFieldHistoryEvent.OptionCreated(previous, current, Map.of());
+			case "replaced" -> new ProfileFieldHistoryEvent.OptionReplaced(previous, current, Map.of());
+			case "reordered" -> new ProfileFieldHistoryEvent.OptionsReordered(previous, current, Map.of());
+			case "activation" -> new ProfileFieldHistoryEvent.OptionActivationChanged(previous, current, Map.of());
+			case "deleted" -> new ProfileFieldHistoryEvent.OptionDeleted(previous, current, Map.of());
 			default -> throw new AssertionError(type);
 		};
 	}
 
 	@Test
-	void definitionCreationAndDeletionRejectMissingSnapshotsAndMismatchedAffectedPeople() {
-		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
-		var first = new ProfileFieldHistoryEvent.PersonFieldState(PERSON, List.of(), List.of());
-		var other = new ProfileFieldHistoryEvent.PersonFieldState(id(8), List.of(), List.of());
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionCreated(null, List.of(), List.of(), Map.of())).isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionDeleted(null, List.of(), List.of(), Map.of())).isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionCreated(field, List.of(first), List.of(other), Map.of())).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionDeleted(field, List.of(first), List.of(other), Map.of())).isInstanceOf(IllegalArgumentException.class);
-	}
+	void definitionCreationAndDeletionRequireMetadataOnly() {
+        assertThatThrownBy(()->new ProfileFieldHistoryEvent.DefinitionCreated((FieldDefinition)null,Map.of())).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(()->new ProfileFieldHistoryEvent.DefinitionDeleted((FieldDefinition)null,Map.of())).isInstanceOf(NullPointerException.class);
+        var field=definition(FIELD,CustomFieldType.SINGLE_SELECT,List.of(new FieldOption(OPTION,"One",0,true)));
+        assertThatThrownBy(()->new ProfileFieldHistoryEvent.DefinitionCreated(field,Map.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new ProfileFieldHistoryEvent.DefinitionDeleted(field,Map.of())).isInstanceOf(IllegalArgumentException.class);
+    }
 
 	@Test
 	void definitionActivationRejectsUnrelatedChangesEvenWhenActiveFlagChanges() {
 		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, field, List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, "Renamed", false, field.customFieldType()), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, field.label(), false, CustomFieldType.LONG_TEXT), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, field, Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, "Renamed", false, field.customFieldType()), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(field, attributes(field, field.label(), false, CustomFieldType.LONG_TEXT), Map.of())).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -152,30 +150,19 @@ class ProfileHistoryEventTests {
 		var field = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
 		var broad = attributes(field, "Renamed", false, CustomFieldType.LONG_TEXT);
 		assertTransition(state(person(PERSON, null, Set.of(UserRole.USER)), List.of(field)), state(person(PERSON, null, Set.of(UserRole.USER)), List.of(broad)),
-				new ProfileFieldHistoryEvent.DefinitionReplaced(field, broad, List.of(), List.of(), Map.of()), "profile-field.replaced");
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionReplaced(field, definition(id(8), CustomFieldType.SHORT_TEXT, List.of()), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+				new ProfileFieldHistoryEvent.DefinitionReplaced(field, broad, Map.of()), "profile-field.replaced");
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionReplaced(field, definition(id(8), CustomFieldType.SHORT_TEXT, List.of()), Map.of())).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
-	void codecPreservesOptionDeletionDependenciesAndRestoresThemAfterInverseCreation() {
-		var option = new FieldOption(OPTION, "One", 0, true);
-		var field = definition(FIELD, CustomFieldType.MULTI_SELECT, List.of(option));
-		var withoutOption = definition(FIELD, CustomFieldType.MULTI_SELECT, List.of());
-		var beforePerson = with(person(PERSON, null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.MultiSelect(FIELD, List.of(OPTION))), List.of(new HiddenField(FIELD)), null);
-		var afterPerson = with(beforePerson, null, List.of(), beforePerson.hiddenFields(), null);
-		var event = new ProfileFieldHistoryEvent.OptionDeleted(field, withoutOption,
-				List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, beforePerson.customValues(), beforePerson.hiddenFields())),
-				List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, afterPerson.customValues(), afterPerson.hiddenFields())), Map.of());
-		var codec = new OrganisationHistoryEventCodec();
-		var decoded = (ProfileFieldHistoryEvent.OptionDeleted) codec.decode(codec.encode(event));
-		assertThat(decoded).isEqualTo(event);
-		assertThat(decoded.previousPeople().getFirst().customValues()).containsExactly(new CustomProfileValue.MultiSelect(FIELD, List.of(OPTION)));
-		var restored = (ProfileFieldHistoryEvent.OptionCreated) codec.decode(codec.encode(decoded.inverse()));
-		assertThat(restored.current().options()).containsExactly(option);
-		assertThat(restored.currentPeople()).isEqualTo(event.previousPeople());
-		assertThat(reducer.apply(state(beforePerson, List.of(field)), decoded)).isEqualTo(state(afterPerson, List.of(withoutOption)));
-		assertThat(reducer.apply(state(afterPerson, List.of(withoutOption)), restored)).isEqualTo(state(beforePerson, List.of(field)));
-	}
+    void codecPreservesOptionDeletionDependenciesAndRestoresThemAfterInverseCreation() {
+        var option=new FieldOption(OPTION,"One",0,true);var field=definition(FIELD,CustomFieldType.MULTI_SELECT,List.of(option));
+        var beforePerson=with(person(PERSON,null,Set.of(UserRole.USER)),null,List.of(new CustomProfileValue.MultiSelect(FIELD,List.of(OPTION))),List.of(new HiddenField(FIELD)),null);
+        var afterPerson=with(beforePerson,null,List.of(),List.of(),null);
+        var events=new java.util.ArrayList<OrganisationHistoryEvent>(PersonHistorySnapshotReader.profileEvents(beforePerson,afterPerson,Map.of()));
+        events.add(new ProfileFieldHistoryEvent.OptionDeleted(ProfileFieldHistoryEvent.subject(field),option,Map.of()));
+        assertSequence(state(beforePerson,List.of(field)),state(afterPerson,List.of(definition(FIELD,CustomFieldType.MULTI_SELECT,List.of()))),events);
+    }
 
 	private static FieldDefinition attributes(FieldDefinition field, String label, boolean active, CustomFieldType type) {
 		return new FieldDefinition(field.id(), field.stableKey(), field.origin(), field.systemFieldShape(), type, label, field.helpText(), field.displaySection(), field.displayOrder(),
@@ -215,8 +202,7 @@ class ProfileHistoryEventTests {
 		var before = state(beforePerson, definitions);
 		var after = state(afterPerson, definitions);
 
-		assertTransition(before, after, new ProfileHistoryEvent.CustomValuesChanged(beforePerson, afterPerson, Map.of("actor", "Administrator")),
-				"profile.custom-values-changed");
+		assertSequence(before, after, PersonHistorySnapshotReader.profileEvents(beforePerson, afterPerson, Map.of("actor", "Administrator")));
 		assertThat(after.people().getFirst().customValues()).containsExactlyElementsOf(values.stream().sorted(java.util.Comparator.comparing(CustomProfileValue::definitionId)).toList());
 	}
 
@@ -233,64 +219,47 @@ class ProfileHistoryEventTests {
 	}
 
 	@Test
-	void fieldAndOptionEventsRoundTripDefinitionAndOptionOrder() {
-		var base = state(person(PERSON, null, Set.of(UserRole.USER)), List.of());
-		var initial = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 1, true)));
-		var withDefinition = state(base.people().getFirst(), List.of(initial));
-		var addedOption = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(id(7), "Two", 0, true), new FieldOption(OPTION, "One", 1, true)));
-		var reordered = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(id(7), "Two", 1, true), new FieldOption(OPTION, "One", 0, true)));
-		var archived = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(id(7), "Two", 1, false), new FieldOption(OPTION, "One", 0, true)));
-
-		assertTransition(base, withDefinition, new ProfileFieldHistoryEvent.DefinitionCreated(initial, List.of(), List.of(), Map.of("actor", "Administrator")),
-				"profile-field.created");
-		assertTransition(withDefinition, state(base.people().getFirst(), List.of(addedOption)),
-				new ProfileFieldHistoryEvent.OptionCreated(initial, addedOption, List.of(), List.of(), Map.of("actor", "Administrator")), "profile-field.option-created");
-		assertTransition(state(base.people().getFirst(), List.of(addedOption)), state(base.people().getFirst(), List.of(reordered)),
-				new ProfileFieldHistoryEvent.OptionsReordered(addedOption, reordered, List.of(), List.of(), Map.of("actor", "Administrator")), "profile-field.options-reordered");
-		assertTransition(state(base.people().getFirst(), List.of(reordered)), state(base.people().getFirst(), List.of(archived)),
-				new ProfileFieldHistoryEvent.OptionActivationChanged(reordered, archived, List.of(), List.of(), Map.of("actor", "Administrator")), "profile-field.option-activation-changed");
-		assertThat(reordered.options()).extracting(FieldOption::id).containsExactly(OPTION, id(7));
-		assertThat(reordered.options()).extracting(FieldOption::displayOrder).containsExactly(0, 1);
-	}
+    void fieldAndOptionEventsRoundTripDefinitionAndOptionOrder() {
+        var p=person(PERSON,null,Set.of(UserRole.USER));var empty=definition(FIELD,CustomFieldType.SINGLE_SELECT,List.of());
+        var first=new FieldOption(OPTION,"One",1,true);var moved=new FieldOption(OPTION,"One",0,true);var inactive=new FieldOption(OPTION,"One",0,false);
+        var subject=ProfileFieldHistoryEvent.subject(empty);
+        var events=List.<OrganisationHistoryEvent>of(new ProfileFieldHistoryEvent.DefinitionCreated(empty,Map.of()),
+                new ProfileFieldHistoryEvent.OptionCreated(subject,first,Map.of()),new ProfileFieldHistoryEvent.OptionsReordered(subject,first,moved,Map.of()),
+                new ProfileFieldHistoryEvent.OptionActivationChanged(subject,moved,inactive,Map.of()));
+        assertSequence(state(p,List.of()),state(p,List.of(definition(FIELD,CustomFieldType.SINGLE_SELECT,List.of(inactive)))),events);
+    }
 
 	@Test
-	void definitionDeletionRetainsAndRestoresDependentValuesAndVisibility() {
-		var definition = definition(FIELD, CustomFieldType.MULTI_SELECT, List.of(new FieldOption(OPTION, "One", 0, true)));
-		var beforePerson = with(person(PERSON, null, Set.of(UserRole.USER)), null,
-				List.of(new CustomProfileValue.MultiSelect(FIELD, List.of(OPTION))), List.of(new HiddenField(FIELD)), null);
-		var afterPerson = with(beforePerson, null, List.of(), List.of(), null);
-		var before = state(beforePerson, List.of(definition));
-		var after = state(afterPerson, List.of());
-		var beforeFields = List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, beforePerson.customValues(), beforePerson.hiddenFields()));
-		var afterFields = List.of(new ProfileFieldHistoryEvent.PersonFieldState(PERSON, afterPerson.customValues(), afterPerson.hiddenFields()));
-
-		assertTransition(before, after, new ProfileFieldHistoryEvent.DefinitionDeleted(definition, beforeFields, afterFields, Map.of("actor", "Administrator")),
-				"profile-field.deleted");
-	}
+    void definitionDeletionRetainsAndRestoresDependentValuesAndVisibility() {
+        var option=new FieldOption(OPTION,"One",0,true);var field=definition(FIELD,CustomFieldType.MULTI_SELECT,List.of(option));
+        var beforePerson=with(person(PERSON,null,Set.of(UserRole.USER)),null,List.of(new CustomProfileValue.MultiSelect(FIELD,List.of(OPTION))),List.of(new HiddenField(FIELD)),null);
+        var afterPerson=with(beforePerson,null,List.of(),List.of(),null);
+        var events=new java.util.ArrayList<OrganisationHistoryEvent>(PersonHistorySnapshotReader.profileEvents(beforePerson,afterPerson,Map.of()));
+        events.add(new ProfileFieldHistoryEvent.OptionDeleted(ProfileFieldHistoryEvent.subject(field),option,Map.of()));
+        events.add(new ProfileFieldHistoryEvent.DefinitionDeleted(ProfileFieldHistoryEvent.DefinitionSnapshot.of(field),Map.of()));
+        assertSequence(state(beforePerson,List.of(field)),state(afterPerson,List.of()),events);
+        assertThatThrownBy(()->reducer.apply(state(beforePerson,List.of(field)),events.getLast())).isInstanceOf(IllegalArgumentException.class);
+    }
 
 	@Test
-	void canonicalizesOppositeTwoPersonFieldPayloadOrdersAndRestoresEachPerson() {
-		var definition = definition(FIELD, CustomFieldType.SHORT_TEXT, List.of());
-		var first = with(person(PERSON, null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.ShortText(FIELD, "First")), List.of(new HiddenField(FIELD)), null);
-		var second = with(person(id(8), null, Set.of(UserRole.USER)), null, List.of(new CustomProfileValue.ShortText(FIELD, "Second")), List.of(), null);
-		var before = new OrganisationHistoryState(OrganisationHistoryStateTests.setup(), List.of(first, second), List.of(), List.of(), List.of(), List.of(definition));
-		var clearedFirst = with(first, null, List.of(), List.of(), null);
-		var clearedSecond = with(second, null, List.of(), List.of(), null);
-		var after = new OrganisationHistoryState(OrganisationHistoryStateTests.setup(), List.of(clearedFirst, clearedSecond), List.of(), List.of(), List.of(), List.of());
-		var event = new ProfileFieldHistoryEvent.DefinitionDeleted(definition,
-				List.of(new ProfileFieldHistoryEvent.PersonFieldState(second.id(), second.customValues(), second.hiddenFields()), new ProfileFieldHistoryEvent.PersonFieldState(first.id(), first.customValues(), first.hiddenFields())),
-				List.of(new ProfileFieldHistoryEvent.PersonFieldState(first.id(), clearedFirst.customValues(), clearedFirst.hiddenFields()), new ProfileFieldHistoryEvent.PersonFieldState(second.id(), clearedSecond.customValues(), clearedSecond.hiddenFields())), Map.of());
-		assertThat(event.previousPeople()).extracting(ProfileFieldHistoryEvent.PersonFieldState::personId).containsExactly(PERSON, id(8));
-		assertThat(reducer.apply(before, event)).isEqualTo(after);
-		assertThat(reducer.apply(after, event.inverse())).isEqualTo(before);
-	}
+    void separatelyOrderedPersonFacetsRestoreEachPersonBeforeDefinitionDeletion() {
+        var field=definition(FIELD,CustomFieldType.SHORT_TEXT,List.of());
+        var first=with(person(PERSON,null,Set.of(UserRole.USER)),null,List.of(new CustomProfileValue.ShortText(FIELD,"First")),List.of(new HiddenField(FIELD)),null);
+        var second=with(person(id(8),null,Set.of(UserRole.USER)),null,List.of(new CustomProfileValue.ShortText(FIELD,"Second")),List.of(),null);
+        var clearedFirst=with(first,null,List.of(),List.of(),null);var clearedSecond=with(second,null,List.of(),List.of(),null);
+        var before=new OrganisationHistoryState(OrganisationHistoryStateTests.setup(),List.of(first,second),List.of(),List.of(),List.of(),List.of(field));
+        var after=new OrganisationHistoryState(OrganisationHistoryStateTests.setup(),List.of(clearedFirst,clearedSecond),List.of(),List.of(),List.of(),List.of());
+        var events=new java.util.ArrayList<OrganisationHistoryEvent>(PersonHistorySnapshotReader.profileEvents(first,clearedFirst,Map.of()));
+        events.addAll(PersonHistorySnapshotReader.profileEvents(second,clearedSecond,Map.of()));events.add(new ProfileFieldHistoryEvent.DefinitionDeleted(field,Map.of()));
+        assertSequence(before,after,events);
+    }
 
 	@Test
 	void rejectsMislabelledFieldLifecycleDeltas() {
 		var one = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "One", 0, true)));
 		var mutated = definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Changed", 0, true), new FieldOption(id(7), "Two", 1, true)));
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.OptionCreated(one, mutated, List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(one, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Changed", 0, true))), List.of(), List.of(), Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.OptionCreated(one, mutated, Map.of())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ProfileFieldHistoryEvent.DefinitionActivationChanged(one, definition(FIELD, CustomFieldType.SINGLE_SELECT, List.of(new FieldOption(OPTION, "Changed", 0, true))), Map.of())).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -311,6 +280,14 @@ class ProfileHistoryEventTests {
 		assertTransition(secondState, withoutState, new ProfilePhotoHistoryEvent.Deleted(second, without, secondReference, Map.of("actor", "Administrator")), "profile.photo-deleted");
 		assertThat(secondState.people().getFirst().photo().sha256()).isEqualTo("b".repeat(64));
 	}
+
+    private void assertSequence(OrganisationHistoryState before,OrganisationHistoryState after,List<OrganisationHistoryEvent> events) {
+        var codec=new OrganisationHistoryEventCodec();var state=before;
+        for(var event:events){var decoded=codec.decode(codec.encode(event));assertThat(decoded).isEqualTo(event);state=reducer.apply(state,decoded);}
+        assertThat(state).isEqualTo(after);
+        for(var event:events.reversed())state=reducer.apply(state,codec.decode(codec.encode(event.inverse())));
+        assertThat(state).isEqualTo(before);
+    }
 
 	private void assertTransition(OrganisationHistoryState before, OrganisationHistoryState after, OrganisationHistoryEvent event, String type) {
 		assertThat(event.stableType()).isEqualTo(type);

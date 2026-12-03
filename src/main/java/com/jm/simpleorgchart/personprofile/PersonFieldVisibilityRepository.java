@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PersonFieldVisibilityRepository extends JpaRepository<PersonFieldVisibility, UUID> {
 
 	List<PersonFieldVisibility> findAllByPersonId(UUID personId);
+	List<PersonFieldVisibility> findAllByFieldDefinitionId(UUID fieldDefinitionId);
 
 	void deleteByPersonId(UUID personId);
 

@@ -79,10 +79,10 @@ class ProfileHistoryComponentTests extends PostgresIntegrationTest {
         var p=profiles.read(person.getId());profiles.replaceDocument(context,person.getId(),standard(null),Set.of(d.getId()),p.version(),Set.of(d.getId()),null);
         var stored=reader.readCurrent().fieldDefinitions().stream().filter(f->f.id().equals(d.getId())).findFirst().orElseThrow();
         long version=jdbc.queryForObject("select row_version from profile_field_definition where id=?",Long.class,d.getId());
-        before=reader.readCurrent();fields.deactivate(context,d.getId(),version);assertThat(types()).containsExactly("profile-field.activation-changed");parity(before);
+        before=reader.readCurrent();fields.deactivate(context,d.getId(),version);assertThat(types()).containsExactly("profile.field-visibility-changed","profile-field.activation-changed");parity(before);
         assertThat(reader.readCurrent().people().getFirst().hiddenFields()).isEmpty();assertThat(reader.readCurrent().people().getFirst().customValues()).isNotEmpty();
         before=reader.readCurrent();values.removeArchivedValues(context,person.getId(),List.of(new ArchivedProfileValueRemoval(d.getId(),null)));parity(before);
-        version=jdbc.queryForObject("select row_version from profile_field_definition where id=?",Long.class,d.getId());before=reader.readCurrent();fields.delete(context,d.getId(),version);assertThat(types()).containsExactly("profile-field.deleted");parity(before);
+        version=jdbc.queryForObject("select row_version from profile_field_definition where id=?",Long.class,d.getId());before=reader.readCurrent();fields.delete(context,d.getId(),version);assertThat(types()).containsExactly("profile-field.option-deleted","profile-field.option-deleted","profile-field.deleted");parity(before);
     }
     CustomFieldDefinitionCommand definitionCommand(ProfileFieldDefinition d,List<CustomFieldDefinitionCommand.Option> options) {return new CustomFieldDefinitionCommand(d.getStableKey(),d.getCustomFieldType(),d.getLabel(),d.getHelpText(),d.getDisplaySection(),d.getDisplayOrder(),d.isActive(),d.isUserHideable(),options);}
     @Test void optionLifecycleEmitsSpecificOrderedEventsAndReplaysEveryBoundary() {
@@ -92,7 +92,7 @@ class ProfileHistoryComponentTests extends PostgresIntegrationTest {
         UUID definitionId=d.getId();var snapshot=reader.readCurrent().fieldDefinitions().stream().filter(f->f.id().equals(definitionId)).findFirst().orElseThrow();
         UUID a=snapshot.options().stream().filter(o->o.label().equals("Alpha")).findFirst().orElseThrow().id(),b=snapshot.options().stream().filter(o->o.label().equals("Beta")).findFirst().orElseThrow().id();
         d=definitions.findById(d.getId()).orElseThrow();before=reader.readCurrent();fields.replace(context,d.getId(),definitionCommand(d,List.of(new CustomFieldDefinitionCommand.Option(a,"Renamed",0,true),new CustomFieldDefinitionCommand.Option(b,"Beta",1,true))),d.getVersion());assertThat(types()).containsExactly("profile-field.option-replaced");parity(before);
-        d=definitions.findById(d.getId()).orElseThrow();before=reader.readCurrent();fields.replace(context,d.getId(),definitionCommand(d,List.of(new CustomFieldDefinitionCommand.Option(a,"Renamed",1,true),new CustomFieldDefinitionCommand.Option(b,"Beta",0,true))),d.getVersion());assertThat(types()).containsExactly("profile-field.options-reordered");parity(before);
+        d=definitions.findById(d.getId()).orElseThrow();before=reader.readCurrent();fields.replace(context,d.getId(),definitionCommand(d,List.of(new CustomFieldDefinitionCommand.Option(a,"Renamed",1,true),new CustomFieldDefinitionCommand.Option(b,"Beta",0,true))),d.getVersion());assertThat(types()).containsExactly("profile-field.options-reordered","profile-field.options-reordered");parity(before);
         d=definitions.findById(d.getId()).orElseThrow();before=reader.readCurrent();fields.replace(context,d.getId(),definitionCommand(d,List.of(new CustomFieldDefinitionCommand.Option(a,"Renamed",1,false),new CustomFieldDefinitionCommand.Option(b,"Beta",0,true))),d.getVersion());assertThat(types()).containsExactly("profile-field.option-activation-changed");parity(before);
         d=definitions.findById(d.getId()).orElseThrow();before=reader.readCurrent();fields.replace(context,d.getId(),definitionCommand(d,List.of(new CustomFieldDefinitionCommand.Option(b,"Beta",0,true))),d.getVersion());assertThat(types()).containsExactly("profile-field.option-deleted");parity(before);
     }
@@ -130,10 +130,11 @@ class ProfileHistoryComponentTests extends PostgresIntegrationTest {
         byte[] bytes={1,2,3};String digest=OrganisationHistoryBlobStoreTests.digest(bytes);photos.replace(context,person.getId(),new ProcessedPhoto(bytes,digest));
         profiles.replaceDocument(context,person.getId(),standard("London"),Set.of(field.getId(),SystemProfileField.PHOTO.id(),SystemProfileField.LOCATION.id()),profiles.read(person.getId()).version(),Set.of(field.getId()),"Retained supplier");
         var before=reader.readCurrent();people.delete(admin,person.getId());parity(before);
-        assertThat(types()).containsExactly("person.deleted");assertThat(blobs.require(digest)).isEqualTo(bytes);
+        assertThat(types()).endsWith("person.deleted");assertThat(blobs.require(digest)).isEqualTo(bytes);
         assertThat(jdbc.queryForObject("select count(*) from user_identity where user_id=?",Long.class,person.getId())).isZero();
-        assertThat(codec.encode(events().getFirst().inverse()).payload()).doesNotContain("issuer","subject","secret-subject");
-        var recreated=((PersonHistoryEvent.Created)events().getFirst().inverse()).current();
+        assertThat(events()).allSatisfy(event->assertThat(codec.encode(event.inverse()).payload()).doesNotContain("issuer","secret-subject"));
+        var restored=reader.readCurrent();for(var event:events().reversed())restored=new OrganisationHistoryReducer().apply(restored,event.inverse());
+        var recreated=restored.people().stream().filter(p->p.id().equals(person.getId())).findFirst().orElseThrow();
         // A restoration fixture uses only the inverse's organisation aggregate; identity is intentionally absent.
         new TransactionTemplate(transactions).executeWithoutResult(status->{
             jdbc.update("insert into app_user(id,full_name,email,position_id,supplier_name,onboarding_state) values(?,?,?,?,?,?)",recreated.id(),recreated.fullName(),recreated.email().value(),recreated.positionId(),recreated.supplierName(),recreated.onboardingState().name());
@@ -163,23 +164,61 @@ class ProfileHistoryComponentTests extends PostgresIntegrationTest {
         assertThatThrownBy(()->blobs.require(b)).isInstanceOf(IllegalStateException.class);
         assertThat(store.loadCursor().orElseThrow().revision()).isEqualTo(revision);
     }
-    @Test void legalMultibyteLongTextAggregateExceedsCurrentEventLimitAndRollsBackAtomically() {
+    void seedLongText(int count) {
         jdbc.execute("insert into profile_field_definition(id,stable_key,origin,custom_field_type,label,display_section,display_order,user_hideable,key_locked,type_locked,hideability_locked,deletion_locked) "
-            + "select md5('long'||n)::uuid,'long'||n,'CUSTOM','LONG_TEXT','Long '||n,'PROFILE',n,true,true,true,false,false from generate_series(1,100) n");
+            + "select md5('long'||n)::uuid,'long'||n,'CUSTOM','LONG_TEXT','Long '||n,'PROFILE',n,true,true,true,false,false from generate_series(1,"+count+") n");
+        jdbc.update("update profile_field_definition set active=false where display_order>100 and origin='CUSTOM'");
         jdbc.update("insert into person_custom_field_value(id,person_id,definition_id,custom_value_type,long_text_value) "
-            + "select md5('value'||n)::uuid,?,md5('long'||n)::uuid,'LONG_TEXT',repeat('漢',2000) from generate_series(1,100) n",person.getId());
-        var before=reader.readCurrent();var previous=before.people().getFirst();long revision=revision();
-        var profile=new OrganisationHistoryState.StandardProfile(null,null,"London",null,null,null,null,null,List.of("Java","Design"),List.of(),List.of());
-        var current=new OrganisationHistoryState.Person(previous.id(),previous.fullName(),previous.email(),previous.positionId(),previous.supplierName(),previous.roles(),previous.onboardingState(),profile,previous.customValues(),previous.hiddenFields(),previous.photo());
-        var event=new ProfileHistoryEvent.StandardReplaced(previous,current,Map.of());
-        int bytes=OrganisationHistoryEventCodec.wireMapper().writeValueAsString(event).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-        assertThat(bytes).isGreaterThan(OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES);
-        System.out.println("Maximum legal LONG_TEXT profile event canonical UTF-8 bytes: "+bytes);
-        assertThatThrownBy(()->profiles.replaceStandard(context,person.getId(),standard("London"),Set.of(),0))
-            .isInstanceOf(IllegalArgumentException.class).hasMessage("History event payload exceeds 1048576 bytes");
-        assertThat(reader.readCurrent()).isEqualTo(before);assertThat(revision()).isEqualTo(revision);
-        assertThat(store.loadCursor().orElseThrow().revision()).isEqualTo(revision);
-        assertThat(jdbc.queryForObject("select count(*) from organisation_change_event",Long.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from person_profile where person_id=?",Long.class,person.getId())).isZero();
+            + "select md5('value'||n)::uuid,?,md5('long'||n)::uuid,'LONG_TEXT',repeat('漢',2000) from generate_series(1,"+count+") n",person.getId());
+    }
+    void boundedEvents() {
+        int largest=0;
+        for(var event:events()) {
+            var encoded=codec.encode(event);assertThat(codec.decode(encoded)).isEqualTo(event);
+            int bytes=encoded.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            assertThat(bytes).isLessThanOrEqualTo(OrganisationHistoryEventCodec.MAX_PAYLOAD_BYTES);largest=Math.max(largest,bytes);
+            assertThat(codec.decode(codec.encode(event.inverse()))).isEqualTo(event.inverse());
+        }
+        System.out.println("Largest bounded event UTF-8 bytes: "+largest+" across "+events().size()+" events");
+    }
+    @Test void maximumLegalMultibyteProfileEditsReplayAndInvertWithinEventBound() {
+        seedLongText(100);var before=reader.readCurrent();
+        profiles.replaceStandard(context,person.getId(),standard("London"),Set.of(),0);
+        parity(before);boundedEvents();
+    }
+    @Test void archivedValuesDoNotBoundEditsOrCompleteDeletionReconstruction() {
+        var other=users.saveAndFlush(User.provision("Other Admin",EmailAddress.of("other@example.com"),Set.of(UserRole.USER,UserRole.ADMIN)));
+        jdbc.update("insert into user_identity(id,user_id,issuer,subject) values(?,?,?,?)",UUID.randomUUID(),person.getId(),"https://issuer.example","private-subject");
+        byte[] bytes={1,2,3};photos.replace(context,person.getId(),new ProcessedPhoto(bytes,OrganisationHistoryBlobStoreTests.digest(bytes)));
+        seedLongText(350);var before=reader.readCurrent();
+        profiles.replaceStandard(context,person.getId(),standard("London"),Set.of(),profiles.read(person.getId()).version());parity(before);boundedEvents();
+        before=reader.readCurrent();byte[] replacement={4,5,6};photos.replace(context,person.getId(),new ProcessedPhoto(replacement,OrganisationHistoryBlobStoreTests.digest(replacement)));parity(before);boundedEvents();
+        before=reader.readCurrent();authentication.provision(new com.jm.simpleorgchart.auth.OidcIdentity("https://issuer.example","private-subject","changed@example.com",true,"Provider",null,null));parity(before);boundedEvents();
+        var archived=before.fieldDefinitions().stream().filter(d->!d.active()).findFirst().orElseThrow();before=reader.readCurrent();
+        values.removeArchivedValues(context,person.getId(),List.of(new ArchivedProfileValueRemoval(archived.id(),null)));parity(before);boundedEvents();
+        before=reader.readCurrent();people.delete(HistoryTestContexts.administrator(other.getId()),person.getId());parity(before);boundedEvents();
+        assertThat(types().getLast()).isEqualTo("person.deleted");
+        assertThat(events()).allSatisfy(event->assertThat(codec.encode(event).payload()).doesNotContain("private-subject","issuer"));
+        assertThat(jdbc.queryForObject("select count(*) from user_identity where user_id=?",Long.class,person.getId())).isZero();
+    }
+    @Test void catalogueChangesForManyPeopleUseOrderedBoundedDependentEvents() {
+        var field=fields.create(context,new CustomFieldDefinitionCommand("shared",CustomFieldType.LONG_TEXT,"Shared",null,"PROFILE",0,true,true,List.of()));
+        jdbc.execute("insert into app_user(id,full_name,email,onboarding_state) select md5('many'||n)::uuid,'Person '||n,'person'||n||'@example.test','PROVISIONED' from generate_series(1,200) n");
+        jdbc.execute("insert into app_user_role(user_id,role) select md5('many'||n)::uuid,'USER' from generate_series(1,200) n");
+        jdbc.update("insert into person_custom_field_value(id,person_id,definition_id,custom_value_type,long_text_value) select md5('manyvalue'||n)::uuid,md5('many'||n)::uuid,?,'LONG_TEXT',repeat('漢',2000) from generate_series(1,200) n",field.getId());
+        jdbc.update("insert into person_field_visibility(id,person_id,field_definition_id,visibility) select md5('manyhidden'||n)::uuid,md5('many'||n)::uuid,?,'HIDDEN_FROM_DIRECTORY' from generate_series(1,200) n",field.getId());
+        var before=reader.readCurrent();fields.deactivate(context,field.getId(),field.getVersion());parity(before);boundedEvents();
+        assertThat(types()).hasSize(201).endsWith("profile-field.activation-changed");
+        assertThat(types().subList(0,200)).containsOnly("profile.field-visibility-changed");
+    }
+    @Test void archivedOptionsDoNotBoundCatalogueChangesOrDeletionReconstruction() {
+        var field=fields.create(context,new CustomFieldDefinitionCommand("many_options",CustomFieldType.SINGLE_SELECT,"Many options",null,"PROFILE",0,true,true,List.of()));
+        jdbc.update("insert into profile_field_option(id,definition_id,label,display_order,active) select md5('archivedopt'||n)::uuid,?,lpad(n::text,10,'0')||repeat('漢',190),n,n<=100 from generate_series(1,2000) n",field.getId());
+        var before=reader.readCurrent();var snapshot=before.fieldDefinitions().stream().filter(d->d.id().equals(field.getId())).findFirst().orElseThrow();
+        var options=snapshot.options().stream().map(o->new CustomFieldDefinitionCommand.Option(o.id(),o.label(),o.displayOrder(),o.active())).toList();
+        fields.replace(context,field.getId(),new CustomFieldDefinitionCommand("many_options",CustomFieldType.SINGLE_SELECT,"Renamed catalogue",null,"PROFILE",0,true,true,options),field.getVersion());parity(before);boundedEvents();
+        assertThat(types()).containsExactly("profile-field.replaced");
+        before=reader.readCurrent();long version=definitions.findById(field.getId()).orElseThrow().getVersion();fields.delete(context,field.getId(),version);parity(before);boundedEvents();
+        assertThat(types()).hasSize(2001).endsWith("profile-field.deleted");
     }
 }

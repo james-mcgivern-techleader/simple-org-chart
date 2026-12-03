@@ -107,7 +107,7 @@ class OrganisationHistoryEventCodecTests {
 		assertInvalid(encoded, encoded.payload().replace("\"current\":", "\"missing\":"));
 		var photo = ProfileHistoryEventTests.codecEvents().filter(candidate -> candidate.stableType().equals("profile.photo-added")).findFirst().orElseThrow();
 		String payload = codec.encode(photo).payload();
-		assertThat(payload).contains("sha256", "processedByteSize").doesNotContain("issuer", "subject", "token", "bytes", "version");
+		assertThat(payload).contains("sha256", "processedByteSize").doesNotContain("issuer", "oidcSubject", "token", "bytes", "version", "customValues", "profile");
 	}
 
 	@Test
@@ -120,8 +120,10 @@ class OrganisationHistoryEventCodecTests {
 		var base = person(PERSON, POSITION, Set.of(UserRole.USER, UserRole.ADMIN));
 		var person = new Person(base.id(), base.fullName(), base.email(), base.positionId(), null, base.roles(), base.onboardingState(), null,
 				values, List.of(new HiddenField(id(29)), new HiddenField(id(20))), null);
-		var event = new PersonHistoryEvent.Deleted(person, Map.of("actor", "Admin"));
-		assertThat(codec.decode(codec.encode(event))).isEqualTo(event);
+		var events = PersonHistorySnapshotReader.deletionEvents(person,null,Map.of("actor", "Admin"));
+		assertThat(events).hasSize(13);
+		for(var event:events)assertThat(codec.decode(codec.encode(event))).isEqualTo(event);
+		assertThat(events.stream().filter(com.jm.simpleorgchart.history.event.ProfileHistoryEvent.CustomValuesChanged.class::isInstance).map(com.jm.simpleorgchart.history.event.ProfileHistoryEvent.CustomValuesChanged.class::cast).map(com.jm.simpleorgchart.history.event.ProfileHistoryEvent.CustomValuesChanged::previous)).containsExactlyInAnyOrderElementsOf(values);
 	}
 
 	@ParameterizedTest
@@ -132,8 +134,8 @@ class OrganisationHistoryEventCodecTests {
 				List.of(new ProfileLink(id(40), ProfileLinkType.SLACK, "Slack", "https://example.com", 0)));
 		var person = new Person(base.id(), base.fullName(), base.email(), base.positionId(), null, base.roles(), base.onboardingState(),
 				profile, List.of(), List.of(), null);
-		var encoded = codec.encode(new PersonHistoryEvent.Created(person, Map.of()));
 		String token = "\"" + enumName + "\"";
+		var encoded = PersonHistorySnapshotReader.creationEvents(person,null,Map.of()).stream().map(codec::encode).filter(event->event.payload().contains(token)).findFirst().orElseThrow();
 		assertThat(encoded.payload()).contains(token);
 		assertInvalid(encoded, encoded.payload().replace(token, "0"));
 	}

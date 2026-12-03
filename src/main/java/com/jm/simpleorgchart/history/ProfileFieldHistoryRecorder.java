@@ -3,84 +3,68 @@ package com.jm.simpleorgchart.history;
 import java.util.*;
 import org.springframework.stereotype.Component;
 import com.jm.simpleorgchart.history.OrganisationHistoryState.*;
-import com.jm.simpleorgchart.history.event.ProfileFieldHistoryEvent;
+import com.jm.simpleorgchart.history.event.*;
 import com.jm.simpleorgchart.history.event.ProfileFieldHistoryEvent.*;
 import com.jm.simpleorgchart.personprofile.*;
 import com.jm.simpleorgchart.profilefield.*;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
+import com.jm.simpleorgchart.user.UserRepository;
 
-/** Captures catalogue commands and their dependent value/privacy projections in stable order. */
+/** Catalogue metadata, options and dependent person facets are independently bounded and ordered. */
 @Component
 public class ProfileFieldHistoryRecorder {
     private final ProfileFieldOptionRepository options;
     private final PersonCustomFieldValueRepository values;
     private final PersonFieldVisibilityRepository visibility;
-    public ProfileFieldHistoryRecorder(ProfileFieldOptionRepository options,PersonCustomFieldValueRepository values,PersonFieldVisibilityRepository visibility) {
-        this.options=options;this.values=values;this.visibility=visibility;
-    }
-    public record Snapshot(FieldDefinition definition,List<PersonFieldState> people) {}
-    public Snapshot read(ProfileFieldDefinition d) {
+    private final UserRepository users;
+    public ProfileFieldHistoryRecorder(ProfileFieldOptionRepository options,PersonCustomFieldValueRepository values,PersonFieldVisibilityRepository visibility,UserRepository users){this.options=options;this.values=values;this.visibility=visibility;this.users=users;}
+    public record PersonFieldState(HistorySubject subject,CustomProfileValue value,boolean hidden){}
+    public record Snapshot(FieldDefinition definition,List<PersonFieldState> people){}
+    public Snapshot read(ProfileFieldDefinition d){
         var field=new FieldDefinition(d.getId(),d.getStableKey(),d.getOrigin(),d.getSystemFieldShape(),d.getCustomFieldType(),d.getLabel(),d.getHelpText(),d.getDisplaySection(),d.getDisplayOrder(),d.isActive(),d.isUserHideable(),d.isKeyLocked(),d.isTypeLocked(),d.isHideabilityLocked(),d.isDeletionLocked(),options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(d.getId()).stream().map(o->new FieldOption(o.getId(),o.getLabel(),o.getDisplayOrder(),o.isActive())).toList());
-        return new Snapshot(field,people());
+        Map<UUID,CustomProfileValue> custom=new TreeMap<>();for(var value:values.findAllByDefinitionId(d.getId()))custom.put(value.getPersonId(),value.toValue());
+        Set<UUID> hidden=new TreeSet<>();for(var row:visibility.findAllByFieldDefinitionId(d.getId()))hidden.add(row.getPersonId());
+        Set<UUID> ids=new TreeSet<>(custom.keySet());ids.addAll(hidden);Map<UUID,String> names=new HashMap<>();users.findAllById(ids).forEach(u->names.put(u.getId(),u.getFullName()));
+        return new Snapshot(field,ids.stream().map(id->new PersonFieldState(new HistorySubject("person",id,names.get(id)),custom.get(id),hidden.contains(id))).toList());
     }
-    public List<PersonFieldState> people() {
-        Map<UUID,List<CustomProfileValue>> custom=new TreeMap<>();Map<UUID,List<HiddenField>> hidden=new TreeMap<>();
-        for(var value:values.findAll())custom.computeIfAbsent(value.getPersonId(),id->new ArrayList<>()).add(value.toValue());
-        for(var value:visibility.findAll())hidden.computeIfAbsent(value.getPersonId(),id->new ArrayList<>()).add(new HiddenField(value.getFieldDefinitionId()));
-        Set<UUID> ids=new TreeSet<>(custom.keySet());ids.addAll(hidden.keySet());
-        return ids.stream().map(id->new PersonFieldState(id,custom.getOrDefault(id,List.of()),hidden.getOrDefault(id,List.of()))).toList();
+    public void created(OrganisationWrite write,ProfileFieldDefinition d){
+        var field=read(d).definition();write.record(new DefinitionCreated(DefinitionSnapshot.of(field),Map.of()));
+        for(var option:field.options())write.record(new OptionCreated(ProfileFieldHistoryEvent.subject(field),option,Map.of()));
     }
-    public void created(OrganisationWrite write,ProfileFieldDefinition d) {write.record(new DefinitionCreated(read(d).definition(),List.of(),List.of(),Map.of()));}
-    public void deleted(OrganisationWrite write,Snapshot before) {write.record(new DefinitionDeleted(before.definition(),List.of(),List.of(),Map.of()));}
-    public void replaced(OrganisationWrite write,Snapshot before,ProfileFieldDefinition d) {
-        Snapshot after=read(d);FieldDefinition current=before.definition(),target=after.definition();
-        List<ProfileFieldHistoryEvent> events=new ArrayList<>();
-        FieldDefinition metadata=withOptions(target,current.options());
-        if(!current.equals(metadata)) {
-            FieldDefinition activation=withActive(current,metadata.active());
-            events.add(activation.equals(metadata)?new DefinitionActivationChanged(current,metadata,List.of(),List.of(),Map.of()):new DefinitionReplaced(current,metadata,List.of(),List.of(),Map.of()));
-            current=metadata;
-        }
-        Set<UUID> targetIds=new HashSet<>();target.options().forEach(o->targetIds.add(o.id()));
-        for(var old:List.copyOf(current.options()))if(!targetIds.contains(old.id())) {
-            var next=withOptions(current,current.options().stream().filter(o->!o.id().equals(old.id())).toList());
-            events.add(new OptionDeleted(current,next,List.of(),List.of(),Map.of()));current=next;
-        }
-        for(var option:target.options()) {
-            var old=current.options().stream().filter(o->o.id().equals(option.id())).findFirst().orElse(null);
-            var nextOptions=new ArrayList<>(current.options());
-            if(old==null) {
-                nextOptions.add(option);var next=withOptions(current,nextOptions);events.add(new OptionCreated(current,next,List.of(),List.of(),Map.of()));current=next;
-            } else if(!old.label().equals(option.label()) || old.active()!=option.active()) {
-                nextOptions.remove(old);nextOptions.add(new FieldOption(old.id(),option.label(),old.displayOrder(),option.active()));var next=withOptions(current,nextOptions);
-                events.add(old.label().equals(option.label())?new OptionActivationChanged(current,next,List.of(),List.of(),Map.of()):new OptionReplaced(current,next,List.of(),List.of(),Map.of()));current=next;
-            }
-        }
-        if(!current.equals(target))events.add(new OptionsReordered(current,target,List.of(),List.of(),Map.of()));
-        var previousPeople=new ArrayList<PersonFieldState>();var currentPeople=new ArrayList<PersonFieldState>();
+    public void deleted(OrganisationWrite write,Snapshot before){
+        for(var p:before.people())removeDependencies(write,before.definition(),p,new PersonFieldState(p.subject(),null,false));
+        for(var option:before.definition().options())write.record(new OptionDeleted(ProfileFieldHistoryEvent.subject(before.definition()),option,Map.of()));
+        write.record(new DefinitionDeleted(DefinitionSnapshot.of(before.definition()),Map.of()));
+    }
+    public void replaced(OrganisationWrite write,Snapshot before,ProfileFieldDefinition d){
+        var after=read(d);var old=before.definition();var target=after.definition();
         Map<UUID,PersonFieldState> oldPeople=index(before.people()),newPeople=index(after.people());Set<UUID> ids=new TreeSet<>(oldPeople.keySet());ids.addAll(newPeople.keySet());
-        for(UUID id:ids) {
-            var old=oldPeople.getOrDefault(id,new PersonFieldState(id,List.of(),List.of()));var next=newPeople.getOrDefault(id,new PersonFieldState(id,List.of(),List.of()));
-            if(!old.equals(next)){previousPeople.add(old);currentPeople.add(next);}
+        for(UUID id:ids){var previous=oldPeople.get(id);var current=newPeople.get(id);if(previous!=null)removeDependencies(write,old,previous,current==null?new PersonFieldState(previous.subject(),null,false):current);}
+        var oldMetadata=DefinitionSnapshot.of(old);var newMetadata=DefinitionSnapshot.of(target);
+        if(!oldMetadata.equals(newMetadata)){
+            var activeOnly=new FieldDefinition(old.id(),old.stableKey(),old.origin(),old.systemFieldShape(),old.customFieldType(),old.label(),old.helpText(),old.displaySection(),old.displayOrder(),target.active(),old.userHideable(),old.keyLocked(),old.typeLocked(),old.hideabilityLocked(),old.deletionLocked(),List.of());
+            write.record(DefinitionSnapshot.of(activeOnly).equals(newMetadata)?new DefinitionActivationChanged(oldMetadata,newMetadata,Map.of()):new DefinitionReplaced(oldMetadata,newMetadata,Map.of()));
         }
-        if(events.isEmpty()) {
-            if(!previousPeople.isEmpty())throw new IllegalStateException("Dependent profile state changed without catalogue change");return;
+        Map<UUID,FieldOption> oldOptions=optionIndex(old.options()),newOptions=optionIndex(target.options());var subject=ProfileFieldHistoryEvent.subject(target);
+        for(var option:old.options())if(!newOptions.containsKey(option.id()))write.record(new OptionDeleted(subject,option,Map.of()));
+        for(var option:target.options()){
+            var previous=oldOptions.get(option.id());if(previous==null){write.record(new OptionCreated(subject,option,Map.of()));continue;}
+            var content=new FieldOption(option.id(),option.label(),previous.displayOrder(),option.active());
+            if(!previous.equals(content))write.record(previous.label().equals(content.label())?new OptionActivationChanged(subject,previous,content,Map.of()):new OptionReplaced(subject,previous,content,Map.of()));
+            if(!content.equals(option))write.record(new OptionsReordered(subject,content,option,Map.of()));
         }
-        for(int i=0;i<events.size();i++)write.record(i==events.size()-1?withPeople(events.get(i),previousPeople,currentPeople):events.get(i));
+        for(UUID id:ids){var previous=oldPeople.get(id);var current=newPeople.get(id);if(current!=null)addDependencies(write,target,previous==null?new PersonFieldState(current.subject(),null,false):previous,current);}
     }
-    private static Map<UUID,PersonFieldState> index(List<PersonFieldState> people) {Map<UUID,PersonFieldState> result=new HashMap<>();people.forEach(p->result.put(p.personId(),p));return result;}
-    private static FieldDefinition withOptions(FieldDefinition d,List<FieldOption> options) {return new FieldDefinition(d.id(),d.stableKey(),d.origin(),d.systemFieldShape(),d.customFieldType(),d.label(),d.helpText(),d.displaySection(),d.displayOrder(),d.active(),d.userHideable(),d.keyLocked(),d.typeLocked(),d.hideabilityLocked(),d.deletionLocked(),options);}
-    private static FieldDefinition withActive(FieldDefinition d,boolean active) {return new FieldDefinition(d.id(),d.stableKey(),d.origin(),d.systemFieldShape(),d.customFieldType(),d.label(),d.helpText(),d.displaySection(),d.displayOrder(),active,d.userHideable(),d.keyLocked(),d.typeLocked(),d.hideabilityLocked(),d.deletionLocked(),d.options());}
-    private static ProfileFieldHistoryEvent withPeople(ProfileFieldHistoryEvent e,List<PersonFieldState> before,List<PersonFieldState> after) {
-        return switch(e) {
-            case DefinitionReplaced v -> new DefinitionReplaced(v.previous(),v.current(),before,after,v.displayArguments());
-            case DefinitionActivationChanged v -> new DefinitionActivationChanged(v.previous(),v.current(),before,after,v.displayArguments());
-            case OptionCreated v -> new OptionCreated(v.previous(),v.current(),before,after,v.displayArguments());
-            case OptionDeleted v -> new OptionDeleted(v.previous(),v.current(),before,after,v.displayArguments());
-            case OptionReplaced v -> new OptionReplaced(v.previous(),v.current(),before,after,v.displayArguments());
-            case OptionActivationChanged v -> new OptionActivationChanged(v.previous(),v.current(),before,after,v.displayArguments());
-            case OptionsReordered v -> new OptionsReordered(v.previous(),v.current(),before,after,v.displayArguments());
-            default -> throw new IllegalArgumentException("Unsupported definition replacement event");
-        };
+    private static void removeDependencies(OrganisationWrite write,FieldDefinition field,PersonFieldState before,PersonFieldState after){
+        var labels=Map.of("field."+field.id()+".label",field.label());
+        if(before.hidden()&&(!after.hidden()||!Objects.equals(before.value(),after.value())))write.record(new ProfileHistoryEvent.FieldVisibilityChanged(before.subject(),field.id(),true,false,labels));
+        if(before.value()!=null&&!Objects.equals(before.value(),after.value()))write.record(new ProfileHistoryEvent.CustomValuesChanged(before.subject(),field.id(),before.value(),null,labels));
     }
+    private static void addDependencies(OrganisationWrite write,FieldDefinition field,PersonFieldState before,PersonFieldState after){
+        var labels=Map.of("field."+field.id()+".label",field.label());
+        if(after.value()!=null&&!Objects.equals(before.value(),after.value()))write.record(new ProfileHistoryEvent.CustomValuesChanged(after.subject(),field.id(),null,after.value(),labels));
+        if(after.hidden()&&(!before.hidden()||!Objects.equals(before.value(),after.value())))write.record(new ProfileHistoryEvent.FieldVisibilityChanged(after.subject(),field.id(),false,true,labels));
+    }
+    private static Map<UUID,PersonFieldState> index(List<PersonFieldState> people){Map<UUID,PersonFieldState> result=new HashMap<>();people.forEach(p->result.put(p.subject().id(),p));return result;}
+    private static Map<UUID,FieldOption> optionIndex(List<FieldOption> options){Map<UUID,FieldOption> result=new HashMap<>();options.forEach(o->result.put(o.id(),o));return result;}
 }

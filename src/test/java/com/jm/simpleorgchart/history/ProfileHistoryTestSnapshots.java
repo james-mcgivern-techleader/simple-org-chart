@@ -20,7 +20,8 @@ public final class ProfileHistoryTestSnapshots {
     public static PersonHistorySnapshotReader people() {
         var reader=Mockito.mock(PersonHistorySnapshotReader.class);
         Mockito.lenient().when(reader.read(Mockito.any(User.class))).thenAnswer(call->person(call.getArgument(0)));
-        Mockito.lenient().when(reader.retainForDeletion(Mockito.any(User.class))).thenAnswer(call->person(call.getArgument(0)));return reader;
+        Mockito.lenient().when(reader.retainForDeletion(Mockito.any(User.class))).thenAnswer(call->person(call.getArgument(0)));
+        Mockito.lenient().doCallRealMethod().when(reader).recordDeletion(Mockito.any(),Mockito.any());return reader;
     }
     public static PersonHistorySnapshotReader empty() {
         var reader=Mockito.mock(PersonHistorySnapshotReader.class);

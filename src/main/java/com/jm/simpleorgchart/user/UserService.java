@@ -160,7 +160,7 @@ public class UserService {
 		repository.delete(user);
 		repository.flush();
 		searchRefresh.refreshPersonAndReports(targetId, oldPositionId);
-		write.record(new PersonHistoryEvent.Deleted(previous, Map.of()));
+		personHistory.recordDeletion(write, previous);
 	}
 
 	private void recordReplacement(OrganisationWrite write, OrganisationHistoryState.Person previous, OrganisationHistoryState.Person current) {

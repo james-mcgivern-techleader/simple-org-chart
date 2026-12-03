@@ -21,6 +21,17 @@ public class OrganisationHistoryRangeService {
     public HistoryRangeReceipt receipt(UUID actorId, UUID receiptId) { return receipts.read(actorId, receiptId); }
 
     private HistoryRangeReceipt run(HistoryRangeCommand command, OrganisationChangeKind operation) {
+        long started=System.nanoTime();
+        try {
+            var receipt=execute(command,operation);
+            OrganisationHistoryDiagnostics.log("range",receipt.status().name(),receipt.head().revision(),receipt.completedCount(),started,receipt.receiptId());
+            return receipt;
+        } catch(RuntimeException failure) {
+            OrganisationHistoryDiagnostics.log("range","BLOCKED",command.expectedRevision(),0,started,UUID.randomUUID());
+            throw failure;
+        }
+    }
+    private HistoryRangeReceipt execute(HistoryRangeCommand command, OrganisationChangeKind operation) {
         UUID receiptId = receipts.claim(command, operation);
         for (int attempt = 0; attempt < command.targetChangeSetIds().size(); attempt++) {
             int index = receipts.nextPendingIndex(command.actorId(), receiptId);

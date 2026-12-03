@@ -388,6 +388,33 @@ function toggleReports(graph: InstanceType<typeof g6.FakeGraph>, id: string): vo
 }
 
 describe("OrgChartGraph", () => {
+  it("recentres a repeated explicit focus request after keyboard panning", async () => {
+    const roots = deepChain(2);
+    const onRenderError = vi.fn();
+    const props = {
+      roots,
+      readOnly: true,
+      initialExpansion: "all" as const,
+      focusedPositionId: roots[0].id,
+      onRenderError,
+    };
+    const view = render(<OrgChartGraph {...props} focusRequest={1} />);
+    await waitFor(() => expect(latestGraph().render).toHaveBeenCalled());
+    const before = latestGraph();
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("img", { name: /Historical organisation chart/ }), {
+        key: "ArrowRight",
+      });
+    });
+    expect(before.translateBy).toHaveBeenCalled();
+    before.focusElement.mockClear();
+    view.rerender(<OrgChartGraph {...props} focusRequest={2} />);
+    await waitFor(() =>
+      expect(latestGraph().focusElement).toHaveBeenCalledWith(roots[0].id, false),
+    );
+    expect(onRenderError).not.toHaveBeenCalled();
+    expect(latestGraph()).toBe(before);
+  });
   it("allows keyboard pan, zoom and fit for a read-only historical chart", async () => {
     render(
       <OrgChartGraph

@@ -71,6 +71,8 @@ public class OrganisationHistoryRecorder {
 		private final List<OrganisationHistoryEvent> events = new ArrayList<>();
 		private boolean finalizing;
 		private boolean failed;
+		private final long started = System.nanoTime();
+		private final java.util.UUID correlation = java.util.UUID.randomUUID();
 		private ValidatedHistoryControl control;
 
 		private Recording(OrganisationChangeContext context, long initialRevision, StoredHistoryCursor cursor, LongSupplier advanceRevision) {
@@ -141,6 +143,15 @@ public class OrganisationHistoryRecorder {
 
 		private void requireOpen() {
 			if (failed || finalizing) throw new IllegalStateException("Organisation history recording is closed");
+		}
+
+		@Override public void afterCompletion(int status) {
+			if(events.isEmpty())return;
+			String operation=control!=null?control.kind.name().toLowerCase(java.util.Locale.ROOT):
+				(context.source()==OrganisationChangeSource.CSV_USER_IMPORT||context.source()==OrganisationChangeSource.ORGANISATION_JSON_IMPORT?"import":"ordinary");
+			OrganisationHistoryDiagnostics.log(operation,status==STATUS_COMMITTED?"COMMITTED":"ROLLED_BACK",
+				status==STATUS_COMMITTED?currentRevision():initialRevision,events.size(),started,
+				control!=null&&context.receiptId()!=null?context.receiptId():correlation);
 		}
 
 		private void fail(RuntimeException exception) {

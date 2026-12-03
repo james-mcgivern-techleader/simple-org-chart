@@ -47,6 +47,9 @@ public final class ProfilePage {
 		$(byLabel("Job role")).shouldBe(visible).setValue(jobRole);
 		$$("[role='option']").findBy(text(jobRole)).shouldBe(visible).click();
 		$(byRole("button", "Complete profile")).shouldBe(visible).click();
+		// Primary navigation is already present during onboarding. Wait for the save and session
+		// refresh to finish before a subsequent journey navigates away from this form.
+		$(byRole("heading", "Complete your profile")).shouldNot(exist);
 		$(byRole("navigation", "Primary")).shouldBe(visible);
 	}
 

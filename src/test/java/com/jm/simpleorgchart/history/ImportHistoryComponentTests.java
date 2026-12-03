@@ -47,6 +47,9 @@ class ImportHistoryComponentTests extends HistoryReplayTestSupport {
         assertThat(integrity.verifyCurrent().healthy()).isTrue();
         var count=historyRows();confirm(command);assertThat(historyRows()).isEqualTo(count);
         assertThat(output.getAll()).doesNotContain("lead@example.com", "report@example.com", "New role");
+        assertThat(output.getAll()).contains("operation=import outcome=COMMITTED", "operation=checkpoint outcome=COMMITTED", "correlation=").doesNotContain(key(command).toString());
+        assertThat(output.getAll().lines().filter(line->line.contains("operation=import ")||line.contains("operation=checkpoint ")))
+                .allSatisfy(line->assertThat(line).contains("revision=","eventCount=","elapsedMs=","correlation=").doesNotContain("Lead","Report","payload","orgVersion"));
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})

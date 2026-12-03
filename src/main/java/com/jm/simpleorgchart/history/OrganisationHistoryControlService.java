@@ -35,8 +35,16 @@ public class OrganisationHistoryControlService {
         this.maxChanges=maxChanges;this.maxEvents=maxEvents;this.maxBytes=maxBytes;
         if(maxChanges<1||maxEvents<1||maxBytes<1)throw new IllegalArgumentException("Control limits must be positive");
     }
-    @Transactional public HistoryControlResult undoOne(HistoryControlCommand command){return control(command,false);}
-    @Transactional public HistoryControlResult redoOne(HistoryControlCommand command){return control(command,true);}
+    @Transactional public HistoryControlResult undoOne(HistoryControlCommand command){return diagnosedControl(command,false);}
+    @Transactional public HistoryControlResult redoOne(HistoryControlCommand command){return diagnosedControl(command,true);}
+    private HistoryControlResult diagnosedControl(HistoryControlCommand command,boolean redo) {
+        long started=System.nanoTime();
+        try {return control(command,redo);}
+        catch(RuntimeException failure) {
+            OrganisationHistoryDiagnostics.log(redo?"redo":"undo","BLOCKED",command==null?-1:command.expectedRevision(),0,started);
+            throw failure;
+        }
+    }
     private HistoryControlResult control(HistoryControlCommand command,boolean redo){
         Objects.requireNonNull(command);var source=redo?OrganisationChangeSource.REDO:OrganisationChangeSource.UNDO;
         if(command.context().source()!=source)throw new IllegalArgumentException("Control source does not match operation");

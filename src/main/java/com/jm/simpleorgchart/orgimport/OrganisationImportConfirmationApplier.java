@@ -103,6 +103,17 @@ public class OrganisationImportConfirmationApplier {
 		var evaluated = new OrganisationImportEngine().evaluate(command.actorId(), preview.document(),
 				preview.existingEmailStrategy(), preview.teamColourDecisions(), preview.snapshot());
 		if (!accepted.equals(evaluated)) throw new IllegalStateException("Organisation import proposal is invalid");
+		if (proposal.newTeams().isEmpty() && proposal.teamColourUpdates().isEmpty() && proposal.newJobRoles().isEmpty()
+				&& proposal.newPeople().isEmpty() && proposal.replacements().isEmpty()
+				&& proposal.newPositions().isEmpty() && proposal.updatedPositions().isEmpty()) {
+			// A validated no-op performs no mutations or history capture. Still validate a fresh persisted
+			// snapshot under the write lock and persist the normal idempotent confirmation receipt.
+			applied.validate(proposal,new AppliedOrganisationImportValidator.AppliedReferences(Map.of(),Map.of(),Map.of()),snapshots.read().snapshot());
+			var result=new OrganisationImportConfirmationResult(preview.id(),0,0,0,0,0,0,0,
+					(int)proposal.expectedState().positions().stream().filter(p->p.occupant()==null).count(),write.currentRevision());
+			var receipt=receipts.saveAndFlush(OrganisationImportConfirmationReceipt.create(command.actorId(),command.idempotencyKey(),command.fingerprint(),result,Instant.now(clock)));
+			return new ImportConfirmationOutcome<>(receipt.result(),true);
+		}
 		var context=contexts.organisationJsonImport(command.actorId(),command.idempotencyKey().value(),preview.id(),command.idempotencyKey().value())
 				.withImportSummary(new ImportHistorySummary(preview.document().people().size(),proposal.newPeople().size(),proposal.replacements().size(),proposal.newTeams().size(),
 						proposal.teamColourUpdates().size(),proposal.newJobRoles().size(),proposal.newPositions().size(),proposal.updatedPositions().size()));

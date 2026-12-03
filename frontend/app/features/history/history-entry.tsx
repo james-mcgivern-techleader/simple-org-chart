@@ -77,6 +77,11 @@ export function HistoryEntry({
           <Typography variant="body2" color="text.secondary">
             {historyLabel(entry.source)} · {historyLabel(entry.kind)}
           </Typography>
+          {(entry.source === "CSV_USER_IMPORT" || entry.source === "ORGANISATION_JSON_IMPORT") && (
+            <Typography variant="body2">
+              Pre-import snapshot: revision {entry.revision - 1}
+            </Typography>
+          )}
           {entry.targetChangeSetId && (
             <Typography variant="caption">
               {historyLabel(entry.kind)} of change {entry.targetChangeSetId}

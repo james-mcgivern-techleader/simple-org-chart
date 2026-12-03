@@ -51,6 +51,8 @@ public class OrganisationHistoryCheckpointService {
         appendVerified(revision,reason,state);
     }
     private void appendVerified(long revision,CheckpointReason reason,OrganisationHistoryState state){
+        long started=System.nanoTime();
+        OrganisationHistoryDiagnostics.onCompletion("checkpoint",revision,1,started,java.util.UUID.randomUUID());
         for(var person:state.people())if(person.photo()!=null)blobs.require(person.photo().sha256());
         var existing=store.findCheckpoint(revision,reason);
         if(existing.isPresent()) {

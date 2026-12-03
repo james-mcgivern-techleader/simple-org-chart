@@ -3,8 +3,6 @@ package com.jm.simpleorgchart.history.compare;
 import java.io.OutputStream;
 import java.time.Instant;
 import java.util.Objects;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -21,7 +19,6 @@ public class OrganisationHistoryCompareService {
     /** 10,000 people x (100 values + 100 visibility flags + 50 links + 200 tags), plus catalogue headroom. */
     public static final long DEFAULT_MAX_NESTED_ITEMS=5000000;
     public static final long MAX_NESTED_ITEMS=10000000;
-    private static final Logger LOG=LoggerFactory.getLogger(OrganisationHistoryCompareService.class);
     private final OrganisationHistoryStore store;
     private final OrganisationHistoryReplayService replay;
     private final JsonMapper json;
@@ -46,7 +43,7 @@ public class OrganisationHistoryCompareService {
         } catch(HistoryComparisonException e){throw e;}catch(RuntimeException e){throw failure(e);}
     }
     public HistoryCompareResponse compare(Instant from,Instant to) {
-        Objects.requireNonNull(from);Objects.requireNonNull(to);long started=System.nanoTime();long fromRevision=-1,toRevision=-1;int changes=0;
+        Objects.requireNonNull(from);Objects.requireNonNull(to);long started=System.nanoTime();long fromRevision=-1,toRevision=-1;int changes=0;String outcome="BLOCKED";
         try {
             var baseline=store.findChangeSetAtRevision(0).orElseThrow(()->new HistoryComparisonException(HISTORY_INTEGRITY_ERROR));
             if(from.isBefore(baseline.committedAt())||to.isBefore(baseline.committedAt()))throw new HistoryComparisonException(HISTORY_BEFORE_BASELINE);
@@ -58,9 +55,9 @@ public class OrganisationHistoryCompareService {
             var toChart=fromState==toState?fromChart:HistoricalOrgChartResponse.from(toState);
             var response=new HistoryCompareResponse(left,right,fromChart,toChart,diff);
             json.writeValue(new BoundedOutput(maxBytes),response);checkTime(started);
-            return response;
+            outcome="OK";return response;
         } catch(HistoryComparisonException e){throw e;}catch(RuntimeException e){throw failure(e);}
-        finally {LOG.info("operation=compare fromRevision={} toRevision={} changeCount={} elapsedMs={}",fromRevision,toRevision,changes,(System.nanoTime()-started)/1_000_000);}
+        finally {OrganisationHistoryDiagnostics.logComparison(outcome,fromRevision,toRevision,changes,started);}
     }
     private HistoryBoundary resolve(Instant request){var resolved=replay.resolveAtOrBefore(request);return new HistoryBoundary(request,resolved.revision(),resolved.committedAt());}
     private static HistoryBoundary boundary(StoredOrganisationChangeSet change){return new HistoryBoundary(change.committedAt(),change.revision(),change.committedAt());}

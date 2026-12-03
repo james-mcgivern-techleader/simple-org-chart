@@ -8,9 +8,15 @@ function historyLabel(value: string) {
 export function historyDiffValue(value: HistoryDiffValue): string {
   if (value.type === "ABSENT") return "None";
   if (value.type === "PHOTO_DIGEST") return `Photo metadata: ${value.values.join(", ")}`;
+  if (["TEXT_LIST", "REFERENCES", "MULTI_SELECT"].includes(value.type)) {
+    return JSON.stringify([
+      ...value.values,
+      ...value.references.map((reference) => reference.displayName),
+    ]);
+  }
   return (
     [...value.values, ...value.references.map((reference) => reference.displayName)].join(", ") ||
-    "Empty"
+    'Empty text ("")'
   );
 }
 export function HistoryDiffRow({ change }: { change: HistoryDiffChange }) {

@@ -30,7 +30,8 @@ class McpReadOnlyBoundaryTests extends McpHttpTestSupport {
 				VALUES ('10000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001',
 				 decode(repeat('cd', 32), 'hex'), '60000000-0000-0000-0000-000000000002', 3, 0, 3, 0, 0, 3, 1, 0, 7, '2026-01-01T00:00:00Z')
 				""").update();
-		jdbc.sql("UPDATE application_setup SET organisation_revision = 7, owner_user_id = '10000000-0000-0000-0000-000000000001' WHERE id = 1").update();
+		// Completed-setup provenance is immutable; the configured fixture already supplies its owner.
+		jdbc.sql("UPDATE application_setup SET organisation_revision = 7 WHERE id = 1").update();
 		byte[] before = snapshot();
 		long revision = revision();
 		try (var client = initializedClient()) {

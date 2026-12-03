@@ -15,9 +15,15 @@ public class OrganisationHistoryBlobStore {
     public OrganisationHistoryBlobStore(OrganisationHistoryStore store) { this.store=store; }
     @Transactional public void put(String digest,byte[] bytes) { validate(digest,bytes);store.putBlob(digest,bytes); }
     public byte[] require(String digest) {
+        long started=System.nanoTime();
+        try {
         requireDigest(digest);
         byte[] bytes=store.findBlob(digest).orElseThrow(()->new IllegalStateException("Required historical photo is unavailable"));
         validate(digest,bytes);return bytes.clone();
+        } catch(RuntimeException failure) {
+            OrganisationHistoryDiagnostics.log("blob","UNAVAILABLE",-1,0,started);
+            throw failure;
+        }
     }
     public static void validate(String digest,byte[] bytes) {
         requireDigest(digest);Objects.requireNonNull(bytes,"Photo bytes are required");

@@ -243,11 +243,14 @@ class DirectoryNonDisclosureTests extends PostgresIntegrationTest {
 
 	private String materialize(String pattern) {
 		if (pattern.equals("/api/teams/search")) return pattern + "?query=Release";
+		if (pattern.equals("/api/history/compare")) return pattern + "?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z";
 		String route = pattern.replace("{personId}", subject.getId().toString())
 				.replace("{positionId}", subject.getPositionId().toString())
 				.replace("{teamId}", team.toString()).replace("{userId}", subject.getId().toString())
 				.replace("{draftId}", "00000000-0000-0000-0000-000000000001")
-				.replace("{previewId}", "00000000-0000-0000-0000-000000000002");
+				.replace("{previewId}", "00000000-0000-0000-0000-000000000002")
+				.replace("{receiptId}", "00000000-0000-0000-0000-000000000003")
+				.replace("{changeSetId}", "00000000-0000-0000-0000-000000000004");
 		if (!route.contains("{id}")) return route;
 		UUID id = pattern.startsWith("/api/job-roles/") ? role
 				: pattern.startsWith("/api/teams/") ? team

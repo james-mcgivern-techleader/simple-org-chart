@@ -133,6 +133,13 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 		cleanup();
 	}
 
+	/** Isolated database fault injection; never adds a production endpoint or alters shared databases. */
+	void executeDatabase(String sql) throws Exception {
+		var database=compose.getContainerByServiceName("db").orElseThrow();
+		var result=database.execInContainer("psql","-U","postgres","-d","simple_org_chart","-v","ON_ERROR_STOP=1","-c",sql);
+		if(result.getExitCode()!=0)throw new AssertionError("Isolated journey database command failed: "+result.getStderr());
+	}
+
 	@Override
 	public void testFailed(ExtensionContext context, Throwable cause) {
 		captureDiagnostics(context);
@@ -170,6 +177,10 @@ public final class UiJourneyEnvironment implements BeforeAllCallback, AfterAllCa
 				+ compose.getServicePort("selenium", 4444) + "/wd/hub";
 		Configuration.browser = "chrome";
 		Configuration.baseUrl = "http://app:8080";
+		// The disposable Docker hostname is not localhost. Match localhost/HTTPS secure-context
+		// capabilities (notably cryptographic idempotency IDs) for this single test origin only.
+		Configuration.browserCapabilities = new org.openqa.selenium.chrome.ChromeOptions()
+				.addArguments("--unsafely-treat-insecure-origin-as-secure=http://app:8080");
 		Configuration.timeout = Duration.ofSeconds(10).toMillis();
 		Configuration.reportsFolder = ARTIFACT_ROOT.toString();
 	}

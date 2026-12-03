@@ -40,6 +40,7 @@ type OrgChartGraphProps = {
   roots: PositionTreeNode[];
   focusedUserId?: string | null;
   focusedPositionId?: string | null;
+  focusRequest?: number;
   initialExpansion?: OrgChartInitialExpansion;
   loadReports?: (managerId: string, signal: AbortSignal) => Promise<LoadOrgChartResult>;
   onEditPosition?: (positionId: string) => void;
@@ -107,6 +108,7 @@ export function OrgChartGraph({
   roots,
   focusedUserId,
   focusedPositionId,
+  focusRequest,
   initialExpansion = "progressive",
   loadReports,
   onEditPosition,
@@ -115,6 +117,7 @@ export function OrgChartGraph({
   onReportsLoaded,
 }: OrgChartGraphProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const focusCurrent = useRef<(() => void) | null>(null);
   const focusId = focusedPositionId ?? findUserPosition(roots, focusedUserId ?? null);
   const [selection, setSelection] = useState<{
     focusedPositionId?: string | null;
@@ -161,6 +164,12 @@ export function OrgChartGraph({
     const failIfCurrent = (currentGeneration: number): void => {
       if (active && currentGeneration === generation) {
         onRenderError();
+      }
+    };
+    focusCurrent.current = () => {
+      if (active && rendered && graph && focusId !== null) {
+        const currentGeneration = generation;
+        void graph.focusElement(focusId, false).catch(() => failIfCurrent(currentGeneration));
       }
     };
 
@@ -561,6 +570,7 @@ export function OrgChartGraph({
 
       return () => {
         active = false;
+        focusCurrent.current = null;
         generation += 1;
         reportAbortController?.abort();
         viewport.removeEventListener("keydown", navigate);
@@ -589,6 +599,9 @@ export function OrgChartGraph({
     onViewProfile,
     roots,
   ]);
+  useEffect(() => {
+    if (focusRequest !== undefined) focusCurrent.current?.();
+  }, [focusRequest]);
 
   return (
     <Paper

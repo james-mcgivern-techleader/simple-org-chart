@@ -72,6 +72,7 @@ decisions may have a later sequence number than decisions made after them.
 | [ADR-0011](0011-model-organisation-structure-as-positions.md) | Model organisation structure as positions | 2026-11-25 |
 | [ADR-0012](0012-share-import-workflow-protocol-kernel.md) | Share the import workflow protocol kernel | 2026-11-26 |
 | [ADR-0013](0013-separate-employee-directory-from-administrator-people.md) | Separate the employee directory from administrator People | 2026-11-30 |
+| [ADR-0014](0014-use-a-transactional-semantic-event-ledger.md) | Use a transactional semantic event ledger | 2026-12-03 |
 
 ## Candidates for later review
 

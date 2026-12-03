@@ -2,6 +2,13 @@
 
 A Spring Boot application with a React frontend for exploring an organisation's people, positions, teams, and reporting structure. The API and client ship together as one executable JAR.
 
+Administrators can browse organisation change history, expand prior/new values, undo and redo strict
+contiguous ranges, recover durable range receipts, and compare complete charts at two dates. History
+starts at permanent Version 0 after setup and includes effective imports and profile changes.
+See the [administrator guide](docs/administration.md),
+[import history guide](docs/importing-organisation-data.md), and
+[transactional semantic ledger decision](docs/adr/0014-use-a-transactional-semantic-event-ledger.md).
+
 ## Prerequisites
 
 - JDK 25

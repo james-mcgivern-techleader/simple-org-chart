@@ -13,6 +13,7 @@ type PanelProps = {
   comparison: Comparison;
   selected: string | null;
   focusId: string | null;
+  focusRequest: number;
   onMatch: (side: Side, id: string) => void;
   onSelect: (side: Side, id: string) => void;
   buttons: Map<string, HTMLButtonElement>;
@@ -23,6 +24,7 @@ function ChartPanel({
   comparison,
   selected,
   focusId,
+  focusRequest,
   onMatch,
   onSelect,
   buttons,
@@ -80,6 +82,7 @@ function ChartPanel({
         <OrgChartGraph
           roots={roots}
           focusedPositionId={chart.nodes.some((node) => node.id === focusId) ? focusId : null}
+          focusRequest={focusRequest}
           initialExpansion="all"
           readOnly
           annotations={annotations}
@@ -180,12 +183,14 @@ export type HistoryCompareChartProps = { comparison: Comparison };
 export function HistoryCompareChart({ comparison }: HistoryCompareChartProps) {
   const [buttons] = useState(() => new Map<string, HTMLButtonElement>());
   const [selection, setSelection] = useState<{ side: Side; id: string } | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [structuralPage, setStructuralPage] = useState(0);
   const structural = useMemo(
     () => comparison.diff.changes.filter((change) => change.structural),
     [comparison.diff.changes],
   );
   function match(side: Side, id: string) {
+    setFocusRequest((value) => value + 1);
     setSelection({ side, id });
     // React commits the matching page before the next frame, including across pages.
     requestAnimationFrame(() => buttons.get(`${side}:${id}`)?.focus());
@@ -216,8 +221,12 @@ export function HistoryCompareChart({ comparison }: HistoryCompareChartProps) {
             comparison={comparison}
             selected={selection?.side === side ? selection.id : null}
             focusId={selection?.id || null}
+            focusRequest={focusRequest}
             onMatch={match}
-            onSelect={(side, id) => setSelection({ side, id })}
+            onSelect={(side, id) => {
+              setSelection({ side, id });
+              setFocusRequest((value) => value + 1);
+            }}
             buttons={buttons}
           />
         ))}

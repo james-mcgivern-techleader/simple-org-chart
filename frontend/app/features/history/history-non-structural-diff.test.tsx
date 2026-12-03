@@ -1,9 +1,15 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { renderWithTheme } from "../../test/render";
-import { HistoryNonStructuralDiff } from "./history-non-structural-diff";
+import { HistoryNonStructuralDiff, historyDiffValue } from "./history-non-structural-diff";
 import { diffFixture } from "./history-compare-test-support";
 import type { HistoryDiffChange } from "./model";
+it("preserves list item boundaries and distinguishes empty text from an empty list", () => {
+  const list = (values: string[]) =>
+    historyDiffValue({ type: "TEXT_LIST", values, references: [] });
+  expect(list(["A, B"])).not.toBe(list(["A", "B"]));
+  expect(historyDiffValue({ type: "TEXT", values: [""], references: [] })).not.toBe(list([]));
+});
 it("renders historical before/after labels and metadata without an image or raw payload", () => {
   const row = diffFixture();
   row.field = "PHOTO";

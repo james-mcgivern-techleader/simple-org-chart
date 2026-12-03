@@ -13,6 +13,15 @@ const props = () => ({
   onStale: vi.fn(),
 });
 describe("HistoryLedger", () => {
+  it.each(["CSV_USER_IMPORT", "ORGANISATION_JSON_IMPORT"] as const)(
+    "shows the pre-import boundary for %s",
+    (source) => {
+      const page = ledgerFixture();
+      page.items[0].source = source;
+      renderWithTheme(<HistoryLedger {...props()} page={page} />);
+      expect(screen.getByText("Pre-import snapshot: revision 2")).toBeInTheDocument();
+    },
+  );
   it("selects only an undo prefix, truncates on uncheck, and reviews execution order", () => {
     renderWithTheme(<HistoryLedger {...props()} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Select revision 1" }));

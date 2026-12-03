@@ -103,7 +103,9 @@ class OrganisationHistoryReplayServiceTests extends HistoryReplayTestSupport {
     }
     @ParameterizedTest @ValueSource(strings={"UPDATE organisation_history_checkpoint SET payload='{}'::jsonb WHERE reason='BASELINE'","DELETE FROM organisation_history_checkpoint WHERE reason='BASELINE'"})
     void baselineIsAlwaysRequiredEvenWhenNewerSnapshotExists(String corruption) {
-        teams.create(context,"One","#123456");checkpoints.checkpoint(1,CheckpointReason.PRE_IMPORT,current());jdbc.update(corruption);
+        teams.create(context,"One","#123456");checkpoints.checkpoint(1,CheckpointReason.PRE_IMPORT,current());
+        if(corruption.startsWith("DELETE"))jdbc.update("DELETE FROM organisation_history_checkpoint_fragment WHERE reason='BASELINE'");
+        jdbc.update(corruption);
         assertThatThrownBy(()->replay.stateAt(1)).isInstanceOf(IllegalStateException.class).hasMessageContaining("BASELINE");
     }
     @ParameterizedTest @ValueSource(strings={"schema_version=99","stable_type='unknown.event'"})

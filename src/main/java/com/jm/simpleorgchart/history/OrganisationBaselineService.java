@@ -47,13 +47,13 @@ public class OrganisationBaselineService {
 		var state = reader.readCurrent();
 		if (!store.pageBeforeRevision(1L, 1).isEmpty()) {
 			verifyEstablished();
-			if (!codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow().canonicalJson()).equals(state)) {
+			if (!codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow(), store).equals(state)) {
 				throw integrity("conflicts with completed state", null);
 			}
 			return;
 		}
 		for (var photo : photos.findAll()) blobs.put(photo.getDigest(), photo.getBytes());
-		store.appendBaseline(actorId, actorDisplayName, clock.instant(), codec.encode(state));
+		store.appendBaseline(actorId, actorDisplayName, clock.instant(), state);
 	}
 
 	/** Fail closed when a completed database has lost its permanent history floor; never backfill it. */
@@ -70,7 +70,7 @@ public class OrganisationBaselineService {
 			if (checkpoint.reason() != CheckpointReason.BASELINE || checkpoint.schemaVersion() != 1) {
 				throw integrity("checkpoint is invalid", null);
 			}
-			var provenance = codec.decode(checkpoint.canonicalJson()).setup();
+			var provenance = codec.decode(checkpoint, store).setup();
 			if (!provenance.equals(new OrganisationHistoryState.CompletedSetup(setup.getOwnerUserId(), setup.getJobRoleId(), setup.getTeamId()))
 					|| !baseline.actorId().equals(provenance.ownerUserId())) {
 				throw integrity("conflicts with setup provenance", null);

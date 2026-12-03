@@ -27,31 +27,41 @@ public class OrganisationHistoryReplayService {
     private final long maxEvents;
     private final long maxBytes;
     private final long maxElapsedMs;
+    private final long maxCheckpointFragments;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public OrganisationHistoryReplayService(OrganisationHistoryStore store, OrganisationHistoryStateCodec states, OrganisationHistoryBlobStore blobs,
             @Value("${organisation.history.replay.max-change-sets:100000}") long maxChangeSets,
             @Value("${organisation.history.replay.max-events:100000}") long maxEvents,
             @Value("${organisation.history.replay.max-bytes:67108864}") long maxBytes,
-            @Value("${organisation.history.replay.max-elapsed-ms:10000}") long maxElapsedMs) {
+            @Value("${organisation.history.replay.max-elapsed-ms:10000}") long maxElapsedMs,
+            @Value("${organisation.history.replay.max-checkpoint-fragments:100000}") long maxCheckpointFragments) {
         this.store=store;this.states=states;this.blobs=blobs;
-        if(maxChangeSets<1 || maxEvents<1 || maxBytes<1 || maxElapsedMs<1)throw new IllegalArgumentException("Replay budgets must be positive");
+        if(maxChangeSets<1 || maxEvents<1 || maxBytes<1 || maxElapsedMs<1 || maxCheckpointFragments<1)throw new IllegalArgumentException("Replay budgets must be positive");
         this.maxChangeSets=maxChangeSets;this.maxEvents=maxEvents;this.maxBytes=maxBytes;this.maxElapsedMs=maxElapsedMs;
+        this.maxCheckpointFragments=maxCheckpointFragments;
+    }
+
+    public OrganisationHistoryReplayService(OrganisationHistoryStore store, OrganisationHistoryStateCodec states, OrganisationHistoryBlobStore blobs,
+            long maxChangeSets,long maxEvents,long maxBytes,long maxElapsedMs) {
+        this(store,states,blobs,maxChangeSets,maxEvents,maxBytes,maxElapsedMs,100000);
     }
 
     public OrganisationHistoryState stateAt(long revision) { return replay(revision,false).state(); }
 
     public ResolvedHistoryBoundary resolveAtOrBefore(Instant instant) {
         Objects.requireNonNull(instant);
-        baseline();
+        baseline(new ReadBudget(System.nanoTime()));
         var change=store.findAtOrBefore(instant).orElseThrow(()->new IllegalArgumentException("No history exists before the completed baseline"));
         return new ResolvedHistoryBoundary(change.revision(),change.id(),change.committedAt());
     }
 
     ReplayResult replay(long revision, boolean fromBaseline) {
-        long started=System.nanoTime();long count=0,bytesRead=0;
+        long started=System.nanoTime();long count=0;
+        var budget=new ReadBudget(started);
         try {
             if(revision<0 || store.findChangeSetAtRevision(revision).isEmpty())throw new IllegalArgumentException("History revision is unavailable");
-            var baseline=baseline();
+            var baseline=baseline(budget);
             var changes=orderedChanges(revision,started);
             var projected=projectCursor(changes);
             String layoutProblem=store.eventLayoutProblem(revision);
@@ -64,7 +74,7 @@ public class OrganisationHistoryReplayService {
                 if(checkpoint.revision()>0 || checkpoint.reason()!=CheckpointReason.BASELINE) {
                     try {
                         if(checkpoint.schemaVersion()!=1)throw new IllegalArgumentException();
-                        var decoded=states.decode(checkpoint.canonicalJson());
+                        var decoded=states.decode(checkpoint,store,budget::fragment);
                         if(!decoded.setup().equals(baseline.setup()))throw new IllegalArgumentException();
                         state=decoded;checkpointRevision=checkpoint.revision();
                     } catch(IllegalArgumentException exception) {
@@ -91,8 +101,8 @@ public class OrganisationHistoryReplayService {
                     for(var stored:page) {
                         if(stored.sequence()!=sequence+1)throw blocked("EVENT_SEQUENCE");
                         sequence=stored.sequence();var encoded=stored.event();
-                        bytesRead+=encoded.payload().getBytes(StandardCharsets.UTF_8).length;
-                        if(count>=maxEvents || bytesRead>maxBytes)throw blocked("REPLAY_LIMIT");
+                        budget.bytes(encoded.payload().getBytes(StandardCharsets.UTF_8).length);
+                        if(count>=maxEvents)throw blocked("REPLAY_LIMIT");
                         checkTime(started);
                         OrganisationHistoryEvent event;
                         try {event=events.decode(encoded);}catch(IllegalArgumentException exception){throw blocked("EVENT_PAYLOAD");}
@@ -115,18 +125,33 @@ public class OrganisationHistoryReplayService {
         }
     }
 
-    public StoredHistoryCursor rebuildCursor(long revision) { baseline();return projectCursor(orderedChanges(revision,System.nanoTime())); }
+    public StoredHistoryCursor rebuildCursor(long revision) { long started=System.nanoTime();baseline(new ReadBudget(started));return projectCursor(orderedChanges(revision,started)); }
 
-    private OrganisationHistoryState baseline() {
+    private OrganisationHistoryState baseline(ReadBudget budget) {
         var envelope=store.findChangeSetAtRevision(0).orElseThrow(()->blocked("BASELINE_MISSING"));
         if(envelope.kind()!=OrganisationChangeKind.BASELINE)throw blocked("BASELINE_INVALID");
         var checkpoint=store.findCheckpoint(0,CheckpointReason.BASELINE).orElseThrow(()->blocked("BASELINE_MISSING"));
         try {
             if(checkpoint.schemaVersion()!=1)throw new IllegalArgumentException();
-            var state=states.decode(checkpoint.canonicalJson());
+            var state=states.decode(checkpoint,store,budget::fragment);
             if(!state.setup().ownerUserId().equals(envelope.actorId()))throw new IllegalArgumentException();
             return state;
         } catch(IllegalArgumentException exception){throw blocked("BASELINE_INVALID");}
+    }
+
+    /** Failed checkpoint attempts consume the same byte/time budget as successful reads and events. */
+    private final class ReadBudget {
+        private final long started;
+        private long bytes, fragments;
+        ReadBudget(long started) { this.started=started; }
+        void fragment(long size) {
+            if(size>0 && ++fragments>maxCheckpointFragments)throw new HistoryReplayLimitException();
+            bytes(size);
+        }
+        void bytes(long size) {
+            if(size>maxBytes-bytes || OrganisationHistoryDiagnostics.elapsed(started)>=maxElapsedMs)throw new HistoryReplayLimitException();
+            bytes+=size;
+        }
     }
 
     private List<StoredOrganisationChangeSet> orderedChanges(long revision,long started) {

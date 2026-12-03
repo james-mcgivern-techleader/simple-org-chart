@@ -65,7 +65,8 @@ class OrganisationHistoryStoreTests extends PostgresIntegrationTest {
 		assertThat(checkpoint.revision()).isZero();
 		assertThat(checkpoint.schemaVersion()).isEqualTo(1);
 		assertThat(checkpoint.reason()).isEqualTo(CheckpointReason.BASELINE);
-		assertThat(JsonMapper.builder().build().readTree(checkpoint.canonicalJson()).get("setup").asString()).isEqualTo("COMPLETE");
+		assertThat(JsonMapper.builder().build().readTree(checkpoint.canonicalJson()).get("fragmentCount").asInt()).isEqualTo(1);
+		assertThat(new String(store.pageCheckpointFragments(0, CheckpointReason.BASELINE, -1).getFirst().payload(), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo("{\"setup\":\"COMPLETE\"}");
 		assertThat(store.loadCursor()).contains(new StoredHistoryCursor(0, baseline.id(), null));
 	}
 

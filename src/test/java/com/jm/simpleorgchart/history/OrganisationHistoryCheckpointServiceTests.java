@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class OrganisationHistoryCheckpointServiceTests extends HistoryReplayTestSupport {
-    @Test void legalArchivedStateBeyondWholeCheckpointLimitFailsExplicitlyAndAtomically() {
+    @Test void legalArchivedStateBeyondWholeCheckpointLimitCanBeCheckpointedAndReplayed() {
         for(int i=1;i<=99;i++)teams.create(context,"Team "+i,"#123456");
         // A legal retained-data fixture: only 100 active custom fields; archived values have no aggregate cap.
         jdbc.execute("INSERT INTO profile_field_definition(id,stable_key,origin,custom_field_type,label,display_section,display_order,active,user_hideable,key_locked,type_locked,hideability_locked,deletion_locked) "
@@ -21,12 +21,45 @@ class OrganisationHistoryCheckpointServiceTests extends HistoryReplayTestSupport
         var before=current();int bytes=canonicalBytes(before);
         System.out.println("Whole checkpoint legal boundary: retainedFields="+firstTooLarge+" activeFields=100 canonicalBytes="+bytes);
         assertThat(bytes).isGreaterThan(OrganisationHistoryStore.MAX_CHECKPOINT_BYTES);
-        assertThatThrownBy(()->checkpoints.checkpoint(99,CheckpointReason.PRE_IMPORT,before)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("storage limit");
-        assertThat(store.findCheckpoint(99,CheckpointReason.PRE_IMPORT)).isEmpty();
-        var cursor=store.loadCursor();
-        assertThatThrownBy(()->teams.create(context,"Rejected periodic write","#123456")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("storage limit");
-        assertThat(current()).isEqualTo(before);assertThat(revision()).isEqualTo(99);assertThat(latest().revision()).isEqualTo(99);
-        assertThat(store.loadCursor()).isEqualTo(cursor);assertThat(store.findCheckpoint(100,CheckpointReason.PERIODIC)).isEmpty();
+        jdbc.execute("ALTER TABLE organisation_history_checkpoint_fragment ADD CONSTRAINT task8_partial_write CHECK (fragment_index<1)");
+        try {
+            assertThatThrownBy(()->checkpoints.checkpoint(99,CheckpointReason.PRE_IMPORT,before)).isInstanceOf(RuntimeException.class);
+            assertThat(store.findCheckpoint(99,CheckpointReason.PRE_IMPORT)).isEmpty();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_checkpoint_fragment WHERE revision=99",Long.class)).isZero();
+        } finally {jdbc.execute("ALTER TABLE organisation_history_checkpoint_fragment DROP CONSTRAINT task8_partial_write");}
+        checkpoints.checkpoint(99,CheckpointReason.PRE_IMPORT,before);
+        assertThat(replay.stateAt(99)).isEqualTo(before);
+        var manifest=store.findCheckpoint(99,CheckpointReason.PRE_IMPORT).orElseThrow().canonicalJson();
+        checkpoints.checkpoint(99,CheckpointReason.PRE_IMPORT,before);
+        assertThat(store.findCheckpoint(99,CheckpointReason.PRE_IMPORT).orElseThrow().canonicalJson()).isEqualTo(manifest);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_checkpoint_fragment WHERE revision=99",Long.class)).isEqualTo(17);
+        assertThat(jdbc.queryForObject("SELECT sum(byte_length) FROM organisation_history_checkpoint_fragment WHERE revision=99",Long.class)).isEqualTo(bytes);
+        assertThat(OrganisationHistoryEventCodec.wireMapper().readTree(stateCodec.write(before,fragment->{})))
+            .isEqualTo(OrganisationHistoryEventCodec.wireMapper().readTree(manifest));
+        // Swap complete, individually authentic fragments. The manifest's ordered stream digest must reject them.
+        String swap="UPDATE organisation_history_checkpoint_fragment f SET payload=s.payload,sha256=s.sha256 FROM "
+            +"(SELECT 1-fragment_index AS target,payload,sha256 FROM organisation_history_checkpoint_fragment WHERE revision=99 AND fragment_index IN (0,1)) s "
+            +"WHERE f.revision=99 AND f.fragment_index=s.target";
+        jdbc.update(swap);
+        assertThatThrownBy(()->stateCodec.decode(store.findCheckpoint(99,CheckpointReason.PRE_IMPORT).orElseThrow(),store)).isInstanceOf(IllegalArgumentException.class);
+        jdbc.update(swap);
+        assertThat(replay.stateAt(99)).isEqualTo(before);
+        // Remove the performance aid to exercise the original 100th-action schedule as well.
+        jdbc.update("DELETE FROM organisation_history_checkpoint_fragment WHERE revision=99");
+        jdbc.update("DELETE FROM organisation_history_checkpoint WHERE revision=99");
+        jdbc.execute("ALTER TABLE organisation_history_checkpoint_fragment ADD CONSTRAINT task8_partial_write CHECK (fragment_index<1)");
+        try {
+            assertThatThrownBy(()->teams.create(context,"Rolled back periodic write","#123456")).isInstanceOf(RuntimeException.class);
+            assertThat(current()).isEqualTo(before);assertThat(revision()).isEqualTo(99);assertThat(latest().revision()).isEqualTo(99);
+            assertThat(store.findCheckpoint(100,CheckpointReason.PERIODIC)).isEmpty();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_checkpoint_fragment WHERE revision=100",Long.class)).isZero();
+        } finally {jdbc.execute("ALTER TABLE organisation_history_checkpoint_fragment DROP CONSTRAINT task8_partial_write");}
+        teams.create(context,"Successful periodic write","#123456");
+        assertThat(revision()).isEqualTo(100);
+        assertThat(store.findCheckpoint(100,CheckpointReason.PERIODIC)).isPresent();
+        assertThat(replay.stateAt(100)).isEqualTo(current());
+        assertThat(jdbc.queryForObject("SELECT max(byte_length) FROM organisation_history_checkpoint_fragment",Integer.class))
+            .isLessThanOrEqualTo(OrganisationHistoryStore.MAX_CHECKPOINT_BYTES);
     }
 
     private int canonicalBytes(OrganisationHistoryState state) {
@@ -42,6 +75,7 @@ class OrganisationHistoryCheckpointServiceTests extends HistoryReplayTestSupport
     }
     @Test void missingScheduledCheckpointFallsBackAndReportsTheLostPerformanceAid() {
         for(int i=1;i<=100;i++)teams.create(context,"Team "+i,"#123456");
+        jdbc.update("DELETE FROM organisation_history_checkpoint_fragment WHERE reason='PERIODIC'");
         jdbc.update("DELETE FROM organisation_history_checkpoint WHERE reason='PERIODIC'");
         assertThat(replay.stateAt(100)).isEqualTo(current());
         assertThat(integrity.verifyCurrent().issues()).contains(OrganisationHistoryDiagnostics.Issue.CHECKPOINT_FALLBACK);
@@ -52,7 +86,7 @@ class OrganisationHistoryCheckpointServiceTests extends HistoryReplayTestSupport
         teams.create(context,"Team 100","#123456");
         var checkpoint=store.loadCheckpointAtOrBefore(100).orElseThrow();
         assertThat(checkpoint.reason()).isEqualTo(CheckpointReason.PERIODIC);assertThat(checkpoint.revision()).isEqualTo(100);
-        assertThat(stateCodec.decode(checkpoint.canonicalJson())).isEqualTo(current());assertThat(replay.stateAt(100)).isEqualTo(current());
+        assertThat(stateCodec.decode(checkpoint,store)).isEqualTo(current());assertThat(replay.stateAt(100)).isEqualTo(current());
         checkpoints.maybeCheckpointAfterOrdinary(100);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_checkpoint WHERE reason='PERIODIC'",Integer.class)).isEqualTo(1);
     }

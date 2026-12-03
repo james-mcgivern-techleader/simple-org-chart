@@ -47,10 +47,19 @@ public class OrganisationHistoryStore {
 	@Transactional
 	public StoredOrganisationChangeSet appendBaseline(UUID actorId, String actorDisplayName, Instant committedAt, String canonicalJson) {
 		validateObject(canonicalJson, MAX_CHECKPOINT_BYTES);
+		return appendBaseline(actorId, actorDisplayName, committedAt, () -> appendCheckpoint(0, CheckpointReason.BASELINE, canonicalJson));
+	}
+
+	@Transactional
+	public StoredOrganisationChangeSet appendBaseline(UUID actorId, String actorDisplayName, Instant committedAt, OrganisationHistoryState state) {
+		return appendBaseline(actorId, actorDisplayName, committedAt, () -> appendCheckpoint(0, CheckpointReason.BASELINE, state));
+	}
+
+	private StoredOrganisationChangeSet appendBaseline(UUID actorId, String actorDisplayName, Instant committedAt, Runnable checkpoint) {
 		var draft = new OrganisationChangeSetDraft(0, committedAt, actorId, actorDisplayName, OrganisationChangeKind.BASELINE,
 				OrganisationChangeSource.ADMINISTRATOR_EDIT, null, null, null, null, null, null, Map.of());
 		var baseline = insertEnvelope(draft);
-		appendCheckpoint(0, CheckpointReason.BASELINE, canonicalJson);
+		checkpoint.run();
 		exactlyOne(jdbc.update("""
 				INSERT INTO organisation_history_cursor(id,revision,active_change_set_id,active_revision)
 				VALUES(1,0,:id,0)
@@ -181,10 +190,39 @@ public class OrganisationHistoryStore {
 	public void appendCheckpoint(long revision, CheckpointReason reason, String canonicalJson) {
 		Objects.requireNonNull(reason);
 		validateObject(canonicalJson, MAX_CHECKPOINT_BYTES);
+		appendManifest(revision, reason, OrganisationHistoryStateCodec.writeJson(canonicalJson, fragment -> appendFragment(revision, reason, fragment)));
+	}
+
+	@Transactional
+	public void appendCheckpoint(long revision, CheckpointReason reason, OrganisationHistoryState state) {
+		Objects.requireNonNull(reason);
+		appendManifest(revision, reason, new OrganisationHistoryStateCodec().write(state, fragment -> appendFragment(revision, reason, fragment)));
+	}
+
+	private void appendManifest(long revision, CheckpointReason reason, String canonicalJson) {
+		validateObject(canonicalJson, OrganisationHistoryStateCodec.MAX_MANIFEST_BYTES);
 		exactlyOne(jdbc.update("""
 				INSERT INTO organisation_history_checkpoint(revision,reason,schema_version,payload)
 				VALUES(:revision,:reason,1,CAST(:payload AS jsonb))
 				""", Map.of("revision", revision, "reason", reason.name(), "payload", canonicalJson)));
+	}
+
+	private void appendFragment(long revision, CheckpointReason reason, HistoryCheckpointFragment fragment) {
+		exactlyOne(jdbc.update("""
+				INSERT INTO organisation_history_checkpoint_fragment(revision,reason,fragment_index,schema_version,byte_length,sha256,payload)
+				VALUES(:revision,:reason,:index,:version,:length,:sha,:payload)
+				""", Map.of("revision",revision,"reason",reason.name(),"index",fragment.index(),"version",fragment.schemaVersion(),
+				"length",fragment.byteLength(),"sha",fragment.sha256(),"payload",fragment.payload())));
+	}
+
+	/** One bounded fragment per page; readers verify the final empty page as well as every index. */
+	List<HistoryCheckpointFragment> pageCheckpointFragments(long revision, CheckpointReason reason, long afterIndex) {
+		if (revision < 0 || afterIndex < -1) throw new IllegalArgumentException("Invalid checkpoint fragment boundary");
+		return List.copyOf(jdbc.query("""
+				SELECT fragment_index,schema_version,byte_length,sha256,payload FROM organisation_history_checkpoint_fragment
+				WHERE revision=:revision AND reason=:reason AND fragment_index>:after ORDER BY fragment_index LIMIT 1
+				""", Map.of("revision",revision,"reason",reason.name(),"after",afterIndex), (rs,row) ->
+				new HistoryCheckpointFragment(rs.getLong("fragment_index"),rs.getInt("schema_version"),rs.getInt("byte_length"),rs.getString("sha256"),rs.getBytes("payload"))));
 	}
 
 	public Optional<StoredHistoryCheckpoint> loadCheckpointAtOrBefore(long revision) {

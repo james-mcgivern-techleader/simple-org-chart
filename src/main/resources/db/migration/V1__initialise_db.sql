@@ -533,8 +533,23 @@ CREATE TABLE organisation_history_checkpoint (
     CONSTRAINT ck_history_checkpoint_reason CHECK (reason IN ('BASELINE','PRE_IMPORT','PERIODIC')),
     CONSTRAINT ck_history_checkpoint_baseline CHECK (reason<>'BASELINE' OR revision=0),
     CONSTRAINT ck_history_checkpoint_version CHECK (schema_version>0),
-    CONSTRAINT ck_history_checkpoint_payload CHECK (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16777216),
+    CONSTRAINT ck_history_checkpoint_payload CHECK (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=1024),
     CONSTRAINT fk_history_checkpoint_revision FOREIGN KEY (revision) REFERENCES organisation_change_set(revision) ON DELETE RESTRICT
+);
+
+-- Fragments precede their manifest inside a single transaction. The deferred FK ensures
+-- no orphan fragments can commit; the manifest is only appended after serialization succeeds.
+CREATE TABLE organisation_history_checkpoint_fragment (
+    revision BIGINT NOT NULL,
+    reason VARCHAR(20) NOT NULL,
+    fragment_index BIGINT NOT NULL CHECK (fragment_index>=0),
+    schema_version INTEGER NOT NULL CHECK (schema_version>0),
+    byte_length INTEGER NOT NULL CHECK (byte_length BETWEEN 1 AND 16777216),
+    sha256 VARCHAR(64) NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    payload BYTEA NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 16777216),
+    PRIMARY KEY (revision,reason,fragment_index),
+    FOREIGN KEY (revision,reason) REFERENCES organisation_history_checkpoint(revision,reason)
+        ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE organisation_history_blob (

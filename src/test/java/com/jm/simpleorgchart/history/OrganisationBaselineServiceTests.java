@@ -80,7 +80,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 		assertThat(initial.getFirst().actorId()).isEqualTo(owner);
 		assertThat(initial.getFirst().actorDisplayName()).isEqualTo("Completed owner");
 		var checkpoint = store.loadCheckpointAtOrBefore(0).orElseThrow();
-		var state = codec.decode(checkpoint.canonicalJson());
+		var state = codec.decode(checkpoint, store);
 		assertThat(state).isEqualTo(reader.readCurrent());
 		assertThat(state.people().getFirst().fullName()).isEqualTo("Completed owner");
 		assertThat(state.positions()).hasSize(1);
@@ -116,7 +116,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 			for (var result : results) assertThat(result.get(15, TimeUnit.SECONDS).step()).isEqualTo(SetupStep.COMPLETE);
 		}
 		assertThat(store.pageBeforeRevision(null, 10)).hasSize(1);
-		assertThat(codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow().canonicalJson())).isEqualTo(reader.readCurrent());
+		assertThat(codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow(), store)).isEqualTo(reader.readCurrent());
 		assertThat(setup.findCurrentRevision()).contains(0L);
 	}
 
@@ -251,7 +251,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 		jdbc.update("DELETE FROM job_role");
 		assertThat(reader.readCurrent().setup()).isEqualTo(provenance);
 		assertThat(setupService.isComplete()).isTrue();
-		assertThat(codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow().canonicalJson()).setup()).isEqualTo(provenance);
+		assertThat(codec.decode(store.loadCheckpointAtOrBefore(0).orElseThrow(), store).setup()).isEqualTo(provenance);
 	}
 
 	private void readyForProfile() {
@@ -263,6 +263,7 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 		assertThat(setup.findCurrentRevision()).contains(0L);
 		assertThat(store.pageBeforeRevision(null, 10)).isEmpty();
 		assertThat(store.loadCheckpointAtOrBefore(0)).isEmpty();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM organisation_history_checkpoint_fragment", Long.class)).isZero();
 		assertThat(store.loadCursor()).isEmpty();
 	}
 }

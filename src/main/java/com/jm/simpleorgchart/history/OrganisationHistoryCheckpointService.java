@@ -29,11 +29,11 @@ public class OrganisationHistoryCheckpointService {
         for(var person:state.people())if(person.photo()!=null)blobs.require(person.photo().sha256());
         var existing=store.findCheckpoint(revision,reason);
         if(existing.isPresent()) {
-            if(existing.get().schemaVersion()!=1 || !codec.decode(existing.get().canonicalJson()).equals(state))
+            if(existing.get().schemaVersion()!=1 || !codec.decode(existing.get(),store).equals(state))
                 throw new IllegalStateException("Existing checkpoint conflicts with current state");
             return;
         }
-        store.appendCheckpoint(revision,reason,codec.encode(state));
+        store.appendCheckpoint(revision,reason,state);
     }
 
     @Transactional

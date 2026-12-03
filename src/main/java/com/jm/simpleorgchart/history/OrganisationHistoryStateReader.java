@@ -57,8 +57,19 @@ public class OrganisationHistoryStateReader {
 	@Transactional
 	public OrganisationHistoryState readCurrent() {
 		var currentSetup = setup.findSingletonForSnapshot().orElseThrow(() -> new IllegalStateException("Application setup state is missing"));
-		if (currentSetup.getStep() != SetupStep.COMPLETE) throw new IllegalStateException("History requires completed setup");
 		if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) entityManager.flush();
+		return readState(currentSetup);
+	}
+
+	/** Used by the integrity service's fresh repeatable-read transaction; no locks or writes are needed. */
+	OrganisationHistoryState readSnapshotWithinTransaction() {
+		if (!TransactionSynchronizationManager.isActualTransactionActive() || !TransactionSynchronizationManager.isCurrentTransactionReadOnly())
+			throw new IllegalStateException("History verification requires a read-only transaction");
+		return readState(setup.findSingleton().orElseThrow(() -> new IllegalStateException("Application setup state is missing")));
+	}
+
+	private OrganisationHistoryState readState(com.jm.simpleorgchart.setup.ApplicationSetup currentSetup) {
+		if (currentSetup.getStep() != SetupStep.COMPLETE) throw new IllegalStateException("History requires completed setup");
 		var profileByPerson = profiles.findAll().stream().collect(Collectors.toMap(PersonProfile::getPersonId, profile -> profile));
 		var valuesByPerson = values.findAll().stream().collect(Collectors.groupingBy(PersonCustomFieldValue::getPersonId));
 		var hiddenByPerson = visibility.findAll().stream().collect(Collectors.groupingBy(PersonFieldVisibility::getPersonId));

@@ -24,12 +24,15 @@ public class OrganisationBaselineService {
 	private final OrganisationHistoryStore store;
 	private final EntityManager entityManager;
 	private final Clock clock;
+	private final com.jm.simpleorgchart.personprofile.PersonPhotoRepository photos;
+	private final OrganisationHistoryBlobStore blobs;
 
 	public OrganisationBaselineService(OrganisationWriteGuard writeGuard, ApplicationSetupRepository setupRepository,
 			OrganisationHistoryStateReader reader, OrganisationHistoryStateCodec codec, OrganisationHistoryStore store,
-			EntityManager entityManager, Clock clock) {
+			EntityManager entityManager, Clock clock, com.jm.simpleorgchart.personprofile.PersonPhotoRepository photos, OrganisationHistoryBlobStore blobs) {
 		this.writeGuard = writeGuard; this.setupRepository = setupRepository; this.reader = reader;
 		this.codec = codec; this.store = store; this.entityManager = entityManager; this.clock = clock;
+		this.photos = photos; this.blobs = blobs;
 	}
 
 	/** Called only by the first successful PROFILE-to-COMPLETE transition, under its write transaction. */
@@ -49,6 +52,7 @@ public class OrganisationBaselineService {
 			}
 			return;
 		}
+		for (var photo : photos.findAll()) blobs.put(photo.getDigest(), photo.getBytes());
 		store.appendBaseline(actorId, actorDisplayName, clock.instant(), codec.encode(state));
 	}
 

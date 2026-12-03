@@ -25,12 +25,14 @@ public class OrganisationHistoryRecorder {
 	private final EntityManager entityManager;
 	private final EntityManagerFactory entityManagerFactory;
 	private final Clock clock;
+	private final ObjectProvider<OrganisationHistoryCheckpointService> checkpoints;
 	private final OrganisationHistoryEventCodec codec = new OrganisationHistoryEventCodec();
 
 	public OrganisationHistoryRecorder(OrganisationHistoryStore store, ObjectProvider<OrganisationBaselineService> baseline,
-			EntityManager entityManager, EntityManagerFactory entityManagerFactory, Clock clock) {
+			EntityManager entityManager, EntityManagerFactory entityManagerFactory, Clock clock, ObjectProvider<OrganisationHistoryCheckpointService> checkpoints) {
 		this.store = store; this.baseline = baseline; this.entityManager = entityManager;
 		this.entityManagerFactory = entityManagerFactory; this.clock = clock;
+		this.checkpoints = checkpoints;
 	}
 
 	/** The caller already owns the setup-row lock. The callback reattaches setup if a service clears JPA. */
@@ -118,6 +120,7 @@ public class OrganisationHistoryRecorder {
 						OrganisationChangeKind.ORDINARY, context.source(), context.commandId(), context.importPreviewId(), context.receiptId(),
 						cursor.activeChangeSetId(), null, null, Map.of()), encoded);
 				store.updateCursor(initialRevision, new StoredHistoryCursor(revision, change.id(), null));
+				checkpoints.getObject().maybeCheckpointAfterOrdinary(revision);
 			}
 			catch (RuntimeException | Error exception) { failed = true; markRollbackOnly(); throw exception; }
 		}

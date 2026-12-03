@@ -95,6 +95,15 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 	}
 
 	@Test
+	void baselineRetainsExistingPhotoBytesInItsAtomicTransaction() {
+		readyForProfile();
+		byte[] bytes={4,5,6};String digest=OrganisationHistoryBlobStoreTests.digest(bytes);
+		jdbc.update("INSERT INTO person_photo(person_id,image_bytes,digest) VALUES(?,?,?)",owner,bytes,digest);
+		workflow.completeProfile(owner,command("Owner"));
+		assertThat(store.findBlob(digest)).hasValueSatisfying(value->assertThat(value).isEqualTo(bytes));
+	}
+
+	@Test
 	void concurrentCompletionCreatesOneBaselineAndOneProfileMutation() throws Exception {
 		readyForProfile();
 		var start = new CountDownLatch(1);
@@ -171,12 +180,15 @@ class OrganisationBaselineServiceTests extends PostgresIntegrationTest {
 	@Test
 	void baselinePersistenceFailureRollsBackProfileCompletionAndEveryHistoryRow() {
 		readyForProfile();
+		byte[] bytes={7,8,9};String digest=OrganisationHistoryBlobStoreTests.digest(bytes);
+		jdbc.update("INSERT INTO person_photo(person_id,image_bytes,digest) VALUES(?,?,?)",owner,bytes,digest);
 		jdbc.execute("ALTER TABLE organisation_history_cursor ADD CONSTRAINT test_reject_baseline CHECK (revision <> 0)");
 		try {
 			assertThatThrownBy(() -> workflow.completeProfile(owner, command("Failed owner"))).isInstanceOf(RuntimeException.class);
 			assertThat(setup.findSingleton().orElseThrow().getStep()).isEqualTo(SetupStep.PROFILE);
 			assertThat(users.findById(owner).orElseThrow().getFullName()).isEqualTo("Initial owner");
 			assertThat(jdbc.queryForObject("SELECT count(*) FROM org_position", Long.class)).isZero();
+			assertThat(store.findBlob(digest)).isEmpty();
 			assertUnestablished();
 		}
 		finally { jdbc.execute("ALTER TABLE organisation_history_cursor DROP CONSTRAINT test_reject_baseline"); }

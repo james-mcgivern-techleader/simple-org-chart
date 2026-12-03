@@ -108,6 +108,46 @@ public class OrganisationHistoryStore {
 		return jdbc.query("SELECT * FROM organisation_change_set WHERE id=:id", Map.of("id", id), this::changeSet).stream().findFirst();
 	}
 
+	public Optional<StoredOrganisationChangeSet> findChangeSetAtRevision(long revision) {
+		return jdbc.query("SELECT * FROM organisation_change_set WHERE revision=:revision", Map.of("revision", revision), this::changeSet).stream().findFirst();
+	}
+
+	public Optional<StoredOrganisationChangeSet> findAtOrBefore(Instant instant) {
+		return jdbc.query("SELECT * FROM organisation_change_set WHERE committed_at<=:instant ORDER BY committed_at DESC,revision DESC LIMIT 1",
+				Map.of("instant", Timestamp.from(instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS))), this::changeSet).stream().findFirst();
+	}
+
+	List<StoredOrganisationChangeSet> pageAfterRevision(long after, long through) {
+		return List.copyOf(jdbc.query("SELECT * FROM organisation_change_set WHERE revision>:after AND revision<=:through ORDER BY revision LIMIT :limit",
+				Map.of("after", after, "through", through, "limit", MAX_PAGE_SIZE), this::changeSet));
+	}
+
+	/** Metadata checks include the checkpoint prefix: an unknown reader or a sequence gap must never be hidden by a snapshot. */
+	String eventLayoutProblem(long through) {
+		Long invalid = jdbc.queryForObject("""
+				SELECT count(*) FROM (
+				  SELECT c.revision, count(e.event_sequence) AS event_count, min(e.event_sequence) AS first, max(e.event_sequence) AS last
+				  FROM organisation_change_set c LEFT JOIN organisation_change_event e ON e.change_set_id=c.id
+				  WHERE c.revision<=:through GROUP BY c.id,c.revision
+				) layouts WHERE (revision=0 AND event_count<>0) OR
+				(revision>0 AND (event_count=0 OR first<>0 OR last<>event_count-1))
+				""", Map.of("through", through), Long.class);
+		if (invalid != 0) return "EVENT_SEQUENCE";
+		var supported = jdbc.query("""
+				SELECT DISTINCT e.stable_type,e.schema_version FROM organisation_change_event e
+				JOIN organisation_change_set c ON c.id=e.change_set_id WHERE c.revision<=:through
+				""", Map.of("through", through), (rs,row) -> {
+			try { events.requireSupported(rs.getString("stable_type"), rs.getInt("schema_version")); return true; }
+			catch (IllegalArgumentException exception) { return false; }
+		});
+		return supported.contains(false) ? "EVENT_CONTRACT" : null;
+	}
+
+	long countOrdinaryChanges(long after, long through) {
+		return jdbc.queryForObject("SELECT count(*) FROM organisation_change_set WHERE kind='ORDINARY' AND revision>:after AND revision<=:through",
+				Map.of("after", after, "through", through), Long.class);
+	}
+
 	public List<EncodedHistoryEvent> findEvents(UUID changeSetId) {
 		// Reading is deliberately version-neutral; replay decides whether a reader exists for each envelope.
 		return List.copyOf(jdbc.query("""
@@ -116,6 +156,17 @@ public class OrganisationHistoryStore {
 				""", Map.of("id", changeSetId), (rs, row) -> new EncodedHistoryEvent(rs.getString("stable_type"),
 				rs.getInt("schema_version"), rs.getString("payload"))));
 	}
+
+	/** Small pages bound transient payload memory even for a bulk change with many events. */
+	List<SequencedHistoryEvent> pageEvents(UUID changeSetId, int afterSequence) {
+		return List.copyOf(jdbc.query("""
+				SELECT event_sequence,stable_type,schema_version,payload FROM organisation_change_event
+				WHERE change_set_id=:id AND event_sequence>:after ORDER BY event_sequence LIMIT 16
+				""",Map.of("id",changeSetId,"after",afterSequence),(rs,row)->new SequencedHistoryEvent(rs.getInt("event_sequence"),
+						new EncodedHistoryEvent(rs.getString("stable_type"),rs.getInt("schema_version"),rs.getString("payload")))));
+	}
+
+	record SequencedHistoryEvent(int sequence, EncodedHistoryEvent event) { }
 
 	public List<StoredOrganisationChangeSet> pageBeforeRevision(Long beforeRevision, int limit) {
 		if (limit < 1 || limit > MAX_PAGE_SIZE || (beforeRevision != null && beforeRevision < 0)) {
@@ -142,6 +193,12 @@ public class OrganisationHistoryStore {
 				ORDER BY revision DESC, CASE WHEN reason='BASELINE' THEN 0 ELSE 1 END, reason LIMIT 1
 				""", Map.of("revision", revision), (rs, row) -> new StoredHistoryCheckpoint(rs.getLong("revision"),
 				CheckpointReason.valueOf(rs.getString("reason")), rs.getInt("schema_version"), rs.getString("payload"))).stream().findFirst();
+	}
+
+	Optional<StoredHistoryCheckpoint> findCheckpoint(long revision, CheckpointReason reason) {
+		return jdbc.query("SELECT revision,reason,schema_version,payload FROM organisation_history_checkpoint WHERE revision=:revision AND reason=:reason",
+				Map.of("revision", revision, "reason", reason.name()), (rs,row) -> new StoredHistoryCheckpoint(rs.getLong("revision"),
+						CheckpointReason.valueOf(rs.getString("reason")),rs.getInt("schema_version"),rs.getString("payload"))).stream().findFirst();
 	}
 
 	@Transactional

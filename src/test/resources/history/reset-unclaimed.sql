@@ -6,4 +6,5 @@ DELETE FROM app_user;
 DELETE FROM org_position;
 DELETE FROM job_role;
 DELETE FROM team;
+DELETE FROM profile_field_option WHERE definition_id IN (SELECT id FROM profile_field_definition WHERE origin='CUSTOM');
 DELETE FROM profile_field_definition WHERE origin='CUSTOM';

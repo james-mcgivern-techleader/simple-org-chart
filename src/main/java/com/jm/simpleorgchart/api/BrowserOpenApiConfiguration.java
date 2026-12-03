@@ -114,6 +114,7 @@ public class BrowserOpenApiConfiguration {
 				describeErrors(path, operation);
 				describeProfileProtocol(path, operation);
 			}));
+			HistoryBrowserContract.describe(api);
 		};
 	}
 

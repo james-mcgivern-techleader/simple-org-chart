@@ -1121,6 +1121,476 @@
         "required" : [ "items", "total" ],
         "type" : "object"
       },
+      "HistoryActor" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "id" ],
+        "type" : "object"
+      },
+      "HistoryChange" : {
+        "properties" : {
+          "current" : {
+            "$ref" : "#/components/schemas/HistoryValue"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "previous" : {
+            "$ref" : "#/components/schemas/HistoryValue"
+          }
+        },
+        "required" : [ "current", "field", "label", "previous" ],
+        "type" : "object"
+      },
+      "HistoryControlRequest" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "expectedRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "targetChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expectedRevision", "targetChangeSetId" ],
+        "type" : "object"
+      },
+      "HistoryControlResult" : {
+        "properties" : {
+          "changeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "UNDO", "REDO" ],
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "targetChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        },
+        "required" : [ "changeSetId", "kind", "revision", "targetChangeSetId" ],
+        "type" : "object"
+      },
+      "HistoryDetail" : {
+        "properties" : {
+          "events" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryEvent"
+            },
+            "type" : "array"
+          },
+          "head" : {
+            "$ref" : "#/components/schemas/HistoryHead"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/HistorySummary"
+          }
+        },
+        "required" : [ "events", "head", "summary" ],
+        "type" : "object"
+      },
+      "HistoryEvent" : {
+        "properties" : {
+          "changes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryChange"
+            },
+            "type" : "array"
+          },
+          "eventType" : {
+            "enum" : [ "person.created", "person.details-changed", "person.roles-changed", "person.position-changed", "person.onboarding-changed", "person.deleted", "position.created", "position.manager-changed", "position.team-changed", "position.job-role-changed", "position.deleted", "team.created", "team.details-changed", "team.deleted", "job-role.created", "job-role.renamed", "job-role.deleted", "profile.standard-replaced", "profile.custom-values-changed", "profile.field-visibility-changed", "profile-field.created", "profile-field.replaced", "profile-field.activation-changed", "profile-field.deleted", "profile-field.option-created", "profile-field.option-replaced", "profile-field.options-reordered", "profile-field.option-activation-changed", "profile-field.option-deleted", "profile.photo-added", "profile.photo-replaced", "profile.photo-deleted" ],
+            "type" : "string"
+          },
+          "prose" : {
+            "type" : "string"
+          },
+          "proseVersion" : {
+            "enum" : [ 1 ],
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sequence" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "subject" : {
+            "$ref" : "#/components/schemas/HistoryReference"
+          }
+        },
+        "required" : [ "changes", "eventType", "prose", "proseVersion", "sequence", "subject" ],
+        "type" : "object"
+      },
+      "HistoryHead" : {
+        "properties" : {
+          "activeChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "headToken" : {
+            "pattern" : "^revision-[0-9]+(?![\\s\\S])",
+            "type" : "string"
+          },
+          "latestChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "nextRedoChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "redoAvailable" : {
+            "type" : "boolean"
+          },
+          "redoDepth" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "revision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "undoAvailable" : {
+            "type" : "boolean"
+          },
+          "undoDepth" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "activeChangeSetId", "headToken", "latestChangeSetId", "nextRedoChangeSetId", "redoAvailable", "redoDepth", "revision", "undoAvailable", "undoDepth" ],
+        "type" : "object"
+      },
+      "HistoryImportSummary" : {
+        "properties" : {
+          "createdJobRoles" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdPeople" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "recolouredTeams" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "reviewedReplacements" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rowCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updatedPositions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdJobRoles", "createdPeople", "createdPositions", "createdTeams", "recolouredTeams", "reviewedReplacements", "rowCount", "updatedPositions" ],
+        "type" : "object"
+      },
+      "HistoryPage" : {
+        "properties" : {
+          "head" : {
+            "$ref" : "#/components/schemas/HistoryHead"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistorySummary"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "nextBeforeRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : [ "null", "integer" ]
+          }
+        },
+        "required" : [ "head", "items", "nextBeforeRevision" ],
+        "type" : "object"
+      },
+      "HistoryRangeItem" : {
+        "properties" : {
+          "controlChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "failureCode" : {
+            "enum" : [ "HISTORY_CHANGED", "AUTHORIZATION_CHANGED", "UNSAFE_CHANGE", "HISTORY_UNAVAILABLE", null ],
+            "type" : [ "null", "string" ]
+          },
+          "failureMessage" : {
+            "type" : [ "null", "string" ]
+          },
+          "index" : {
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "resultingRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : [ "null", "integer" ]
+          },
+          "status" : {
+            "enum" : [ "UNSTARTED", "COMPLETED", "FAILED", "STALE" ],
+            "type" : "string"
+          },
+          "targetChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        },
+        "required" : [ "controlChangeSetId", "failureCode", "failureMessage", "index", "resultingRevision", "status", "targetChangeSetId" ],
+        "type" : "object"
+      },
+      "HistoryRangeReceipt" : {
+        "properties" : {
+          "completedCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "expectedRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "failedCount" : {
+            "format" : "int32",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "head" : {
+            "$ref" : "#/components/schemas/HistoryHead"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryRangeItem"
+            },
+            "maxItems" : 100,
+            "minItems" : 1,
+            "type" : "array"
+          },
+          "operation" : {
+            "enum" : [ "UNDO", "REDO" ],
+            "type" : "string"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "IN_PROGRESS", "COMPLETED", "FAILED", "STALE" ],
+            "type" : "string"
+          },
+          "unstartedCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "completedCount", "createdAt", "expectedRevision", "failedCount", "head", "items", "operation", "receiptId", "status", "unstartedCount" ],
+        "type" : "object"
+      },
+      "HistoryRangeRequest" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "expectedRevision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "targetChangeSetIds" : {
+            "items" : {
+              "format" : "uuid",
+              "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "expectedRevision", "targetChangeSetIds" ],
+        "type" : "object"
+      },
+      "HistoryReference" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "person", "position", "team", "job-role", "profile-field", "option", "profile-link" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "id", "type" ],
+        "type" : "object"
+      },
+      "HistorySummary" : {
+        "properties" : {
+          "actor" : {
+            "$ref" : "#/components/schemas/HistoryActor"
+          },
+          "affectedSubjects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryReference"
+            },
+            "type" : "array"
+          },
+          "committedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "eventCount" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          },
+          "importPreviewId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "importSummary" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/HistoryImportSummary"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "kind" : {
+            "enum" : [ "BASELINE", "ORDINARY", "UNDO", "REDO" ],
+            "type" : "string"
+          },
+          "prose" : {
+            "type" : "string"
+          },
+          "proseVersion" : {
+            "enum" : [ 1 ],
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "redoEligible" : {
+            "type" : "boolean"
+          },
+          "revision" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "source" : {
+            "enum" : [ "AUTHENTICATION", "ADMINISTRATOR_EDIT", "SELF_SERVICE_EDIT", "CSV_USER_IMPORT", "ORGANISATION_JSON_IMPORT", "UNDO", "REDO" ],
+            "type" : "string"
+          },
+          "stackStatus" : {
+            "enum" : [ "BASELINE", "APPLIED", "UNDONE", "ABANDONED", "CONTROL" ],
+            "type" : "string"
+          },
+          "targetChangeSetId" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : [ "null", "string" ]
+          },
+          "undoEligible" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "actor", "affectedSubjects", "committedAt", "eventCount", "id", "importPreviewId", "importSummary", "kind", "prose", "proseVersion", "receiptId", "redoEligible", "revision", "source", "stackStatus", "targetChangeSetId", "undoEligible" ],
+        "type" : "object"
+      },
+      "HistoryValue" : {
+        "properties" : {
+          "references" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HistoryReference"
+            },
+            "type" : "array"
+          },
+          "values" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "references", "values" ],
+        "type" : "object"
+      },
       "ImportIdempotencyKey" : {
         "format" : "uuid",
         "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])",
@@ -3790,6 +4260,14 @@
         "required" : [ "email", "fullName", "id", "positionId" ],
         "type" : "object"
       }
+    },
+    "securitySchemes" : {
+      "browserSession" : {
+        "description" : "Authenticated browser session; history requires ADMIN.",
+        "in" : "cookie",
+        "name" : "JSESSIONID",
+        "type" : "apiKey"
+      }
     }
   },
   "info" : {
@@ -4091,6 +4569,1197 @@
           }
         },
         "tags" : [ "directory-controller" ]
+      }
+    },
+    "/api/history" : {
+      "get" : {
+        "operationId" : "listHistory",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "beforeRevision",
+          "schema" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryPage"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Read administrator change history, newest first",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/head" : {
+      "get" : {
+        "operationId" : "getHistoryHead",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryHead"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Read the current organisation history heads",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/ranges/{receiptId}" : {
+      "get" : {
+        "operationId" : "getHistoryRangeReceipt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "receiptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryRangeReceipt"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Read the requesting administrator's durable range receipt",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/redo" : {
+      "post" : {
+        "operationId" : "redoHistory",
+        "parameters" : [ {
+          "description" : "Use the header name and token returned by GET /api/csrf.",
+          "in" : "header",
+          "name" : "X-CSRF-TOKEN",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HistoryControlRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryControlResult"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History changed or action is unsafe",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Redo the next change on the redo stack",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : true,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/redo-range" : {
+      "post" : {
+        "operationId" : "redoHistoryRange",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ImportIdempotencyKey"
+          }
+        }, {
+          "description" : "Use the header name and token returned by GET /api/csrf.",
+          "in" : "header",
+          "name" : "X-CSRF-TOKEN",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HistoryRangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryRangeReceipt"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History changed or action is unsafe",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Redo a contiguous range serially with durable partial results",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : true,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/undo" : {
+      "post" : {
+        "operationId" : "undoHistory",
+        "parameters" : [ {
+          "description" : "Use the header name and token returned by GET /api/csrf.",
+          "in" : "header",
+          "name" : "X-CSRF-TOKEN",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HistoryControlRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryControlResult"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History changed or action is unsafe",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Undo the latest active ordinary change",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : true,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/undo-range" : {
+      "post" : {
+        "operationId" : "undoHistoryRange",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ImportIdempotencyKey"
+          }
+        }, {
+          "description" : "Use the header name and token returned by GET /api/csrf.",
+          "in" : "header",
+          "name" : "X-CSRF-TOKEN",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HistoryRangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryRangeReceipt"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History changed or action is unsafe",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Undo a contiguous range serially with durable partial results",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : true,
+        "x-required-role" : "ADMIN"
+      }
+    },
+    "/api/history/{changeSetId}" : {
+      "get" : {
+        "operationId" : "getHistoryDetail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "changeSetId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "pattern" : "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HistoryDetail"
+                }
+              }
+            },
+            "description" : "History result",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "History entry unavailable",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Request failed",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "enum" : [ "no-store" ],
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "browserSession" : [ ]
+        } ],
+        "summary" : "Read the ordered details of one organisation change",
+        "tags" : [ "Organisation history" ],
+        "x-csrf-required" : false,
+        "x-required-role" : "ADMIN"
       }
     },
     "/api/imports/organisation/drafts" : {

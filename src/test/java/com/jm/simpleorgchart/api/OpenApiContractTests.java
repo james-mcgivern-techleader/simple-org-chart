@@ -37,6 +37,9 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 			"./mvnw -Dtest=OpenApiContractTests -Dopenapi.snapshot.update=true test -ntp";
 	private static final Set<String> REQUIRED_BROWSER_PATHS = Set.of(
 			"/api/session",
+			"/api/history", "/api/history/head", "/api/history/{changeSetId}",
+			"/api/history/undo", "/api/history/redo", "/api/history/undo-range", "/api/history/redo-range",
+			"/api/history/ranges/{receiptId}",
 			"/api/csrf",
 			"/api/job-roles",
 			"/api/job-roles/{id}",
@@ -126,6 +129,8 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(operationIds).doesNotHaveDuplicates().allMatch(id -> !id.isBlank());
 		assertThat(operationIds).containsExactlyInAnyOrder(
 				"getCsrf",
+				"listHistory", "getHistoryHead", "getHistoryDetail", "undoHistory", "redoHistory",
+				"undoHistoryRange", "redoHistoryRange", "getHistoryRangeReceipt",
 				"getSession",
 				"getOrganisationHealth",
 				"createJobRole",
@@ -404,6 +409,125 @@ class OpenApiContractTests extends PostgresIntegrationTest {
 		assertThat(schemas.at("/ProfileFieldDefinitionRequestOption/properties").has("version")).isFalse();
 		assertThat(schemas.at("/ProfileFieldDefinitionResponseOption/properties/version/type").asString())
 				.isEqualTo("integer");
+	}
+
+	@Test
+	void historyContractDescribesEveryEndpointSecurityErrorsAndNonCaching() throws Exception {
+		JsonNode document = openApiDocument();
+		for (String suffix : List.of("", "/head", "/{changeSetId}", "/ranges/{receiptId}",
+				"/undo", "/redo", "/undo-range", "/redo-range")) {
+			boolean mutation = suffix.startsWith("/undo") || suffix.startsWith("/redo");
+			JsonNode operation = document.path("paths").path("/api/history" + suffix).path(mutation ? "post" : "get");
+			assertThat(operation.path("x-required-role").asString()).isEqualTo("ADMIN");
+			assertThat(operation.path("x-csrf-required").asBoolean()).isEqualTo(mutation);
+			assertThat(operation.at("/security/0/browserSession").isArray()).isTrue();
+			assertThat(document.path("paths").path("/api/history" + suffix).propertyNames()).containsExactly(mutation ? "post" : "get");
+			if (mutation) {
+				assertThat(operation.at("/requestBody/required").asBoolean()).isTrue();
+				assertThat(operation.at("/requestBody/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/" + (suffix.endsWith("-range") ? "HistoryRangeRequest" : "HistoryControlRequest"));
+				JsonNode csrf = operation.path("parameters").valueStream().filter(p -> p.path("name").asString().equals("X-CSRF-TOKEN")).findFirst().orElseThrow();
+				assertThat(csrf.path("required").asBoolean()).isTrue();
+				assertThat(csrf.path("in").asString()).isEqualTo("header");
+			}
+			for (String code : mutation ? List.of("200", "400", "401", "403", "404", "409", "503")
+					: suffix.contains("{") ? List.of("200", "400", "401", "403", "404", "503") : List.of("200", "400", "401", "403", "503")) {
+				JsonNode response = operation.path("responses").path(code);
+				if (response.has("$ref")) response = document.at(response.path("$ref").asString().substring(1));
+				assertThat(response.at("/headers/Cache-Control/schema/enum/0").asString()).isEqualTo("no-store");
+				assertThat(response.at("/headers/Cache-Control/required").asBoolean()).isTrue();
+				assertThat(response.at("/content/application~1json/schema/$ref").asString())
+						.startsWith("#/components/schemas/");
+				if (!code.equals("200")) assertThat(response.at("/content/application~1json/schema/$ref").asString()).isEqualTo("#/components/schemas/ApiError");
+			}
+			if (suffix.endsWith("-range")) {
+				JsonNode key = operation.path("parameters").valueStream().filter(p -> p.path("name").asString().equals("Idempotency-Key")).findFirst().orElseThrow();
+				assertThat(key.path("required").asBoolean()).isTrue();
+				assertThat(key.at("/schema/$ref").asString()).isEqualTo("#/components/schemas/ImportIdempotencyKey");
+			}
+			for (JsonNode parameter : operation.path("parameters")) {
+				if (parameter.path("in").asString().equals("path")) {
+					assertThat(parameter.path("required").asBoolean()).isTrue();
+					assertThat(parameter.at("/schema/format").asString()).isEqualTo("uuid");
+					assertThat(parameter.at("/schema/pattern").asString()).isNotBlank();
+				}
+			}
+		}
+		assertThat(document.at("/components/securitySchemes/browserSession/type").asString()).isEqualTo("apiKey");
+		assertThat(document.at("/components/securitySchemes/browserSession/in").asString()).isEqualTo("cookie");
+		assertThat(document.at("/components/securitySchemes/browserSession/name").asString()).isEqualTo("JSESSIONID");
+		JsonNode page = document.path("paths").path("/api/history").path("get");
+		assertThat(queryParameter(page, "beforeRevision").at("/schema/minimum").asInt()).isZero();
+		assertThat(queryParameter(page, "limit").at("/schema/minimum").asInt()).isEqualTo(1);
+		assertThat(queryParameter(page, "limit").at("/schema/maximum").asInt()).isEqualTo(200);
+		assertThat(queryParameter(page, "limit").at("/schema/default").asInt()).isEqualTo(50);
+	}
+
+	@Test
+	void historySchemasAreRequiredNullableBoundedAndExcludePersistenceData() throws Exception {
+		JsonNode schemas = openApiDocument().at("/components/schemas");
+		for (String name : List.of("HistoryPage", "HistorySummary", "HistoryHead", "HistoryDetail", "HistoryEvent", "HistoryChange", "HistoryValue", "HistoryReference", "HistoryActor", "HistoryImportSummary", "HistoryRangeReceipt", "HistoryRangeItem", "HistoryControlRequest", "HistoryRangeRequest", "HistoryControlResult")) {
+			JsonNode schema = schemas.path(name);
+			assertThat(schema.isMissingNode()).as(name).isFalse();
+			assertThat(strings(schema.path("required"))).as(name).containsExactlyInAnyOrderElementsOf(schema.path("properties").propertyNames());
+			assertThat(schema.toString().toLowerCase(java.util.Locale.ROOT)).doesNotContain("payload", "displayarguments", "summaryarguments", "issuer", "oidc", "digest", "bytes", "blob", "fingerprint", "checkpoint", "snapshot", "claim");
+			for (String property : schema.path("properties").propertyNames()) {
+				if (property.endsWith("Id") || property.equals("id")) {
+					assertThat(schema.path("properties").path(property).path("format").asString()).as(name + "." + property).isEqualTo("uuid");
+				}
+			}
+		}
+		assertThat(schemas.at("/HistorySummary/properties/committedAt/format").asString()).isEqualTo("date-time");
+		assertThat(schemas.at("/HistoryRangeReceipt/properties/createdAt/format").asString()).isEqualTo("date-time");
+		assertThat(schemas.at("/HistorySummary/properties/id/format").asString()).isEqualTo("uuid");
+		assertThat(strings(schemas.at("/HistoryHead/properties/nextRedoChangeSetId/type"))).contains("null");
+		assertThat(strings(schemas.at("/HistoryRangeItem/properties/resultingRevision/type"))).contains("null");
+		assertThat(strings(schemas.at("/HistorySummary/properties/kind/enum"))).containsExactly("BASELINE", "ORDINARY", "UNDO", "REDO");
+		assertThat(strings(schemas.at("/HistorySummary/properties/source/enum"))).containsExactly("AUTHENTICATION", "ADMINISTRATOR_EDIT", "SELF_SERVICE_EDIT", "CSV_USER_IMPORT", "ORGANISATION_JSON_IMPORT", "UNDO", "REDO");
+		assertThat(strings(schemas.at("/HistorySummary/properties/stackStatus/enum"))).containsExactly("BASELINE", "APPLIED", "UNDONE", "ABANDONED", "CONTROL");
+		assertThat(strings(schemas.at("/HistoryRangeReceipt/properties/status/enum"))).containsExactly("IN_PROGRESS", "COMPLETED", "FAILED", "STALE");
+		assertThat(strings(schemas.at("/HistoryRangeItem/properties/status/enum"))).containsExactly("UNSTARTED", "COMPLETED", "FAILED", "STALE");
+		assertThat(strings(schemas.at("/HistoryRangeReceipt/properties/operation/enum"))).containsExactly("UNDO", "REDO");
+		assertThat(schemas.at("/HistoryRangeRequest/properties/targetChangeSetIds/minItems").asInt()).isEqualTo(1);
+		assertThat(schemas.at("/HistoryRangeRequest/properties/targetChangeSetIds/maxItems").asInt()).isEqualTo(100);
+		assertThat(schemas.at("/HistoryRangeRequest/properties/targetChangeSetIds/items/format").asString()).isEqualTo("uuid");
+		assertThat(schemas.at("/HistoryRangeRequest/properties/expectedRevision/type").asString()).isEqualTo("integer");
+		assertThat(schemas.at("/HistoryRangeRequest/properties/expectedRevision/minimum").isNumber()).isTrue();
+		assertThat(schemas.at("/HistoryRangeRequest/additionalProperties").asBoolean()).isFalse();
+		assertThat(schemas.at("/HistoryEvent/properties/eventType/enum").size()).isEqualTo(32);
+		assertThat(schemas.at("/HistoryActor/properties/id/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/HistoryPage/properties/items/maxItems").asInt()).isEqualTo(200);
+		assertThat(schemas.at("/HistoryRangeReceipt/properties/items/maxItems").asInt()).isEqualTo(100);
+		assertThat(schemas.at("/HistoryControlRequest/properties/expectedRevision/minimum").asInt()).isZero();
+		assertThat(schemas.at("/HistoryControlRequest/additionalProperties").asBoolean()).isFalse();
+		assertThat(schemas.at("/HistoryEvent/properties/proseVersion/enum/0").asInt()).isEqualTo(1);
+		assertThat(strings(schemas.at("/HistoryControlResult/properties/kind/enum"))).containsExactly("UNDO", "REDO");
+		assertThat(strings(schemas.at("/HistoryReference/properties/type/enum"))).containsExactly("person", "position", "team", "job-role", "profile-field", "option", "profile-link");
+		assertThat(schemas.propertyNames()).doesNotContain("EncodedHistoryEvent", "OrganisationHistoryState", "RetainedBlob", "HistoryRangeReceiptResponse", "HistoryReferenceResponse", "HistoryValueResponse", "Event", "Change", "Item");
+	}
+
+	@Test
+	void historySchemaReferencesReachOnlyPublicProjections() throws Exception {
+		JsonNode document = openApiDocument();
+		var pending = new java.util.ArrayDeque<JsonNode>();
+		for (String path : document.path("paths").propertyNames()) {
+			if (path.startsWith("/api/history")) pending.add(document.path("paths").path(path));
+		}
+		Set<String> reached = new java.util.HashSet<>();
+		while (!pending.isEmpty()) {
+			for (String reference : pending.remove().findValuesAsString("$ref")) {
+				if (reached.add(reference)) {
+					assertThat(reference).startsWith("#/components/schemas/");
+					JsonNode schema = document.at(reference.substring(1));
+					assertThat(schema.isMissingNode()).as(reference).isFalse();
+					pending.add(schema);
+				}
+			}
+		}
+		assertThat(reached).containsExactlyInAnyOrderElementsOf(List.of("ApiError", "ImportIdempotencyKey",
+				"HistoryActor", "HistoryChange", "HistoryControlRequest", "HistoryControlResult", "HistoryDetail",
+				"HistoryEvent", "HistoryHead", "HistoryImportSummary", "HistoryPage", "HistoryRangeItem",
+				"HistoryRangeReceipt", "HistoryRangeRequest", "HistoryReference", "HistorySummary", "HistoryValue")
+				.stream().map(name -> "#/components/schemas/" + name).toList());
 	}
 
 	private static void assertPhotoRead(JsonNode operation) {

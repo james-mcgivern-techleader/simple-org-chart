@@ -14,8 +14,8 @@ class AdminPersonProfileApiComponentTests extends AdminProfileApiTestSupport {
     @Test void completeViewIncludesHiddenAndArchivedValuesButDirectoryRemainsFiltered()throws Exception {
         var active=field(CustomFieldType.SHORT_TEXT);var archived=field(CustomFieldType.SHORT_TEXT);var multi=field(CustomFieldType.MULTI_SELECT);
         var old=options.saveAndFlush(ProfileFieldOption.create(multi,"Old",0,true));var current=options.saveAndFlush(ProfileFieldOption.create(multi,"Current",1,true));
-        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(active.getId(),"HiddenMarker"),new CustomProfileValueCommand.ShortText(archived.getId(),"ArchiveMarker"),new CustomProfileValueCommand.MultiSelect(multi.getId(),List.of(old.getId(),current.getId()))));
-        profiles.getOrCreate(person.getId());profiles.replaceDocument(person.getId(),new StandardProfileCommand(null,null,"HiddenLocation",null,null,null,null,null,null,null),Set.of(active.getId(),SystemProfileField.LOCATION.id()),0,Set.of(active.getId()),null);
+        custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(active.getId(),"HiddenMarker"),new CustomProfileValueCommand.ShortText(archived.getId(),"ArchiveMarker"),new CustomProfileValueCommand.MultiSelect(multi.getId(),List.of(old.getId(),current.getId()))));
+        profiles.getOrCreate(person.getId());profiles.replaceDocument(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,"HiddenLocation",null,null,null,null,null,null,null),Set.of(active.getId(),SystemProfileField.LOCATION.id()),0,Set.of(active.getId()),null);
         jdbc.update("UPDATE profile_field_definition SET active=false WHERE id=?",archived.getId());jdbc.update("UPDATE profile_field_option SET active=false WHERE id=?",old.getId());
         as(admin,get(path())).andExpect(status().isOk()).andExpect(jsonPath("$.profile.standard.location").value("HiddenLocation"))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("HiddenMarker"))).andExpect(content().string(org.hamcrest.Matchers.containsString("ArchiveMarker")))
@@ -59,9 +59,9 @@ class AdminPersonProfileApiComponentTests extends AdminProfileApiTestSupport {
         var d=field(CustomFieldType.MULTI_SELECT);
         var old=options.saveAndFlush(ProfileFieldOption.create(d,"Archived",0,true));
         var current=options.saveAndFlush(ProfileFieldOption.create(d,"Current",1,true));
-        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.MultiSelect(d.getId(),List.of(old.getId(),current.getId()))));
+        custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.MultiSelect(d.getId(),List.of(old.getId(),current.getId()))));
         jdbc.update("UPDATE profile_field_option SET active=false WHERE id=?",old.getId());
-        custom.removeArchivedValues(person.getId(),List.of(new ArchivedProfileValueRemoval(d.getId(),List.of(old.getId()))));
+        custom.removeArchivedValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new ArchivedProfileValueRemoval(d.getId(),List.of(old.getId()))));
         assertThat(custom.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(d.getId(),List.of(current.getId())));
     }
 

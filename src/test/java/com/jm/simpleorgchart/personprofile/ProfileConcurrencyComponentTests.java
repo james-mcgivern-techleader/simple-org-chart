@@ -129,7 +129,7 @@ class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
         var multi = definitions.saveAndFlush(ProfileFieldDefinition.custom("choices-" + UUID.randomUUID(), "Choices " + UUID.randomUUID(), CustomFieldType.MULTI_SELECT, true));
         var oldOption = options.saveAndFlush(ProfileFieldOption.create(multi,"Old",0,true));
         var activeOption = options.saveAndFlush(ProfileFieldOption.create(multi,"Current",1,true));
-        customValues.replaceActiveValues(personId,java.util.List.of(new CustomProfileValueCommand.ShortText(archived.getId(),"Archive marker"),
+        customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId,java.util.List.of(new CustomProfileValueCommand.ShortText(archived.getId(),"Archive marker"),
                 new CustomProfileValueCommand.MultiSelect(multi.getId(),java.util.List.of(oldOption.getId(),activeOption.getId()))));
         jdbc.update("UPDATE profile_field_definition SET active=false WHERE id=?",archived.getId());
         jdbc.update("UPDATE profile_field_option SET active=false WHERE id=?",oldOption.getId());
@@ -234,6 +234,6 @@ class ProfileConcurrencyComponentTests extends PostgresIntegrationTest {
         return "{\"fullName\":\"" + name + "\",\"jobRoleId\":\"" + roleId + "\",\"profile\":{\"standard\":{\"location\":" + (location == null ? "null" : "\"" + location + "\"") + "},\"customValues\":" + custom + ",\"hiddenDefinitionIds\":" + hidden + "}}";
     }
     Map<String,Object> revisions() {
-        return jdbc.queryForMap("SELECT u.full_name, u.row_version AS user_version, p.row_version AS position_version, pp.row_version AS profile_version, s.organisation_revision, d.directory_text, d.admin_text, (SELECT md5(string_agg(scope || chunk_number || source_text, '|' ORDER BY scope, chunk_number)) FROM directory_person_search_chunk c WHERE c.person_id=u.id) AS search_digest FROM app_user u JOIN org_position p ON p.id=u.position_id JOIN person_profile pp ON pp.person_id=u.id CROSS JOIN application_setup s LEFT JOIN directory_person_search d ON d.person_id=u.id WHERE u.id=?", personId);
+        return jdbc.queryForMap("SELECT u.full_name, u.row_version AS user_version, p.row_version AS position_version, coalesce(pp.row_version,0) AS profile_version, s.organisation_revision, d.directory_text, d.admin_text, (SELECT md5(string_agg(scope || chunk_number || source_text, '|' ORDER BY scope, chunk_number)) FROM directory_person_search_chunk c WHERE c.person_id=u.id) AS search_digest FROM app_user u JOIN org_position p ON p.id=u.position_id LEFT JOIN person_profile pp ON pp.person_id=u.id CROSS JOIN application_setup s LEFT JOIN directory_person_search d ON d.person_id=u.id WHERE u.id=?", personId);
     }
 }

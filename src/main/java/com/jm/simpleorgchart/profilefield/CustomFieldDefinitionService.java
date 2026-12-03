@@ -18,6 +18,7 @@ import com.jm.simpleorgchart.personprofile.PersonCustomFieldValueRepository;
 import com.jm.simpleorgchart.personprofile.PersonFieldVisibilityRepository;
 import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.history.*;
 
 @Service
 @Transactional(readOnly = true)
@@ -31,10 +32,12 @@ public class CustomFieldDefinitionService {
 	private final PersonCustomFieldValueRepository values;
 	private final PersonFieldVisibilityRepository visibility;
 	private final OrganisationWriteGuard writeGuard;
+	private final ProfileFieldHistoryRecorder history;
 
 	public CustomFieldDefinitionService(ProfileFieldDefinitionRepository definitions, ProfileFieldOptionRepository options,
 			PersonCustomFieldValueRepository values, PersonFieldVisibilityRepository visibility, OrganisationWriteGuard writeGuard,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh, ProfileFieldHistoryRecorder history) {
+		this.history=history;
 		this.searchRefresh = searchRefresh;
 		this.definitions = Objects.requireNonNull(definitions); this.options = Objects.requireNonNull(options);
 		this.values = Objects.requireNonNull(values); this.visibility = Objects.requireNonNull(visibility);
@@ -42,11 +45,11 @@ public class CustomFieldDefinitionService {
 	}
 
 	@Transactional
-	public ProfileFieldDefinition create(CustomFieldDefinitionCommand command) {
+	public ProfileFieldDefinition create(OrganisationChangeContext context, CustomFieldDefinitionCommand command) {
 		Objects.requireNonNull(command, "Custom field definition command is required");
 		if (!command.active()) throw new IllegalArgumentException("New custom profile fields must start active");
 		validateOptions(command.type(), command.options());
-		OrganisationWrite write = writeGuard.lock();
+		OrganisationWrite write = writeGuard.lock(context);
 		if (definitions.countByOriginAndActive(ProfileFieldOrigin.CUSTOM, true) >= MAX_ACTIVE_FIELDS) {
 			throw new IllegalStateException("At most 100 active custom profile fields are allowed");
 		}
@@ -57,15 +60,16 @@ public class CustomFieldDefinitionService {
 		for (CustomFieldDefinitionCommand.Option option : command.options()) options.save(ProfileFieldOption.create(definition,
 				option.label(), option.displayOrder(), option.active()));
 		options.flush();
-		write.markChanged();
+		history.created(write,definition);
 		return definition;
 	}
 
 	@Transactional
-	public ProfileFieldDefinition replace(UUID definitionId, CustomFieldDefinitionCommand command, long expectedVersion) {
+	public ProfileFieldDefinition replace(OrganisationChangeContext context, UUID definitionId, CustomFieldDefinitionCommand command, long expectedVersion) {
 		Objects.requireNonNull(command, "Custom field definition command is required");
-		OrganisationWrite write = writeGuard.lock();
+		OrganisationWrite write = writeGuard.lock(context);
 		ProfileFieldDefinition definition = requireCustom(definitionId);
+		var before=history.read(definition);
 		checkVersion(definition, expectedVersion);
 		validateOptions(command.type(), command.options());
 		if (!definition.isActive() && command.active()
@@ -85,37 +89,40 @@ public class CustomFieldDefinitionService {
 		if (!definition.isActive() || !definition.isUserHideable()) visibility.deleteByFieldDefinitionId(definitionId);
 		cleanupRetiredOptionOverrides(definition, existing);
 		searchRefresh.refreshDefinition(definitionId);
-		write.markChanged();
+		visibility.flush();history.replaced(write,before,definition);
 		return definition;
 	}
 
 	@Transactional
-	public ProfileFieldDefinition activate(UUID definitionId, long expectedVersion) {
+	public ProfileFieldDefinition activate(OrganisationChangeContext context, UUID definitionId, long expectedVersion) {
+		writeGuard.lock(context);
 		ProfileFieldDefinition definition = requireCustom(definitionId); checkVersion(definition, expectedVersion);
 		if (definition.isActive()) return definition;
-		return replace(definitionId, new CustomFieldDefinitionCommand(definition.getStableKey(), definition.getCustomFieldType(),
+		return replace(context, definitionId, new CustomFieldDefinitionCommand(definition.getStableKey(), definition.getCustomFieldType(),
 				definition.getLabel(), definition.getHelpText(), definition.getDisplaySection(), definition.getDisplayOrder(), true,
 				definition.isUserHideable(), optionCommands(definitionId)), expectedVersion);
 	}
 
 	@Transactional
-	public ProfileFieldDefinition deactivate(UUID definitionId, long expectedVersion) {
+	public ProfileFieldDefinition deactivate(OrganisationChangeContext context, UUID definitionId, long expectedVersion) {
+		writeGuard.lock(context);
 		ProfileFieldDefinition definition = requireCustom(definitionId); checkVersion(definition, expectedVersion);
 		if (!definition.isActive()) return definition;
-		return replace(definitionId, new CustomFieldDefinitionCommand(definition.getStableKey(), definition.getCustomFieldType(),
+		return replace(context, definitionId, new CustomFieldDefinitionCommand(definition.getStableKey(), definition.getCustomFieldType(),
 				definition.getLabel(), definition.getHelpText(), definition.getDisplaySection(), definition.getDisplayOrder(), false,
 				definition.isUserHideable(), optionCommands(definitionId)), expectedVersion);
 	}
 
 	@Transactional
-	public void delete(UUID definitionId, long expectedVersion) {
-		OrganisationWrite write = writeGuard.lock();
+	public void delete(OrganisationChangeContext context, UUID definitionId, long expectedVersion) {
+		OrganisationWrite write = writeGuard.lock(context);
 		ProfileFieldDefinition definition = requireCustom(definitionId); checkVersion(definition, expectedVersion);
 		if (values.existsByDefinitionId(definitionId) || visibility.existsByFieldDefinitionId(definitionId)) {
 			throw new IllegalStateException("Custom profile field definitions with values or privacy overrides must be deactivated");
 		}
+		var before=history.read(definition);
 		options.deleteAll(options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(definitionId));
-		definitions.delete(definition); definitions.flush(); write.markChanged();
+		definitions.delete(definition); definitions.flush(); history.deleted(write,before);
 	}
 
 	private boolean replaceOptions(ProfileFieldDefinition definition, List<ProfileFieldOption> existing,

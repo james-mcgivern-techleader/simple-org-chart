@@ -39,6 +39,7 @@ public final class OrganisationHistoryEventCodec {
 			Map.entry("person.details-changed", PersonHistoryEvent.DetailsChanged.class),
 			Map.entry("person.roles-changed", PersonHistoryEvent.RolesChanged.class),
 			Map.entry("person.position-changed", PersonHistoryEvent.PositionChanged.class),
+			Map.entry("person.onboarding-changed", PersonHistoryEvent.OnboardingChanged.class),
 			Map.entry("person.deleted", PersonHistoryEvent.Deleted.class),
 			Map.entry("position.created", PositionHistoryEvent.Created.class),
 			Map.entry("position.manager-changed", PositionHistoryEvent.ManagerChanged.class),

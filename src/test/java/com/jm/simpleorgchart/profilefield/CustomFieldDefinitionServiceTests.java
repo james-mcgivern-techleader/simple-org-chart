@@ -29,39 +29,39 @@ class CustomFieldDefinitionServiceTests {
 
 	@Test
 	void rejectsOptionsForNonSelectDefinitionsBeforeWriting() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.history.ProfileFieldHistoryRecorder.class));
 		CustomFieldDefinitionCommand command = new CustomFieldDefinitionCommand("desk", CustomFieldType.SHORT_TEXT,
 				"Desk", null, "CUSTOM", 0, true, true,
 				List.of(new CustomFieldDefinitionCommand.Option(null, "London", 0, true)));
 
-		assertThatThrownBy(() -> service.create(command))
+		assertThatThrownBy(() -> service.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), command))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Only select custom fields may have options");
 	}
 
 	@Test
 	void requiresNewCustomDefinitionsToStartActive() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.history.ProfileFieldHistoryRecorder.class));
 		CustomFieldDefinitionCommand command = new CustomFieldDefinitionCommand("desk", CustomFieldType.SHORT_TEXT,
 				"Desk", null, "CUSTOM", 0, false, true, List.of());
 
-		assertThatThrownBy(() -> service.create(command))
+		assertThatThrownBy(() -> service.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), command))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("New custom profile fields must start active");
 	}
 
 	@Test
 	void omittingAnAlreadyInactiveUsedOptionDoesNotAdvanceTheOrganisationWrite() {
-		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		CustomFieldDefinitionService service = new CustomFieldDefinitionService(definitions, options, values, visibility, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.history.ProfileFieldHistoryRecorder.class));
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("legacyOffice", "Legacy office", CustomFieldType.SINGLE_SELECT, true);
 		ProfileFieldOption archived = ProfileFieldOption.create(definition, "London", 0, false);
-		when(writeGuard.lock()).thenReturn(write);
+		when(writeGuard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(write);
 		when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
 		when(options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(definition.getId())).thenReturn(List.of(archived));
 		when(values.findAllUsingOption(archived.getId())).thenReturn(List.of(org.mockito.Mockito.mock(PersonCustomFieldValue.class)));
 
-		service.replace(definition.getId(), new CustomFieldDefinitionCommand("legacyOffice", CustomFieldType.SINGLE_SELECT,
+		service.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), new CustomFieldDefinitionCommand("legacyOffice", CustomFieldType.SINGLE_SELECT,
 				"Legacy office", null, "CUSTOM", 0, true, true, List.of()), 0);
 
-		verify(write, never()).markChanged();
+		verify(write, never()).record(org.mockito.ArgumentMatchers.any());
 		verify(definitions, never()).saveAndFlush(definition);
 	}
 }

@@ -28,14 +28,14 @@ class CustomProfileValueServiceTests {
 
 	@Test
 	void rejectsNonCanonicalDecimalBeforePersistingAValue() {
-		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.empty());
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("budget", "Budget", CustomFieldType.DECIMAL, true);
 		org.mockito.Mockito.when(users.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(true);
 		org.mockito.Mockito.when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
 		org.mockito.Mockito.when(values.findAllByPersonIdOrderByDefinitionId(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-		org.mockito.Mockito.when(writeGuard.lock()).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));
+		org.mockito.Mockito.when(writeGuard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));
 
-		assertThatThrownBy(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
+		assertThatThrownBy(() -> service.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), java.util.UUID.randomUUID(),
 				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "1e3"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Decimal must be a plain canonical decimal string");
 	}
@@ -46,19 +46,19 @@ class CustomProfileValueServiceTests {
 		ProfileFieldDefinition definition = ProfileFieldDefinition.custom("decimal-boundary", "Decimal boundary", CustomFieldType.DECIMAL, true);
 		org.mockito.Mockito.when(definitions.findById(definition.getId())).thenReturn(java.util.Optional.of(definition));
 
-		assertThatCode(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
+		assertThatCode(() -> service.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), java.util.UUID.randomUUID(),
 				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "12345678901234567890.1234567890"))))
 				.doesNotThrowAnyException();
-		assertThatThrownBy(() -> service.replaceActiveValues(java.util.UUID.randomUUID(),
+		assertThatThrownBy(() -> service.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), java.util.UUID.randomUUID(),
 				List.of(new CustomProfileValueCommand.Decimal(definition.getId(), "123456789012345678901.123456789"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Decimal must be canonical NUMERIC(30,10)");
 	}
 
 	private CustomProfileValueService decimalService() {
-		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class));
+		CustomProfileValueService service = new CustomProfileValueService(values, definitions, options, visibility, users, writeGuard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.empty());
 		org.mockito.Mockito.when(users.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(true);
 		org.mockito.Mockito.when(values.findAllByPersonIdOrderByDefinitionId(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-		org.mockito.Mockito.when(writeGuard.lock()).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));
+		org.mockito.Mockito.when(writeGuard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(org.mockito.Mockito.mock(com.jm.simpleorgchart.setup.OrganisationWrite.class));
 		return service;
 	}
 }

@@ -188,13 +188,14 @@ class StructuralHistoryComponentTests extends PostgresIntegrationTest {
 		jdbc.update("INSERT INTO person_profile(person_id,preferred_name) VALUES(?,?)", person.getId(), "Preferred");
 		jdbc.update("INSERT INTO person_custom_field_value(id,person_id,definition_id,custom_value_type,short_text_value) VALUES(?,?,?,'SHORT_TEXT','Private value')", UUID.randomUUID(), person.getId(), fieldId);
 		jdbc.update("INSERT INTO person_field_visibility(id,person_id,field_definition_id,visibility) VALUES(?,?,?,'HIDDEN_FROM_DIRECTORY')", UUID.randomUUID(), person.getId(), fieldId);
-		jdbc.update("INSERT INTO person_photo(person_id,image_bytes,digest) VALUES(?,decode('010203','hex'),repeat('a',64))", person.getId());
+		String digest=OrganisationHistoryBlobStoreTests.digest(new byte[]{1,2,3});
+		jdbc.update("INSERT INTO person_photo(person_id,image_bytes,digest) VALUES(?,decode('010203','hex'),?)", person.getId(),digest);
 		people.replace(context, person.getId(), new UserCommand("Renamed", "renamed@example.com", position.getId(), Set.of(UserRole.USER)));
 		var replaced = (PersonHistoryEvent.DetailsChanged) events().getFirst();
 		assertThat(replaced.previous().profile().preferredName()).isEqualTo("Preferred");
 		assertThat(replaced.current().customValues()).containsExactly(new com.jm.simpleorgchart.personprofile.CustomProfileValue.ShortText(fieldId, "Private value"));
 		assertThat(replaced.current().hiddenFields()).containsExactly(new OrganisationHistoryState.HiddenField(fieldId));
-		assertThat(replaced.current().photo()).isEqualTo(new OrganisationHistoryState.PhotoDigest("a".repeat(64)));
+		assertThat(replaced.current().photo()).isEqualTo(new OrganisationHistoryState.PhotoDigest(digest));
 		people.delete(context, person.getId());
 		assertThat(((PersonHistoryEvent.Deleted) events().getFirst()).previous()).isEqualTo(replaced.current());
 	}

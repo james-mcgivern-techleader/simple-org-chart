@@ -121,7 +121,7 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 		User user = users.saveAndFlush(User.provision(
 				"Provisioned", EmailAddress.of("person@example.com"), Set.of(UserRole.USER, UserRole.ADMIN)));
 
-		UserProfileResponse completed = profileService.update(user.getId(), new UserProfileCommand(
+		UserProfileResponse completed = profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand(
 				"Completed Person", manager.getId(), team.getId(), initialRole.getId(), " Supplier "));
 
 		UUID positionId = completed.positionId();
@@ -133,7 +133,7 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 		assertThat(positions.count()).isEqualTo(2);
 		assertThat(users.findByPositionId(positionId)).map(User::getId).contains(user.getId());
 
-		UserProfileResponse updated = profileService.update(user.getId(), new UserProfileCommand(
+		UserProfileResponse updated = profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand(
 				"Updated Person", null, null, replacementRole.getId(), null));
 
 		assertThat(updated.positionId()).isEqualTo(positionId);
@@ -158,12 +158,12 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 				Set.of(UserRole.USER, UserRole.ADMIN)));
 		StateSnapshot before = snapshot(user.getId());
 
-		assertThatThrownBy(() -> profileService.update(user.getId(), new UserProfileCommand(
+		assertThatThrownBy(() -> profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand(
 				"Changed for missing team", child.getId(), UUID.randomUUID(), changedRole.getId(), null)))
 				.isInstanceOf(TeamNotFoundException.class);
 		assertThat(snapshot(user.getId())).isEqualTo(before);
 
-		assertThatThrownBy(() -> profileService.update(user.getId(), new UserProfileCommand(
+		assertThatThrownBy(() -> profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand(
 				"Changed for cycle", child.getId(), changedTeam.getId(), changedRole.getId(), null)))
 				.isInstanceOf(PositionReportingCycleException.class);
 		assertThat(snapshot(user.getId())).isEqualTo(before);
@@ -177,7 +177,7 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 				"Provisioned", EmailAddress.of("provisioned@example.com"), Set.of(UserRole.USER)));
 		StateSnapshot before = snapshot(provisioned.getId());
 
-		assertThatThrownBy(() -> profileService.update(provisioned.getId(), new UserProfileCommand(
+		assertThatThrownBy(() -> profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), provisioned.getId(), new UserProfileCommand(
 				"Attempted completion", existing.getId(), UUID.randomUUID(), role.getId(), "New Supplier")))
 				.isInstanceOf(TeamNotFoundException.class);
 
@@ -194,7 +194,7 @@ class UserOccupancyComponentTests extends PostgresIntegrationTest {
 		users.saveAndFlush(user);
 		long before = revision();
 
-		UserProfileResponse response = profileService.update(user.getId(), new UserProfileCommand(
+		UserProfileResponse response = profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand(
 				"Person", null, null, role.getId(), " Supplier "));
 
 		assertThat(response.positionId()).isEqualTo(position.getId());

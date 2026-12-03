@@ -46,14 +46,14 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         User person = person("Élodie O'Reilly", "elodie@example.test", manager.getPositionId(), role, team);
         User peer = person("Peerword", "peer@example.test", manager.getPositionId(), role, team);
         User report = person("Reportword", "report@example.test", person.getPositionId(), role, team);
-        profiles.replaceStandard(person.getId(), new StandardProfileCommand(null,null,null,null,"+44 20 7946 0018",null,"Kubernetes proseword",List.of("skillword"),List.of("expertword"), List.of(new StandardProfileCommand.Link(null,ProfileLinkType.OTHER,"Portfolio","https://example.test/portfolio"))), Set.of(), 0);
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), new StandardProfileCommand(null,null,null,null,"+44 20 7946 0018",null,"Kubernetes proseword",List.of("skillword"),List.of("expertword"), List.of(new StandardProfileCommand.Link(null,ProfileLinkType.OTHER,"Portfolio","https://example.test/portfolio"))), Set.of(), 0);
         for (String term : List.of("ÉLODIE", "O'Reilly", "elodie@example.test", "44207946", "https://example.test/portfolio", "proseword", "skillword", "expertword", "Engineer", "Platform", "Bossword")) {
             assertThat(ids(term, DirectorySearchDocument.Scope.DIRECTORY)).as(term).contains(person.getId());
         }
         var current = profiles.getOrCreate(person.getId());
         var hiddenCommand = new StandardProfileCommand(null,null,null,null,"+44 20 7946 0018",null,"Kubernetes proseword",List.of("skillword"),List.of("expertword"),
             List.of(new StandardProfileCommand.Link(current.links().getFirst().id(),ProfileLinkType.OTHER,"Portfolio","https://example.test/portfolio")));
-        profiles.replaceStandard(person.getId(),hiddenCommand,Set.of(SystemProfileField.PHONE.id(),SystemProfileField.EMAIL.id(),SystemProfileField.SKILLS.id(),SystemProfileField.EXPERTISE.id(),SystemProfileField.LINKS.id()),current.version());
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),hiddenCommand,Set.of(SystemProfileField.PHONE.id(),SystemProfileField.EMAIL.id(),SystemProfileField.SKILLS.id(),SystemProfileField.EXPERTISE.id(),SystemProfileField.LINKS.id()),current.version());
         for (String term : List.of("44207946","elodie@example.test","skillword","expertword","https://example.test/portfolio")) {
             assertThat(ids(term,DirectorySearchDocument.Scope.DIRECTORY)).doesNotContain(person.getId());
             assertThat(ids(term,DirectorySearchDocument.Scope.ADMIN)).contains(person.getId());
@@ -63,12 +63,12 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     }
     @Test void hideIsAtomicAcrossTwoSessionsAndCannotAffectDirectoryRankCountOrSnippet() throws Exception {
         User person = simplePerson("Jamie");
-        var profile = profiles.replaceStandard(person.getId(), standard("secretword secretword", null), Set.of(), 0);
+        var profile = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard("secretword secretword", null), Set.of(), 0);
         var before = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("Jamie", 0, 25));
         CountDownLatch written = new CountDownLatch(1), commit = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
             Future<?> writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                profiles.replaceStandard(person.getId(), standard("secretword secretword", null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), profile.version());
+                profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard("secretword secretword", null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), profile.version());
                 written.countDown();
                 try { if (!commit.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out"); }
                 catch (InterruptedException ex) { throw new RuntimeException(ex); }
@@ -87,33 +87,33 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(after.items().getFirst().rank()).isEqualTo(before.items().getFirst().rank());
         assertThat(after.items().getFirst().snippet()).doesNotContain("secretword");
         var hidden = profiles.getOrCreate(person.getId());
-        var visible = profiles.replaceStandard(person.getId(), standard("secretword", null), Set.of(), hidden.version());
+        var visible = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard("secretword", null), Set.of(), hidden.version());
         assertThat(ids("secretword", DirectorySearchDocument.Scope.DIRECTORY)).contains(person.getId());
-        profiles.replaceStandard(person.getId(), standard(null, null), Set.of(), visible.version());
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard(null, null), Set.of(), visible.version());
         assertThat(ids("secretword", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
     }
     @Test void customOptionRenameRetirementPolicyAndValueClearRefreshBothScopes() {
         User person = simplePerson("Customperson");
-        var def = definitions.create(definition(true, true, List.of(new CustomFieldDefinitionCommand.Option(null, "Oldchoice", 0, true))));
+        var def = definitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition(true, true, List.of(new CustomFieldDefinitionCommand.Option(null, "Oldchoice", 0, true))));
         UUID option = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(def.getId()).getFirst().getId();
-        values.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(def.getId(), option)));
+        values.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(def.getId(), option)));
         assertThat(ids("Oldchoice", DirectorySearchDocument.Scope.DIRECTORY)).contains(person.getId());
-        def = definitions.replace(def.getId(), definition(true, true, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
+        def = definitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), definition(true, true, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
         assertThat(ids("Oldchoice", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.DIRECTORY)).contains(person.getId());
         // Custom privacy command is delivered in Task 5. Seed its current persisted representation here.
         jdbc.update("INSERT INTO person_field_visibility(id,person_id,field_definition_id,visibility) VALUES (?,?,?,'HIDDEN_FROM_DIRECTORY')", UUID.randomUUID(), person.getId(), def.getId());
-        def = definitions.replace(def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
+        def = definitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.DIRECTORY)).contains(person.getId());
-        def = definitions.replace(def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, false))), def.getVersion());
+        def = definitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, false))), def.getVersion());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
-        def = definitions.replace(def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
+        def = definitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), definition(true, false, List.of(new CustomFieldDefinitionCommand.Option(option, "Newchoice", 0, true))), def.getVersion());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.DIRECTORY)).contains(person.getId());
-        def = definitions.deactivate(def.getId(), def.getVersion());
+        def = definitions.deactivate(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), def.getVersion());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
-        def = definitions.activate(def.getId(), def.getVersion());
+        def = definitions.activate(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), def.getId(), def.getVersion());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.ADMIN)).contains(person.getId());
-        values.replaceAllValues(person.getId(), List.of());
+        values.replaceAllValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of());
         assertThat(ids("Newchoice", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
     }
     @Test void structuralMutationsRefreshManagerDependentsAndDeletionRemovesProjection() {
@@ -141,16 +141,16 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("before@example.test", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
         assertThat(ids("after@example.test", DirectorySearchDocument.Scope.DIRECTORY)).contains(user.getId());
         UUID role = roles.create(administrator(), "Completerole").getId();
-        identityProfiles.update(user.getId(), new UserProfileCommand("Completedword", null, null, role));
+        identityProfiles.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), new UserProfileCommand("Completedword", null, null, role));
         assertThat(ids("Completedword Completerole", DirectorySearchDocument.Scope.DIRECTORY)).contains(user.getId());
     }
     @Test void noOpProfileAndStructuralWritesDoNotRewriteProjectionOrAdvanceRevision() {
         UUID role = roles.create(administrator(), "Engineer").getId(), team = teams.create(administrator(), "Platform", "#ffffff").getId();
         var person = person("Noopword", "noop@example.test", null, role, team);
-        var profile = profiles.replaceStandard(person.getId(), standard("prose", null), Set.of(), 0);
+        var profile = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard("prose", null), Set.of(), 0);
         long revision = jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class);
         String version = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
-        profiles.replaceStandard(person.getId(), standard("prose", null), Set.of(), profile.version());
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard("prose", null), Set.of(), profile.version());
         users.assignPosition(administrator(), person.getId(), person.getPositionId());
         positions.replace(administrator(), person.getPositionId(), new PositionCommand(null, team, role));
         teams.replace(administrator(), team, "Platform", "#ffffff"); roles.replace(administrator(), role, "Engineer");
@@ -164,9 +164,9 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
             List.of(), List.of(), List.of(new StandardProfileCommand.Link(null, ProfileLinkType.OTHER,
                 "Portfolio", "https://example.test/portfolio")));
         long initialRevision = jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class);
-        var first = profiles.replaceStandard(person.getId(), newLink, Set.of(), 0);
+        var first = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), newLink, Set.of(), 0);
         String firstProjectionVersion = jdbc.queryForObject("SELECT xmin::text FROM directory_person_search WHERE person_id=?", String.class, person.getId());
-        var second = profiles.replaceStandard(person.getId(), newLink, Set.of(), first.version());
+        var second = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), newLink, Set.of(), first.version());
 
         assertThat(second.links().getFirst().id()).isNotEqualTo(first.links().getFirst().id());
         assertThat(second.version()).isGreaterThan(first.version());
@@ -179,7 +179,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         var retained = new StandardProfileCommand(null, null, null, null, null, null, null,
             List.of(), List.of(), List.of(new StandardProfileCommand.Link(second.links().getFirst().id(),
                 ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio")));
-        var unchanged = profiles.replaceStandard(person.getId(), retained, Set.of(), second.version());
+        var unchanged = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), retained, Set.of(), second.version());
 
         assertThat(unchanged).isEqualTo(second);
         assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(initialRevision + 2);
@@ -187,7 +187,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     }
     @Test void expertiseOnlyWritesCommitProfileRevisionAndBothSearchScopesAtomically() throws Exception {
         var person = simplePerson("Expertiseperson");
-        var initial = profiles.replaceStandard(person.getId(), new StandardProfileCommand(null, null, null, null, null, null, null,
+        var initial = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), new StandardProfileCommand(null, null, null, null, null, null, null,
             List.of(), List.of(), List.of(new StandardProfileCommand.Link(null, ProfileLinkType.OTHER,
                 "Portfolio", "https://example.test/portfolio"))), Set.of(), 0);
         var ownedLinks = List.of(new StandardProfileCommand.Link(initial.links().getFirst().id(), ProfileLinkType.OTHER,
@@ -201,7 +201,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
             CountDownLatch written = new CountDownLatch(1), commit = new CountDownLatch(1);
             try (var executor = Executors.newSingleThreadExecutor()) {
                 Future<PersonProfileSnapshot> writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                    var result = profiles.replaceStandard(person.getId(), expertise(next, ownedLinks), Set.of(), before.version());
+                    var result = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), expertise(next, ownedLinks), Set.of(), before.version());
                     written.countDown();
                     try { if (!commit.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out"); }
                     catch (InterruptedException ex) { throw new RuntimeException(ex); }
@@ -225,7 +225,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
             assertThat(committedProjectionVersion).isNotEqualTo(projectionVersion);
             assertExpertiseSearch(person.getId(), next);
 
-            var normalizedNoop = profiles.replaceStandard(person.getId(),
+            var normalizedNoop = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),
                 expertise(next.stream().map(value -> " " + value + " ").toList(), ownedLinks), Set.of(), current.version());
             assertThat(normalizedNoop).isEqualTo(current);
             assertThat(jdbc.queryForObject("SELECT organisation_revision FROM application_setup", Long.class)).isEqualTo(revision + 1);
@@ -247,7 +247,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         UUID role = roles.create(administrator(), "Engineer").getId();
         User first = person("Sameword", "first@example.test", null, role, null);
         User second = person("Sameword", "second@example.test", null, role, null);
-        var profile = profiles.replaceStandard(second.getId(), standard("Sameword Sameword secretword", null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), 0);
+        var profile = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), second.getId(), standard("Sameword Sameword secretword", null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), 0);
         var page = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("Sameword",0,1));
         var next = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("Sameword",1,1));
         assertThat(page.total()).isEqualTo(2); assertThat(page.items()).hasSize(1);
@@ -259,7 +259,7 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
         assertThat(ids("! | & :* ' \\ ()", DirectorySearchDocument.Scope.DIRECTORY)).isEmpty();
         assertThat(ids("sameword missingword", DirectorySearchDocument.Scope.DIRECTORY)).isEmpty();
         var tx = new TransactionTemplate(transactions);
-        tx.executeWithoutResult(status -> { profiles.replaceStandard(second.getId(), standard("rollbackword",null),Set.of(),profile.version()); status.setRollbackOnly(); });
+        tx.executeWithoutResult(status -> { profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), second.getId(), standard("rollbackword",null),Set.of(),profile.version()); status.setRollbackOnly(); });
         assertThat(ids("rollbackword", DirectorySearchDocument.Scope.ADMIN)).isEmpty();
         assertThat(ids("secretword", DirectorySearchDocument.Scope.ADMIN)).contains(second.getId());
     }
@@ -271,11 +271,11 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
     @Test void analyzerWordsSurviveOversizedTokenBoundariesAndRespectPrivacy() {
         User person = simplePerson("Boundaryperson");
         String prose = "a".repeat(250) + "-needle-" + "b".repeat(1300);
-        var profile = profiles.replaceStandard(person.getId(), standard(prose, null), Set.of(), 0);
+        var profile = profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard(prose, null), Set.of(), 0);
         var visible = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("needle", 0, 25));
         assertThat(visible.items()).extracting(DirectorySearchDocument::personId).containsExactly(person.getId());
         assertThat(visible.items().getFirst().snippet()).contains("needle");
-        profiles.replaceStandard(person.getId(), standard(prose, null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), profile.version());
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard(prose, null), Set.of(SystemProfileField.RESPONSIBILITIES.id()), profile.version());
         var hidden = search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("needle", 0, 25));
         assertThat(hidden.items()).isEmpty(); assertThat(hidden.total()).isZero();
         var admin = search.search(DirectorySearchDocument.Scope.ADMIN, DirectorySearchQuery.of("needle", 0, 25));
@@ -285,14 +285,14 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
             .items().getFirst().snippet()).doesNotContain("needle");
         var hiddenProfile = profiles.getOrCreate(person.getId());
         String unicode = "漢".repeat(250) + "-uniqueword-" + "語".repeat(1300);
-        profiles.replaceStandard(person.getId(), standard(unicode, null), Set.of(), hiddenProfile.version());
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), standard(unicode, null), Set.of(), hiddenProfile.version());
         assertThat(ids("uniqueword", DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(search.search(DirectorySearchDocument.Scope.DIRECTORY, DirectorySearchQuery.of("uniqueword", 0, 25))
             .items().getFirst().snippet()).contains("uniqueword");
     }
     @Test void legalLongUnicodeTextIsNotDroppedByPostgresLexemeLimit() {
         User person = simplePerson("Longtokenword");
-        profiles.replaceStandard(person.getId(),standard("漢".repeat(2000),null),Set.of(),0);
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),standard("漢".repeat(2000),null),Set.of(),0);
         assertThat(ids("漢".repeat(20),DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).contains("漢".repeat(2000));
     }
@@ -304,10 +304,13 @@ class DirectorySearchProjectionComponentTests extends PostgresIntegrationTest {
             + "lpad(((n-1)*50+m)::text,10,'0') || repeat('漢',190),m FROM generate_series(1,100) n CROSS JOIN generate_series(1,50) m");
         jdbc.update("INSERT INTO person_custom_field_value(id,person_id,definition_id,custom_value_type) SELECT md5('value'||n)::uuid,?,md5('def'||n)::uuid,'MULTI_SELECT' FROM generate_series(1,100) n",person.getId());
         jdbc.execute("INSERT INTO person_custom_field_value_option(id,value_id,definition_id,option_id) SELECT md5('selection'||n||'x'||m)::uuid,md5('value'||n)::uuid,md5('def'||n)::uuid,md5('opt'||n||'x'||m)::uuid FROM generate_series(1,100) n CROSS JOIN generate_series(1,50) m");
-        profiles.replaceStandard(person.getId(),standard("sentinelword",null),Set.of(),0);
+        profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),standard("sentinelword",null),Set.of(),0);
         assertThat(ids("0000000001 0000005000 sentinelword",DirectorySearchDocument.Scope.DIRECTORY)).containsExactly(person.getId());
         assertThat(jdbc.queryForObject("SELECT octet_length(admin_text) FROM directory_person_search WHERE person_id=?",Integer.class,person.getId())).isGreaterThan(2_900_000);
         assertThat(jdbc.queryForObject("SELECT max(pg_column_size(document)) FROM directory_person_search_chunk",Integer.class)).isLessThan(1_048_575);
+        users.delete(administrator(),person.getId());
+        assertThat(ids("Maximumword",DirectorySearchDocument.Scope.ADMIN)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE id=?",Long.class,person.getId())).isZero();
     }
     private User simplePerson(String name) { return person(name, name.toLowerCase()+"@example.test", null, roles.create(administrator(), "Engineer").getId(), null); }
     private User person(String name, String email, UUID manager, UUID role, UUID team) {

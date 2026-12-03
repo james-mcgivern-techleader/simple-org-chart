@@ -104,7 +104,7 @@ class DirectoryNonDisclosureTests extends PostgresIntegrationTest {
 		admin = person("Release Administrator", "release-admin@example.test", Set.of(UserRole.USER, UserRole.ADMIN), role);
 		reader = person("Release Reader", "release-reader@example.test", Set.of(UserRole.USER), role);
 		subject = person("Release Subject", "release-subject@example.test", Set.of(UserRole.USER), role);
-		profiles.replaceStandard(subject.getId(), new StandardProfileCommand(HIDDEN, HIDDEN, HIDDEN, "Europe/London",
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), subject.getId(), new StandardProfileCommand(HIDDEN, HIDDEN, HIDDEN, "Europe/London",
 				"+44 20 7000 0000", HIDDEN, HIDDEN, List.of(HIDDEN), List.of(HIDDEN), List.of()),
 				Set.of(SystemProfileField.PREFERRED_NAME.id(), SystemProfileField.PRONOUNS.id(),
 						SystemProfileField.LOCATION.id(), SystemProfileField.TIME_ZONE.id(),

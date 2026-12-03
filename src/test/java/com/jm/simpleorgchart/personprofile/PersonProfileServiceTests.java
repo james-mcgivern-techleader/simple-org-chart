@@ -50,8 +50,9 @@ class PersonProfileServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, refresh, photos);
-		lenient().when(writeGuard.lock()).thenReturn(write);
+		service = new PersonProfileService(profiles, visibility, catalogue, users, writeGuard, refresh, photos, com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.profiles(profiles, visibility, users));
+		lenient().when(writeGuard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(write);
+		lenient().when(profiles.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
 	@Test
@@ -62,15 +63,15 @@ class PersonProfileServiceTests {
 		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
 		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
 
-		PersonProfileSnapshot visible = service.replaceStandard(personId, command("+44 20 7946 0018"), Set.of(), 0);
+		PersonProfileSnapshot visible = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, command("+44 20 7946 0018"), Set.of(), 0);
 
 		assertThat(visible.hiddenDefinitionIds()).isEmpty();
 		assertThat(visible.phone()).isEqualTo("+44 20 7946 0018");
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 
 		when(catalogue.require(SystemProfileField.MANAGER_CHAIN.id()))
 				.thenReturn(ProfileFieldDefinition.system(SystemProfileField.MANAGER_CHAIN));
-		assertThatThrownBy(() -> service.replaceStandard(personId, command("+44 20 7946 0018"),
+		assertThatThrownBy(() -> service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, command("+44 20 7946 0018"),
 				Set.of(SystemProfileField.MANAGER_CHAIN.id()), 0))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile field is not user-hideable");
 	}
@@ -85,19 +86,19 @@ class PersonProfileServiceTests {
 		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
 		when(visibility.findAllByPersonId(personId)).thenReturn(List.of(phoneHidden));
 
-		PersonProfileSnapshot cleared = service.replaceStandard(personId, command(null), Set.of(), 0);
+		PersonProfileSnapshot cleared = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, command(null), Set.of(), 0);
 
 		assertThat(cleared.phone()).isNull();
 		assertThat(cleared.hiddenDefinitionIds()).isEmpty();
 		verify(visibility).deleteByPersonId(personId);
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 
 		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
 		clearInvocations(profiles);
 		clearInvocations(write);
-		service.replaceStandard(personId, command(null), Set.of(), cleared.version());
+		service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, command(null), Set.of(), cleared.version());
 		verify(profiles, never()).saveAndFlush(any());
-		verify(write, never()).markChanged();
+		verify(write, never()).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -106,10 +107,10 @@ class PersonProfileServiceTests {
 		PersonProfile profile = PersonProfile.create(personId);
 		when(profiles.findById(personId)).thenReturn(Optional.of(profile));
 
-		assertThatThrownBy(() -> service.replaceStandard(personId, command("+44 20 7946 0018"), Set.of(), 7))
+		assertThatThrownBy(() -> service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, command("+44 20 7946 0018"), Set.of(), 7))
 				.isInstanceOf(IllegalStateException.class).hasMessage("Profile version does not match");
 		verify(visibility, never()).deleteByPersonId(any());
-		verify(write, never()).markChanged();
+		verify(write, never()).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -124,7 +125,7 @@ class PersonProfileServiceTests {
 		when(catalogue.require(SystemProfileField.LINKS.id())).thenReturn(ProfileFieldDefinition.system(SystemProfileField.LINKS));
 		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
 
-		PersonProfileSnapshot result = service.replaceStandard(personId, commandWithLinks(List.of(
+		PersonProfileSnapshot result = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, commandWithLinks(List.of(
 				new StandardProfileCommand.Link(linkId, ProfileLinkType.LINKEDIN, "Updated portfolio", "https://example.test/updated"))),
 				Set.of(SystemProfileField.LINKS.id()), 0);
 
@@ -133,7 +134,7 @@ class PersonProfileServiceTests {
 			assertThat(link.id()).isEqualTo(linkId);
 			assertThat(link.label()).isEqualTo("Updated portfolio");
 		});
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test
@@ -146,8 +147,8 @@ class PersonProfileServiceTests {
 		StandardProfileCommand newLink = commandWithLinks(List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio")));
 
-		PersonProfileSnapshot first = service.replaceStandard(personId, newLink, Set.of(), 0);
-		PersonProfileSnapshot second = service.replaceStandard(personId, newLink, Set.of(), first.version());
+		PersonProfileSnapshot first = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, newLink, Set.of(), 0);
+		PersonProfileSnapshot second = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, newLink, Set.of(), first.version());
 
 		assertThat(second.links()).singleElement().satisfies(link -> {
 			assertThat(link.id()).isNotEqualTo(first.links().getFirst().id());
@@ -155,21 +156,21 @@ class PersonProfileServiceTests {
 			assertThat(link.url()).isEqualTo("https://example.test/portfolio");
 		});
 		verify(refresh, times(2)).refreshPerson(personId);
-		verify(write, times(2)).markChanged();
+		verify(write, times(2)).record(org.mockito.ArgumentMatchers.any());
 
 		UUID retainedId = second.links().getFirst().id();
-		PersonProfileSnapshot unchanged = service.replaceStandard(personId, commandWithLinks(List.of(
+		PersonProfileSnapshot unchanged = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, commandWithLinks(List.of(
 				new StandardProfileCommand.Link(retainedId, ProfileLinkType.OTHER, " Portfolio ", "https://example.test/portfolio"))),
 				Set.of(), second.version());
 
 		assertThat(unchanged).isEqualTo(second);
-		assertThatThrownBy(() -> service.replaceStandard(personId, commandWithLinks(List.of(
+		assertThatThrownBy(() -> service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, commandWithLinks(List.of(
 				new StandardProfileCommand.Link(first.links().getFirst().id(), ProfileLinkType.OTHER, "Portfolio", "https://example.test/portfolio"))),
 				Set.of(), second.version()))
 				.isInstanceOf(IllegalArgumentException.class);
 		verify(profiles, times(2)).saveAndFlush(profile);
 		verify(refresh, times(2)).refreshPerson(personId);
-		verify(write, times(2)).markChanged();
+		verify(write, times(2)).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	@ParameterizedTest
@@ -185,20 +186,20 @@ class PersonProfileServiceTests {
 		when(users.findById(personId)).thenReturn(Optional.of(User.provision("Jamie", EmailAddress.of("jamie@example.test"), Set.of(UserRole.USER))));
 		when(visibility.findAllByPersonId(personId)).thenReturn(List.of());
 
-		var changed = service.replaceStandard(personId, commandWithExpertise(after, ownedLinks), Set.of(), 0);
+		var changed = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId, commandWithExpertise(after, ownedLinks), Set.of(), 0);
 
 		assertThat(changed.expertise()).isEqualTo(after.isEmpty() ? List.of() : List.of(after));
 		verify(profiles).saveAndFlush(profile);
 		verify(refresh).refreshPerson(personId);
-		verify(write).markChanged();
+		verify(write).record(org.mockito.ArgumentMatchers.any());
 
-		var unchanged = service.replaceStandard(personId,
+		var unchanged = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), personId,
 				commandWithExpertise(after.isEmpty() ? "" : " " + after + " ", ownedLinks), Set.of(), changed.version());
 
 		assertThat(unchanged).isEqualTo(changed);
 		verify(profiles, times(1)).saveAndFlush(profile);
 		verify(refresh, times(1)).refreshPerson(personId);
-		verify(write, times(1)).markChanged();
+		verify(write, times(1)).record(org.mockito.ArgumentMatchers.any());
 	}
 
 	private static StandardProfileCommand commandWithExpertise(String expertise, List<StandardProfileCommand.Link> links) {

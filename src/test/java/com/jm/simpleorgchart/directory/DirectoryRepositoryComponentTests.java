@@ -57,8 +57,8 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 		User contractor = person("Contractor", "contractor@example.test", null, team, role, Set.of(UserRole.USER), "Acme");
 		User administrator = person("Administrator", "admin@example.test", null, team, role, Set.of(UserRole.USER, UserRole.ADMIN));
 		User hidden = person("Hidden", "hidden@example.test", null, team, role, Set.of(UserRole.USER));
-		profiles.replaceStandard(employee.getId(), standard("Em"), Set.of(), 0);
-		profiles.replaceStandard(hidden.getId(), standard(null), Set.of(SystemProfileField.EMAIL.id()), 0);
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), employee.getId(), standard("Em"), Set.of(), 0);
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), hidden.getId(), standard(null), Set.of(SystemProfileField.EMAIL.id()), 0);
 		var provisioned = provisioning.provision(new com.jm.simpleorgchart.auth.OidcIdentity(
 				"https://issuer.example.test", "directory-provisioned", "provisioned@example.test", true, "Provisioned", null, null));
 
@@ -100,7 +100,7 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 		User manager = person("Manager", "manager@example.test", null, team, role, Set.of(UserRole.USER));
 		User hidden = person("Hidden Full", "hidden@example.test", manager.getPositionId(), team, role, Set.of(UserRole.USER));
 		User peer = person("Peer", "peer@example.test", manager.getPositionId(), team, role, Set.of(UserRole.USER));
-		profiles.replaceStandard(hidden.getId(), standard("Secret Friendly"), Set.of(SystemProfileField.PREFERRED_NAME.id()), 0);
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), hidden.getId(), standard("Secret Friendly"), Set.of(SystemProfileField.PREFERRED_NAME.id()), 0);
 
 		assertThat(directory.search(new DirectoryPageRequest("Hidden", 0, 25)).items().getFirst().friendlyName()).isEqualTo("Hidden Full");
 		assertThat(directory.get(hidden.getId()).orElseThrow().friendlyName()).isEqualTo("Hidden Full");
@@ -156,15 +156,15 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 		UUID singleOption = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(single.getId()).getFirst().getId();
 		UUID multiOption = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(multi.getId()).getFirst().getId();
 		UUID archivedOption = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(archived.getId()).getFirst().getId();
-		customValues.replaceAllValues(person.getId(), List.of(
+		customValues.replaceAllValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(
 				new CustomProfileValueCommand.ShortText(shortText.getId(), "Short"), new CustomProfileValueCommand.LongText(longText.getId(), "Long"),
 				new CustomProfileValueCommand.Decimal(decimal.getId(), "12.50"), new CustomProfileValueCommand.BooleanValue(bool.getId(), false),
 				new CustomProfileValueCommand.CalendarDate(date.getId(), java.time.LocalDate.of(2026, 1, 2)), new CustomProfileValueCommand.HttpsUrl(url.getId(), "https://example.test"),
 				new CustomProfileValueCommand.Email(email.getId(), "custom@example.test"), new CustomProfileValueCommand.Phone(phone.getId(), "+44 20 7946 0018"),
 				new CustomProfileValueCommand.SingleSelect(single.getId(), singleOption), new CustomProfileValueCommand.MultiSelect(multi.getId(), List.of(multiOption)),
 				new CustomProfileValueCommand.SingleSelect(archived.getId(), archivedOption), new CustomProfileValueCommand.ShortText(inactive.getId(), "Retired")));
-		definitions.deactivate(inactive.getId(), inactive.getVersion());
-		definitions.replace(archived.getId(), new CustomFieldDefinitionCommand("customArchived", CustomFieldType.SINGLE_SELECT, "Field customArchived", null,
+		definitions.deactivate(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), inactive.getId(), inactive.getVersion());
+		definitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), archived.getId(), new CustomFieldDefinitionCommand("customArchived", CustomFieldType.SINGLE_SELECT, "Field customArchived", null,
 				"CUSTOM", 0, true, true, List.of(new CustomFieldDefinitionCommand.Option(archivedOption, "Old", 0, false))), archived.getVersion());
 
 		var fields = directory.get(person.getId()).orElseThrow().fields();
@@ -186,6 +186,6 @@ class DirectoryRepositoryComponentTests extends PostgresIntegrationTest {
 		return new StandardProfileCommand(preferredName, null, null, null, null, null, null, List.of(), List.of(), List.of());
 	}
 	private ProfileFieldDefinition definition(String key, CustomFieldType type, List<CustomFieldDefinitionCommand.Option> options) {
-		return definitions.create(new CustomFieldDefinitionCommand(key, type, "Field " + key, null, "CUSTOM", 0, true, true, options));
+		return definitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), new CustomFieldDefinitionCommand(key, type, "Field " + key, null, "CUSTOM", 0, true, true, options));
 	}
 }

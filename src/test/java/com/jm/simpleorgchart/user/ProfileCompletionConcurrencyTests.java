@@ -28,6 +28,8 @@ import com.jm.simpleorgchart.position.Position;
 import com.jm.simpleorgchart.position.PositionRepository;
 
 @SpringBootTest
+@com.jm.simpleorgchart.ConfiguredApplicationTest
+@org.springframework.test.context.jdbc.SqlMergeMode(org.springframework.test.context.jdbc.SqlMergeMode.MergeMode.MERGE)
 @Sql(statements = { "DELETE FROM app_user", "DELETE FROM org_position", "DELETE FROM job_role" },
 		executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
@@ -64,7 +66,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 			Future<Void> first = executor.submit(() -> {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					firstBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
-					profileService.update(user.getId(), unchanged(fixture));
+					profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), unchanged(fixture));
 					firstUpdated.countDown();
 					await(releaseFirstTransaction, "release the first profile save");
 				});
@@ -76,7 +78,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 					secondBackendPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
 					secondTransactionStarted.countDown();
-					profileService.update(user.getId(), unchanged(fixture));
+					profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), unchanged(fixture));
 				});
 				return null;
 			});
@@ -143,7 +145,7 @@ class ProfileCompletionConcurrencyTests extends PostgresIntegrationTest {
 			assertThat(administratorLoaded.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
 			new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-					profileService.update(user.getId(), unchanged(fixture)));
+					profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), unchanged(fixture)));
 			UserOnboardingState completion = userRepository.findById(user.getId()).orElseThrow().getOnboardingState();
 			assertThat(completion).isEqualTo(UserOnboardingState.COMPLETE);
 

@@ -68,7 +68,7 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 		admin = person("Administrator", "administrator@example.test", "Visible Supplier", Set.of(UserRole.ADMIN, UserRole.USER), engineer);
 		reader = person("Reader", "reader@example.test", null, Set.of(UserRole.USER), engineer);
 		hidden = person("Same Name", "hidden-mail-marker@example.test", "HiddenSupplierMarker", Set.of(UserRole.USER), engineer);
-		profiles.replaceStandard(hidden.getId(), new StandardProfileCommand("HiddenFriendlyMarker", null, null, null, null, null, null, List.of(), List.of(), List.of()),
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), hidden.getId(), new StandardProfileCommand("HiddenFriendlyMarker", null, null, null, null, null, null, List.of(), List.of(), List.of()),
 			Set.of(SystemProfileField.EMAIL.id(), SystemProfileField.SUPPLIER_NAME.id(), SystemProfileField.PREFERRED_NAME.id()), 0);
 		// The renderer is the only external boundary; preserve every input character in SVG text.
 		when(renderer.render(any())).thenAnswer(call -> ("<svg xmlns=\"http://www.w3.org/2000/svg\"><text>"
@@ -121,8 +121,8 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 	@Test void hiddenCustomValuesMatchOnlyAdminAndInactiveValuesMatchNeitherScope() throws Exception {
 		var command = new com.jm.simpleorgchart.profilefield.CustomFieldDefinitionCommand("taskSixCustom", com.jm.simpleorgchart.profilefield.CustomFieldType.SHORT_TEXT,
 			"Custom marker label", null, "CUSTOM", 0, true, true, List.of());
-		var definition = definitions.create(command);
-		customValues.replaceAllValues(hidden.getId(), List.of(new CustomProfileValueCommand.ShortText(definition.getId(), "HiddenCustomMarker")));
+		var definition = definitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), command);
+		customValues.replaceAllValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), hidden.getId(), List.of(new CustomProfileValueCommand.ShortText(definition.getId(), "HiddenCustomMarker")));
 		new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
 			visibility.saveAndFlush(PersonFieldVisibility.hidden(hidden.getId(), definition.getId()));
 			refresh.refreshPerson(hidden.getId());
@@ -137,14 +137,14 @@ class DirectoryApiComponentTests extends PostgresIntegrationTest {
 					.doesNotContain("HiddenCustomMarker", "Custom marker label", definition.getId().toString());
 			}
 		}
-		definitions.deactivate(definition.getId(), definition.getVersion());
+		definitions.deactivate(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), definition.getVersion());
 		read(admin,get("/api/users").param("query","HiddenCustomMarker")).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
 	}
 
 	@Test void sameNamePickerHasStablePositionRoleAndTeamWithoutPersonalOptionals() throws Exception {
 		UUID designer = roles.create(administrator(), "Designer").getId();
 		User other = person("Same Name", "other-hidden-marker@example.test", null, Set.of(UserRole.USER), designer);
-		profiles.replaceStandard(other.getId(), new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()), Set.of(SystemProfileField.EMAIL.id()), 0);
+		profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), other.getId(), new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()), Set.of(SystemProfileField.EMAIL.id()), 0);
 		var body = json.readTree(read(reader, get("/api/position-options")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 		Set<String> ids = new HashSet<>(); Set<String> roleNames = new HashSet<>();
 		for (var row : body) {

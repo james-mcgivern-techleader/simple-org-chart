@@ -13,30 +13,33 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
 import com.jm.simpleorgchart.auth.LocalOidcUser;
 import io.swagger.v3.oas.annotations.Operation;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
+import com.jm.simpleorgchart.history.OrganisationChangeContextFactory;
 
 @RestController
 public class ProfilePhotoController {
     private final ProfilePhotoService service;
     private final ProfilePhotoProcessor processor;
-    public ProfilePhotoController(ProfilePhotoService service,ProfilePhotoProcessor processor) { this.service=service;this.processor=processor; }
+    private final OrganisationChangeContextFactory contexts;
+    public ProfilePhotoController(ProfilePhotoService service,ProfilePhotoProcessor processor,OrganisationChangeContextFactory contexts) { this.service=service;this.processor=processor;this.contexts=contexts; }
     @PutMapping(value="/api/profile/photo",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("@localUserAuthorization.isKnown(authentication)")
     @Operation(operationId="replaceProfilePhoto")
     public ResponseEntity<Void> replace(Authentication authentication,MultipartHttpServletRequest request,
             @RequestPart("photo") MultipartFile photo) {
-        return upload(owner(authentication),request,photo);
+        return upload(contexts.selfService((LocalOidcUser)authentication.getPrincipal(),null),owner(authentication),request,photo);
     }
     @PutMapping(value="/api/users/{id}/profile/photo",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
     @Operation(operationId="replaceUserProfilePhoto")
-    public ResponseEntity<Void> replaceAdmin(@PathVariable UUID id,MultipartHttpServletRequest request,@RequestPart("photo") MultipartFile photo) {
-        return upload(id,request,photo);
+    public ResponseEntity<Void> replaceAdmin(Authentication authentication,@PathVariable UUID id,MultipartHttpServletRequest request,@RequestPart("photo") MultipartFile photo) {
+        return upload(contexts.administrator((LocalOidcUser)authentication.getPrincipal(),null),id,request,photo);
     }
     @DeleteMapping("/api/users/{id}/profile/photo")
     @PreAuthorize("@localUserAuthorization.hasRole(authentication, T(com.jm.simpleorgchart.user.UserRole).ADMIN)")
     @Operation(operationId="deleteUserProfilePhoto")
-    public ResponseEntity<Void> deleteAdmin(@PathVariable UUID id) {service.delete(id);return ResponseEntity.noContent().build();}
-    private ResponseEntity<Void> upload(UUID id,MultipartHttpServletRequest request,MultipartFile photo) {
+    public ResponseEntity<Void> deleteAdmin(Authentication authentication,@PathVariable UUID id) {service.delete(contexts.administrator((LocalOidcUser)authentication.getPrincipal(),null),id);return ResponseEntity.noContent().build();}
+    private ResponseEntity<Void> upload(OrganisationChangeContext context,UUID id,MultipartHttpServletRequest request,MultipartFile photo) {
         if(request.getContentLengthLong()>ProfilePhotoProcessor.MAX_INPUT || photo.getSize()>ProfilePhotoProcessor.MAX_INPUT) {
             throw new ProfilePhotoProcessor.PhotoTooLarge();
         }
@@ -48,7 +51,7 @@ public class ProfilePhotoController {
             if(!parts.isEmpty() && (parts.size()!=1 || parts.stream().anyMatch(part -> !"photo".equals(part.getName())
                     || part.getSubmittedFileName()==null || part.getSubmittedFileName().isBlank()))) throw invalidMultipart();
             try(var stream=photo.getInputStream()) {
-                service.replace(id,processor.process(stream,photo.getContentType(),photo.getSize()));
+                service.replace(context,id,processor.process(stream,photo.getContentType(),photo.getSize()));
             }
         } catch(IOException | ServletException exception) { throw invalidMultipart(); }
         return ResponseEntity.noContent().build();
@@ -60,7 +63,7 @@ public class ProfilePhotoController {
     @PreAuthorize("@localUserAuthorization.isKnown(authentication)")
     @Operation(operationId="deleteProfilePhoto")
     public ResponseEntity<Void> delete(Authentication authentication) {
-        service.delete(owner(authentication));return ResponseEntity.noContent().build();
+        service.delete(contexts.selfService((LocalOidcUser)authentication.getPrincipal(),null),owner(authentication));return ResponseEntity.noContent().build();
     }
     @GetMapping(value="/api/profile/photo",produces=MediaType.IMAGE_JPEG_VALUE)
     @PreAuthorize("@localUserAuthorization.isKnown(authentication)")

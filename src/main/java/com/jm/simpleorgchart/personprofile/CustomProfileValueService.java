@@ -26,6 +26,7 @@ import com.jm.simpleorgchart.setup.OrganisationWrite;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.history.*;
 
 @Service
 @Transactional(readOnly = true)
@@ -39,11 +40,13 @@ public class CustomProfileValueService {
 	private final PersonFieldVisibilityRepository visibility;
 	private final UserRepository users;
 	private final OrganisationWriteGuard writeGuard;
+	private final PersonHistorySnapshotReader history;
 
 	public CustomProfileValueService(PersonCustomFieldValueRepository values, ProfileFieldDefinitionRepository definitions,
 			ProfileFieldOptionRepository options,
 			PersonFieldVisibilityRepository visibility, UserRepository users, OrganisationWriteGuard writeGuard,
-			DirectorySearchRefreshService searchRefresh) {
+			DirectorySearchRefreshService searchRefresh, PersonHistorySnapshotReader history) {
+		this.history=history;
 		this.searchRefresh = searchRefresh;
 		this.values = Objects.requireNonNull(values); this.definitions = Objects.requireNonNull(definitions);
 		this.options = Objects.requireNonNull(options);
@@ -52,14 +55,14 @@ public class CustomProfileValueService {
 	}
 
 	@Transactional
-	public List<CustomProfileValue> replaceActiveValues(UUID personId, List<CustomProfileValueCommand> commands) {
-		return replace(personId, commands, true);
+	public List<CustomProfileValue> replaceActiveValues(OrganisationChangeContext context, UUID personId, List<CustomProfileValueCommand> commands) {
+		return replace(context, personId, commands, true);
 	}
 
 	/** Complete/admin replacement allows explicit removal of otherwise archived choices. */
 	@Transactional
-	public List<CustomProfileValue> replaceAllValues(UUID personId, List<CustomProfileValueCommand> commands) {
-		return replace(personId, commands, false);
+	public List<CustomProfileValue> replaceAllValues(OrganisationChangeContext context, UUID personId, List<CustomProfileValueCommand> commands) {
+		return replace(context, personId, commands, false);
 	}
 
 	@Transactional(readOnly = true)
@@ -69,9 +72,10 @@ public class CustomProfileValueService {
 
 	/** Explicit administrator removal; inactive values cannot be edited or introduced. */
 	@Transactional
-	public void removeArchivedValues(UUID personId, List<ArchivedProfileValueRemoval> removals) {
+	public void removeArchivedValues(OrganisationChangeContext context, UUID personId, List<ArchivedProfileValueRemoval> removals) {
 		if (removals.isEmpty()) return;
-		OrganisationWrite write = writeGuard.lock();
+		OrganisationWrite write = writeGuard.lock(context);
+		var before=history.read(personId);
 		Map<UUID, PersonCustomFieldValue> stored = new HashMap<>();
 		for (var value : values.findAllByPersonIdOrderByDefinitionId(personId)) stored.put(value.getDefinitionId(), value);
 		Set<UUID> seen = new HashSet<>();
@@ -99,14 +103,16 @@ public class CustomProfileValueService {
 				else value.replaceSelections(retained, false, Set.of());
 			}
 		}
-		values.flush(); searchRefresh.refreshPerson(personId); write.markChanged();
+		values.flush(); cleanupIllegalOverrides(personId); visibility.flush(); searchRefresh.refreshPerson(personId);
+		var afterSnapshot=history.read(personId);PersonHistorySnapshotReader.recordProfile(write,before,afterSnapshot,history.displayArguments(before,afterSnapshot));
 	}
 
-	private List<CustomProfileValue> replace(UUID personId, List<CustomProfileValueCommand> commands, boolean preserveArchived) {
+	private List<CustomProfileValue> replace(OrganisationChangeContext context, UUID personId, List<CustomProfileValueCommand> commands, boolean preserveArchived) {
 		Objects.requireNonNull(personId, "Person ID is required");
 		List<CustomProfileValueCommand> requested = commands == null ? List.of() : List.copyOf(commands);
 		if (!users.existsById(personId)) throw new UserNotFoundException(personId);
-		OrganisationWrite write = writeGuard.lock();
+		OrganisationWrite write = writeGuard.lock(context);
+		var beforeSnapshot=history.read(personId);
 		Map<UUID, CustomProfileValueCommand> requestedByDefinition = uniqueCommands(requested);
 		Map<UUID, ProfileFieldDefinition> activeDefinitions = loadDefinitions(requestedByDefinition.keySet());
 		Map<UUID, PersonCustomFieldValue> existing = new LinkedHashMap<>();
@@ -140,7 +146,8 @@ public class CustomProfileValueService {
 		if (changed) {
 			cleanupIllegalOverrides(personId);
 			searchRefresh.refreshPerson(personId);
-			write.markChanged();
+			visibility.flush();
+			var afterSnapshot=history.read(personId);PersonHistorySnapshotReader.recordProfile(write,beforeSnapshot,afterSnapshot,history.displayArguments(beforeSnapshot,afterSnapshot));
 		}
 		return listAllValues(personId);
 	}
@@ -234,7 +241,11 @@ public class CustomProfileValueService {
 		for (PersonCustomFieldValue value : values.findAllByPersonIdOrderByDefinitionId(personId)) current.put(value.getDefinitionId(), value);
 		for (PersonFieldVisibility hidden : visibility.findAllByPersonId(personId)) {
 			PersonCustomFieldValue value = current.get(hidden.getFieldDefinitionId());
-			if (value == null) continue;
+			if (value == null) {
+				var definition=definitions.findById(hidden.getFieldDefinitionId()).orElseThrow();
+				if(definition.getOrigin()==com.jm.simpleorgchart.profilefield.ProfileFieldOrigin.CUSTOM) visibility.deleteByPersonIdAndFieldDefinitionId(personId,definition.getId());
+				continue;
+			}
 			ProfileFieldDefinition definition = definitions.findById(value.getDefinitionId()).orElseThrow();
 			if (!definition.isActive() || !definition.isUserHideable() || !hasActiveVisibleValue(value, definition)) {
 				visibility.deleteByPersonIdAndFieldDefinitionId(personId, definition.getId());

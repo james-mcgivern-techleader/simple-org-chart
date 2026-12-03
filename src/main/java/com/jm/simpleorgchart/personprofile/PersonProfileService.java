@@ -18,6 +18,7 @@ import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserNotFoundException;
 import com.jm.simpleorgchart.user.UserRepository;
+import com.jm.simpleorgchart.history.*;
 
 @Service
 @Transactional(readOnly = true)
@@ -31,6 +32,7 @@ public class PersonProfileService {
 	private final ProfileFieldCatalogue catalogue;
 	private final UserRepository users;
 	private final OrganisationWriteGuard organisationWriteGuard;
+	private final PersonHistorySnapshotReader history;
 
 	public PersonProfileService(
 			PersonProfileRepository profiles,
@@ -38,7 +40,8 @@ public class PersonProfileService {
 			ProfileFieldCatalogue catalogue,
 			UserRepository users,
 			OrganisationWriteGuard organisationWriteGuard,
-			DirectorySearchRefreshService searchRefresh, PersonPhotoRepository photos) {
+			DirectorySearchRefreshService searchRefresh, PersonPhotoRepository photos, PersonHistorySnapshotReader history) {
+		this.history=history;
 		this.photos = photos;
 		this.searchRefresh = searchRefresh;
 		this.profiles = Objects.requireNonNull(profiles, "Person profile repository is required");
@@ -57,31 +60,32 @@ public class PersonProfileService {
 	public PersonProfileSnapshot getOrCreate(UUID personId) {
 		organisationWriteGuard.lock();
 		requireUser(personId);
-		PersonProfile profile = profiles.findById(personId).orElseGet(() -> profiles.saveAndFlush(PersonProfile.create(personId)));
+		PersonProfile profile = profiles.findById(personId).orElseGet(() -> PersonProfile.create(personId));
 		return snapshot(profile, hiddenIds(personId));
 	}
 
 	@Transactional
 	public PersonProfileSnapshot replaceStandard(
-			UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds, long expectedVersion) {
+			OrganisationChangeContext context, UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds, long expectedVersion) {
 		Objects.requireNonNull(personId, "Person ID is required");
 		Objects.requireNonNull(command, "Standard profile command is required");
-		return replace(personId, command, hiddenDefinitionIds, expectedVersion, Set.of(), null, false);
+		return replace(context, personId, command, hiddenDefinitionIds, expectedVersion, Set.of(), null, false);
 	}
 
 	@Transactional
-	public PersonProfileSnapshot replaceDocument(UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
+	public PersonProfileSnapshot replaceDocument(OrganisationChangeContext context, UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
 			long expectedVersion, Set<UUID> populatedCustomIds, String supplierName) {
-		return replace(personId, command, hiddenDefinitionIds, expectedVersion, populatedCustomIds, supplierName, true);
+		return replace(context, personId, command, hiddenDefinitionIds, expectedVersion, populatedCustomIds, supplierName, true);
 	}
 
-	private PersonProfileSnapshot replace(UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
+	private PersonProfileSnapshot replace(OrganisationChangeContext context, UUID personId, StandardProfileCommand command, Set<UUID> hiddenDefinitionIds,
 			long expectedVersion, Set<UUID> populatedCustomIds, String supplierName, boolean includesSupplierChange) {
 		Set<UUID> requestedHidden = hiddenDefinitionIds == null ? Set.of() : Set.copyOf(hiddenDefinitionIds);
-		OrganisationWrite write = organisationWriteGuard.lock();
+		OrganisationWrite write = organisationWriteGuard.lock(context);
+		var before=history.read(personId);
 		PersonProfile profile = profiles.findById(personId).orElseGet(() -> {
 			requireUser(personId);
-			return profiles.saveAndFlush(PersonProfile.create(personId));
+			return PersonProfile.create(personId);
 		});
 		if (profile.getVersion() != expectedVersion) throw new IllegalStateException("Profile version does not match");
 
@@ -99,9 +103,9 @@ public class PersonProfileService {
 			visibility.saveAll(requestedHidden.stream().map(id -> PersonFieldVisibility.hidden(personId, id)).toList());
 			if (!valuesChanged) profile.touch();
 		}
-		profiles.saveAndFlush(profile);
+		profile=profiles.saveAndFlush(profile);
 		searchRefresh.refreshPerson(personId);
-		write.markChanged();
+		var afterSnapshot=history.read(personId);PersonHistorySnapshotReader.recordProfile(write,before,afterSnapshot,history.displayArguments(before,afterSnapshot));
 		return snapshot(profile, requestedHidden);
 	}
 
@@ -112,12 +116,13 @@ public class PersonProfileService {
 	}
 
 	@Transactional
-	public void touch(UUID personId) {
-		OrganisationWrite write = organisationWriteGuard.lock();
-		PersonProfile profile = profiles.findById(personId).orElseThrow();
+	public void touch(OrganisationChangeContext context, UUID personId) {
+		OrganisationWrite write = organisationWriteGuard.lock(context);
+		var before=history.read(personId);
+		PersonProfile profile = profiles.findById(personId).orElseGet(()->profiles.saveAndFlush(PersonProfile.create(personId)));
 		profile.touch();
 		profiles.flush();
-		write.markChanged();
+		var afterSnapshot=history.read(personId);PersonHistorySnapshotReader.recordProfile(write,before,afterSnapshot,history.displayArguments(before,afterSnapshot));
 	}
 
 	private void validateHiddenDefinitionIds(

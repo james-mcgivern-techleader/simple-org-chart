@@ -33,6 +33,7 @@ class UserProfileControllerTests {
 
 	@Autowired MockMvc mockMvc;
 	@MockitoBean UserProfileService service;
+	@MockitoBean com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
 
 	@Test
 	void updateUsesPositionStructuralFieldsAndReturnsResolvedProfile() throws Exception {
@@ -44,7 +45,8 @@ class UserProfileControllerTests {
 		UserProfileResponse response = new UserProfileResponse(
 				userId, "Person", "person@example.com", positionId, managerPositionId, teamId, jobRoleId,
 				List.of(UserRole.USER), null);
-		when(service.update(eq(userId), any(), any())).thenReturn(response);
+		when(contexts.selfService(any(),any())).thenReturn(com.jm.simpleorgchart.history.HistoryTestContexts.administrator());
+		when(service.update(any(), eq(userId), any(), any())).thenReturn(response);
 
 		mockMvc.perform(put("/api/profile").with(login(userId)).with(csrf())
 				.header("If-Match", "\"profile-" + "0".repeat(64) + "\"")
@@ -58,7 +60,7 @@ class UserProfileControllerTests {
 				.andExpect(jsonPath("$.teamId").value(teamId.toString()))
 				.andExpect(jsonPath("$.jobRoleId").value(jobRoleId.toString()))
 				.andExpect(jsonPath("$.managerId").doesNotExist());
-		verify(service).update(eq(userId), any(), any());
+		verify(service).update(eq(com.jm.simpleorgchart.history.HistoryTestContexts.administrator()), eq(userId), any(), any());
 	}
 
 	private static RequestPostProcessor login(UUID userId) {

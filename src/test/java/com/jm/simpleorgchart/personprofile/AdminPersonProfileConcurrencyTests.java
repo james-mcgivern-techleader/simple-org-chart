@@ -19,7 +19,7 @@ class AdminPersonProfileConcurrencyTests extends AdminProfileApiTestSupport {
         assertThat(jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).contains("London").doesNotContain("Paris","Lost draft");
     }
     @Test void invalidArchiveRemovalAndLateValidationRollBackAllValues()throws Exception {
-        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"Original")));
+        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"Original")));
         String tag=etag();long revision=revision();
         save(tag,body("Changed","[]","[]","[{\"definitionId\":\""+d.getId()+"\"}]")).andExpect(status().isBadRequest());
         save(tag,body("Changed","[]","[]","[{\"definitionId\":\""+UUID.randomUUID()+"\"}]")).andExpect(status().isBadRequest());
@@ -28,9 +28,9 @@ class AdminPersonProfileConcurrencyTests extends AdminProfileApiTestSupport {
         assertThat(custom.listAllValues(person.getId())).containsExactly(new CustomProfileValue.ShortText(d.getId(),"Original"));
     }
     @Test void archivedRemovalWithStaleTagPreservesHistoryAndOwnerEditsInvalidateAdminTag()throws Exception {
-        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"History")));
+        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"History")));
         jdbc.update("UPDATE profile_field_definition SET active=false WHERE id=?",d.getId());
-        String tag=etag();var p=profiles.read(person.getId());profiles.replaceStandard(person.getId(),new StandardProfileCommand(null,null,"Owner change",null,null,null,null,null,null,null),Set.of(),p.version());
+        String tag=etag();var p=profiles.read(person.getId());profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,"Owner change",null,null,null,null,null,null,null),Set.of(),p.version());
         save(tag,body(null,"[]","[]","[{\"definitionId\":\""+d.getId()+"\"}]")).andExpect(status().isPreconditionFailed());
         assertThat(custom.listAllValues(person.getId())).containsExactly(new CustomProfileValue.ShortText(d.getId(),"History"));
     }
@@ -46,7 +46,7 @@ class AdminPersonProfileConcurrencyTests extends AdminProfileApiTestSupport {
         assertThat(profiles.read(person.getId()).location()).isIn("First","Second");assertThat(revision()).isEqualTo(revision+1);
     }
     @Test void failedSearchRollsBackIdentityStandardCustomAndArchiveRemoval()throws Exception {
-        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"History")));
+        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"History")));
         jdbc.update("UPDATE profile_field_definition SET active=false WHERE id=?",d.getId());
         String tag=etag();long revision=revision();
         jdbc.execute("ALTER TABLE directory_person_search ADD CONSTRAINT task9_profile_failure CHECK (admin_text NOT LIKE '%ProfileRollbackMarker%')");

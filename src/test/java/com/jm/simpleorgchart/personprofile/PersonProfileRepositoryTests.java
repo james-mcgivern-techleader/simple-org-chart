@@ -27,7 +27,9 @@ import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
-@DataJpaTest
+@org.springframework.boot.test.context.SpringBootTest
+@org.springframework.transaction.annotation.Transactional
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Import(OrganisationWriteGuard.class)
@@ -124,12 +126,12 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 	void replacesNullIdLinkWithANewIdentityAndDeletesTheOldRow() {
 		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
 		PersonProfileService service = new PersonProfileService(profiles, visibility,
-				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos);
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos, com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.profiles(profiles, visibility, users));
 		User user = users.saveAndFlush(User.provision("Jamie", EmailAddress.of("jamie@example.test"), java.util.Set.of(UserRole.USER)));
 
-		PersonProfileSnapshot first = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+		PersonProfileSnapshot first = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "First", "https://example.test/first"))), Set.of(), 0);
-		PersonProfileSnapshot second = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+		PersonProfileSnapshot second = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.LINKEDIN, "Second", "https://example.test/second"))), Set.of(), first.version());
 
 		assertThat(second.links()).singleElement().satisfies(link -> {
@@ -145,8 +147,8 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 		org.mockito.Mockito.verify(refresh, org.mockito.Mockito.times(2)).refreshPerson(user.getId());
 		StandardProfileCommand retained = commandWithLinks(List.of(
 				new StandardProfileCommand.Link(second.links().getFirst().id(), ProfileLinkType.LINKEDIN, "Second", "https://example.test/second")));
-		service.replaceStandard(user.getId(), retained, Set.of(), second.version());
-		assertThatThrownBy(() -> service.replaceStandard(user.getId(), commandWithLinks(List.of(
+		service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), retained, Set.of(), second.version());
+		assertThatThrownBy(() -> service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(UUID.randomUUID(), ProfileLinkType.OTHER, "Foreign", "https://example.test/foreign"))),
 				Set.of(), second.version()))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile link ID does not belong to this profile");
@@ -157,13 +159,13 @@ class PersonProfileRepositoryTests extends PostgresIntegrationTest {
 	void reordersMultipleRetainedLinksThroughTheService() {
 		DirectorySearchRefreshService refresh = org.mockito.Mockito.mock(DirectorySearchRefreshService.class);
 		PersonProfileService service = new PersonProfileService(profiles, visibility,
-				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos);
+				new ProfileFieldCatalogue(definitions), users, writeGuard, refresh, photos, com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.profiles(profiles, visibility, users));
 		User user = users.saveAndFlush(User.provision("Taylor", EmailAddress.of("taylor@example.test"), Set.of(UserRole.USER)));
-		PersonProfileSnapshot initial = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+		PersonProfileSnapshot initial = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(null, ProfileLinkType.OTHER, "First", "https://example.test/first"),
 				new StandardProfileCommand.Link(null, ProfileLinkType.TEAMS, "Second", "https://example.test/second"))), Set.of(), 0);
 
-		PersonProfileSnapshot reordered = service.replaceStandard(user.getId(), commandWithLinks(List.of(
+		PersonProfileSnapshot reordered = service.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), user.getId(), commandWithLinks(List.of(
 				new StandardProfileCommand.Link(initial.links().get(1).id(), ProfileLinkType.TEAMS, "Second", "https://example.test/second"),
 				new StandardProfileCommand.Link(initial.links().get(0).id(), ProfileLinkType.OTHER, "First", "https://example.test/first"))),
 				Set.of(), initial.version());

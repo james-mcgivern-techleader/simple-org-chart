@@ -120,8 +120,8 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
         jdbc.execute("CREATE FUNCTION reject_photo_refresh() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''Search refresh unavailable''; END'");
         jdbc.execute("CREATE TRIGGER reject_photo_refresh BEFORE INSERT ON directory_person_search FOR EACH ROW EXECUTE FUNCTION reject_photo_refresh()");
         try {
-            assertThatThrownBy(()->photoService.replace(owner.getId(),processed)).isInstanceOf(org.springframework.dao.DataAccessException.class);
-            assertThatThrownBy(()->photoService.delete(owner.getId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThatThrownBy(()->photoService.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), owner.getId(),processed)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThatThrownBy(()->photoService.delete(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), owner.getId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(jdbc.queryForObject("SELECT image_bytes FROM person_photo WHERE person_id=?",byte[].class,owner.getId())).isEqualTo(original);
             assertThat(profiles.read(owner.getId()).hiddenDefinitionIds()).contains(SystemProfileField.PHOTO.id());
             assertThat(profiles.read(owner.getId()).version()).isEqualTo(version);assertThat(revision()).isEqualTo(revision);
@@ -178,7 +178,7 @@ class ProfilePhotoApiComponentTests extends PostgresIntegrationTest {
     private static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder photo(byte[] bytes,String type) {
         return multipart(HttpMethod.PUT,"/api/profile/photo").file(new MockMultipartFile("photo","private-filename-marker",type,bytes));
     }
-    private void hidePhoto(){var p=profiles.read(owner.getId());profiles.replaceStandard(owner.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()),Set.of(SystemProfileField.PHOTO.id()),p.version());}
+    private void hidePhoto(){var p=profiles.read(owner.getId());profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), owner.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,List.of(),List.of(),List.of()),Set.of(SystemProfileField.PHOTO.id()),p.version());}
     private long revision(){return jdbc.queryForObject("SELECT organisation_revision FROM application_setup",Long.class);}
     private String directory(User u){return "/api/directory/people/"+u.getId()+"/photo";}
     private ResultActions upload(User actor)throws Exception{return as(actor,photo(image,"image/png").with(photoCsrf()));}

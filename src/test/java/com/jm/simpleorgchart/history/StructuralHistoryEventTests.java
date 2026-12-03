@@ -62,6 +62,23 @@ class StructuralHistoryEventTests {
 	}
 
 	@Test
+	void onboardingCompletionIsStrictReversibleAndVersioned() {
+		var before=person(PERSON,POSITION,Set.of(UserRole.USER));
+		var after=new Person(before.id(),before.fullName(),before.email(),before.positionId(),before.supplierName(),before.roles(),com.jm.simpleorgchart.user.UserOnboardingState.COMPLETE,before.profile(),before.customValues(),before.hiddenFields(),before.photo());
+		var event=new PersonHistoryEvent.OnboardingChanged(before,after,DISPLAY);var codec=new OrganisationHistoryEventCodec();
+		var state=state(List.of(before),List.of(position(POSITION,null,TEAM,ROLE)),List.of(team()),List.of(role()));
+		assertThat(reducer.apply(reducer.apply(state,event),event.inverse())).isEqualTo(state);
+		assertThat(codec.decode(codec.encode(event))).isEqualTo(event);assertThat(codec.decode(codec.encode(event.inverse()))).isEqualTo(event.inverse());
+		assertThat(event.inverse().inverse()).isEqualTo(event);
+		assertThatThrownBy(()->new PersonHistoryEvent.OnboardingChanged(before,before,DISPLAY)).isInstanceOf(IllegalArgumentException.class);
+		var unrelated=new Person(after.id(),"Wrong name",after.email(),after.positionId(),after.supplierName(),after.roles(),after.onboardingState(),after.profile(),after.customValues(),after.hiddenFields(),after.photo());
+		assertThatThrownBy(()->new PersonHistoryEvent.OnboardingChanged(before,unrelated,DISPLAY)).isInstanceOf(IllegalArgumentException.class);
+		var encoded=codec.encode(event);
+		assertThatThrownBy(()->codec.decode(new EncodedHistoryEvent(encoded.stableType(),2,encoded.payload()))).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(()->codec.decode(new EncodedHistoryEvent(encoded.stableType(),1,encoded.payload().replace("\"previous\":","\"unknown\":")))).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
 	void restoresDeletedPersonProfileValuesVisibilityAndPhoto() {
 		var base = person(PERSON, POSITION, Set.of(UserRole.USER));
 		var profile = new StandardProfile("Pat", null, "London", null, null, null, null, null, List.of("Java"), List.of(), List.of());

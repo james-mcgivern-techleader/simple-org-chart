@@ -15,6 +15,7 @@ import com.jm.simpleorgchart.profilefield.ProfileFieldCatalogue;
 import com.jm.simpleorgchart.profilefield.ProfileFieldOption;
 import com.jm.simpleorgchart.profilefield.ProfileFieldOptionRepository;
 import com.jm.simpleorgchart.user.User;
+import com.jm.simpleorgchart.history.OrganisationChangeContext;
 
 @Service
 @Transactional(readOnly = true)
@@ -70,11 +71,11 @@ public class ProfileDocumentService {
 		return commands;
 	}
 	@Transactional
-	public void replace(UUID personId, ProfileDocumentRequest request, List<CustomProfileValueCommand> commands, long version, String supplierName) {
+	public void replace(OrganisationChangeContext context, UUID personId, ProfileDocumentRequest request, List<CustomProfileValueCommand> commands, long version, String supplierName) {
 		// Empty multi-select is absence. Omitting it preserves archived choices without creating an empty row.
-		custom.replaceActiveValues(personId, commands.stream()
+		custom.replaceActiveValues(context, personId, commands.stream()
 				.filter(command -> !(command instanceof CustomProfileValueCommand.MultiSelect multi) || !multi.optionIds().isEmpty()).toList());
-		profiles.replaceDocument(personId,request.standard(),request.hiddenDefinitionIds(),version,populated(commands),supplierName);
+		profiles.replaceDocument(context,personId,request.standard(),request.hiddenDefinitionIds(),version,populated(commands),supplierName);
 	}
 	private static Set<UUID> populated(List<CustomProfileValueCommand> commands) {
 		return commands.stream().filter(c -> !(c instanceof CustomProfileValueCommand.MultiSelect m) || !m.optionIds().isEmpty())

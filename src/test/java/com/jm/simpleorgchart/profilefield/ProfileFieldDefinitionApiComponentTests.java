@@ -37,9 +37,9 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
     }
     @Test void hideabilityChangeRequiresConfirmationAndStaleAndNoOpDoNotMutate()throws Exception {
         var d=field(CustomFieldType.SHORT_TEXT);
-        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"PrivateMarker")));
+        custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"PrivateMarker")));
         profiles.getOrCreate(person.getId());
-        profiles.replaceDocument(person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
+        profiles.replaceDocument(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
         String tag=tag(d.getId());long revision=revision();
         as(admin,put(base+"/"+d.getId()).with(csrf()).header("If-Match",tag).contentType("application/json").content(request(d,false,false))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VISIBILITY_CONFIRMATION_REQUIRED"));
         assertThat(revision()).isEqualTo(revision);
@@ -56,9 +56,9 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
     }
     @Test void deactivationRequiresConfirmationBeforeAtomicVisibilityAndSearchCleanup()throws Exception {
         var d=field(CustomFieldType.SHORT_TEXT);
-        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"DeactivationMarker")));
+        custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"DeactivationMarker")));
         profiles.getOrCreate(person.getId());
-        profiles.replaceDocument(person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
+        profiles.replaceDocument(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
         String tag=tag(d.getId());long revision=revision();
         String directoryBefore=jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId());
         String adminBefore=jdbc.queryForObject("SELECT admin_text FROM directory_person_search WHERE person_id=?",String.class,person.getId());
@@ -85,7 +85,7 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
     }
     @Test void optionalSystemPolicyCanChangeButStructuralHideabilityAndSystemMetadataAreLocked()throws Exception {
         var location=definitions.findById(SystemProfileField.LOCATION.id()).orElseThrow();
-        profiles.getOrCreate(person.getId());profiles.replaceStandard(person.getId(),new StandardProfileCommand(null,null,"HiddenLocation",null,null,null,null,null,null,null),Set.of(location.getId()),0);
+        profiles.getOrCreate(person.getId());profiles.replaceStandard(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,"HiddenLocation",null,null,null,null,null,null,null),Set.of(location.getId()),0);
         as(admin,put(base+"/"+location.getId()).with(csrf()).header("If-Match",tag(location.getId())).contentType("application/json").content(request(location,false,true))).andExpect(status().isOk());
         assertThat(profiles.read(person.getId()).hiddenDefinitionIds()).isEmpty();
         as(person,get("/api/profile")).andExpect(status().isOk());
@@ -125,7 +125,7 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
     @Test void replacingOptionsRetiresUsedOmissionsDeletesUnusedAndPreservesHistory()throws Exception {
         var d=field(CustomFieldType.SINGLE_SELECT);var used=options.saveAndFlush(ProfileFieldOption.create(d,"Used",0,true));
         var unused=options.saveAndFlush(ProfileFieldOption.create(d,"Unused",1,true));
-        custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.SingleSelect(d.getId(),used.getId())));
+        custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.SingleSelect(d.getId(),used.getId())));
         String tag=tag(d.getId());
         as(admin,put(base+"/"+d.getId()).with(csrf()).header("If-Match",tag).contentType("application/json").content(request(d,true,false)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.options.length()").value(1)).andExpect(jsonPath("$.options[0].active").value(false));
@@ -134,8 +134,8 @@ class ProfileFieldDefinitionApiComponentTests extends AdminProfileApiTestSupport
         assertThat(jdbc.queryForObject("SELECT directory_text FROM directory_person_search WHERE person_id=?",String.class,person.getId())).doesNotContain("Used");
     }
     @Test void searchFailureRollsBackDefinitionVersionPolicyAndOverrides()throws Exception {
-        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"PolicyRollbackMarker")));
-        profiles.getOrCreate(person.getId());profiles.replaceDocument(person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
+        var d=field(CustomFieldType.SHORT_TEXT);custom.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),List.of(new CustomProfileValueCommand.ShortText(d.getId(),"PolicyRollbackMarker")));
+        profiles.getOrCreate(person.getId());profiles.replaceDocument(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(),new StandardProfileCommand(null,null,null,null,null,null,null,null,null,null),Set.of(d.getId()),0,Set.of(d.getId()),null);
         String tag=tag(d.getId());long revision=revision();
         jdbc.execute("ALTER TABLE directory_person_search ADD CONSTRAINT task9_policy_failure CHECK (directory_text NOT LIKE '%PolicyRollbackMarker%')");
         try {

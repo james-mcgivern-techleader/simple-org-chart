@@ -42,7 +42,7 @@ class UserServiceTests {
 			return new com.jm.simpleorgchart.history.OrganisationHistoryState.Person(person.getId(), person.getFullName(), person.getEmail(), person.getPositionId(),
 					person.getSupplierName(), person.getRoles(), person.getOnboardingState(), null, java.util.List.of(), java.util.List.of(), null);
 		});
-		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository.class), snapshots);
+		service = new UserService(repository, positions, guard, org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchRefreshService.class), org.mockito.Mockito.mock(com.jm.simpleorgchart.directory.DirectorySearchDocumentRepository.class), snapshots, com.jm.simpleorgchart.history.ProfileHistoryTestSnapshots.people());
 		when(guard.lock(org.mockito.ArgumentMatchers.any())).thenReturn(write);
 	}
 

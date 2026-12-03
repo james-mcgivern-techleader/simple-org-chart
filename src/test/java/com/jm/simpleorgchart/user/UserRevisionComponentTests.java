@@ -91,13 +91,13 @@ class UserRevisionComponentTests extends PostgresIntegrationTest {
 				"Provisioned", EmailAddress.of("provisioned@example.com"), Set.of(UserRole.USER)));
 		long before = revision();
 
-		UserProfileResponse completed = transaction().execute(status -> profileService.update(
+		UserProfileResponse completed = transaction().execute(status -> profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),
 				provisioned.getId(), new UserProfileCommand("Completed", null, null, role.getId(), "Supplier")));
 
 		assertThat(completed.positionId()).isNotNull();
 		assertThat(revision()).isEqualTo(before + 1);
 
-		transaction().executeWithoutResult(status -> profileService.update(
+		transaction().executeWithoutResult(status -> profileService.update(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(),
 				provisioned.getId(), new UserProfileCommand("Completed", null, null, role.getId(), " Supplier ")));
 
 		assertThat(revision()).isEqualTo(before + 1);

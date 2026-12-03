@@ -11,7 +11,7 @@ import com.jm.simpleorgchart.history.OrganisationHistoryState.Person;
 
 public sealed interface PersonHistoryEvent extends OrganisationHistoryEvent
 		permits PersonHistoryEvent.Created, PersonHistoryEvent.DetailsChanged,
-		PersonHistoryEvent.RolesChanged, PersonHistoryEvent.PositionChanged, PersonHistoryEvent.Deleted {
+		PersonHistoryEvent.RolesChanged, PersonHistoryEvent.PositionChanged, PersonHistoryEvent.OnboardingChanged, PersonHistoryEvent.Deleted {
 
 	default Person previous() { return null; }
 	default Person current() { return null; }
@@ -80,6 +80,17 @@ public sealed interface PersonHistoryEvent extends OrganisationHistoryEvent
 			if (previousLabel != null) inverse.put("currentReferenceDisplayName", previousLabel);
 			return new PositionChanged(current, previous, inverse);
 		}
+	}
+
+	record OnboardingChanged(Person previous, Person current, Map<String,String> displayArguments) implements PersonHistoryEvent {
+		public OnboardingChanged {
+			Objects.requireNonNull(previous);Objects.requireNonNull(current);
+			Person expected=new Person(previous.id(),previous.fullName(),previous.email(),previous.positionId(),previous.supplierName(),previous.roles(),current.onboardingState(),previous.profile(),previous.customValues(),previous.hiddenFields(),previous.photo());
+			if(!expected.equals(current) || previous.onboardingState()==current.onboardingState())throw new IllegalArgumentException("Onboarding must be the only change");
+			displayArguments=arguments(displayArguments);
+		}
+		@Override public String stableType(){return "person.onboarding-changed";}
+		@Override public OnboardingChanged inverse(){return new OnboardingChanged(current,previous,displayArguments);}
 	}
 
 	record Deleted(Person previous, Map<String, String> displayArguments) implements PersonHistoryEvent {

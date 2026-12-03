@@ -31,7 +31,9 @@ import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRepository;
 import com.jm.simpleorgchart.user.UserRole;
 
-@DataJpaTest
+@org.springframework.boot.test.context.SpringBootTest
+@org.springframework.transaction.annotation.Transactional
+@com.jm.simpleorgchart.ConfiguredApplicationTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Import({CustomProfileValueService.class, CustomFieldDefinitionService.class, OrganisationWriteGuard.class,
@@ -72,13 +74,13 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 	@Test
 	void deactivatingASelectedOptionArchivesItAndRemovesAnOtherwiseOrphanedOverride() {
 		User person = users.saveAndFlush(User.provision("Avery", EmailAddress.of("avery@example.test"), java.util.Set.of(UserRole.USER)));
-		ProfileFieldDefinition field = customDefinitions.create(new CustomFieldDefinitionCommand("office", CustomFieldType.SINGLE_SELECT,
+		ProfileFieldDefinition field = customDefinitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), new CustomFieldDefinitionCommand("office", CustomFieldType.SINGLE_SELECT,
 				"Office", null, "CUSTOM", 20, true, true, List.of(new CustomFieldDefinitionCommand.Option(null, "London", 0, true))));
 		ProfileFieldOption london = options.findAllByDefinition_IdOrderByDisplayOrderAscIdAsc(field.getId()).getFirst();
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
 		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
 
-		customDefinitions.replace(field.getId(), new CustomFieldDefinitionCommand("office", CustomFieldType.SINGLE_SELECT,
+		customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), new CustomFieldDefinitionCommand("office", CustomFieldType.SINGLE_SELECT,
 				"Office", null, "CUSTOM", 20, true, true, List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London", 0, false))), 0);
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.SingleSelect(field.getId(), london.getId()));
@@ -101,7 +103,7 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		List<ProfileFieldOption> singleOptions = optionList(single);
 		List<ProfileFieldOption> multiOptions = optionList(multi);
 
-		List<CustomProfileValue> saved = customValues.replaceActiveValues(person.getId(), List.of(
+		List<CustomProfileValue> saved = customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(
 				new CustomProfileValueCommand.ShortText(shortText.getId(), " short "),
 				new CustomProfileValueCommand.LongText(longText.getId(), " long "),
 				new CustomProfileValueCommand.Decimal(decimal.getId(), "123.4500000000"),
@@ -133,13 +135,13 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		ProfileFieldDefinition email = field("bademail", CustomFieldType.EMAIL, List.of());
 		ProfileFieldDefinition phone = field("badphone", CustomFieldType.PHONE, List.of());
 
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.HttpsUrl(url.getId(), "http://example.test"))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.HttpsUrl(url.getId(), "http://example.test"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("URL must be an absolute HTTPS URL");
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Email(email.getId(), "no-at-sign"))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.Email(email.getId(), "no-at-sign"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Email must be valid");
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "12"))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "12"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("between 3 and 30 digits");
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "+1234567890123456789012345678901"))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.Phone(phone.getId(), "+1234567890123456789012345678901"))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("between 3 and 30 digits");
 	}
 
@@ -150,7 +152,7 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		ProfileFieldDefinition region = field("region", CustomFieldType.SINGLE_SELECT, List.of("EMEA"));
 		UUID foreignOption = optionList(region).getFirst().getId();
 
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(office.getId(), foreignOption))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(office.getId(), foreignOption))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Profile field option does not belong to its definition");
 	}
 
@@ -161,16 +163,16 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		List<ProfileFieldOption> choices = optionList(field);
 		UUID london = choices.getFirst().getId();
 		UUID newYork = choices.getLast().getId();
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(london, newYork))));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(london, newYork))));
 		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
 
-		customDefinitions.replace(field.getId(), command(field, List.of(option(london, "London", false), option(newYork, "New York", true))), 0);
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
+		customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(field, List.of(option(london, "London", false), option(newYork, "New York", true))), 0);
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(), List.of(london, newYork)));
 		assertThat(visibility.findAllByPersonId(person.getId())).singleElement().extracting(PersonFieldVisibility::getFieldDefinitionId).isEqualTo(field.getId());
 
-		customValues.replaceAllValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
+		customValues.replaceAllValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(newYork))));
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(), List.of(newYork)));
 	}
@@ -180,11 +182,11 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		User person = person("reactivate");
 		ProfileFieldDefinition field = field("desk", CustomFieldType.SINGLE_SELECT, List.of("London"));
 		ProfileFieldOption london = optionList(field).getFirst();
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
 		visibility.saveAndFlush(PersonFieldVisibility.hidden(person.getId(), field.getId()));
-		ProfileFieldDefinition retired = customDefinitions.replace(field.getId(), command(field,
+		ProfileFieldDefinition retired = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(field,
 				List.of(option(london.getId(), "London", false))), 0);
-		customDefinitions.replace(field.getId(), command(retired, List.of(option(london.getId(), "London", true))), retired.getVersion());
+		customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(retired, List.of(option(london.getId(), "London", true))), retired.getVersion());
 
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.SingleSelect(field.getId(), london.getId()));
 		assertThat(visibility.findAllByPersonId(person.getId())).isEmpty();
@@ -196,11 +198,11 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		ProfileFieldDefinition select = field("limitoptions", CustomFieldType.MULTI_SELECT, hundred);
 		User person = person("limits");
 		List<UUID> selected = optionList(select).stream().map(ProfileFieldOption::getId).limit(50).toList();
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), selected)));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), selected)));
 		assertThat(customValues.listAllValues(person.getId())).containsExactly(new CustomProfileValue.MultiSelect(select.getId(), selected));
 
 		List<UUID> fiftyOne = optionList(select).stream().map(ProfileFieldOption::getId).limit(51).toList();
-		assertThatThrownBy(() -> customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), fiftyOne))))
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.MultiSelect(select.getId(), fiftyOne))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Multi-select values must contain at most 50 options");
 		assertThatThrownBy(() -> field("overoptions", CustomFieldType.SINGLE_SELECT,
 				java.util.stream.IntStream.range(0, 101).mapToObj(index -> "Option " + index).toList()))
@@ -214,30 +216,30 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		User allowedPerson = person("archived-limit-allowed");
 		List<ProfileFieldOption> allowedOptions = optionList(field);
 		List<UUID> allowedInitial = allowedOptions.stream().limit(49).map(ProfileFieldOption::getId).toList();
-		customValues.replaceActiveValues(allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), allowedInitial)));
-		ProfileFieldDefinition retired = customDefinitions.replace(field.getId(), command(field, allowedOptions.stream()
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), allowedInitial)));
+		ProfileFieldDefinition retired = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(field, allowedOptions.stream()
 				.map(option -> option(option.getId(), option.getLabel(), !allowedInitial.contains(option.getId()))).toList()), 0);
 		UUID allowedActive = allowedOptions.getLast().getId();
 
-		customValues.replaceActiveValues(allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(allowedActive))));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), allowedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(allowedActive))));
 
 		assertThat(customValues.listAllValues(allowedPerson.getId())).containsExactly(new CustomProfileValue.MultiSelect(field.getId(),
 				java.util.stream.Stream.concat(allowedInitial.stream(), java.util.stream.Stream.of(allowedActive)).sorted().toList()));
 
 		User rejectedPerson = person("archived-limit-rejected");
 		List<UUID> rejectedInitial = allowedOptions.stream().limit(50).map(ProfileFieldOption::getId).toList();
-		customDefinitions.replace(retired.getId(), command(retired, allowedOptions.stream()
+		customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), retired.getId(), command(retired, allowedOptions.stream()
 				.map(option -> option(option.getId(), option.getLabel(), true)).toList()), retired.getVersion());
-		customValues.replaceActiveValues(rejectedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), rejectedInitial)));
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), rejectedPerson.getId(), List.of(new CustomProfileValueCommand.MultiSelect(field.getId(), rejectedInitial)));
 		ProfileFieldDefinition retiredAgain = definitions.findById(field.getId()).orElseThrow();
-		customDefinitions.replace(field.getId(), command(retiredAgain, allowedOptions.stream()
+		customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(retiredAgain, allowedOptions.stream()
 				.map(option -> option(option.getId(), option.getLabel(), !rejectedInitial.contains(option.getId()))).toList()), retiredAgain.getVersion());
 		long revisionBefore = setup.findCurrentRevision().orElseThrow();
 		List<CustomProfileValue> valuesBefore = customValues.listAllValues(rejectedPerson.getId());
 		var searchBefore = jdbc.queryForMap("SELECT directory_text, admin_text, xmin::text AS version FROM directory_person_search WHERE person_id=?", rejectedPerson.getId());
 		var searchChunksBefore = jdbc.queryForList("SELECT scope, chunk_number, source_text, document::text AS document FROM directory_person_search_chunk WHERE person_id=? ORDER BY scope, chunk_number", rejectedPerson.getId());
 
-		assertThatThrownBy(() -> customValues.replaceActiveValues(rejectedPerson.getId(), List.of(
+		assertThatThrownBy(() -> customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), rejectedPerson.getId(), List.of(
 				new CustomProfileValueCommand.MultiSelect(field.getId(), List.of(allowedActive)))))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Multi-select values must contain at most 50 options including archived selections");
 
@@ -257,30 +259,30 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 
 	@Test
 	void keepsCustomKeysAndTypesImmutableAndPreservesDefinitionNoopsAndDeleteRules() {
-		ProfileFieldDefinition definition = customDefinitions.create(new CustomFieldDefinitionCommand("immutable", CustomFieldType.SHORT_TEXT,
+		ProfileFieldDefinition definition = customDefinitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), new CustomFieldDefinitionCommand("immutable", CustomFieldType.SHORT_TEXT,
 				"Immutable", null, "CUSTOM", 3, true, false, List.of()));
 		long revisionAfterCreate = setup.findCurrentRevision().orElseThrow();
 
-		ProfileFieldDefinition noOp = customDefinitions.replace(definition.getId(), command(definition, List.of()), 0);
+		ProfileFieldDefinition noOp = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), command(definition, List.of()), 0);
 
 		assertThat(noOp.isActive()).isTrue();
 		assertThat(noOp.isUserHideable()).isFalse();
 		assertThat(noOp.getVersion()).isZero();
 		assertThat(setup.findCurrentRevision()).contains(revisionAfterCreate);
-		assertThatThrownBy(() -> customDefinitions.replace(definition.getId(), new CustomFieldDefinitionCommand("renamed", CustomFieldType.SHORT_TEXT,
+		assertThatThrownBy(() -> customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), new CustomFieldDefinitionCommand("renamed", CustomFieldType.SHORT_TEXT,
 				"Immutable", null, "CUSTOM", 3, true, false, List.of()), 0))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Custom profile field key is immutable");
-		assertThatThrownBy(() -> customDefinitions.replace(definition.getId(), new CustomFieldDefinitionCommand("immutable", CustomFieldType.DATE,
+		assertThatThrownBy(() -> customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), new CustomFieldDefinitionCommand("immutable", CustomFieldType.DATE,
 				"Immutable", null, "CUSTOM", 3, true, false, List.of()), 0))
 				.isInstanceOf(IllegalArgumentException.class).hasMessage("Custom profile field type is immutable");
 
-		customDefinitions.delete(definition.getId(), 0);
+		customDefinitions.delete(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), definition.getId(), 0);
 		assertThat(definitions.findById(definition.getId())).isEmpty();
 
 		ProfileFieldDefinition used = field("used", CustomFieldType.SHORT_TEXT, List.of());
 		User person = person("used");
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.ShortText(used.getId(), "Stored")));
-		assertThatThrownBy(() -> customDefinitions.delete(used.getId(), 0))
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.ShortText(used.getId(), "Stored")));
+		assertThatThrownBy(() -> customDefinitions.delete(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), used.getId(), 0))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("must be deactivated");
 	}
 
@@ -288,10 +290,10 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 	void administratorCompleteReplacementRemovesValuesArchivedByAnInactiveDefinition() {
 		User person = person("inactive-definition");
 		ProfileFieldDefinition field = field("legacy", CustomFieldType.SHORT_TEXT, List.of());
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.ShortText(field.getId(), "Archived")));
-		customDefinitions.deactivate(field.getId(), 0);
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.ShortText(field.getId(), "Archived")));
+		customDefinitions.deactivate(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), 0);
 
-		customValues.replaceAllValues(person.getId(), List.of());
+		customValues.replaceAllValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of());
 
 		assertThat(customValues.listAllValues(person.getId())).isEmpty();
 	}
@@ -301,11 +303,11 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		ProfileFieldDefinition field = field("versioned-options", CustomFieldType.SINGLE_SELECT, List.of("London"));
 		ProfileFieldOption london = optionList(field).getFirst();
 
-		ProfileFieldDefinition updated = customDefinitions.replace(field.getId(), command(field,
+		ProfileFieldDefinition updated = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(field,
 				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London office", 0, true))), 0);
 
 		assertThat(updated.getVersion()).isEqualTo(1);
-		assertThatThrownBy(() -> customDefinitions.replace(field.getId(), command(updated,
+		assertThatThrownBy(() -> customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(updated,
 				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London office", 0, false))), 0))
 				.isInstanceOf(IllegalStateException.class).hasMessage("Profile field definition version does not match");
 	}
@@ -315,12 +317,12 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 		User person = person("inactive-option-noop");
 		ProfileFieldDefinition field = field("archived-option", CustomFieldType.SINGLE_SELECT, List.of("London"));
 		ProfileFieldOption london = optionList(field).getFirst();
-		customValues.replaceActiveValues(person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
-		ProfileFieldDefinition inactive = customDefinitions.replace(field.getId(), command(field,
+		customValues.replaceActiveValues(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), person.getId(), List.of(new CustomProfileValueCommand.SingleSelect(field.getId(), london.getId())));
+		ProfileFieldDefinition inactive = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(field,
 				List.of(new CustomFieldDefinitionCommand.Option(london.getId(), "London", 0, false))), 0);
 		long revisionAfterRetirement = setup.findCurrentRevision().orElseThrow();
 
-		ProfileFieldDefinition noOp = customDefinitions.replace(field.getId(), command(inactive, List.of()), inactive.getVersion());
+		ProfileFieldDefinition noOp = customDefinitions.replace(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), field.getId(), command(inactive, List.of()), inactive.getVersion());
 
 		assertThat(noOp.getVersion()).isEqualTo(inactive.getVersion());
 		assertThat(setup.findCurrentRevision()).contains(revisionAfterRetirement);
@@ -332,7 +334,7 @@ class CustomProfileValueRepositoryTests extends PostgresIntegrationTest {
 
 	private ProfileFieldDefinition field(String key, CustomFieldType type, List<String> labels) {
 		List<CustomFieldDefinitionCommand.Option> options = labels.stream().map(label -> new CustomFieldDefinitionCommand.Option(null, label, labels.indexOf(label), true)).toList();
-		return customDefinitions.create(new CustomFieldDefinitionCommand(key, type, key + " label", null, "CUSTOM", 1, true, true, options));
+		return customDefinitions.create(com.jm.simpleorgchart.history.HistoryTestContexts.administrator(), new CustomFieldDefinitionCommand(key, type, key + " label", null, "CUSTOM", 1, true, true, options));
 	}
 
 	private List<ProfileFieldOption> optionList(ProfileFieldDefinition field) {

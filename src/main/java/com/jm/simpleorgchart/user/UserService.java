@@ -34,6 +34,7 @@ public class UserService {
 	private final PositionService positionService;
 	private final OrganisationWriteGuard organisationWriteGuard;
 	private final OrganisationHistoryStateReader historyState;
+	private final com.jm.simpleorgchart.history.PersonHistorySnapshotReader personHistory;
 
 	public UserService(
 			UserRepository repository,
@@ -41,7 +42,8 @@ public class UserService {
 			OrganisationWriteGuard organisationWriteGuard,
 			DirectorySearchRefreshService searchRefresh,
 			DirectorySearchDocumentRepository searchDocuments,
-			OrganisationHistoryStateReader historyState) {
+			OrganisationHistoryStateReader historyState, com.jm.simpleorgchart.history.PersonHistorySnapshotReader personHistory) {
+		this.personHistory=personHistory;
 		this.historyState = historyState;
 		this.searchDocuments = searchDocuments;
 		this.searchRefresh = searchRefresh;
@@ -154,7 +156,7 @@ public class UserService {
 		if (user.hasRole(UserRole.ADMIN)) {
 			requireAnotherAdministrator(targetId);
 		}
-		var previous = historyState.readPerson(user);
+		var previous = personHistory.retainForDeletion(user);
 		repository.delete(user);
 		repository.flush();
 		searchRefresh.refreshPersonAndReports(targetId, oldPositionId);

@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jm.simpleorgchart.directory.DirectorySearchRefreshService;
 import com.jm.simpleorgchart.personprofile.PersonFieldVisibilityRepository;
 import com.jm.simpleorgchart.setup.OrganisationWriteGuard;
+import com.jm.simpleorgchart.history.*;
 
 @Service
 @Transactional(readOnly=true)
@@ -17,9 +18,11 @@ public class ProfileFieldDefinitionApiService {
     private final PersonFieldVisibilityRepository visibility;
     private final OrganisationWriteGuard guard;
     private final DirectorySearchRefreshService search;
+    private final ProfileFieldHistoryRecorder history;
     public ProfileFieldDefinitionApiService(ProfileFieldDefinitionRepository definitions,ProfileFieldOptionRepository options,
             ProfileFieldCatalogue catalogue,CustomFieldDefinitionService custom,PersonFieldVisibilityRepository visibility,
-            OrganisationWriteGuard guard,DirectorySearchRefreshService search) {
+            OrganisationWriteGuard guard,DirectorySearchRefreshService search,ProfileFieldHistoryRecorder history) {
+        this.history=history;
         this.definitions=definitions;this.options=options;this.catalogue=catalogue;this.custom=custom;
         this.visibility=visibility;this.guard=guard;this.search=search;
     }
@@ -30,31 +33,32 @@ public class ProfileFieldDefinitionApiService {
                 .thenComparing(ProfileFieldDefinition::getId)).map(this::response).toList();
     }
     @Transactional
-    public ProfileFieldDefinitionResponse create(ProfileFieldDefinitionRequest request) {
+    public ProfileFieldDefinitionResponse create(OrganisationChangeContext context,ProfileFieldDefinitionRequest request) {
         if(request.options().stream().anyMatch(o->o.id()!=null))throw new IllegalArgumentException("New options cannot have IDs");
-        return response(custom.create(request.toCommand()));
+        return response(custom.create(context,request.toCommand()));
     }
     @Transactional
-    public ProfileFieldDefinitionResponse replace(UUID id,ProfileFieldDefinitionRequest request,String ifMatch) {
-        var write=guard.lock();var d=require(id);check(d,ifMatch);
+    public ProfileFieldDefinitionResponse replace(OrganisationChangeContext context,UUID id,ProfileFieldDefinitionRequest request,String ifMatch) {
+        var write=guard.lock(context);var d=require(id);check(d,ifMatch);
         boolean makesVisible=d.isUserHideable() && !request.userHideable();
         boolean deactivatesCustom=d.getOrigin()==ProfileFieldOrigin.CUSTOM && d.isActive() && !request.active();
         if((makesVisible || deactivatesCustom) && !Boolean.TRUE.equals(request.confirmVisibilityChange()))throw new ConfirmationRequired();
-        if(d.getOrigin()==ProfileFieldOrigin.CUSTOM)return response(custom.replace(id,request.toCommand(),d.getVersion()));
+        if(d.getOrigin()==ProfileFieldOrigin.CUSTOM)return response(custom.replace(context,id,request.toCommand(),d.getVersion()));
         catalogue.require(id);
         if(!d.getStableKey().equals(request.stableKey()) || request.type()!=null || !d.getLabel().equals(request.label())
                 || !Objects.equals(d.getHelpText(),request.helpText()) || !d.getDisplaySection().equals(request.displaySection())
                 || d.getDisplayOrder()!=request.displayOrder() || !request.active() || !request.options().isEmpty())
             throw new IllegalArgumentException("System definition metadata is locked");
         if(d.isUserHideable()==request.userHideable())return response(d);
+        var before=history.read(d);
         d.replaceSystemHideability(request.userHideable());
         definitions.flush();
         if(!d.isUserHideable())visibility.deleteByFieldDefinitionId(id);
-        search.refreshDefinition(id);write.markChanged();return response(d);
+        visibility.flush();search.refreshDefinition(id);history.replaced(write,before,d);return response(d);
     }
     @Transactional
-    public void delete(UUID id,String ifMatch) {
-        guard.lock();var d=require(id);check(d,ifMatch);custom.delete(id,d.getVersion());
+    public void delete(OrganisationChangeContext context,UUID id,String ifMatch) {
+        guard.lock(context);var d=require(id);check(d,ifMatch);custom.delete(context,id,d.getVersion());
     }
     private ProfileFieldDefinition require(UUID id) {return definitions.findById(id).orElseThrow(Unavailable::new);}
     private ProfileFieldDefinitionResponse response(ProfileFieldDefinition d) {

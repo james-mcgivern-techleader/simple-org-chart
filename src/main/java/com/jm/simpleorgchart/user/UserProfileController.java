@@ -24,8 +24,10 @@ import io.swagger.v3.oas.annotations.Operation;
 public class UserProfileController {
 
 	private final UserProfileService service;
+	private final com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts;
 
-	public UserProfileController(UserProfileService service) {
+	public UserProfileController(UserProfileService service,com.jm.simpleorgchart.history.OrganisationChangeContextFactory contexts) {
+		this.contexts=contexts;
 		this.service = service;
 	}
 
@@ -40,7 +42,7 @@ public class UserProfileController {
 	public ResponseEntity<UserProfileResponse> update(Authentication authentication, @Valid @RequestBody UserProfileRequest request,
 			@RequestHeader(value="If-Match", required=false) String ifMatch) {
 		ProfileEtag.require(ifMatch);
-		return response(service.update(localUserId(authentication), request, ifMatch));
+		return response(service.update(contexts.selfService((LocalOidcUser)authentication.getPrincipal(),null),localUserId(authentication), request, ifMatch));
 	}
 
 	private static ResponseEntity<UserProfileResponse> response(UserProfileResponse response) {

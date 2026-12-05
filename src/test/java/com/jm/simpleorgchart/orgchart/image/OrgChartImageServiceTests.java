@@ -21,6 +21,7 @@ import com.jm.simpleorgchart.orgchart.InvalidOrgChartException;
 import com.jm.simpleorgchart.orgchart.OrgChartService;
 
 @ExtendWith(OutputCaptureExtension.class)
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class OrgChartImageServiceTests {
 	private static final String STYLE = "<style type=\"text/css\">.employee-card { filter: drop-shadow(0 0 6.75px rgba(23, 33, 59, 0.14)); }</style>";
 	private static final String SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\"><g class=\"employee-card\"><text>Élodie</text></g></svg>";

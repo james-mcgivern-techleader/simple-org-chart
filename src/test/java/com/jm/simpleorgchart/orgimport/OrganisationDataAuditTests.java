@@ -12,6 +12,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class OrganisationDataAuditTests {
 
 	@Test

@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class OidcAuthenticationFailureHandlerTests {
 
 	@ParameterizedTest

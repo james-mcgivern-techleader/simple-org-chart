@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class McpNonDisclosureTests {
 
 	@AfterEach

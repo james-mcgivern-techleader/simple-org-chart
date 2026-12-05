@@ -48,6 +48,7 @@ import com.jm.simpleorgchart.user.EmailAddress;
 import com.jm.simpleorgchart.user.User;
 import com.jm.simpleorgchart.user.UserRole;
 
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class LocalOidcUserServiceTests {
 
 	@Test

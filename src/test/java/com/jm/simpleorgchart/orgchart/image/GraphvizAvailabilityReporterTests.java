@@ -9,6 +9,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class GraphvizAvailabilityReporterTests {
 	@Test
 	void reportsAvailableVersion(CapturedOutput output) {

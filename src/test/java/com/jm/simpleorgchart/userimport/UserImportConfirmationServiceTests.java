@@ -44,6 +44,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 @ExtendWith(MockitoExtension.class)
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class UserImportConfirmationServiceTests {
 
 	private static final UUID ACTOR_ID = id(1);

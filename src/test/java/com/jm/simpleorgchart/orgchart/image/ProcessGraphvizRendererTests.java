@@ -22,6 +22,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class ProcessGraphvizRendererTests {
 	private final OrgChartImageProperties properties = new OrgChartImageProperties("/configured/dot path",
 			Duration.ofSeconds(10), 16777216, 65536, 2, Duration.ofMillis(250));

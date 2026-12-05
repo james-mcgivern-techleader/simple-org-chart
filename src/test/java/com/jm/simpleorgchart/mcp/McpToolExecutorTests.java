@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+@org.junit.jupiter.api.parallel.Isolated("captures process-wide logging")
 class McpToolExecutorTests {
 
 	private final Logger logger = (Logger) LoggerFactory.getLogger(McpAuditLogger.class);
